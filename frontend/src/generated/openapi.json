@@ -5172,6 +5172,17 @@
             },
             "type": "array",
             "title": "Waarschuwingen"
+          },
+          "tegenargument": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tegenargument"
           }
         },
         "type": "object",
@@ -9407,7 +9418,7 @@
             "type": "array",
             "title": "Groei"
           },
-          "omzet_h": {
+          "omzet_jaar5": {
             "anyOf": [
               {
                 "type": "string"
@@ -9416,14 +9427,14 @@
                 "type": "null"
               }
             ],
-            "title": "Omzet H"
+            "title": "Omzet Jaar5"
           }
         },
         "type": "object",
         "required": [
           "rol",
           "groei",
-          "omzet_h"
+          "omzet_jaar5"
         ],
         "title": "Groeireeks"
       },

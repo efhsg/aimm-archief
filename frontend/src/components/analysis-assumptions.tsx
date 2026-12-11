@@ -90,6 +90,17 @@ function OutcomeScale({ run, picture }: { run: Analysis; picture: Picture }) {
   });
   const scale = axis([q, hold, picture.irr, ...points.map((p) => p.irr)]);
   const pos = (value: string | number) => `${Math.min(100, Math.max(0, scale.at(value)))}%`;
+  // Stippen die elkaar zouden bedekken (ook bij gelijk rendement) krijgen elk een eigen baan.
+  const lane = new Map<string, number>();
+  const ends: number[] = [];
+  for (const p of [...points].filter((p) => p.irr !== null).sort((a, b) => Number(a.irr) - Number(b.irr))) {
+    const at = scale.at(p.irr ?? 0);
+    let row = ends.findIndex((end) => at - end >= 6);
+    if (row < 0) row = ends.length;
+    ends[row] = at;
+    lane.set(p.rol, row);
+  }
+  const lanes = Math.max(1, ends.length);
   const zones = [
     hold != null && { key: "verkopen", name: "VERKOPEN", from: scale.low, to: Number(hold) },
     hold != null && { key: "houden", name: "HOUDEN", from: Number(hold), to: Number(q) },
@@ -102,10 +113,9 @@ function OutcomeScale({ run, picture }: { run: Analysis; picture: Picture }) {
   return <figure className="assume-outcome">
     <p className="assume-outcome-head mono">{outcomeHead(picture)}</p>
     <div className="assume-outcome-chart" role="img" aria-label={label}>
-      <div className="assume-outcome-values" aria-hidden="true">
-        {points.map((p) => p.irr !== null && <span key={p.rol} style={{ left: pos(p.irr) }} className="mono">{formatPercent(p.irr, 1, 1)}</span>)}
-      </div>
-      <div className="assume-outcome-bar" aria-hidden="true">
+      <Labels className="assume-labels-top" labels={points.flatMap((p) => p.irr === null ? [] :
+        [{ key: p.rol, at: scale.at(p.irr), text: `${letter(p.rol)} ${formatPercent(p.irr, 1, 1)}`, className: "mono" }])} />
+      <div className="assume-outcome-bar" aria-hidden="true" style={{ height: `${Math.max(44, lanes * 40)}px` }}>
         {zones.map((zone) => <span key={zone.key} className={`assume-zone assume-zone-${zone.key}`}
           style={{ left: pos(zone.from), width: `calc(${pos(zone.to)} - ${pos(zone.from)})` }} />)}
         {hold != null && <span className="assume-line" style={{ left: pos(hold) }} />}
@@ -114,11 +124,13 @@ function OutcomeScale({ run, picture }: { run: Analysis; picture: Picture }) {
           if (p.irr === null) return null;
           const size = 14 + 22 * Math.sqrt(Number(p.gewicht ?? 0));
           return <span key={p.rol} className={`assume-dot ${tone(p.rol)}`}
-            style={{ left: pos(p.irr), width: `${size}px`, height: `${size}px` }}>{letter(p.rol)}</span>;
+            style={{ left: pos(p.irr), top: `${((lane.get(p.rol) ?? 0) + 0.5) / lanes * 100}%`, width: `${size}px`, height: `${size}px` }}>{letter(p.rol)}</span>;
         })}
       </div>
-      {picture.irr != null && <div className="assume-outcome-arrow" aria-hidden="true" style={{ left: pos(picture.irr) }}>
-        <span>▲</span><span className="mono">gewogen {formatPercent(picture.irr, 1, 1)}</span></div>}
+      <div className="assume-outcome-arrows" aria-hidden="true">
+        {picture.irr != null && <div className="assume-outcome-arrow" style={{ left: pos(picture.irr) }}>
+          <span>▲</span><span className="mono">gewogen {formatPercent(picture.irr, 1, 1)}</span></div>}
+      </div>
       <div className="assume-zone-names" aria-hidden="true">
         {zones.map((zone) => {
           const width = scale.at(zone.to) - scale.at(zone.from);
@@ -181,24 +193,23 @@ function Labels({ labels, className }: { labels: Label[]; className: string }) {
   </div>;
 }
 
-function StripChart({ strip, horizon, choice, onChoose }: { strip: Strip; horizon: number; choice: Choice | null; onChoose: (roles: string[]) => void }) {
+function StripChart({ strip, choice, onChoose }: { strip: Strip; choice: Choice | null; onChoose: (roles: string[]) => void }) {
   const text = (value: string) => shown(strip, value);
   const groups = clusters(strip, text);
   const history = strip.historie;
   const scale = axis([...strip.stippen.map((d) => d.waarde), strip.anker, strip.gewogen, strip.omslag.waarde,
     history?.laag, history?.hoog]);
   const pos = (value: string | number) => `${scale.at(value)}%`;
-  if (groups.length === 0) return <p className="muted">Geen scenariowaarden.</p>;
+  if (groups.length === 0) return <p className="muted">Scenariowaarden ontbreken{strip.gewogen_reden ? `: ${strip.gewogen_reden}` : "."}</p>;
   const years = history && history.van && history.tot ? (history.van === history.tot ? ` ${history.van}` : ` ${history.van}–${history.tot}`) : "";
   const top = ([
     history ? { key: "historie", at: scale.at(history.laag), text: `eigen historie${years}`, className: "assume-label-start" } : null,
     strip.anker != null && { key: "anker", at: scale.at(strip.anker), text: `${strip.anker_label ?? "nu"} ${text(strip.anker)}`, className: "mono" },
     strip.omslag.waarde != null && { key: "omslag", at: scale.at(strip.omslag.waarde), text: `◆ KOPEN ${text(strip.omslag.waarde)}`, className: "mono assume-label-turn" },
   ] as (Label | null | false)[]).filter((label): label is Label => Boolean(label));
-  const below: Label[] = groups.flatMap((group) => {
-    const growth = group.dots[0]?.onder;
-    return growth == null ? [] : [{ key: group.key, at: scale.at(group.value), text: formatPercent(growth, 1, 1), className: "mono" }];
-  });
+  // Elk scenario met zijn eigen groei in jaar 5, ook als stippen samenvallen.
+  const below: Label[] = strip.stippen.flatMap((dot) => dot.waarde == null || dot.onder == null ? [] :
+    [{ key: dot.rol, at: scale.at(dot.waarde), text: `${letter(dot.rol)} ${formatPercent(dot.onder, 1, 1)}`, className: "mono" }]);
   return <div className="assume-chart">
     <Labels labels={top} className="assume-labels-top" />
     <div className="assume-track">
@@ -228,7 +239,7 @@ function StripChart({ strip, horizon, choice, onChoose }: { strip: Strip; horizo
       {ticks(scale.low, scale.high).map((tick) => <span key={tick} style={{ left: pos(tick) }} className="mono">{text(String(tick))}</span>)}
     </div>
     {below.length > 0 && <>
-      <p className="assume-below-title">omzetgroei in jaar {horizon}</p>
+      <p className="assume-below-title">omzetgroei in jaar 5</p>
       <Labels labels={below} className="assume-labels-below" />
     </>}
   </div>;
@@ -289,7 +300,7 @@ function Support({ strip, roles, onClose }: { strip: Strip; roles: string[]; onC
       {dots.map((dot) => <div key={dot.rol}><dt>Reden {role(dot.rol)}{dot.waarde != null && <> · <span className="mono">{shown(strip, dot.waarde)}</span></>}</dt>
         <dd>{dot.reden ?? <span className="muted">geen reden in deze analyse</span>}</dd></div>)}
       <div><dt>Wat het oordeel wijzigt</dt><dd>{turn}</dd></div>
-      <div><dt>Tegenargument</dt><dd className="muted">{absent}</dd></div>
+      <div><dt>Tegenargument</dt>{strip.tegenargument ? <dd>{strip.tegenargument}</dd> : <dd className="muted">{absent}</dd>}</div>
     </dl>
     <button type="button" className="btn-sm" onClick={onClose}>sluiten</button>
   </div>;
@@ -316,7 +327,7 @@ function Strips({ picture, onNew }: { picture: Picture; onNew: () => void }) {
           {strip.sleutel === first && <Badge tone="neutral">dichtst bij omslag</Badge>}
         </div>
         {strip.sleutel === "kans" ? <ShareBar strip={strip} choice={open} onChoose={choose} onNew={onNew} /> :
-          <StripChart strip={strip} horizon={picture.horizon} choice={open} onChoose={choose} />}
+          <StripChart strip={strip} choice={open} onChoose={choose} />}
         <p className="assume-strip-note">{stripSentence(strip, picture)}</p>
         {open && <Support strip={strip} roles={open.roles} onClose={() => setChoice(null)} />}
       </li>;
@@ -419,7 +430,7 @@ export function Assumptions({ run, decision, decisionLine, onNew }: {
         <OutcomeScale run={run} picture={picture} />
         <Strips picture={picture} onNew={onNew} />
         <Folded title="Groei per jaar" line={growthLine(picture)}><GrowthChart picture={picture} /></Folded>
-        <Folded title="Overige aannames" open={picture.overige_waarschuwingen.length > 0}
+        <Folded title="Overige aannames"
           line={picture.overige_waarschuwingen.length > 0 ? `⚠ ${picture.overige_waarschuwingen.join(" · ")}` : "kasbuffer, uitkering en inkoop per scenario"}>
           <Others picture={picture} /></Folded>
       </>}

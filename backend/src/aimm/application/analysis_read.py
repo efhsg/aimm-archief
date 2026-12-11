@@ -194,7 +194,7 @@ class Analyse:
     opgeslagen_koopgrens: AnalyseDocument | None = None
     # Waarom het aandeel van het snapshot buiten de modelvorm valt; None daarbinnen.
     modelvorm_reden: str | None = None
-    # Aannames in beeld: kernaannames naast anker, historie en omslag; None vóór versie 4.
+    # Aannames in beeld: kernaannames naast anker, historie en omslag; ook voor oude runs.
     aannames: AannamesInBeeld | None = None
 
 
@@ -750,9 +750,5 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
             "valuta": _valuta(run),
         },
         modelvorm_reden=snapshot.model_scope_reason,
-        aannames=(
-            aannames_in_beeld(run, snapshot, basislijnpaden)
-            if run.calculation_version >= 4
-            else None
-        ),
+        aannames=aannames_in_beeld(run, snapshot, basislijnpaden, aanbevelingen),
     )

@@ -2922,7 +2922,6 @@ button.link-quiet:hover {
   padding: 0 var(--s4);
 }
 
-.assume-outcome-values,
 .assume-zone-names,
 .assume-axis {
   position: relative;
@@ -2931,7 +2930,6 @@ button.link-quiet:hover {
   color: var(--text-2);
 }
 
-.assume-outcome-values > span,
 .assume-zone-names > span,
 .assume-axis > span {
   position: absolute;
@@ -3047,12 +3045,13 @@ button.link-quiet:hover {
   transform: translate(-50%, -4px);
 }
 
-.assume-outcome-arrow {
-  top: 64px;
+.assume-outcome-arrows {
+  position: relative;
+  height: 34px;
 }
 
-.assume-outcome-chart .assume-zone-names {
-  margin-top: 30px;
+.assume-outcome-arrow {
+  top: 0;
 }
 
 .assume-legend {

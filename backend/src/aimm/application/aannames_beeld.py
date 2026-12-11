@@ -8,14 +8,20 @@ zijn gekozen verkoop. De volgorde volgt de relatieve afstand tot KOPEN, zoals 'D
 omslag' in de broncontrole.
 """
 
-from collections.abc import Callable
-from dataclasses import dataclass
+import re
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
 from decimal import Context, Decimal, localcontext
 from typing import Literal
 
 from aimm.analytics.run_contracts import Document, Json, Run
+from aimm.equity_intelligence.contracts import Aanbeveling
 from aimm.evidence.api import is_prior_ttm
 from aimm.evidence.contracts import Snapshot
+
+# Omzet en groei in jaar 5 en de groeilijnen 1-5 lezen de opgeslagen modeljaren, los van H.
+MODELJAAR = 5
+ONTBREEKT = "ontbreekt"
 
 NOG_NIET = "omslag nog niet gerekend"
 GEEN_IN_RASTER = "geen omslag binnen ±1 pp"
@@ -31,6 +37,28 @@ GELIJKE_INVESTERINGEN = "gelijke investeringsratio bij verschillende groei"
 GEEN_INKOOP = "geen aandeleninkoop in de scenario's bij bruto-inkoop in de boekjaren"
 _GEMENGD = "Gemengde maten voor multipleverkoop."
 _GEEN_MULTIPLE = "Geen gewogen scenario met multipleverkoop buiten het stresspad."
+# Bruto inkoop staat alleen als afzonderlijke post in de rapportage (zoals `_BRUTO_INKOOP` in
+# de runinvoer); de EODHD-nettopost `salePurchaseOfStock` is geen bruto-inkoop.
+_BRUTO_INKOOP = "PaymentsToAcquireOrRedeemEntitysShares"
+# Een reden noemt een bron als ze naar het snapshot, een boekjaar, een document of een
+# leverancier verwijst; een expliciete ontkenning ('geen bedrijfsfeit uit het snapshot') niet.
+_BRON_IN_REDEN = re.compile(
+    r"snapshot|boekja(ar|ren)|\bFY ?\d{2,4}|\b(19|20)\d{2}\b|jaarverslag|kwarta(al|len)|"
+    r"\bEODHD\b|\bESEF\b|\bSEC\b|10-K|20-F|consensus|\bbron|https?://",
+    re.IGNORECASE,
+)
+_GEEN_BRON_IN_REDEN = re.compile(
+    r"geen (bedrijfsfeit|bron|feit)|zonder (bron|bedrijfsfeit)", re.IGNORECASE
+)
+# Welke dragende aanname uit het advies bij een strook hoort: woorden in haar aanname.
+_ADVIESWOORDEN: dict[str, tuple[str, ...]] = {
+    "verkoopmultiple": ("multiple", "ev/ebitda", "p/fcfe", "verkoop"),
+    "ebitmarge": ("marge", "ebit"),
+    "kans": ("kans", "gewicht", "waarschijnlijk"),
+    "omzet": ("omzet", "groei"),
+    "investeringen": ("investering", "capex"),
+    "k_e": ("kₑ", "k_e", "kapitaalkosten", "eigenvermogenskosten", "eindwaarde", "disconto"),
+}
 
 type Strooksleutel = Literal[
     "verkoopmultiple", "ebitmarge", "kans", "omzet", "investeringen", "k_e"
@@ -44,7 +72,7 @@ class Aannamestip:
     waarde: Decimal | None
     # De modelreden uit de herkomst; None zonder reden.
     reden: str | None
-    # Verkoopstrook: de omzetgroei in jaar H van dit scenario.
+    # Verkoopstrook: de omzetgroei in jaar 5 van dit scenario.
     onder: Decimal | None = None
 
 
@@ -90,14 +118,16 @@ class Aannamestrook:
     historie_reden: str | None
     omslag: Omslag
     waarschuwingen: tuple[str, ...]
+    # Het tegenbewijs van de dragende aanname uit het nieuwste advies; None zonder.
+    tegenargument: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class Groeireeks:
     rol: str
-    # Omzet(t) / omzet(t-1) - 1 per modeljaar 1..H; None zonder omzet in het vorige jaar.
+    # Omzet(t) / omzet(t-1) - 1 per opgeslagen modeljaar 1..5; None zonder vorige omzet.
     groei: tuple[Decimal | None, ...]
-    omzet_h: Decimal | None
+    omzet_jaar5: Decimal | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,16 +180,16 @@ def _jaar(scenario: Document, nummer: int, veld: str) -> Decimal | None:
     return _getal(jaren[nummer - 1].get(veld)) if len(jaren) >= nummer else None
 
 
-def groeireeks(scenario: Document, h: int) -> Groeireeks:
-    """Groei per modeljaar uit de omzet aan begin en eind van elk opgeslagen jaar."""
+def groeireeks(scenario: Document, jaren: int = MODELJAAR) -> Groeireeks:
+    """Groei per opgeslagen modeljaar uit de omzet aan begin en eind van dat jaar."""
+    rijen = _lijst(scenario.get("jaren"))
     groei: list[Decimal | None] = []
-    for jaar in _lijst(scenario.get("jaren"))[:h]:
+    for jaar in rijen[:jaren]:
         begin = _getal(_doc(jaar.get("begin")).get("omzet"))
         eind = _getal(_doc(jaar.get("eind")).get("omzet"))
         groei.append(eind / begin - 1 if begin and begin > 0 and eind is not None else None)
-    jaren = _lijst(scenario.get("jaren"))
-    omzet_h = _getal(_doc(jaren[h - 1].get("eind")).get("omzet")) if len(jaren) >= h else None
-    return Groeireeks(str(scenario.get("rol")), tuple(groei), omzet_h)
+    eind = _getal(_doc(rijen[jaren - 1].get("eind")).get("omzet")) if len(rijen) >= jaren else None
+    return Groeireeks(str(scenario.get("rol")), tuple(groei), eind)
 
 
 def ttm_omzet(snapshot: Snapshot) -> tuple[Decimal | None, Decimal | None]:
@@ -247,9 +277,37 @@ def gewogen_verkoopmultiple(
     return teller / noemer, None
 
 
-def _groei_in_jaar(scenario: Document, h: int) -> Decimal | None:
-    groei = groeireeks(scenario, h).groei
-    return groei[h - 1] if len(groei) >= h else None
+def _groei_in_jaar5(scenario: Document) -> Decimal | None:
+    groei = groeireeks(scenario).groei
+    return groei[MODELJAAR - 1] if len(groei) >= MODELJAAR else None
+
+
+def noemt_bron(reden: str | None) -> bool:
+    return (
+        reden is not None
+        and _BRON_IN_REDEN.search(reden) is not None
+        and _GEEN_BRON_IN_REDEN.search(reden) is None
+    )
+
+
+def tegenargumenten(aanbevelingen: Sequence[Aanbeveling]) -> dict[str, str]:
+    """Het tegenbewijs per strook uit de dragende aannames van het nieuwste advies."""
+    gevonden: dict[str, str] = {}
+    for aanname in aanbevelingen[0].dragende_aannames if aanbevelingen else ():
+        if isinstance(aanname, str) or not aanname.tegenbewijs.strip():
+            continue
+        tekst = aanname.aanname.lower()
+        for sleutel, woorden in _ADVIESWOORDEN.items():
+            if sleutel not in gevonden and any(woord in tekst for woord in woorden):
+                gevonden[sleutel] = aanname.tegenbewijs
+    return gevonden
+
+
+def _reeksband(reeks: list[tuple[str, Decimal]]) -> Bandbreedte | None:
+    if not reeks:
+        return None
+    waarden = [w for _, w in reeks]
+    return Bandbreedte(min(waarden), max(waarden), reeks[0][0], reeks[-1][0])
 
 
 def _relatief(doel: Decimal | None, nu: Decimal | None) -> Decimal | None:
@@ -292,6 +350,11 @@ class _Bron:
             if isinstance(reden, str):
                 return reden
         return None
+
+    def boekjaren(self) -> list[tuple[str, Document]]:
+        """De boekjaarwaarden van het snapshot die de run bewaarde, oudste eerst."""
+        rijen = _lijst(_doc(self.run.opgeloste_invoer.get("aanvullend")).get("historie"))
+        return [(str(r.get("jaar")), _doc(r.get("waarden"))) for r in rijen]
 
     def basislijn(self, veld: str) -> tuple[Decimal | None, str | None]:
         item = _doc(_doc(self.run.opgeloste_invoer.get("basislijn")).get(veld))
@@ -344,8 +407,17 @@ def _verkoopstrook(bron: _Bron, tekort: bool) -> Aannamestrook:
         bron.waarden.get("stresspad"),
         fcfe_nu,
     )
-    maten = {verkoopmaat(s) for s in invoer} - {None}
+    # Dezelfde selectie als gewogen_omslagmultiple: multipleverkoop buiten het stresspad, in
+    # één maat. Het stresspad en een andere maat staan niet op deze as.
+    stresspad = bron.waarden.get("stresspad")
+    maten = {verkoopmaat(s) for s in invoer if s.get("rol") != stresspad} - {None}
     maat = next(iter(maten)) if len(maten) == 1 else None
+
+    def multiple(scenario: Document, _uit: Document) -> Decimal | None:
+        if scenario.get("rol") == stresspad or maat is None or verkoopmaat(scenario) != maat:
+            return None
+        return verkoopmultiple(scenario, fcfe_nu)
+
     historie = _doc(uitvoer.get("historie"))
     anker = fcfe_nu if maat == "P/FCFE" else _maat(_doc(historie.get("bij_p0")).get("ev_ebitda"))
     band = _doc(historie.get("ev_band"))
@@ -363,18 +435,12 @@ def _verkoopstrook(bron: _Bron, tekort: bool) -> Aannamestrook:
         omslag = Omslag(None, None, None, omslagreden if omslagdoc else NOG_NIET)
     else:
         omslag = Omslag(omslagwaarde, _relatief(omslagwaarde, gewogen), None, None)
-    h = bron.h
     return Aannamestrook(
         "verkoopmultiple",
         "Verkoopmultiple",
         "multiple",
         maat,
-        _stippen(
-            bron,
-            "verkoopaanname",
-            lambda s, _u: verkoopmultiple(s, fcfe_nu),
-            lambda u: _groei_in_jaar(u, h),
-        ),
+        _stippen(bron, "verkoopaanname", multiple, _groei_in_jaar5),
         gewogen,
         gewogen_reden,
         anker,
@@ -456,7 +522,10 @@ def _kansstrook(bron: _Bron, tekort: bool) -> Aannamestrook:
 
     stippen = _stippen(bron, "gewicht", kans)
     herkomst = _doc(bron.run.opgeloste_invoer.get("herkomst"))
-    zonder = any(not _heeft_bron(herkomst.get(f"scenarios[{s.rol}].gewicht")) for s in stippen)
+    zonder = any(
+        not _heeft_bron(herkomst.get(f"scenarios[{s.rol}].gewicht")) and not noemt_bron(s.reden)
+        for s in stippen
+    )
     omslaggewicht = _doc(bron.uitvoer.get("omslaggewicht"))
     punten = _getal(omslaggewicht.get("waarde"))
     doel = omslaggewicht.get("scenario")
@@ -497,20 +566,22 @@ def _kansstrook(bron: _Bron, tekort: bool) -> Aannamestrook:
 
 
 def _omzetstrook(bron: _Bron, omzet_nu: Decimal | None) -> Aannamestrook:
-    h = bron.h
+    band = _reeksband(
+        [(jaar, w) for jaar, rij in bron.boekjaren() if (w := _getal(rij.get("netto_omzet")))]
+    )
     return Aannamestrook(
         "omzet",
-        f"Omzet in jaar {h}",
+        f"Omzet in jaar {MODELJAAR}",
         "bedrag",
         None,
-        _stippen(bron, "jaren[1].omzetgroei", lambda _s, u: groeireeks(u, h).omzet_h),
+        _stippen(bron, "jaren[1].omzetgroei", lambda _s, u: groeireeks(u).omzet_jaar5),
         None,
         None,
         omzet_nu,
         "nu",
         None if omzet_nu is not None else "openingsomzet ontbreekt",
-        None,
-        "zie Groei per jaar",
+        band,
+        None if band else f"netto-omzet per boekjaar {ONTBREEKT}",
         Omslag(None, None, None, NOG_NIET),
         (),
     )
@@ -525,6 +596,13 @@ def _investeringsstrook(bron: _Bron) -> Aannamestrook:
         tuple(_getal(j.get("omzetgroei")) for j in _lijst(s.get("jaren"))) for s in bron.invoer()
     }
     gelijk = len(bron.invoer()) > 1 and len(ratios) == 1 and len(groei) > 1
+    # Dezelfde regel als de basislijn: capex_totaal / netto_omzet per boekjaar.
+    reeks = []
+    for jaar, rij in bron.boekjaren():
+        capex, omzet = _getal(rij.get("capex_totaal")), _getal(rij.get("netto_omzet"))
+        if capex is not None and omzet and omzet > 0:
+            reeks.append((jaar, capex / omzet))
+    band = _reeksband(reeks)
     return Aannamestrook(
         "investeringen",
         "Investeringen jaar 1",
@@ -536,8 +614,8 @@ def _investeringsstrook(bron: _Bron) -> Aannamestrook:
         anker,
         "nu",
         anker_reden if anker is None else None,
-        None,
-        "geen eigen historie in de analyse",
+        band,
+        None if band else f"investeringen per boekjaar {ONTBREEKT}",
         Omslag(None, None, None, NOG_NIET),
         (GELIJKE_INVESTERINGEN,) if gelijk else (),
     )
@@ -605,25 +683,36 @@ def _overige(bron: _Bron) -> tuple[tuple[OverigeAanname, ...], tuple[str, ...]]:
         and v.period is not None
         and v.period.kind == "boekjaar"
         and v.value > 0
+        and any(_BRUTO_INKOOP in s.source_path for s in v.sources)
         for v in bron.snapshot.values
     )
     waarschuwing = (GEEN_INKOOP,) if inkoop_in_boekjaren and not inkoop_in_model else ()
     return tuple(rijen), waarschuwing
 
 
-def aannames_in_beeld(run: Run, snapshot: Snapshot, basislijnpaden: set[str]) -> AannamesInBeeld:
+def aannames_in_beeld(
+    run: Run,
+    snapshot: Snapshot,
+    basislijnpaden: set[str],
+    aanbevelingen: Sequence[Aanbeveling] = (),
+) -> AannamesInBeeld:
+    """Werkt voor elke rekenversie: wat een oudere run niet bevat, staat als ontbrekend."""
     bron = _Bron(run, snapshot, frozenset(basislijnpaden))
+    tegen = tegenargumenten(aanbevelingen)
     with localcontext(Context(prec=34)):
         tekort = _tekort(bron)
         omzet_nu = _getal(_doc(bron.waarden.get("opening")).get("omzet"))
         stroken = sorted(
             (
-                _verkoopstrook(bron, tekort),
-                _ebitstrook(bron, tekort),
-                _kansstrook(bron, tekort),
-                _omzetstrook(bron, omzet_nu),
-                _investeringsstrook(bron),
-                _kestrook(bron, tekort),
+                replace(strook, tegenargument=tegen.get(strook.sleutel))
+                for strook in (
+                    _verkoopstrook(bron, tekort),
+                    _ebitstrook(bron, tekort),
+                    _kansstrook(bron, tekort),
+                    _omzetstrook(bron, omzet_nu),
+                    _investeringsstrook(bron),
+                    _kestrook(bron, tekort),
+                )
             ),
             key=_rangorde,
         )
@@ -636,10 +725,10 @@ def aannames_in_beeld(run: Run, snapshot: Snapshot, basislijnpaden: set[str]) ->
         return AannamesInBeeld(
             irr=irr,
             q=q,
-            houdgrens=_maat(bron.uitvoer.get("houdgrens")),
+            houdgrens=_maat(bron.uitvoer.get("houdgrens")) or _getal(bron.waarden.get("houdgrens")),
             verschil_met_eis=None if irr is None else irr - q,
             stroken=tuple(stroken),
-            groei=tuple(groeireeks(s, bron.h) for s in bron.uit()),
+            groei=tuple(groeireeks(s) for s in bron.uit()),
             omzet_nu=omzet_nu,
             ttm_groei=groei,
             ttm_reden=reden,

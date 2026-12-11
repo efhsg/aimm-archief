@@ -1,5 +1,6 @@
 """Aannames in beeld: groei, TTM-groei, gewogen verkoopmultiple, afstand tot KOPEN en de ⚠."""
 
+from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, date, datetime
@@ -10,11 +11,14 @@ from uuid import uuid4
 import pytest
 from legacy_run_fixture import versie9
 from rapport_fixture import rapportinvoer, run_document
+from test_eerste_analyse import basislijnproef
 
 from aimm.analytics.api import CALCULATION_VERSION
-from aimm.analytics.run_contracts import Document, Run
+from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.application import aannames_beeld as beeld
 from aimm.application.aannames_beeld import aannames_in_beeld
+from aimm.application.analysis_read import analyse_in_dossier
+from aimm.equity_intelligence.contracts import Aanbeveling, DragendeAanname
 from aimm.evidence.contracts import ReportingPeriod, Snapshot, SnapshotSource, SnapshotValue
 
 D = Decimal
@@ -35,18 +39,38 @@ def _jaar(begin: object, eind: object) -> Document:
 
 
 @pytest.mark.parametrize(
-    ("jaren", "h", "groei", "omzet_h"),
+    ("jaren", "aantal", "groei", "omzet"),
     [
         ([_jaar(D(100), D(105)), _jaar(D(105), D("110.25"))], 2, (D(".05"), D(".05")), D("110.25")),
         ([_jaar(None, D(105)), _jaar(D(0), D(110))], 3, (None, None), None),
     ],
 )
-def test_groei_en_omzet_in_jaar_h_met_en_zonder_vorige_periode(
-    jaren: list[Document], h: int, groei: tuple[Decimal | None, ...], omzet_h: Decimal | None
+def test_groei_en_omzet_in_laatste_jaar_met_en_zonder_vorige_periode(
+    jaren: list[Document], aantal: int, groei: tuple[Decimal | None, ...], omzet: Decimal | None
 ) -> None:
-    """Groei is omzet(t) / omzet(t-1) - 1; zonder vorige omzet of zonder jaar H geen getal."""
-    reeks = beeld.groeireeks({"rol": "basis", "jaren": jaren}, h)  # type: ignore[dict-item]
-    assert (reeks.groei, reeks.omzet_h) == (groei, omzet_h)
+    """Groei is omzet(t) / omzet(t-1) - 1; zonder vorige omzet of zonder dat jaar geen getal."""
+    reeks = beeld.groeireeks({"rol": "basis", "jaren": jaren}, aantal)  # type: ignore[dict-item]
+    assert (reeks.groei, reeks.omzet_jaar5) == (groei, omzet)
+
+
+@pytest.mark.parametrize(("modeljaren", "gevuld"), [(5, True), (1, False)])
+def test_omzet_en_groei_in_jaar_5_lezen_de_modeljaren_los_van_de_horizon(
+    modeljaren: int, gevuld: bool
+) -> None:
+    """R1-F3: horizon 1 jaar met vijf modeljaren toont omzet in jaar 5 en groei voor jaar 1-5;
+    met één modeljaar ontbreken ze."""
+    run = _run(n=modeljaren, jaar1={"omzetgroei": D(".05")})
+    beeldrun = aannames_in_beeld(run, SNAPSHOT, set())
+    omzet = next(s for s in beeldrun.stroken if s.sleutel == "omzet")
+    assert cast(Document, run.opgeloste_invoer["waarden"])["h"] == 1
+    assert omzet.naam == "Omzet in jaar 5"
+    assert all((s.waarde is not None) == gevuld for s in omzet.stippen)
+    assert all(len(g.groei) == modeljaren for g in beeldrun.groei)
+    if gevuld:
+        basis = next(g for g in beeldrun.groei if g.rol == "basis")
+        assert basis.omzet_jaar5 is not None and abs(
+            basis.omzet_jaar5 - D(100) * D("1.05") ** 5
+        ) < D("1e-20")
 
 
 def _ttm(dag: date, waarde: str) -> SnapshotValue:
@@ -173,12 +197,19 @@ def _scenarios(run: Run) -> list[Document]:
     return cast(list[Document], cast(Document, run.opgeloste_invoer["waarden"])["scenarios"])
 
 
-def _kans_met_bron(run: Run) -> None:
-    herkomst = cast(Document, run.opgeloste_invoer["herkomst"])
-    for scenario in _scenarios(run):
-        herkomst[f"scenarios[{scenario['rol']}].gewicht"] = {
-            "reden": "Consensus", "bronnen": [{"bron": "document"}],
-        }  # fmt: skip
+def _kansreden(reden: str) -> Callable[[Run], None]:
+    def zet(run: Run) -> None:
+        herkomst = cast(Document, run.opgeloste_invoer["herkomst"])
+        for scenario in _scenarios(run):
+            herkomst[f"scenarios[{scenario['rol']}].gewicht"] = {"reden": reden}
+
+    return zet
+
+
+# R1-F6: een reden die snapshot of boekjaarhistorie citeert, noemt een bron; een reden die
+# alleen een analistenoordeel geeft en zelf zegt dat het feit ontbreekt, niet.
+_KANS_MET_BRON = _kansreden("Omzet groeide in boekjaar 2025 met 2,6% (snapshot netto_omzet).")
+_KANS_ZONDER = _kansreden("Analistenaanname: prijsdruk. Geen bedrijfsfeit uit het snapshot.")
 
 
 def _ke(run: Run, *waarden: str) -> None:
@@ -199,10 +230,20 @@ _INKOOP = SnapshotValue(
 )  # fmt: skip
 
 
+_NETTO_INKOOP = replace(
+    _INKOOP,
+    sources=(
+        SnapshotSource(
+            "eodhd", "L1", "Financials.Cash_Flow.yearly.2025-12-31.salePurchaseOfStock", D(500)
+        ),
+    ),
+)
+
+
 @pytest.mark.parametrize(
     ("teken", "strook", "wel", "niet"),
     [
-        (beeld.KANS_ZONDER_BRON, "kans", lambda r: None, _kans_met_bron),
+        (beeld.KANS_ZONDER_BRON, "kans", _KANS_ZONDER, _KANS_MET_BRON),
         (beeld.KE_BOVEN_CAPM, "k_e", lambda r: _ke(r, ".12", ".12", ".12", ".12"),
          lambda r: _ke(r, ".12", ".1", ".12", ".12")),
         (beeld.GELIJKE_INVESTERINGEN, "investeringen", _groei, lambda r: None),
@@ -214,9 +255,9 @@ def test_waarschuwing_wel_en_niet(teken: str, strook: str | None, wel: Any, niet
         run = _run(verkoopmaatstaf="ev_ebitda")
         run = replace(run, opgeloste_invoer=deepcopy(run.opgeloste_invoer))
         bewerk(run)
-        snapshot = SNAPSHOT
-        if strook is None and aanwezig:
-            snapshot = replace(SNAPSHOT, values=(*SNAPSHOT.values, _INKOOP))
+        # R1-F9: alleen een afzonderlijke bruto-inkoop telt; de EODHD-nettopost niet.
+        inkoop = _INKOOP if aanwezig else _NETTO_INKOOP
+        snapshot = replace(SNAPSHOT, values=(*SNAPSHOT.values, inkoop))
         beeldrun = aannames_in_beeld(run, snapshot, set())
         tekens = (
             beeldrun.overige_waarschuwingen
@@ -235,3 +276,101 @@ def test_bestaande_run_toont_de_sectie_zonder_nieuwe_rekenversie() -> None:
     assert len(beeldrun.stroken) == 6
     assert beeldrun.ttm_groei is None
     assert beeldrun.ttm_reden == beeld.TTM_ONTBREEKT
+
+
+def _boekjaarhistorie(run: Run, rijen: list[Document]) -> Run:
+    opgelost = deepcopy(run.opgeloste_invoer)
+    cast(Document, opgelost["aanvullend"])["historie"] = cast(Json, rijen)
+    return replace(run, opgeloste_invoer=opgelost)
+
+
+def test_omzet_en_investeringen_tonen_eigen_historie_uit_de_boekjaren() -> None:
+    """R1-F2: omzet 900-1000 en capex/omzet 10%-12% over 2024-2025; zonder boekjaren de reden."""
+    rijen: list[Document] = [
+        {"jaar": "2024", "waarden": {"netto_omzet": D(900), "capex_totaal": D(90)}},
+        {"jaar": "2025", "waarden": {"netto_omzet": D(1000), "capex_totaal": D(120)}},
+    ]
+    for historie, verwacht in ((rijen, True), ([], False)):
+        beeldrun = aannames_in_beeld(_boekjaarhistorie(_run(), historie), SNAPSHOT, set())
+        stroken = {s.sleutel: s for s in beeldrun.stroken}
+        omzet, capex = stroken["omzet"], stroken["investeringen"]
+        if verwacht:
+            assert omzet.historie == beeld.Bandbreedte(D(900), D(1000), "2024", "2025")
+            assert capex.historie == beeld.Bandbreedte(D(".1"), D(".12"), "2024", "2025")
+        else:
+            assert omzet.historie is None and capex.historie is None
+            assert "ontbreekt" in str(omzet.historie_reden) and "ontbreekt" in str(
+                capex.historie_reden
+            )
+
+
+def _advies(*aannames: str | DragendeAanname) -> Aanbeveling:
+    return Aanbeveling(
+        "HOUDEN", "These.", aannames, "Algemeen tegenbewijs.", "agent", uuid4(), datetime.now(UTC)
+    )
+
+
+def _dragend(aanname: str, tegenbewijs: str) -> DragendeAanname:
+    return DragendeAanname(aanname, "Anker.", "Bereik.", tegenbewijs, "Omslag.", ())
+
+
+def test_tegenargument_komt_uit_het_tegenbewijs_van_de_dragende_aanname() -> None:
+    """R1-F7: de dragende aanname over de verkoopmultiple geeft haar tegenbewijs aan die strook;
+    een strook zonder dragende aanname en een advies in oude tekstvorm geven geen."""
+    advies = _advies(_dragend("EV/EBITDA-verkoopmultiple van 25x op H", "Cyclisch dal in 2023."))
+    beeldrun = aannames_in_beeld(_run(verkoopmaatstaf="ev_ebitda"), SNAPSHOT, set(), [advies])
+    stroken = {s.sleutel: s for s in beeldrun.stroken}
+    assert stroken["verkoopmultiple"].tegenargument == "Cyclisch dal in 2023."
+    assert stroken["k_e"].tegenargument is None
+    oud = aannames_in_beeld(_run(), SNAPSHOT, set(), [_advies("Verkoopmultiple blijft 25x.")])
+    assert all(s.tegenargument is None for s in oud.stroken)
+
+
+def _stress_in_pfcfe(run: Run) -> Run:
+    opgelost = deepcopy(run.opgeloste_invoer)
+    waarden = cast(Document, opgelost["waarden"])
+    stresspad = waarden["stresspad"]
+    for scenario in cast(list[Document], waarden["scenarios"]):
+        if scenario["rol"] == stresspad:
+            scenario["verkoopaanname"] = {"naam": "P/FCFE", "p_fcfe": D(95)}
+    return replace(run, opgeloste_invoer=opgelost)
+
+
+def test_verkoopstrook_volgt_maat_en_selectie_van_de_omslagmultiple() -> None:
+    """R1-F8: een stresspad in P/FCFE staat niet als 95x tussen de EV/EBITDA-stippen van 6x;
+    gemengde maten buiten het stresspad zetten geen stip op de as."""
+    run = _stress_in_pfcfe(_run(verkoopmaatstaf="ev_ebitda"))
+    stresspad = cast(Document, run.opgeloste_invoer["waarden"])["stresspad"]
+    strook = next(
+        s for s in aannames_in_beeld(run, SNAPSHOT, set()).stroken if s.sleutel == "verkoopmultiple"
+    )
+    assert strook.maat == "EV/EBITDA"
+    assert {s.rol: s.waarde for s in strook.stippen} == {
+        s.rol: None if s.rol == stresspad else D(6) for s in strook.stippen
+    }
+    opgelost = deepcopy(run.opgeloste_invoer)
+    basis = next(
+        s
+        for s in cast(list[Document], cast(Document, opgelost["waarden"])["scenarios"])
+        if s["rol"] == "basis"
+    )
+    basis["verkoopaanname"] = {"naam": "P/FCFE", "p_fcfe": D(20)}
+    gemengd = aannames_in_beeld(replace(run, opgeloste_invoer=opgelost), SNAPSHOT, set())
+    strook = next(s for s in gemengd.stroken if s.sleutel == "verkoopmultiple")
+    assert strook.maat is None and all(s.waarde is None for s in strook.stippen)
+
+
+@pytest.mark.parametrize("versie", [CALCULATION_VERSION, 3])
+def test_analyse_toont_de_sectie_ook_voor_een_run_van_voor_versie_4(versie: int) -> None:
+    """R1-F4: een opgeslagen run met rekenversie 3 houdt uitkomstschaal en stroken; de run zelf
+    blijft gelijk."""
+    env, data = basislijnproef()
+    env.uitvoer = [data]
+    env.voer_uit()
+    run = replace(env.runs[0], calculation_version=versie)
+    env.runs[0] = run
+    gelezen = analyse_in_dossier(env.dossier, run.id).aannames
+    assert gelezen is not None
+    assert gelezen.irr == cast(Document, cast(Document, run.uitvoer["gewogen"])["irr"])["waarde"]
+    assert len(gelezen.stroken) == 6
+    assert env.runs[0] == run

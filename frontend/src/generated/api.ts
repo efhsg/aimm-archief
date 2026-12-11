@@ -1334,6 +1334,8 @@ export interface components {
             omslag: components["schemas"]["Omslag"];
             /** Waarschuwingen */
             waarschuwingen: string[];
+            /** Tegenargument */
+            tegenargument?: string | null;
         };
         /** Activiteit */
         Activiteit: {
@@ -2789,8 +2791,8 @@ export interface components {
             rol: string;
             /** Groei */
             groei: (string | null)[];
-            /** Omzet H */
-            omzet_h: string | null;
+            /** Omzet Jaar5 */
+            omzet_jaar5: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
