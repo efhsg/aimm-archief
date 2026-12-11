@@ -29,6 +29,7 @@ from aimm.application import eerste_analyse
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.analysis_read import analyse_in_dossier
 from aimm.application.eerste_analyse_contracts import (
+    GEEN_WIJZIGING,
     EersteAnalyseOpdracht,
     EersteAnalyseStap,
     Kasbrugreden,
@@ -1683,3 +1684,33 @@ def test_kern_vult_rapportinvoer_tot_in_het_rapport(monkeypatch: pytest.MonkeyPa
     assert "impliciet indexrendement [" in index and "peildatum 10 mrt 2026" in index
     assert any(t.startswith("beperkt vergelijkbaar [") for t in getekend)
     assert not any("…" in t for t in getekend if "beperkt" in t or "peildatum" in t)
+
+
+def test_herziening_houdt_de_bevestigde_kasbrugverklaring_van_het_vertrekpunt() -> None:
+    """Een vertrekpunt met bevestigde kasbrugverklaring, letterlijk overgenomen op hetzelfde
+    snapshot, is volgens Analytics dezelfde invoer: geen nieuwe run en geen tweede advies."""
+    env, data = rapportproef(alleen_netto=True)
+    env.uitvoer = rapportantwoorden(data)
+    env.voer_uit()
+    (vertrekpunt,) = [r for r in env.runs if "kasbrugafwijking" in r.aannames]
+    assert env.opdracht is not None and env.opdracht.run_id == vertrekpunt.id
+
+    def lees(schema: dict[str, object], vraag: str) -> HeadlessReading:
+        env.vragen.append(vraag)
+        overgenomen = lees_document(vraag.rsplit("\n", 1)[1])["vertrekpunt"]
+        return HeadlessReading({"aannames_json": json_tekst(overgenomen)}, "test-cli", "testmodel")
+
+    # Een vervallen verklaring is geen onverklaarde wijziging: de kasbrugtoets meldt het zelf.
+    zonder = {k: v for k, v in vertrekpunt.aannames.items() if k != "kasbrugafwijking"}
+    invoer_ = snapshot_invoer(env.dossier, env.snapshot)
+    variant = env.dossier.analytics.maak(env.effect, invoer_, zonder, vertrekpunt).run
+    assert cast(Document, variant.uitvoer["kasbrugtoets"])["duiding"] == "onverklaard"
+
+    env.schrijver.read_json.side_effect = lees
+    runs = len(env.runs)
+    opdracht, _ = eerste_analyse.start_met_peildatum(
+        env.open, env.effect, "codex", vertrekpunt_id=vertrekpunt.id
+    )
+    assert eerste_analyse.uitvoer(env.open, opdracht, env.schrijver, vertrekpunt.id) is None
+    assert env.opdracht.reden == GEEN_WIJZIGING and env.opdracht.status == "gereed"
+    assert env.opdracht.run_id == vertrekpunt.id and len(env.runs) == runs

@@ -1757,8 +1757,10 @@ export async function getFirstAnalysis(securityId: string, signal: AbortSignal):
 export type FirstAnalysisStart = { order: FirstAnalysisOrder; peildatum: string | null };
 
 // De start noemt de peildatum van precies het snapshot dat de server voor de opdracht koos.
-export async function startFirstAnalysis(securityId: string, horizon: Horizon, signal: AbortSignal): Promise<FirstAnalysisStart> {
-  const item = record(await requestJson(firstAnalysisPath(securityId), signal, { method: "POST", body: { horizon } }));
+// Met een vertrekpunt herziet dezelfde opdracht de aannames van die analyse, met haar horizon.
+export async function startFirstAnalysis(securityId: string, horizon: Horizon, signal: AbortSignal, vertrekpuntId?: string): Promise<FirstAnalysisStart> {
+  const body = vertrekpuntId ? { horizon, vertrekpunt_id: vertrekpuntId } : { horizon };
+  const item = record(await requestJson(firstAnalysisPath(securityId), signal, { method: "POST", body }));
   return { order: parseFirstAnalysisOrder(item), peildatum: nullableText(item.peildatum ?? null) };
 }
 

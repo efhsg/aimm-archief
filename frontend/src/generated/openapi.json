@@ -3964,7 +3964,7 @@
       },
       "post": {
         "summary": "Start First Analysis",
-        "description": "Start de eerste analyse met de gekozen horizon; zonder keuze 5 jaar.",
+        "description": "Start de eerste analyse met de gekozen horizon; zonder keuze 5 jaar. Met een\n`vertrekpunt_id` herziet dezelfde opdracht de aannames van die analyse.",
         "operationId": "start_first_analysis_api_v1_securities__security_id__eerste_analyse_post",
         "security": [
           {
@@ -8929,6 +8929,18 @@
             ],
             "title": "Horizon",
             "default": 5
+          },
+          "vertrekpunt_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vertrekpunt Id"
           }
         },
         "additionalProperties": false,
@@ -11209,6 +11221,7 @@
         "type": "string",
         "enum": [
           "aanname",
+          "herzien",
           "herstel",
           "advies"
         ]

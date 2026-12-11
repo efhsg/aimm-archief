@@ -1013,7 +1013,8 @@ export interface paths {
         put?: never;
         /**
          * Start First Analysis
-         * @description Start de eerste analyse met de gekozen horizon; zonder keuze 5 jaar.
+         * @description Start de eerste analyse met de gekozen horizon; zonder keuze 5 jaar. Met een
+         *     `vertrekpunt_id` herziet dezelfde opdracht de aannames van die analyse.
          */
         post: operations["start_first_analysis_api_v1_securities__security_id__eerste_analyse_post"];
         delete?: never;
@@ -2666,6 +2667,8 @@ export interface components {
              * @enum {integer}
              */
             horizon: 1 | 2 | 3 | 5;
+            /** Vertrekpunt Id */
+            vertrekpunt_id?: string | null;
         };
         /** FiscalPeriodResponse */
         FiscalPeriodResponse: {
@@ -3552,7 +3555,7 @@ export interface components {
             tekst: string;
         };
         /** @enum {string} */
-        Promptnaam: "aanname" | "herstel" | "advies";
+        Promptnaam: "aanname" | "herzien" | "herstel" | "advies";
         /** ProviderIdentifier */
         ProviderIdentifier: {
             /**

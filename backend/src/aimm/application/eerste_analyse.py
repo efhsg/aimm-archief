@@ -10,14 +10,16 @@ from typing import cast
 from uuid import UUID, uuid4
 
 from aimm.analytics.contracts import Invoer
-from aimm.analytics.rapportinvoer import aanvulling
+from aimm.analytics.rapportinvoer import aanvulling, zonder_aanvulling
 from aimm.analytics.run_contracts import Beslisprofiel, Document, Json, Run, SnapshotInvoer
 from aimm.analytics.run_output import bereken_kasbrug
-from aimm.analytics.runs import json_tekst, los_op
+from aimm.analytics.runs import IdentiekeVariantError, json_tekst, los_op
+from aimm.analytics.snapshotvariant import snapshotvariant
 from aimm.application import eerste_analyse_herstel, use_cases
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht, AdviesSchrijver
 from aimm.application.aanbevelingsopdracht import start_in_dossier
 from aimm.application.eerste_analyse_contracts import (
+    GEEN_WIJZIGING,
     HERSTARTREDEN,
     EersteAnalyseOpdracht,
     EersteAnalyseStand,
@@ -87,10 +89,15 @@ def _alleen_tussenruns(runs: tuple[Run, ...], run_id: UUID | None) -> bool:
 
 
 def start_met_peildatum(
-    open_dossier: OpenDossier, effect_id: UUID, provider: str, horizon: Horizon = 5
+    open_dossier: OpenDossier,
+    effect_id: UUID,
+    provider: str,
+    horizon: Horizon = 5,
+    vertrekpunt_id: UUID | None = None,
 ) -> tuple[EersteAnalyseOpdracht, date]:
     """Start de opdracht met haar horizon en geef ook de peildatum van precies het gekozen
-    snapshot."""
+    snapshot. Met een `vertrekpunt_id` herziet de opdracht de aannames van die analyse, met
+    haar horizon."""
     with open_dossier() as dossier:
         security = dossier.securities.get_security(effect_id)
         snapshots = dossier.evidence.snapshots(security.company_id)
@@ -103,9 +110,18 @@ def start_met_peildatum(
         vorige = opslag.laatste(effect_id, lock=True)
         tussenrun_id = (
             vorige.run_id
-            if vorige and vorige.status == "mislukt" and vorige.reden == HERSTARTREDEN
+            if vertrekpunt_id is None
+            and vorige
+            and vorige.status == "mislukt"
+            and vorige.reden == HERSTARTREDEN
             else None
         )
+        if vertrekpunt_id is not None:
+            vertrekpunt = dossier.analytics.toon(vertrekpunt_id)
+            if vertrekpunt.effect_id != effect_id:
+                raise ValueError(f"Run {vertrekpunt_id} bestaat niet")
+            h = _waarde(vertrekpunt.aannames.get("h"))
+            horizon = h if h in (1, 2, 3, 5) else 5
         opdracht = EersteAnalyseOpdracht(
             effect_id,
             nieuwste.id,
@@ -121,7 +137,7 @@ def start_met_peildatum(
         # De upsert houdt hetzelfde rijslot als de afronding. Controleer pas daarna,
         # zodat een overlappende start geen inmiddels afgeronde analyse kan vervangen.
         runs = dossier.analytics.voor_effect(effect_id)
-        if runs and not _alleen_tussenruns(runs, tussenrun_id):
+        if vertrekpunt_id is None and runs and not _alleen_tussenruns(runs, tussenrun_id):
             raise ValueError("Dit aandeel heeft al een analyse")
         return opdracht, nieuwste.reference_date
 
@@ -175,16 +191,18 @@ def _dividendeenheden(inhoud: Document, nummer: int) -> list[str]:
     return fouten
 
 
-def _aannames(basis: Document, peildatum: str, horizon: int = 5) -> Document:
+def _aannames(basis: Document, peildatum: str, horizon: Json = 5) -> Document:
     # Behoud de getaltypen en laat de eenheidsvertaling alleen de kopie wijzigen.
     aannames = deepcopy(basis)
-    # De belegger koos de horizon (spec 36); `los_op` rekent met deze h.
-    aannames["h"] = horizon
+    # De belegger koos de horizon (spec 36), of het vertrekpunt; `los_op` rekent met deze h.
+    aannames["h"] = deepcopy(horizon)
     fouten = []
-    if aannames.get("p0") != {"snapshot": "slotkoers", "datum": peildatum}:
+    # Een herziening op een nieuwer snapshot neemt de gemotiveerde verwijzingen van
+    # `snapshotvariant` over; de verwijzing zelf blijft dezelfde.
+    if _waarde(aannames.get("p0")) != {"snapshot": "slotkoers", "datum": peildatum}:
         fouten.append("p0 vereist de slotkoers op de snapshotpeildatum")
-    opening = aannames.get("opening")
-    aandelen = opening.get("aandelen") if isinstance(opening, dict) else None
+    opening = _waarde(aannames.get("opening"))
+    aandelen = _waarde(opening.get("aandelen")) if isinstance(opening, dict) else None
     if not isinstance(aandelen, dict) or aandelen.get("snapshot") != "aandelen_uitstaand":
         fouten.append("opening.aandelen vereist een snapshotverwijzing naar aandelen_uitstaand")
     for veld in ("markt", "q", "houdgrens", "verliesbudget", "concentratiegrens"):
@@ -244,7 +262,7 @@ def _dividendschaal(
 
 
 def _afronden(
-    dossier: Dossier, opdracht: EersteAnalyseOpdracht, run_id: UUID | None
+    dossier: Dossier, opdracht: EersteAnalyseOpdracht, run_id: UUID | None, *, advies: bool = True
 ) -> Aanbevelingsopdracht | None:
     if dossier.eerste_analyses is None:
         raise ValueError("Opdrachtopslag ontbreekt")
@@ -258,7 +276,9 @@ def _afronden(
             run_id=run_id if run_id is not None else actief.run_id,
         )
     )
-    return start_in_dossier(dossier, run_id, opdracht.provider) if run_id is not None else None
+    if run_id is None or not advies:
+        return None
+    return start_in_dossier(dossier, run_id, opdracht.provider)
 
 
 def _kasbrugherstel(run: Run) -> str | None:
@@ -311,15 +331,19 @@ class _KasbrugContext:
         invoer, opgelost = _dividendschaal(aannames, snapshot, profiel)
         if self.feedback is None:
             self.vooraf = verklaring.get("reden") if isinstance(verklaring, dict) else None
-            return
-        if not _met_reden(verklaring) or _waarde(verklaring) is not True:
-            return
-        actueel = _kasbrugbasis(bereken_kasbrug(invoer, opgelost))
-        reden = cast(Document, verklaring)["reden"]
-        vorige_reden = vorige.get("reden") if isinstance(vorige, dict) else None
-        if reden not in (vorige_reden, self.vooraf) and actueel == _kasbrugbasis(self.feedback):
-            self.bevestigd = actueel, deepcopy(verklaring)
-        if self.bevestigd == (actueel, verklaring):
+        elif _met_reden(verklaring) and _waarde(verklaring) is True:
+            actueel = _kasbrugbasis(bereken_kasbrug(invoer, opgelost))
+            reden = cast(Document, verklaring)["reden"]
+            vorige_reden = vorige.get("reden") if isinstance(vorige, dict) else None
+            if reden not in (vorige_reden, self.vooraf) and actueel == _kasbrugbasis(self.feedback):
+                self.bevestigd = actueel, deepcopy(verklaring)
+        # Een bevestigde verklaring, ook die van het vertrekpunt, blijft alleen bij dezelfde
+        # berekening staan.
+        if (
+            self.bevestigd is not None
+            and self.bevestigd[1] == verklaring
+            and self.bevestigd[0] == _kasbrugbasis(bereken_kasbrug(invoer, opgelost))
+        ):
             aannames["kasbrugafwijking"] = verklaring
 
     def beoordeel(self, run: Run) -> str | None:
@@ -351,10 +375,33 @@ def _herstelreden(run: Run) -> str | None:
     return "\n".join(redenen) if redenen else None
 
 
+def _vertrekpunt(ouder: Run, snapshot: SnapshotInvoer) -> Document:
+    """De aannames van het vertrekpunt in de aannamevorm van de vraag: op een nieuwer snapshot
+    zoals `snapshotvariant`, zonder wat AIMM vult en met de dividendvloer per aandeel."""
+    basis = ouder.aannames if ouder.snapshot_id == snapshot.id else snapshotvariant(ouder, snapshot)
+    aannames = zonder_aanvulling(deepcopy(basis))
+    aannames.pop("h", None)
+    scenarios = aannames.get("scenarios")
+    for scenario in scenarios if isinstance(scenarios, list) else []:
+        inhoud = _waarde(scenario)
+        jaren = _waarde(inhoud.get("jaren")) if isinstance(inhoud, dict) else None
+        for item in jaren if isinstance(jaren, list) else []:
+            jaar = _waarde(item)
+            if isinstance(jaar, dict) and "dividendvloer" in jaar:
+                vloer = jaar["dividendvloer"]
+                jaar["dividendvloer"] = {
+                    "waarde": _waarde(vloer),
+                    "eenheid": "bedrag_per_aandeel",
+                    **({"reden": cast(Document, vloer)["reden"]} if _met_reden(vloer) else {}),
+                }
+    return aannames
+
+
 def _invoer(
-    open_dossier: OpenDossier, opdracht: EersteAnalyseOpdracht
-) -> tuple[Snapshot, Beslisprofiel, SnapshotInvoer, str, UUID]:
-    """Lees snapshot, profiel en passages in één transactie en stel de eerste vraag op."""
+    open_dossier: OpenDossier, opdracht: EersteAnalyseOpdracht, vertrekpunt_id: UUID | None
+) -> tuple[Snapshot, Beslisprofiel, SnapshotInvoer, str, UUID, Run | None]:
+    """Lees snapshot, profiel, passages en een eventueel vertrekpunt in één transactie en stel
+    de eerste vraag op."""
     with open_dossier() as dossier:
         security = dossier.securities.get_security(opdracht.effect_id)
         snapshot = dossier.evidence.snapshot(security.company_id, opdracht.snapshot_id)
@@ -379,14 +426,38 @@ def _invoer(
         snapshotwaarden = use_cases.snapshot_invoer(dossier, snapshot)
         passages = dossier.evidence.aanbevelingspassages(security.id, snapshot.reference_date)
         documenten = {str(d.id): d.filename for d in dossier.evidence.documents(security.id)}
+        ouder = None if vertrekpunt_id is None else dossier.analytics.toon(vertrekpunt_id)
     prompt = vraag(
-        snapshot, profiel, passages, documenten, snapshotwaarden, horizon=opdracht.horizon
+        snapshot,
+        profiel,
+        passages,
+        documenten,
+        snapshotwaarden,
+        horizon=opdracht.horizon,
+        vertrekpunt=None if ouder is None else _vertrekpunt(ouder, snapshotwaarden),
     )
-    return snapshot, profiel, snapshotwaarden, prompt, herkomst
+    return snapshot, profiel, snapshotwaarden, prompt, herkomst, ouder
+
+
+def _vertrekbasis(ouder: Run | None, horizon: Horizon) -> tuple[Json, _KasbrugContext]:
+    """Horizon en kasbrugcontext. Een herziening houdt de h van haar vertrekpunt en diens
+    bevestigde kasbrugverklaring, zolang de berekening dezelfde blijft."""
+    kasbrug = _KasbrugContext()
+    if ouder is None:
+        return horizon, kasbrug
+    verklaring = ouder.aannames.get("kasbrugafwijking")
+    toets = ouder.uitvoer.get("kasbrugtoets")
+    if verklaring is not None and isinstance(toets, dict):
+        kasbrug.bevestigd = _kasbrugbasis(toets), deepcopy(verklaring)
+    return ouder.aannames.get("h", horizon), kasbrug
 
 
 def _bewaar_run(
-    dossier: Dossier, opdracht: EersteAnalyseOpdracht, aannames: Document, herkomst: UUID
+    dossier: Dossier,
+    opdracht: EersteAnalyseOpdracht,
+    aannames: Document,
+    herkomst: UUID,
+    ouder_id: UUID | None,
 ) -> Run:
     opslag = dossier.eerste_analyses
     if opslag is None:
@@ -399,28 +470,35 @@ def _bewaar_run(
         aannames,
         effect_id=opdracht.effect_id,
         snapshot_id=opdracht.snapshot_id,
+        ouder_id=ouder_id,
         eerste_analyse_id=herkomst,
     )
-    if herkomst not in (made.run.eerste_analyse_id, made.run.id):
+    # Een herziening mag op een eerder bewaarde gelijke variant uitkomen.
+    if ouder_id is None and herkomst not in (made.run.eerste_analyse_id, made.run.id):
         raise ValueError("Dit aandeel heeft al een analyse")
     return made.run
 
 
-def uitvoer(
+def uitvoer(  # noqa: PLR0915 — de herstellus houdt pogingen, opslag en afronding samen
     open_dossier: OpenDossier,
     opdracht: EersteAnalyseOpdracht,
     schrijver: AdviesSchrijver,
+    vertrekpunt_id: UUID | None = None,
 ) -> Aanbevelingsopdracht | None:
-    """Bewaar bij gereed ook de aanbevelingsopdracht; de aanroeper voert haar daarna uit."""
+    """Bewaar bij gereed ook de aanbevelingsopdracht; de aanroeper voert haar daarna uit.
+    Met een `vertrekpunt_id` herziet de beurt diens aannames en wordt de run zijn variant;
+    houdt die volgens Analytics dezelfde invoer, dan is de opdracht gereed zonder nieuwe run."""
     versie, model = None, None
     laatste_tussenrun: Run | None = None
     stappen = Stappen(open_dossier, opdracht)
     stappen.begin("snapshot", 1, opdracht.gestart)
     try:
-        snapshot, profiel, snapshotwaarden, prompt, herkomst = _invoer(open_dossier, opdracht)
+        snapshot, profiel, snapshotwaarden, prompt, herkomst, ouder = _invoer(
+            open_dossier, opdracht, vertrekpunt_id
+        )
         stappen.volgende("klaar", "aannames", 1)
         basis: Document | None = None
-        kasbrug = _KasbrugContext()
+        horizon, kasbrug = _vertrekbasis(ouder, opdracht.horizon)
         for poging in range(3):
             schema = SCHEMA if basis is None else eerste_analyse_herstel.SCHEMA
             beurt = schrijver.read_json(schema, prompt)
@@ -436,12 +514,12 @@ def uitvoer(
                     if basis is None
                     else eerste_analyse_herstel.pas_toe(basis, beurt.output)
                 )
-                aannames = _aannames(basis, snapshot.reference_date.isoformat(), opdracht.horizon)
+                aannames = _aannames(basis, snapshot.reference_date.isoformat(), horizon)
                 kasbrug.voorbereiden(aannames, vorige_verklaring, snapshotwaarden, profiel)
                 with open_dossier() as dossier:
                     if dossier.eerste_analyses is None:
                         raise ValueError("Opdrachtopslag ontbreekt")
-                    run = _bewaar_run(dossier, opdracht, aannames, herkomst)
+                    run = _bewaar_run(dossier, opdracht, aannames, herkomst, vertrekpunt_id)
                     herstel = kasbrug.beoordeel(run)
                     stapreden = kasbrugreden(run) if herstel else None
                     bijgewerkt = replace(opdracht, cli_versie=versie, model=model)
@@ -462,6 +540,18 @@ def uitvoer(
                     raise ValueError(herstel)
                 stappen.einde("klaar" if aanbeveling is not None else "mislukt")
                 return aanbeveling
+            except IdentiekeVariantError:
+                # Resultaat 3: Analytics bewaarde niets; de getoonde analyse blijft staan,
+                # zonder nieuw advies.
+                with open_dossier() as dossier:
+                    _afronden(
+                        dossier,
+                        replace(opdracht, reden=GEEN_WIJZIGING, cli_versie=versie, model=model),
+                        vertrekpunt_id,
+                        advies=False,
+                    )
+                stappen.einde("klaar")
+                return None
             except ValueError as error:
                 if poging == 2:
                     raise

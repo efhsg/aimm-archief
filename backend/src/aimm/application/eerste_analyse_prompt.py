@@ -7,9 +7,14 @@ from uuid import UUID
 from pydantic import TypeAdapter
 
 from aimm.analytics.contracts import Invoer
-from aimm.analytics.run_contracts import Beslisprofiel, RapportAanvullingen, SnapshotInvoer
+from aimm.analytics.run_contracts import (
+    Beslisprofiel,
+    Document,
+    RapportAanvullingen,
+    SnapshotInvoer,
+)
 from aimm.analytics.run_output import historische_waardering
-from aimm.analytics.runs import JAARVELDEN, basislijn, ev_posten_ontbreken, ttm_kolom
+from aimm.analytics.runs import JAARVELDEN, basislijn, ev_posten_ontbreken, json_tekst, ttm_kolom
 from aimm.application.prompts import prompt
 from aimm.evidence.contracts import DocumentPassage, Snapshot
 
@@ -116,31 +121,34 @@ def vraag(  # noqa: PLR0913 — horizon is de keuze van de belegger (spec 36)
     snapshotinvoer: SnapshotInvoer,
     *,
     horizon: int = 5,
+    vertrekpunt: Document | None = None,
 ) -> str:
-    """De aannamebeurt: `prompts/aanname.md` met de invoer als JSON."""
+    """De aannamebeurt: `prompts/aanname.md` met de invoer als JSON. Met een `vertrekpunt`
+    volgt `prompts/herzien.md` en staat dat aannamebestand als `vertrekpunt` in de invoer."""
     ev_ebitda = not ev_posten_ontbreken(snapshotinvoer)
-    return (
-        prompt("aanname").tekst
-        + "\n"
-        + json.dumps(
-            {
-                "snapshot": asdict(snapshot),
-                "boekjaarhistorie": snapshotinvoer.historie,
-                **ttm_kolom(snapshotinvoer),
-                **(
-                    {"historische_waardering": historische_waardering(snapshotinvoer.historie)}
-                    if ev_ebitda
-                    else {}
-                ),
-                "basislijn": basislijn(snapshotinvoer),
-                "beslisprofiel": asdict(profiel),
-                "horizon": horizon,
-                "aannamevorm": aannamevorm(ev_ebitda=ev_ebitda),
-                "eenheden": EENHEDEN,
-                "documenten": documenten,
-                "passages": [{**asdict(p), "extractierevisie": str(r)} for p, r in passages],
-            },
-            default=str,
-            ensure_ascii=False,
-        )
+    invoer = json.dumps(
+        {
+            "snapshot": asdict(snapshot),
+            "boekjaarhistorie": snapshotinvoer.historie,
+            **ttm_kolom(snapshotinvoer),
+            **(
+                {"historische_waardering": historische_waardering(snapshotinvoer.historie)}
+                if ev_ebitda
+                else {}
+            ),
+            "basislijn": basislijn(snapshotinvoer),
+            "beslisprofiel": asdict(profiel),
+            "horizon": horizon,
+            "aannamevorm": aannamevorm(ev_ebitda=ev_ebitda),
+            "eenheden": EENHEDEN,
+            "documenten": documenten,
+            "passages": [{**asdict(p), "extractierevisie": str(r)} for p, r in passages],
+        },
+        default=str,
+        ensure_ascii=False,
     )
+    if vertrekpunt is None:
+        return prompt("aanname").tekst + "\n" + invoer
+    # Getallen blijven exacte JSON-getallen, zodat een overgenomen waarde gelijk blijft.
+    invoer = invoer[:-1] + ', "vertrekpunt": ' + json_tekst(vertrekpunt, behoud_schaal=True) + "}"
+    return prompt("aanname").tekst + "\n" + prompt("herzien").tekst + "\n" + invoer

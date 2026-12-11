@@ -2534,8 +2534,13 @@ button.link-quiet:hover {
   gap: var(--s2);
 }
 
-.analysis-actions > .status-line {
+.analysis-actions > .status-line,
+.analysis-actions > .muted {
   flex-basis: 100%;
+}
+
+.analysis-actions > .muted {
+  margin: 0;
 }
 
 .analysis-notice {
