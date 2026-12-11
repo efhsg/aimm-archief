@@ -21,25 +21,27 @@ ziet steeds één gebrek; met drie of meer weglatingen mislukt de analyse altijd
 1. **Alle vormfouten samen.** `rekeninvoer` loopt het hele bestand door en meldt elk ontbrekend veld, elk veld dat geen
    invoerveld is en elke ongeldige waarde, met haar pad, in één `ValueError`, één fout per regel en in de volgorde van
    het bestand. Bij een verkeerd type stopt de controle op dat pad. Een alternatief zonder volledige vorm blijft één fout.
-   Zonder fouten verandert niets. *In de voortgang van een eerste analyse noemt een bijstelbeurt alle gebreken
-   van die controle, en de herstelbeurt krijgt ze samen als `weigeringen`.*
+   Zonder fouten verandert niets. *Tijdens een lopende bijstelbeurt noemt de bestaande voortgang van een eerste analyse
+   alle gebreken van die controle, en de herstelbeurt krijgt ze samen als `weigeringen`.*
 
 ## Buiten deze opdracht
 
 De andere controles in `los_op` en `_vul_in`, die hun eigen volgorde houden; de prompt (welke velden het model zelf
-levert); het aantal beurten; een JSON-schema voor de modeluitvoer.
+levert); het aantal beurten; een JSON-schema voor de modeluitvoer; een voortgangsweergave voor afgeronde analyses (de
+voortgang bestaat alleen tijdens de uitvoering); de proefopzet van het live-script.
 
 ## Meetbare acceptatie
 
 - Per regel één normaal en één faalgeval: een aannamebestand zonder `capexratio` en `ebitmarge` in twee scenariojaren
   en met één onbekend veld in een van die jaren geeft één fout die elk van die paden noemt. Een geldig bestand geeft
   dezelfde `Invoer` als nu.
-- De bestaande tests van analyses, varianten en herzieningen slagen ongewijzigd.
+- De bestaande tests van analyses, varianten en herzieningen slagen ongewijzigd, waaronder die waarin de herstelbeurt
+  de vormfout als `weigeringen` krijgt (`backend/tests/test_eerste_analyse.py`).
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
 
 ## Beoordeelbare acceptatie
 
-Erwin ziet een eerste analyse die klaar is, en bij een bijstelbeurt in de voortgang de volledige lijst gebreken.
+Erwin ziet een eerste analyse die klaar is.
 
 ## Beschermde invarianten
 
@@ -49,4 +51,5 @@ Erwin ziet een eerste analyse die klaar is, en bij een bijstelbeurt in de voortg
 ## Acceptatietest eigenaar
 
 `sh scripts/verify-kwartaalopening-uit-kwartaalbericht-live.sh --acceptatie`. Erwin opent de eerste analyse van ASML
-uit het log en ziet een afgeronde analyse; had ze bijstelbeurten, dan noemt de voortgang per beurt alle gebreken.
+uit het log en ziet een afgeronde analyse. De voortgang tijdens een bijstelbeurt is in deze proef niet te zien, want de
+analyse loopt af voordat de webcontainer start; de meetbare acceptatie dekt die.

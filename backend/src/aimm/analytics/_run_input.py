@@ -136,18 +136,26 @@ def _object(soort: type, waarde: Json, pad: str) -> object:
         return Datum(jaar=dag.year, maand=dag.month, dag=dag.day)
     if not isinstance(waarde, dict):
         raise ValueError(f"{pad or 'aannamebestand'} vereist een object")
-    verwachte_velden = fields(soort)
-    extra = waarde.keys() - {veld.name for veld in verwachte_velden}
-    if extra:
-        raise ValueError(f"{veldpad(pad, min(extra))} is geen invoerveld")
+    # Spec eerste-analyse-alle-weigeringen: alle vormfouten samen, in de volgorde van het bestand.
+    velden = {veld.name: veld for veld in fields(soort)}
+    fouten: list[str] = []
     argumenten = {}
-    for veld in verwachte_velden:
-        sleutel = veldpad(pad, veld.name)
-        if veld.name not in waarde:
-            if veld.default is not MISSING:
-                continue
-            raise ValueError(f"{sleutel} ontbreekt")
-        argumenten[veld.name] = _lees(veld.type, waarde[veld.name], sleutel)
+    for naam, item in waarde.items():
+        sleutel = veldpad(pad, naam)
+        if naam not in velden:
+            fouten.append(f"{sleutel} is geen invoerveld")
+            continue
+        try:
+            argumenten[naam] = _lees(velden[naam].type, item, sleutel)
+        except ValueError as error:
+            fouten.extend(str(error).splitlines())
+    fouten.extend(
+        f"{veldpad(pad, naam)} ontbreekt"
+        for naam, veld in velden.items()
+        if naam not in waarde and veld.default is MISSING
+    )
+    if fouten:
+        raise ValueError("\n".join(fouten))
     if soort is Datum:
         try:
             date(
@@ -187,9 +195,15 @@ def _lees(soort: object, waarde: Json, pad: str) -> object:  # noqa: PLR0911
         return _alternatief(get_args(soort), waarde, pad)
     if get_origin(soort) is tuple and isinstance(waarde, list):
         item_type = get_args(soort)[0]
-        return tuple(
-            _lees(item_type, item, lijstpad(pad, i, item)) for i, item in enumerate(waarde)
-        )
+        items, fouten = [], []
+        for i, item in enumerate(waarde):
+            try:
+                items.append(_lees(item_type, item, lijstpad(pad, i, item)))
+            except ValueError as error:
+                fouten.extend(str(error).splitlines())
+        if fouten:
+            raise ValueError("\n".join(fouten))
+        return tuple(items)
     if get_origin(soort) is Literal and waarde in get_args(soort):
         return waarde
     if soort in (bool, int, str) and type(waarde) is soort:

@@ -1067,6 +1067,28 @@ def test_aannamebestand_leest_beide_multipleverkoopvormen(aanname: Verkoopaannam
     assert rekeninvoer(document_van(invoer)) == invoer
 
 
+def test_aannamebestand_meldt_alle_vormfouten_samen() -> None:
+    """Spec eerste-analyse-alle-weigeringen: één fout met elk gebrek, in bestandsvolgorde."""
+    invoer = _invoer()
+    assert rekeninvoer(document_van(invoer)) == invoer
+    document = document_van(invoer)
+    scenarios = cast(list[dict[str, Json]], document["scenarios"])
+    for scenario in scenarios[:2]:
+        jaar = cast(list[dict[str, Json]], scenario["jaren"])[0]
+        del jaar["capexratio"], jaar["ebitmarge"]
+    cast(list[dict[str, Json]], scenarios[1]["jaren"])[0]["onbekend"] = 1
+    rollen = [scenario["rol"] for scenario in scenarios[:2]]
+    with pytest.raises(ValueError) as fout:
+        rekeninvoer(document)
+    assert str(fout.value).splitlines() == [
+        f"scenarios[{rollen[0]}].jaren[1].ebitmarge ontbreekt",
+        f"scenarios[{rollen[0]}].jaren[1].capexratio ontbreekt",
+        f"scenarios[{rollen[1]}].jaren[1].onbekend is geen invoerveld",
+        f"scenarios[{rollen[1]}].jaren[1].ebitmarge ontbreekt",
+        f"scenarios[{rollen[1]}].jaren[1].capexratio ontbreekt",
+    ]
+
+
 def test_kasstroom_uit_modeltoestand_en_leaseaflossing_met_omzet() -> None:
     jaar = replace(
         JAAR,
