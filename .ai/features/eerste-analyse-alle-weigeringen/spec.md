@@ -21,13 +21,14 @@ ziet steeds één gebrek; met drie of meer weglatingen mislukt de analyse altijd
 1. **Alle vormfouten samen.** `rekeninvoer` loopt het hele bestand door en meldt elk ontbrekend veld, elk veld dat geen
    invoerveld is en elke ongeldige waarde, met haar pad, in één `ValueError`, één fout per regel en in de volgorde van
    het bestand. Bij een verkeerd type stopt de controle op dat pad. Een alternatief zonder volledige vorm blijft één fout.
-   Zonder fouten verandert niets. *In de voortgang van een eerste analyse noemt een bijstelbeurt alle gebreken
-   van die controle, en de herstelbeurt krijgt ze samen als `weigeringen`.*
+   Zonder fouten verandert niets. *Tijdens een lopende bijstelbeurt noemt de bestaande voortgang van een eerste analyse
+   alle gebreken van die controle, en de herstelbeurt krijgt ze samen als `weigeringen`.*
 
 ## Buiten deze opdracht
 
 De andere controles in `los_op` en `_vul_in`, die hun eigen volgorde houden; de prompt (welke velden het model zelf
-levert); het aantal beurten; een JSON-schema voor de modeluitvoer.
+levert); het aantal beurten; een JSON-schema voor de modeluitvoer; een voortgangsweergave voor afgeronde analyses (de
+voortgang bestaat alleen tijdens de uitvoering).
 
 ## Meetbare acceptatie
 
@@ -39,7 +40,7 @@ levert); het aantal beurten; een JSON-schema voor de modeluitvoer.
 
 ## Beoordeelbare acceptatie
 
-Erwin ziet een eerste analyse die klaar is, en bij een bijstelbeurt in de voortgang de volledige lijst gebreken.
+Erwin ziet een eerste analyse die klaar is, en tijdens een bijstelbeurt in de voortgang de volledige lijst gebreken.
 
 ## Beschermde invarianten
 
@@ -49,4 +50,5 @@ Erwin ziet een eerste analyse die klaar is, en bij een bijstelbeurt in de voortg
 ## Acceptatietest eigenaar
 
 `sh scripts/verify-kwartaalopening-uit-kwartaalbericht-live.sh --acceptatie`. Erwin opent de eerste analyse van ASML
-uit het log en ziet een afgeronde analyse; had ze bijstelbeurten, dan noemt de voortgang per beurt alle gebreken.
+uit het log en ziet een afgeronde analyse; komt er tijdens de uitvoering een bijstelbeurt, dan noemt de voortgang bij
+die beurt alle gebreken van de controle.
