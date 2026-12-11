@@ -5,7 +5,7 @@ oplossen, ongeacht hoeveel velden het in de eerste beurt weglaat. De vormcontrol
 alle ontbrekende, overbodige en ongeldige velden van het aannamebestand tegelijk, in plaats van alleen het eerste. Zo
 wordt de uitkomst niet langer bepaald door het toevallige aantal weglatingen, en blijven de drie beurten genoeg.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en [testing.md](../../../../.claude/rules/testing.md).
 De bestaande herstellus (`application/eerste_analyse.py:565`, drie beurten, `prompts/herstel.md`) en de bestaande
 vormcontrole `rekeninvoer` met `_object`, `_lees` en `_alternatief` (`analytics/_run_input.py:130-235`). Geen nieuwe
 beurt, prompt of controle.
