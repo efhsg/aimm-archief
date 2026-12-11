@@ -488,11 +488,15 @@ def _vul_opening_in(
         regel = CONTRACTREGEL
     if leeg("werkkapitaal") and werkkapitaal is not None:
         # Eén afgeleide waarde; per bron (soort en levering of filing) de vindplaatsen.
-        bronnen: dict[tuple[Json, Json], list[str]] = {}
+        # Per bron en balansmoment: een post uit de jaarbalans houdt haar eigen datum.
+        bronnen: dict[tuple[Json, Json, str | None], list[str]] = {}
         for post in posten:
+            moment = dag
+            if post is not None and post.handelsdatum not in (None, start.datum):
+                moment = str(post.handelsdatum)
             for bron in cast(list[Document], post.herkomst.get("bronnen") or [] if post else []):
-                plek = bronnen.setdefault((bron.get("bron"), bron.get("oorsprong")), [])
-                plek.append(str(bron.get("vindplaats")))
+                sleutel = (bron.get("bron"), bron.get("oorsprong"), moment)
+                bronnen.setdefault(sleutel, []).append(str(bron.get("vindplaats")))
         afgeleid: Document = {
             "verwijzing": {"regel": regel, "datum": dag},
             "eenheid": "bedrag",
@@ -504,11 +508,19 @@ def _vul_opening_in(
                     "oorsprong": o,
                     "vindplaats": "; ".join(v),
                     "waarde": werkkapitaal,
-                    "datum": dag,
+                    "datum": d,
                 }
-                for (b, o), v in bronnen.items()
+                for (b, o, d), v in bronnen.items()
             ],
         }
+        if jaarposten := start.uit_jaarbalans():
+            afgeleid["voorbehoud"] = (
+                "; ".join(
+                    f"{begrip.replace('_', ' ')} per {moment:%d-%m-%Y} uit de jaarbalans"
+                    for begrip, moment in jaarposten.items()
+                )
+                + "; geen kwartaalwaarde bij EODHD of in het kwartaalbericht"
+            )
         bewaar("werkkapitaal", werkkapitaal, afgeleid)
     elif opening.get("werkkapitaal") == OPENINGSVERWIJZING:
         # Zonder volledig werkkapitaal op de openingsdatum ontbreekt de post, zoals een

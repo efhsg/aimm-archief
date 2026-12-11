@@ -4,14 +4,19 @@
 # slotkoersen); Claude leest met CLAUDE_CODE_OAUTH_TOKEN uit de omgeving (het token gaat alleen naar de api).
 #
 # 1. Maakt ASML aan (EODHD ASML.AS) en importeert fundamentals en slotkoersen. Levert EODHD
-#    `accountsPayable` per 2026-09-30, dan stopt de proef met de bronafwijking.
+#    `accountsPayable` per 2026-09-30 inmiddels, dan meldt het log de bronwijziging en slaat de
+#    proef het kwartaalbericht over.
 # 2. Voegt via de URL-route de ASML Financial Statements US GAAP Q3 2026 (EX-99.3 bij de 6-K
 #    van 14 oktober 2026, sec.gov) toe en laat de cijferrun het als kwartaalbericht lezen. Het
 #    log noemt de vraag naar schulden aan leveranciers per kwartaaleinde en per vraag het
 #    antwoord van de lezer (aantal voorstellen en reden).
 # 3. Maakt een snapshot op vandaag. Met een documentwaarde noemt het log die met citaat, de
 #    opening op 2026-09-30, de TTM-omzet en een latere slotkoers. Zonder documentwaarde logt de
-#    proef de BRONBEPERKING en eist ze dat het snapshot op 2025-12-31 blijft openen.
+#    proef de BRONBEPERKING en opent het snapshot toch op 2026-09-30 (werkkapitaalpost-uit-
+#    jaarbalans): kas 8.030,9 mln van de EODHD-kwartaalbalans en schulden aan leveranciers
+#    3.521,8 mln per 2025-12-31 uit de jaarbalans (elk 0,5%), met TTM-omzet.
+# 4. Start een eerste analyse op dat snapshot (route van `eersteanalyse` in de Ahold-keten,
+#    echt model) en logt de opening, de herkomst van het werkkapitaal en de link.
 # Met --acceptatie blijft de omgeving draaien voor de eigenaar: ASML → Analyses.
 #
 # Gebruik:
@@ -160,35 +165,68 @@ if modus == "snapshot":
     made = call(base + "/snapshots", {"reference_date": dag})
     snapshot = call(base + "/snapshots/" + made["id"])
     print("SNAPSHOT", snapshot["id"], "peildatum", dag, flush=True)
+    posten = ("liquide_middelen", "bruto_schuld_totaal", "voorraden", "handelsvorderingen",
+              "schulden_aan_leveranciers")
+    eindes = [v["on_date"] for v in snapshot["values"]
+              if v["concept"] == "liquide_middelen" and v["period"] is None and v["on_date"] < dag]
+    jaareinde = max(eindes) if eindes else None
+    # Per post op de peildatum haar balansmoment: het kwartaal, of bij een werkkapitaalpost uit
+    # de jaarbalans het boekjaareinde.
+    moment = {}
     for v in snapshot["values"]:
         if v["concept"] == "slotkoers":
             print("SLOTKOERS", v["sources"][0]["on_date"], v["value"], v["currency"], flush=True)
         if v["on_date"] != dag or v["period"] is not None:
             continue
         datums = {s["on_date"] for s in v["sources"]}
-        if datums != {KWARTAAL}:
+        if len(datums) != 1 or datums.pop() not in (KWARTAAL, jaareinde):
             continue
+        moment[v["concept"]] = v["sources"][0]["on_date"]
         for s in v["sources"]:
             citaat = " ".join((s.get("quote") or "").split())
-            print("OPENING", KWARTAAL, v["concept"], v["value"], v["currency"], "bron", s["source"],
-                  s["source_path"], "· CITAAT " + citaat if s["source"] == "document" else "",
-                  flush=True)
-    # De openingsdatum zoals de analyse haar leest: vijf posten met één kwartaaldatum, anders
-    # het laatste boekjaareinde vóór de peildatum.
-    posten = ("liquide_middelen", "bruto_schuld_totaal", "voorraden", "handelsvorderingen",
-              "schulden_aan_leveranciers")
-    kwartaal = {v["concept"] for v in snapshot["values"]
-                if v["concept"] in posten and v["on_date"] == dag and v["period"] is None
-                and {s["on_date"] for s in v["sources"]} == {KWARTAAL}}
-    if kwartaal == set(posten):
+            print("OPENING", s["on_date"], v["concept"], v["value"], v["currency"], "bron",
+                  s["source"], s["source_path"],
+                  "· CITAAT " + citaat if s["source"] == "document" else "", flush=True)
+    # De openingsdatum zoals de analyse haar leest: kas en schuld per kwartaal, de
+    # werkkapitaalposten per kwartaal of uit de jaarbalans; anders het laatste boekjaareinde.
+    if (set(moment) >= set(posten) and moment["liquide_middelen"] == KWARTAAL
+            and moment["bruto_schuld_totaal"] == KWARTAAL):
         print("OPENINGSDATUM", KWARTAAL, "kwartaal", flush=True)
     else:
-        eindes = [v["on_date"] for v in snapshot["values"]
-                  if v["concept"] == "liquide_middelen" and v["period"] is None and v["on_date"] < dag]
-        print("OPENINGSDATUM", max(eindes) if eindes else "-", "boekjaareinde", flush=True)
+        print("OPENINGSDATUM", jaareinde or "-", "boekjaareinde", flush=True)
         for c in snapshot["completeness"]:
             if c["concept"] == "schulden_aan_leveranciers" and c["on_date"] == dag:
                 print("OPENINGSREDEN", "; ".join(c.get("reasons") or []) or "-", flush=True)
+    runtime.dispose()
+    sys.exit()
+
+if modus == "analyse":
+    # Route van de stap `eersteanalyse` in verify-ahold-keten-live.sh: het nieuwste snapshot,
+    # nog geen analyse; dan de eerste analyse zoals de knop in de browser haar start.
+    stand = call(base + "/eerste-analyse")
+    assert stand["snapshot_id"] == args[1] and not call(base + "/analyses"), stand
+    start = call(base + "/eerste-analyse", {"horizon": 5})
+    einde = time.monotonic() + 3600
+    while time.monotonic() < einde:
+        opdracht = call(base + "/eerste-analyse")["opdracht"]
+        if opdracht["id"] == start["id"] and opdracht["status"] != "bezig":
+            break
+        time.sleep(15)
+    else:
+        sys.exit("de eerste analyse duurde langer dan een uur")
+    print("EERSTE ANALYSE", opdracht["status"], opdracht["reden"], "run", opdracht["run_id"],
+          flush=True)
+    assert opdracht["status"] == "gereed" and opdracht["run_id"], opdracht
+    with runtime.dossier() as dossier:
+        run = dossier.analytics.toon(UUID(opdracht["run_id"]))
+    opgelost = run.opgeloste_invoer
+    assert str(run.snapshot_id) == args[1], run.snapshot_id
+    start = opgelost["openingsdatum"]
+    print("RUN-OPENING", start["datum"], start["soort"], flush=True)
+    herkomst = opgelost["herkomst"].get("opening.werkkapitaal") or {}
+    print("WERKKAPITAAL", opgelost["waarden"]["opening"].get("werkkapitaal"),
+          "· VOORBEHOUD", herkomst.get("voorbehoud") or "-", flush=True)
+    print("ANALYSE", opdracht["run_id"], flush=True)
     runtime.dispose()
 PYTHON
 proef() { dc exec -T api python - "$@" <"$scratch/proef.py"; }
@@ -228,10 +266,19 @@ must dc exec -T db sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$PO
     WHERE provider = 'eodhd' AND provider_code = 'ASML.AS' AND dataset = 'fundamentals'
     ORDER BY fetched_at DESC LIMIT 1"
 expect "BALANS 2026-09-30"
+bronwijziging=
 if ! grep -qE 'accountsPayable=(null|NA|N/A|None)? ' "$out"; then
-    fail "BRONAFWIJKING: EODHD levert accountsPayable per 2026-09-30; de proef stopt"
+    bronwijziging=1
+    say "BRONWIJZIGING: EODHD levert accountsPayable per 2026-09-30 inmiddels; de terugval op de jaarbalans is niet meer nodig en de proef slaat het kwartaalbericht over"
 fi
 
+# Ligt bedrag $1 binnen 0,5% van $2?
+binnen() { awk -v w="$1" -v r="$2" 'BEGIN { d = w - r; if (d < 0) d = -d; exit !(d <= r * 0.005) }'; }
+# Het bedrag van regel "OPENING <datum> <begrip> <waarde> EUR ..." uit het laatste log.
+bedrag() { awk -v d="$1" -v b="$2" '$1 == "OPENING" && $2 == d && $3 == b && $5 == "EUR" {print $4; exit}' "$out"; }
+
+gevonden=
+if [ -z "$bronwijziging" ]; then
 begin "EX-99.3 (Financial Statements US GAAP Q3 2026) in de 6-K van 14 oktober 2026"
 must proef exhibit "$filing" "$filing_index"
 exhibit=$(sed -n 's/^EXHIBIT \(https:[^ ]*\)$/\1/p' "$out")
@@ -246,8 +293,8 @@ expect_regex '^LEZER schulden_aan_leveranciers [0-9]{4}-Q3 voorstellen [0-9]+ .*
 if grep -qE '^BEVESTIGING schulden_aan_leveranciers [0-9]{4}-Q3 2026-09-30 [0-9.]+ EUR .*CITAAT .+' "$out"; then
     gevonden=1
 else
-    gevonden=
-    say "BRONBEPERKING: het kwartaalbericht levert geen documentwaarde voor schulden_aan_leveranciers per 2026-09-30; het snapshot hoort op 2025-12-31 te blijven openen"
+    say "BRONBEPERKING: het kwartaalbericht levert geen documentwaarde voor schulden_aan_leveranciers per 2026-09-30; de opening neemt die post uit de jaarbalans per 2025-12-31"
+fi
 fi
 
 if [ -n "$gevonden" ]; then
@@ -263,14 +310,36 @@ if [ -n "$gevonden" ]; then
     expect_regex '^SLOTKOERS (2026-(1[0-2])-[0-9]{2}|202[7-9]-[0-9]{2}-[0-9]{2}) [0-9.]+ EUR$'
     uitkomst="ASML opent op 2026-09-30 met schulden aan leveranciers uit het kwartaalbericht en TTM-omzet"
 else
-    begin "Nieuw snapshot zonder documentwaarde: opening blijft op 2025-12-31"
+    begin "Nieuw snapshot zonder documentwaarde: opening op 2026-09-30, leveranciers uit de jaarbalans"
     must proef snapshot "$security_id"
-    expect "OPENINGSDATUM 2025-12-31 boekjaareinde"
-    expect_not "OPENINGSDATUM 2026-09-30"
-    uitkomst="de cijferrun vroeg schulden aan leveranciers per 2026-09-30, het kwartaalbericht noemt die post niet (bronbeperking) en het ASML-snapshot opent op 2025-12-31"
+    expect "OPENINGSDATUM 2026-09-30 kwartaal"
+    expect_regex '^OPENING 2026-09-30 netto_omzet [0-9.]+ EUR bron eodhd '
+    kas=$(bedrag 2026-09-30 liquide_middelen)
+    [ -n "$kas" ] && binnen "$kas" 8030900000 \
+        || fail "kas per 2026-09-30 is '$kas', verwacht 8.030,9 mln (EODHD-kwartaalbalans, 0,5%)"
+    expect_regex '^OPENING 2026-09-30 bruto_schuld_totaal [0-9.-]+ EUR bron '
+    if [ -n "$bronwijziging" ]; then
+        uitkomst="EODHD levert de schulden aan leveranciers per 2026-09-30 inmiddels (bronwijziging) en ASML opent op 2026-09-30 met TTM-omzet"
+    else
+        leveranciers=$(bedrag 2025-12-31 schulden_aan_leveranciers)
+        [ -n "$leveranciers" ] && binnen "$leveranciers" 3521800000 \
+            || fail "schulden aan leveranciers per 2025-12-31 is '$leveranciers', verwacht 3.521,8 mln (jaarbalans, 0,5%)"
+        uitkomst="het kwartaalbericht noemt de schulden aan leveranciers niet (bronbeperking); ASML opent op 2026-09-30 met kas $kas, schulden aan leveranciers $leveranciers per 2025-12-31 uit de jaarbalans en TTM-omzet"
+    fi
 fi
+expect_regex '^SLOTKOERS (2026-(1[0-2])-[0-9]{2}|202[7-9]-[0-9]{2}-[0-9]{2}) [0-9.]+ EUR$'
 snapshot_id=$(sed -n 's/^SNAPSHOT \([0-9a-f-]\{36\}\) .*/\1/p' "$out")
 [ -n "$snapshot_id" ] || fail "geen snapshot-ID"
+
+begin "Eerste analyse op dat snapshot (echt model)"
+must proef analyse "$security_id" "$snapshot_id"
+expect "RUN-OPENING 2026-09-30 kwartaal"
+if [ -z "$gevonden" ] && [ -z "$bronwijziging" ]; then
+    expect_regex '^WERKKAPITAAL .* VOORBEHOUD schulden aan leveranciers per 31-12-2025 uit de jaarbalans'
+fi
+analyse_id=$(sed -n 's/^ANALYSE \([0-9a-f-]\{36\}\)$/\1/p' "$out")
+[ -n "$analyse_id" ] || fail "geen analyse-ID"
+say "Analyse: $origin/aandelen/$security_id#analyse/$analyse_id"
 
 begin "Token nergens in log of containerlogs"
 dc logs --no-color api db >"$out" 2>&1 || fail_without_logs "containerlogs niet leesbaar"

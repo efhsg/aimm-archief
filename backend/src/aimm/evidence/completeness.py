@@ -1520,6 +1520,7 @@ def opening_values(  # noqa: PLR0913 — de invoer blijft expliciet
     currency: str | None = None,
     *,
     manual: Iterable[ManualObservation] = (),
+    year_values: Iterable[SnapshotValue] = (),
 ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
     """De openingsdatum (spec 33): de nieuwste EODHD-kwartaalsleutel meer dan 31 dagen na het
     laatste boekjaareinde en uiterlijk op de peildatum; een eerdere sleutel (de Q4-sleutel
@@ -1531,7 +1532,10 @@ def opening_values(  # noqa: PLR0913 — de invoer blijft expliciet
     vult een actieve documentwaarde (`manual`) een ontbrekende post aan als haar stand hooguit
     `Q4_MARGE` van de kwartaalsleutel ligt (kwartaalopening-uit-kwartaalbericht): bron
     `document`, met de kwartaalsleutel als datum, zodat de vijf posten één datum delen.
-    Anders geen waarden en per begrip een uitspraak `ontbrekend` met de oorzaak: de analyse
+    Ontbreekt daarna nog een werkkapitaalpost terwijl kas en bruto schuld er zijn, dan neemt de
+    opening de eenduidige snapshotwaarde van die post op het boekjaareinde uit `year_values`
+    (werkkapitaalpost-uit-jaarbalans): op de peildatum, met het boekjaareinde als datum in elke
+    bron. Anders geen waarden en per begrip een uitspraak `ontbrekend` met de oorzaak: de analyse
     opent dan op het boekjaareinde. Zonder boekjaar vóór de peildatum, of met de peildatum op
     een boekjaareinde, niets.
 
@@ -1548,6 +1552,12 @@ def opening_values(  # noqa: PLR0913 — de invoer blijft expliciet
             document = _opening_document(manual, concept, key, reference_date, currency)
             if document is not None:
                 found[concept] = document
+                del invalid[concept]
+    if invalid and not invalid.keys() & set(OPENING_CONCEPTS[:2]):
+        for concept in tuple(invalid):
+            fallback = _opening_year_value(year_values, concept, reference_date, calendar)
+            if fallback is not None:
+                found[concept] = fallback
                 del invalid[concept]
     if not invalid:
         return tuple(
@@ -1687,6 +1697,39 @@ def _opening_document(
     return None
 
 
+def _opening_year_value(
+    year_values: Iterable[SnapshotValue],
+    concept: str,
+    reference_date: date,
+    calendar: Iterable[FiscalPeriod],
+) -> SnapshotValue | None:
+    """De werkkapitaalpost van het laatste boekjaareinde die een opening daar zou gebruiken:
+    één bedrag op die datum, als bevestigde waarde op de peildatum met het boekjaareinde als
+    datum in elke bron, zodat de analyse haar als jaarwaarde herkent. None zonder eenduidige
+    waarde of voor kas en schuld."""
+    if concept not in OPENING_CONCEPTS[2:]:
+        return None
+    year_end = max(p.end for p in calendar if p.kind == "boekjaar" and p.end <= reference_date)
+    items = [
+        v
+        for v in year_values
+        if v.concept == concept
+        and v.period is None
+        and v.on_date == year_end
+        and v.unit == "bedrag"
+    ]
+    if len(items) != 1:
+        return None
+    return replace(
+        items[0],
+        on_date=reference_date,
+        origin="bevestigd",
+        sources=tuple(replace(s, on_date=year_end) for s in items[0].sources),
+        choice_id=None,
+        choice_reason=None,
+    )
+
+
 def _opening_value_problem(
     row: FinancialObservation,
     reference_date: date,
@@ -1785,12 +1828,13 @@ def ttm_values(
     currency: str | None,
 ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
     """Vier EODHD-kwartalen per stroom op de peildatum; de jaarsomtoets bewijst de kwartalen."""
-    balance = next((s for v in opening for s in v.sources if s.source == "eodhd"), None)
-    if balance is None:
+    # De nieuwste EODHD-bron: een werkkapitaalpost uit de jaarbalans draagt het boekjaareinde.
+    dated = [
+        (s.on_date, s) for v in opening for s in v.sources if s.source == "eodhd" and s.on_date
+    ]
+    if not dated:
         return (), ()
-    key = balance.on_date
-    if key is None:
-        return (), ()
+    key, balance = max(dated, key=lambda pair: pair[0])
     year = max(
         (p for p in calendar if p.kind == "boekjaar" and p.end < key),
         key=lambda p: p.end,

@@ -49,6 +49,17 @@ class Openingsdatum:
     posten: dict[str, SnapshotGetal]
     reden: str | None  # bij elke opening op een bekend boekjaareinde
 
+    def uit_jaarbalans(self) -> dict[str, date]:
+        """De werkkapitaalposten van een kwartaalopening die van een eerder balansmoment (het
+        boekjaareinde) komen, met die datum."""
+        return {
+            begrip: item.handelsdatum
+            for begrip, item in self.posten.items()
+            if self.soort == "kwartaal"
+            and item.handelsdatum is not None
+            and item.handelsdatum != self.datum
+        }
+
     def werkkapitaal(self) -> Decimal | None:
         voorraad, vorderingen, leveranciers = (self.posten.get(b) for b in OPENINGSPOSTEN[2:])
         if voorraad is None or vorderingen is None or leveranciers is None:
@@ -89,8 +100,11 @@ def openingsdatum(snapshot: SnapshotInvoer) -> Openingsdatum:
     if einde is not None and einde < snapshot.peildatum:
         reden = snapshot.opening_reden or "het snapshot heeft geen EODHD-kwartaalbalans"
         kwartaal = posten(snapshot.peildatum, kwartaal=True)
-        datums = {v.handelsdatum for v in kwartaal.values()}
-        if len(kwartaal) == len(OPENINGSPOSTEN) and len(datums) == 1:
+        # Kas en schuld bepalen het kwartaal; een werkkapitaalpost mag van het boekjaareinde
+        # komen (werkkapitaalpost-uit-jaarbalans).
+        datums = {v.handelsdatum for b, v in kwartaal.items() if b in OPENINGSPOSTEN[:2]}
+        overig = {v.handelsdatum for b, v in kwartaal.items() if b in OPENINGSPOSTEN[2:]}
+        if len(kwartaal) == len(OPENINGSPOSTEN) and len(datums) == 1 and overig <= {*datums, einde}:
             dag = cast(date, datums.pop())
             if dag > einde + Q4_MARGE:
                 return Openingsdatum(dag, "kwartaal", kwartaal, None)
