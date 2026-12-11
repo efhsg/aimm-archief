@@ -5,7 +5,7 @@ model herziet de aannames vanaf de vorige run: wat geen nieuw feit raakt, blijft
 feit dat haar draagt. Goed genoeg voor het kwaliteits- en prijsoordeel; geen extra modelbeurten om variatie weg te
 middelen.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en [testing.md](../../../../.claude/rules/testing.md).
 De bestaande eerste-analyse-opdracht en de bestaande herbeoordeling met ouder; geen tweede route. Ontwerp:
 [design.md](design.md).
 

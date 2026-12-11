@@ -1,6 +1,6 @@
 # Design aannames herzien
 
-Bij een verschil wint de [spec](spec.md); [ui.md](../../../.claude/rules/ui.md) wint voor tokens, componenten en
+Bij een verschil wint de [spec](spec.md); [ui.md](../../../../.claude/rules/ui.md) wint voor tokens, componenten en
 tekst. Canvas: [Aannames](https://claude.ai/artifact/AsvuQuQctxWdqC2rELB8B7#artboard-Aannames), deel ‘Wat veranderde
 sinds de vorige analyse’. Geen nieuw onderdeel.
 
