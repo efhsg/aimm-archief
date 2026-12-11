@@ -11,14 +11,15 @@ gegevens uit publieke bronnen **halen**, **normaliseren**, lokaal **opslaan**, *
 - **Bewezen methoden.** Elke berekening volgt een bewezen methode met bron, op genormaliseerde en
   herleidbare data; een eigen constructie alleen met reden.
 - **Modules volgen de stappen.** Elke module heeft één taak en één publieke API. Afhankelijkheden
-  lopen via interfaces, zodat een module te vervangen is zonder de rest te raken.
-- **KISS, YAGNI en DRY** toetsen elke wijziging. Eerst: wat kan weg? Dan pas: wat moet erbij?
+  lopen via interfaces; een module is los vervangbaar.
+- **Permanent, generiek, robuust, niet groter dan nodig:** elk EU- en VS-aandeel, een vaste regel in de
+  data, geen hint aan het model. KISS, YAGNI, DRY: eerst wat kan weg.
 - **Geen knellende poorten, contracten of regels.** Een stap meldt wat ontbreekt en gaat door waar
   hij kan. Kwaliteit komt uit het doel van de agent, niet uit nog een controle.
-- **Kijken, denken, doen.** Eerst nagaan wat er is, dan de kleinste stap kiezen, dan uitvoeren.
-- **Alleen essentiële tests**, en alleen de tests draaien die een wijziging raakt ([testing.md](.claude/rules/testing.md)).
+- **Kijken, denken, doen:** eerst nagaan wat er is, dan de kleinste stap, dan uitvoeren.
+- **Alleen essentiële tests**, alleen de geraakte draaien ([testing.md](.claude/rules/testing.md)).
 
-Toetsen: `/toets-principes`. Dit geldt voor elke agent, loop en AI-run in AIMM.
+Toetsen: `/toets-principes`; dit geldt voor elke agent, loop en AI-run in AIMM.
 
 ## Project
 
