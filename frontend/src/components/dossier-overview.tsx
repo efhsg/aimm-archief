@@ -209,6 +209,7 @@ const CONCEPT_NAMES: Record<string, string> = {
   reden: "Reden",
   waarde: "Waarde",
   bron: "Bron",
+  voorbehoud: "Voorbehoud",
 };
 
 export function conceptName(concept: string): string | null {

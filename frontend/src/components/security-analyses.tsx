@@ -172,12 +172,19 @@ function Provenance({ value, money, field = "", withPeriod = true }: {
   if (value.bron === "basislijn") {
     return <span className="muted">Afgeleid uit boekjaar {String(value.boekjaar)}</span>;
   }
-  const { bronnen, reden, verwijzing, periode, handelsdatum, oorsprong } = value;
-  const rest = omit(value, ["bronnen", "reden", "verwijzing", "periode", "handelsdatum", "oorsprong", "eenheid", "valuta"]);
+  const { bronnen, reden, verwijzing, periode, handelsdatum, oorsprong, omrekening } = value;
+  const rest = omit(value, ["bronnen", "reden", "verwijzing", "periode", "handelsdatum", "oorsprong", "eenheid", "valuta", "omrekening"]);
+  // De verwijzing: het snapshotbegrip of de rekenregel (zoals de werkkapitaalformule), met datum of periode.
   const link = doc(verwijzing);
-  const linkText = typeof link.snapshot === "string" ? [`snapshot: ${nameOf(link.snapshot)}`,
+  const linkText = [typeof link.snapshot === "string" ? `snapshot: ${nameOf(link.snapshot)}` : null,
+    typeof link.regel === "string" ? `regel: ${link.regel}` : null,
     typeof link.datum === "string" ? formatDate(link.datum) : typeof link.periode === "string" ? link.periode : null]
-    .filter(Boolean).join(" · ") : null;
+    .filter(Boolean).join(" · ") || null;
+  const linkRest = omit(link, ["snapshot", "regel", "datum", "periode"]);
+  // Een omgerekende koers: de bronwaarde staat in haar eigen valuta, niet in de rekenvaluta.
+  const conversion = omrekening == null ? null : doc(omrekening);
+  const sourceFormat = conversion && typeof conversion.koersvaluta === "string" ?
+    amount(conversion.koersvaluta) : assumptionFormat(field, money);
   const period = withPeriod && periode != null ? formatMeasurementPeriod(doc(periode)) : null;
   const meta = [typeof oorsprong === "string" ? oorsprong : null, linkText, period,
     typeof handelsdatum === "string" ? `handelsdatum ${formatDate(handelsdatum)}` : null].filter(Boolean);
@@ -189,13 +196,38 @@ function Provenance({ value, money, field = "", withPeriod = true }: {
       const shown = numberText(waarde);
       return <div key={i}>
         {[bron, proseDate(datum), sourceLocation(vindplaats)].filter((item) => typeof item === "string").join(" · ")}
-        {shown !== null && <> · <span className="mono">{assumptionFormat(field, money)(shown)}</span></>}
+        {shown !== null && <> · <span className="mono">{sourceFormat(shown)}</span></>}
         {Object.keys(details).length > 0 && <Facts value={details} field="bron" money={money} />}
       </div>;
     })}
     {meta.length > 0 && <div>{meta.join(" · ")}</div>}
+    {Object.keys(linkRest).length > 0 && <Facts value={linkRest} field="herkomst" money={money} />}
+    {conversion && <Conversion value={conversion} />}
     {typeof reden === "string" && <span className="mono">{reasonText(reden)}</span>}
     {Object.keys(rest).length > 0 && <Facts value={rest} field="herkomst" money={money} />}
+  </div>;
+}
+
+// De omrekening van een slotkoers naar de rekenvaluta, in woorden; onbekende velden via Facts.
+function Conversion({ value }: { value: Record<string, Value> }) {
+  const currency = typeof value.koersvaluta === "string" ? value.koersvaluta : null;
+  const price = numberText(value.oorspronkelijke_koers);
+  const rate = numberText(value.wisselkoers);
+  const date = (key: string) => typeof value[key] === "string" ? formatDate(String(value[key])) : null;
+  const parts = [
+    price !== null ? `oorspronkelijke koers ${amount(currency)(price)}` : null,
+    typeof value.koerseenheid === "string" ? `koerseenheid ${value.koerseenheid}` : null,
+    date("koersdatum") && `koersdatum ${date("koersdatum")}`,
+    typeof value.valutapaar === "string" ? value.valutapaar : null,
+    rate !== null ? `wisselkoers ${formatAmount(rate, 0, 6)}` : null,
+    date("fx_datum") && `wisselkoersdatum ${date("fx_datum")}`,
+  ].filter(Boolean);
+  const rest = omit(value, ["oorspronkelijke_koers", "koersvaluta", "koerseenheid", "koersdatum", "valutapaar",
+    "wisselkoers", "fx_datum", "oorzaak"]);
+  return <div>
+    {parts.length > 0 && <div>Omrekening: {parts.join(" · ")}</div>}
+    {typeof value.oorzaak === "string" && <div>Oorzaak: {reasonText(value.oorzaak)}</div>}
+    {Object.keys(rest).length > 0 && <Facts value={rest} field="herkomst" money={amount(currency)} />}
   </div>;
 }
 
@@ -335,7 +367,7 @@ function Scenarios({ run, money }: { run: Analysis; money: Formatter }) {
         <Measure key="v0" value={s.v0} format={money} />,
         <Measure key="p_h" value={s.p_h} format={money} />,
         <div key="sale"><Measure value={s.gekozen_verkoop} format={money} />
-          {s.verkoopaanname != null && <small>{sale.ev_ebitda != null ? `${numeric(sale.ev_ebitda, formatMultiple)} EV/EBITDA` :
+          {s.verkoopaanname != null && <small>{sale.ev_ebitda != null ? `${multipleOrText(sale.ev_ebitda)} EV/EBITDA` :
             sale.bedrag_per_aandeel != null ? `${numeric(sale.bedrag_per_aandeel, money)} vast` :
             sale.p_fcfe != null ? `P/FCFE ${String(sale.p_fcfe)}` : s.verkoopsoort}</small>}
         </div>,
@@ -474,8 +506,10 @@ function Outcome({ run, onNew, onAdvice }: { run: Analysis; onNew: () => void; o
           <Badge>{zoneName(run.modelzone)}</Badge>}
         {qBadge}
         {run.aanbevelingsopdracht?.status === "bezig" && <span className="muted">advies volgt</span>}</p>}
-    {reason !== null && <div className="analysis-deviation">
-      {reason ? <p className="clamp-3">{reason}</p> : <p className="muted">Het advies wijkt af van de modelzone, zonder afwijkingsreden.</p>}
+    {advice && <div className="analysis-deviation">
+      <p className="clamp-3">{advice.these}</p>
+      {reason !== null && (reason ? <p className="clamp-3"><span className="muted">Waarom afwijkend:</span> {reason}</p> :
+        <p className="muted">Het advies wijkt af van de modelzone, zonder afwijkingsreden.</p>)}
       <button type="button" className="link" onClick={onAdvice}>volledig advies</button>
     </div>}
     <p className="analysis-sentence">
@@ -915,6 +949,13 @@ function cellText(key: string, value: Value | undefined, currency: string | null
   return parts.length > 0 ? parts.join(", ") : key === "sbc" ? "cashbeloning" : "—";
 }
 
+// Een verkoopmultiple als getal, of de opgeslagen keuze als tekst (P/FCFE ‘zonder herwaardering’).
+function multipleOrText(value: Value | undefined): string {
+  const shown = numberText(value);
+  if (shown === null) return value == null ? "—" : cellText("", value, null);
+  return Number.isFinite(Number(shown)) ? formatMultiple(shown) : shown;
+}
+
 const rowName = (key: string, currency: string | null) => {
   const unit = unitOf(key, currency);
   return `${nameOf(key)}${unit ? ` (${unit})` : ""}`;
@@ -947,7 +988,7 @@ function ScenarioInputs({ scenario, currency }: { scenario: Record<string, Value
       {terminal.length > 0 && <li>Terminaal: {terminal.join(", ")}</li>}
       {verkoopaanname != null && <li>Verkoop op H: {typeof sale.naam === "string" ? sale.naam : missing}
         {Object.entries(sale).filter(([key]) => key !== "naam").map(([key, value]) =>
-          ` · ${nameOf(key)} ${key === "ev_ebitda" || key === "p_fcfe" ? numeric(value, formatMultiple) : cellText(key, value, currency, true)}`).join("")}</li>}
+          ` · ${nameOf(key)} ${key === "ev_ebitda" || key === "p_fcfe" ? multipleOrText(value) : cellText(key, value, currency, true)}`).join("")}</li>}
       {Object.entries(other).map(([key, value]) => <li key={key}>{nameOf(key)}: {cellText(key, value, currency, true)}</li>)}
     </ul>
   </section>;
@@ -980,18 +1021,21 @@ function sharedReason(values: Value[]): string | null {
   return [typeof first.status === "string" ? first.status : null, ...strings(first.redenen).map(reasonText)].filter(Boolean).join(": ");
 }
 
-function PerScenario({ run }: { run: Analysis }) {
+// `withSale`: alleen als ‘Scenario-aannames’ de verkoopaanname niet al toont (oudere runs).
+function PerScenario({ run, withSale }: { run: Analysis; withSale: boolean }) {
   const currency = run.samenvatting.valuta;
   const longTerm = sharedReason(run.scenarios.map((s) => s.langetermijnrendement));
   const index = sharedReason(run.scenarios.map((s) => s.indexvergelijking));
   const bridges = run.scenarios.filter((s) => s.horizonbrug != null);
   const keys = [...new Set(bridges.flatMap((s) => Object.keys(doc(s.horizonbrug))))];
-  const columns: string[] = ["Scenario", "Verkoopaanname"];
+  const columns: string[] = ["Scenario"];
+  if (withSale) columns.push("Verkoopaanname");
   if (longTerm === null) columns.push("Impliciet LT-rendement");
   if (index === null) columns.push("Indexvergelijking");
   return <>
-    <Table label="Per scenario" kind="herkomst" stack={false} columns={columns} rows={run.scenarios.map((s) => {
-      const cells: ReactNode[] = [role(s.rol), typeof s.verkoopaanname?.naam === "string" ? s.verkoopaanname.naam : "—"];
+    {columns.length > 1 && <Table label="Per scenario" kind="herkomst" stack={false} columns={columns} rows={run.scenarios.map((s) => {
+      const cells: ReactNode[] = [role(s.rol)];
+      if (withSale) cells.push(typeof s.verkoopaanname?.naam === "string" ? s.verkoopaanname.naam : "—");
       if (longTerm === null) cells.push(<Measure key="lt" value={s.langetermijnrendement} format={formatPercent} />);
       if (index === null) {
         const compare = doc(s.indexvergelijking);
@@ -1000,7 +1044,7 @@ function PerScenario({ run }: { run: Analysis }) {
           {strings(compare.redenen).map((reason, i) => <span key={i} className="analysis-reasons">{reasonText(reason)}</span>)}</Fragment>);
       }
       return { key: s.rol, cells };
-    })} />
+    })} />}
     {longTerm !== null && <p>Impliciet LT-rendement, alle scenario&apos;s: {longTerm}</p>}
     {index !== null && <p>Indexvergelijking, alle scenario&apos;s: {index.replace(/\.$/, "")}. Het indexrendement staat onder Marktinvoer.</p>}
     <h4>Jaar-H-brug</h4>
@@ -1113,7 +1157,7 @@ function MoreData({ run, parent, money }: { run: Analysis; parent?: AnalysisSumm
       })}</dl>
       <h4>Multiples van P[H] in Basis</h4>
       <p>K/W <Measure value={history.op_h.kw} format={formatMultiple} /> · EV/EBITDA <Measure value={history.op_h.ev_ebitda} format={formatMultiple} /></p>
-      <PerScenario run={run} />
+      <PerScenario run={run} withSale={!Array.isArray(fixed.scenarios)} />
     </section>
     <p><a href="/beheer#prompts">Gebruikte prompts</a></p>
   </>;
