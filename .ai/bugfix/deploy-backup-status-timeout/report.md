@@ -42,3 +42,21 @@ psql …`). Die aanroep heeft geen time-out. Blijft één aanroep hangen, dan ko
 ## Buiten deze opdracht
 
 De oorzaak van het hangen zelf; time-outs op de andere stappen van de deploy; de releaseroute in PromptManager.
+
+## Reparatie
+
+**Oorzaak.** Zoals vastgelegd: `sql` in de statuslus (`scripts/deploy.sh`) had geen time-out, dus één hangende
+`dc exec … psql` hield de lus vast vóór de deadlinecontrole.
+
+**Wijziging.** `dc` krijgt een optioneel voorvoegsel `dc_limit`. De statusvraag draait met `dc_limit="timeout 5"`;
+exit 124 (time-out) telt als ‘nog niet klaar’, elke andere fout stopt zoals nu met ‘status van de back-up niet
+leesbaar’. De opruimende `UPDATE` na de deadline krijgt dezelfde time-out, anders blijft juist die hangen als de
+database niet antwoordt. Andere stappen, de deadline van 600 s en de meldingen zijn ongewijzigd. In het
+slechtste geval stopt de deploy dus na 600 s plus twee time-outs (laatste statusvraag en opruiming, samen 10 s),
+niet plus één; de opruiming zonder time-out zou het doel van dit rapport ondermijnen.
+
+**Bewijs.** `scripts/verify-deploy.sh` laat bij de tweede deploy via een `docker`-shim op `PATH` de eerste
+statusvraag 60 s hangen en daarna falen, en eist exit 0, ‘Back-up gemaakt’ in het deploylog en dat de vraag echt
+hing. Met de wijziging: `sh scripts/verify-deploy.sh` exit 0 (`artifacts/verify-deploy-20261211T113339Z.log`).
+Met de oude `deploy.sh`: exit 1, ‘DEPLOY MISLUKT in stap 1: status van de back-up niet leesbaar’ na 60 s
+(`artifacts/verify-deploy-20261211T113518Z.log`). Het pad na de deadline van 600 s is niet apart beproefd.
