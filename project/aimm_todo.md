@@ -8,9 +8,9 @@ en 5, Micron, forecastevaluatie, export en "Opschonen" staan in [Na de MVP](aimm
 
 **Volgende feature:** 01 · Eén route naar een analyse. De [featureprioriteiten](#featureprioriteiten) geven de volgorde na de MVP.
 
-**Stand op `main` (`78d443aa`, 10 december):** aimm-dev draait op `2b6f5bfb` (feature
-34-prompts-snoeien, `artifacts/release-20261210T031729Z.log`). Migratie 0046, catalogusversie 25,
-normalisatieversie 7, rekenversie 22, contractversie 3.0. Modules: Securities, Evidence,
+**Stand op `main` (11 december):** aimm-dev draait op `f5396eef` (bugfix
+opening-werkkapitaal-volgt-ratio, `artifacts/release-20261211T194556Z.log`). Migratie 0050, catalogusversie 26,
+normalisatieversie 7, rekenversie 23, contractversie 3.0. Modules: Securities, Evidence,
 Equity Intelligence, Backups en Analytics. Analyses en rapport staan in de CLI (`aimm analyse`) en in
 tabblad Analyse van het dossier; een nieuwe analyse stelt de aanbeveling op als achtergrondbeurt
 (run 244), handmatig via `aimm aanbeveling vastleggen`; beslissingen via het Analyse-formulier.
@@ -41,7 +41,7 @@ Gerangschikt op belang voor de fundamentele analyse van één aandeel; het featu
 - [x] **Werkkapitaalpost uit de jaarbalans.** Een werkkapitaalpost zonder kwartaalwaarde komt uit de laatste jaarbalans; ASML opent nu op 30 sep 2026 (run 452, fe136e46). [Spec](../.ai/features/.archive/werkkapitaalpost-uit-jaarbalans/spec.md)
 - [x] **Aannames in beeld.** Uitkomstschaal met scenario’s en één strook per kernaanname, dichtst bij omslag eerst; onderbouwing op klik (run 456, dcd1c78c). [Spec](../.ai/features/.archive/aannames-in-beeld/spec.md)
 - [ ] **Kansstrook zonder KOPEN-omslag.** Wijst het omslaggewicht alleen naar VERKOPEN, dan zegt de kansstrook nu ‘omslag nog niet gerekend’; toon ‘geen omslag naar KOPEN · VERKOPEN bij +x pp <scenario>’ (proef run 456: +19,2 pp Negatief).
-- [ ] **Openingswerkkapitaal volgt de ratio.** Bij elke kwartaalopening is het openingswerkkapitaal ratio × openingsomzet. Nu krijgt jaar 1 een kasstroom uit het verschil tussen kwartaalstand en jaarratio: op aimm-dev 0,4–3,5% van de beurswaarde bij alle vier de kwartaalopeningen (ASML 1,59%, Lululemon −3,47%; uitgelezen 11 december). [Rapport](../.ai/bugfix/.archive/opening-werkkapitaal-volgt-ratio/report.md)
+- [x] **Openingswerkkapitaal volgt de ratio.** Bij elke kwartaalopening is het openingswerkkapitaal ratio × openingsomzet; ASML opent in de proef op −€496,6 mln in plaats van €6.730,4 mln. Vóór de fix droegen alle vier de kwartaalopeningen op aimm-dev een kasstroom van 0,4–3,5% van de beurswaarde in jaar 1; bestaande analyses blijven ongewijzigd. Run 471, live op 11 december (`f5396eef`). [Rapport](../.ai/bugfix/.archive/opening-werkkapitaal-volgt-ratio/report.md)
 - [ ] **Kwartaalopening zonder werkkapitaalposten.** Na ‘Openingswerkkapitaal volgt de ratio’: laat de eis van vijf posten, de terugval op de jaarbalans en de lezersvraag voor werkkapitaalposten vervallen; kas en schuld volstaan voor een kwartaalopening. Wijzigt welke snapshots op een kwartaal openen.
 - [ ] **Analysescherm: oordeel eerst.** De kop toont het advies naast de modelzone, wat de koper in jaar 5 moet betalen, de positielimiet en de kans onder de eis; ‘Dichtst bij omslag’ volgt de rangorde van Aannames; de herkomst staat leesbaar en één keer. Speclus 466, 11 december. [Spec](../.ai/features/analysescherm-oordeel-eerst/spec.md) · [Design](../.ai/features/analysescherm-oordeel-eerst/design.md)
 - [x] **Eerste analyse wisselvallig.** De vormcontrole meldt nu alle vormfouten in één keer (run 454, 1544f3f3). [Spec](../.ai/features/.archive/eerste-analyse-alle-weigeringen/spec.md)
