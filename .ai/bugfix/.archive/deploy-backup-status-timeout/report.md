@@ -4,7 +4,7 @@
 **Doel:** Een deploy die de status van haar back-up niet kan lezen, stopt binnen de bestaande deadline met een
 fout in plaats van stil te blijven hangen. Dan ziet de release een mislukte deploy met reden, en hoeft niemand op een
 reboot of de time-out van de queue (65 minuten) te wachten.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md);
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes) en [testing.md](../../../../.claude/rules/testing.md);
 de bestaande statuslus en deadline in `scripts/deploy.sh` hergebruiken; geen nieuwe stap of instelling.
 **Vastgelegd:** 11 december 2026, uit de release van run 456.
 
@@ -60,3 +60,54 @@ statusvraag 60 s hangen en daarna falen, en eist exit 0, ‘Back-up gemaakt’ i
 hing. Met de wijziging: `sh scripts/verify-deploy.sh` exit 0 (`artifacts/verify-deploy-20261211T113339Z.log`).
 Met de oude `deploy.sh`: exit 1, ‘DEPLOY MISLUKT in stap 1: status van de back-up niet leesbaar’ na 60 s
 (`artifacts/verify-deploy-20261211T113518Z.log`). Het pad na de deadline van 600 s is niet apart beproefd.
+
+<!-- promptmanager-loop-run-trace run=457 -->
+### Runspoor looprun #457
+
+Dit runspoor vat het opgeslagen bewijs van looprun #457 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 457
+- Keten: `Bugfix`
+- Branch: `delivery/run-457-deploy-backup-status-timeout` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `06481727911b`, spec `5ef73da2b81b`
+
+#### Release
+
+- Releasecommit: `e0450f2043d1`
+- Mergecommit: `023c55bf6b72`
+- Gedeployde commit: `023c55bf6b72`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `sh scripts/verify-deploy.sh`, `sh scripts/verify-release.sh`
+- Opdracht `sh scripts/check.sh 9245c8fa674aa9464234790019fb535e5d02330d`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `06481727911b`, spec `5ef73da2b81b`
+- Opdracht `sh scripts/verify-deploy.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `06481727911b`, spec `5ef73da2b81b`
+- Opdracht `sh scripts/verify-release.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `06481727911b`, spec `5ef73da2b81b`
+- Eerdere controlerondes: 0
+
+#### Hoofdbranch
+
+- Hoofdbranch `3890df0d26f9` samengevoegd na de acceptatie: merge `e0450f2043d1`
+- Controles op het samengevoegde resultaat (item #8318): overgenomen van item #8309, de hoofdbranch bracht alleen Markdown
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 5, gecontroleerde versie inhoud `06481727911b`, spec `5ef73da2b81b`, bevindingen: 2
+  - hoog: Als de Docker Engine tijdens de statusvraag niet meer antwoordt, blijft de deploy na de foutmelding hangen in 'docker compose ps -a' en krijgt de release geen exitcode 1, zoals bevestigd met de geïnstalleerde Compose-client tegen een Engine-simulatie waarin de statusvraag na 5 seconden stopte en de…
+  - middel: Bij een blijvend onleesbare back-upstatus moet de deploy uiterlijk op 605 seconden stoppen, maar in de huidige lus gaf een proef met gesimuleerde klok exit 1 op 606 seconden doordat na de deadline een nieuwe statusvraag begon, en op 609 seconden toen ook de opruimende UPDATE haar eigen time-out van…
+  - Tegelijk met de controles (item #8309): controles green in 104 s, review in 134 s
+
+#### Acceptatieproeven
+
+- Versie `d3cd89cf9b5a`: AFKEUREN
+
+#### Eigenaarsbesluiten
+
+- 2026-12-11 12:48:44: beschermde paden geaccepteerd: `scripts/deploy.sh`
+- 2026-12-11 12:55:16: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
