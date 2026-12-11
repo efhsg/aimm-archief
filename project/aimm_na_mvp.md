@@ -14,7 +14,7 @@ dat moment.
 | Onderdeel | Was | Trigger |
 |---|---|---|
 | Efficiënte actualisatie en import | fase 4, opdracht 10–12 | een tweede aandeel of een herhaald tekort aan invoer |
-| Micron en SEC-XBRL | opdracht 13, F6.4 | bereikt op 7 december 2026: AIMM richt zich op Europese en Amerikaanse aandelen; naar de [todo](aimm_todo.md#europese-en-amerikaanse-aandelen-besluit-7-december) |
+| Micron en SEC-XBRL | opdracht 13, F6.4 | bereikt op 7 december 2026: AIMM richt zich op Europese en Amerikaanse aandelen; naar de [todo](aimm_todo_archief.md#europese-en-amerikaanse-aandelen-besluit-7-december) |
 | AI-dialogen in de app | fase 5, opdracht 14–17, MVP-criterium 14 | de analyse in Claude Code schiet tekort |
 | Forecastevaluatie | F6.3, MVP-criterium 10 | de eerste herbeoordeling na nieuwe cijfers |
 | Rapport, export en dashboard | MVP §2, F6.1 deels, criterium 11 deels | Erwin wil een analyse delen |
