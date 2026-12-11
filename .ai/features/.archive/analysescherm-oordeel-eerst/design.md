@@ -1,6 +1,6 @@
 # Design analysescherm: oordeel eerst
 
-Bij een verschil wint de [spec](spec.md); [ui.md](../../../.claude/rules/ui.md) wint voor tokens, componenten en tekst.
+Bij een verschil wint de [spec](spec.md); [ui.md](../../../../.claude/rules/ui.md) wint voor tokens, componenten en tekst.
 Geen canvas: het scherm bestaat en verandert alleen in volgorde en vorm. De getallen hieronder zijn ASML van
 11 december 2026.
 

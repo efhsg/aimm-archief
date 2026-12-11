@@ -5,8 +5,8 @@ advies van het model afwijkt, wat de koper in jaar 5 moet betalen om zijn eis te
 De herkomst blijft volledig, maar leesbaar en één keer. Alleen bestaande uitkomsten; geen nieuw rekenwerk aan het
 oordeel. Ontwerp: [design.md](design.md).
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes), [testing.md](../../../.claude/rules/testing.md) en
-[ui.md](../../../.claude/rules/ui.md). Het scherm rekent niets; elke waarde komt uit de API
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes), [testing.md](../../../../.claude/rules/testing.md) en
+[ui.md](../../../../.claude/rules/ui.md). Het scherm rekent niets; elke waarde komt uit de API
 (`application/analysis_read.py`). Bronnen: `aanbevelingen`, `modelzone`, `samenvatting.irr`, `gewogen_omslagmultiple`,
 `omslag_k_e`, `eigenvermogenskosten`, het indexrendement uit de marktinvoer, `aannames.stroken`, `stress` met
 `positielimiet`, `kasrendement_j1`, `kasbrugtoets`, `multiples`. Schermdelen: `Outcome`, `KeyFigures`, `TurnLine`,
@@ -51,7 +51,7 @@ twee klikken diep; ‘Vaste aannames’ toont ruim 500 regels ruwe sleutels.
 De taal van de aanbevelingstekst (sleutelnamen als `omslag_k_e` en `basis_j1`), een brug tussen de economische en de
 verkoopmultiple, een ruimer zoekinterval voor de omgekeerde toets, multiplehistorie vóór 2021, de omzetverwachting
 van het bedrijf als anker (documentketen stap 4) en de
-[werkkapitaalsprong in jaar 1](../../bugfix/.archive/opening-werkkapitaal-volgt-ratio/report.md).
+[werkkapitaalsprong in jaar 1](../../../bugfix/.archive/opening-werkkapitaal-volgt-ratio/report.md).
 
 ## Meetbare acceptatie
 
