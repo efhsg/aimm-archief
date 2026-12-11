@@ -1,8 +1,8 @@
 ---
 allowed-tools: Read, Grep, Glob, Bash(git status:*), Bash(git diff:*), Bash(git log:*), Bash(git show:*), Bash(git merge-base:*), Bash(git grep:*)
-description: Toets een wijziging, spec, looprun of module aan de AIMM-principes en noem wat weg kan
+description: Toets een wijziging, spec, looprun, module of skill aan de AIMM-principes en noem wat weg kan
 label: Toets principes
-argument-hint: '[branch | commit | spec-pad | module]'
+argument-hint: '[branch | commit | spec-pad | module | skill]'
 ---
 
 # Toets principes

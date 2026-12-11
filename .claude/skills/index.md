@@ -16,7 +16,7 @@ dan geldt het skillbestand van AIMM.
 | — | `/start-loop` | Start een lus via de PromptManager-MCP en volgt haar live | Erwin, of een agent op zijn verzoek |
 | — | `/loop-monitor` | Volgt een lopende Loop live; de skill staat in PromptManager | Iedereen |
 | — | `/loop-spec-focus` | Toetst na een Loop spec-helderheid en focus per stap; de skill staat in PromptManager | Iedereen |
-| — | `/toets-principes` | Toetst wijziging, spec, run of module aan de principes; noemt wat weg kan | Iedereen |
+| — | `/toets-principes` | Toetst wijziging, spec, run, module of skill aan de principes; noemt wat weg kan | Iedereen |
 | — | `/controleer-analyse` | Controleert de laatste analyse en het rapport van één aandeel tegen primaire bronnen | Eigen sessie, niet de maker van de analyse |
 
 De volgorde staat in [workflow.md](../rules/workflow.md#ontwikkelcyclus).

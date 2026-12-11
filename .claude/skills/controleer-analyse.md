@@ -19,7 +19,7 @@ van het rapport; toets aan primaire bronnen en aan je eigen narekening.
 - Alleen lezen. Maak geen snapshot, analyse, keuze, waarneming of notitie; start geen import; wijzig niets in AIMM,
   de repository of de database. Klik in de UI niets dat iets start of opslaat.
 - Geen sleutels, tokens of `.env`-inhoud in uitvoer of verslag.
-- Feiten tussen bronnen mogen 0,5% afwijken; begrip, periode en valuta moeten exact kloppen.
+- Marge en exactheid van financiële waarden: [workflow.md → Ontwikkelcyclus](../rules/workflow.md#ontwikkelcyclus).
 - Toets een post die het advies kan veranderen aan de oorspronkelijke publicatie (10-K, ESEF of jaarverslag);
   EODHD-fundamentals bevestigen alleen een waarde die niet uit EODHD komt.
 - Weeg kosten en baten: meld alleen wat een kwaliteits- of prijsoordeel verandert of een stille fout daarin

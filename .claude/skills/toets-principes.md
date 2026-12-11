@@ -1,6 +1,6 @@
 ---
 name: toets-principes
-description: Toets een wijziging, spec, looprun of module aan de principes in CLAUDE.md en noem wat weg kan
+description: Toets een wijziging, spec, looprun, module of skill aan de principes in CLAUDE.md en noem wat weg kan
 ---
 
 # Toets principes
@@ -11,7 +11,8 @@ Alleen lezen: geen herstel, geen commit, geen tests.
 ## Invoer
 
 `doel`: een branch, commit of diff (standaard: deze branch tegen `main`), een spec of
-bugfixrapport, een looprun (het runspoor in het verslag) of een module onder `backend/src/aimm/`.
+bugfixrapport, een looprun (het runspoor in het verslag), een module onder `backend/src/aimm/` of een
+skill met zijn command en indexregel.
 
 ## Werkwijze
 
@@ -26,6 +27,8 @@ bugfixrapport, een looprun (het runspoor in het verslag) of een module onder `ba
    - **Geen knellende poorten.** Een weigering, verplichte bevestiging, status of regel waar een
      melding volstaat?
    - **Kijken, denken, doen.** Begon het werk bij wat er al is en de kleinste stap, of bij uitbreiding?
+   - **Bij een skill: het juiste moment.** Brengen `description` en indexregel de skill binnen wanneer
+     hij past, en laten ze hem liggen wanneer een andere skill beter past?
 3. **Wat kan weg.** Per schending de kleinste verwijdering of versimpeling.
 
 ## Uitvoer

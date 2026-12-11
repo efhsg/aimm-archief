@@ -1,5 +1,5 @@
 ---
-description: Controleer de laatste analyse en het rapport van één aandeel onafhankelijk tegen primaire bronnen
+description: Controleer de laatste analyse en het rapport van één aandeel onafhankelijk tegen primaire bronnen, op kwaliteit en prijs
 label: Controleer analyse
 argument-hint: '<aandeel> [run]'
 ---
