@@ -8,7 +8,7 @@ herkomst van de jaarpost verzwijgt.
 
 from dataclasses import replace
 from datetime import date
-from decimal import Decimal
+from decimal import Context, Decimal, localcontext
 from typing import cast
 
 from test_kwartaalopening_document import _documentstand
@@ -22,7 +22,8 @@ from test_opening_peildatum import (
     kwartaalsnapshot,
 )
 
-from aimm.analytics.basislijn import CONTRACTREGEL
+from aimm.analytics.basislijn import ALLEEN_PER_BOEKJAAR, CONTRACTREGEL, RATIO_ONBRUIKBAAR
+from aimm.analytics.contracts import Stand
 from aimm.analytics.run_contracts import Document, SnapshotGetal
 from aimm.analytics.runs import los_op
 from aimm.evidence.completeness import opening_values
@@ -99,18 +100,7 @@ def test_analyse_opent_op_het_kwartaal_en_noemt_de_jaarpost() -> None:
     assert cast(Document, opgelost["openingsdatum"])["datum"] == KWARTAAL.isoformat()
     assert cast(Document, opgelost["openingsdatum"])["soort"] == "kwartaal"
     assert invoer.opening.cash == AHOLD_Q3["liquide_middelen"]
-    assert invoer.opening.werkkapitaal == (
-        AHOLD_Q3["voorraden"] + AHOLD_Q3["handelsvorderingen"] - JAAR_LEVERANCIERS
-    )
-    herkomst = cast(Document, cast(Document, opgelost["herkomst"])["opening.werkkapitaal"])
-    assert herkomst["voorbehoud"] == (
-        f"schulden aan leveranciers per {EINDE:%d-%m-%Y} uit de jaarbalans; "
-        "geen kwartaalwaarde bij EODHD of in het kwartaalbericht"
-    )
-    assert {b["datum"] for b in cast(list[Document], herkomst["bronnen"])} == {
-        KWARTAAL.isoformat(),
-        EINDE.isoformat(),
-    }
+    _volgt_de_ratio(invoer.opening, opgelost)
 
     # Kas van een ander balansmoment: de analyse opent op het boekjaareinde.
     def kas_naar_jaareinde(item: SnapshotGetal) -> SnapshotGetal:
@@ -135,9 +125,19 @@ def _contractpost() -> SnapshotGetal:
     )
 
 
+def _volgt_de_ratio(opening: Stand, opgelost: Document) -> None:
+    """Een kwartaalopening: werkkapitaal = werkkapitaalratio * opening.omzet uit de basislijn."""
+    basis = cast(Document, opgelost["basislijn"])
+    ratio = cast(Decimal, cast(Document, basis["werkkapitaalratio"])["waarde"])
+    herkomst = cast(Document, cast(Document, opgelost["herkomst"])["opening.werkkapitaal"])
+    assert herkomst["regel"] == "werkkapitaalratio * opening.omzet"
+    with localcontext(Context(prec=34)):
+        assert opening.werkkapitaal == ratio * opening.omzet
+
+
 def test_contractaftrek_met_leveranciers_uit_de_jaarbalans() -> None:
-    """Met leveranciers van het boekjaareinde telt de contractregel met de jaarposten; met
-    leveranciers van het kwartaal volgt het werkkapitaal de basislijn zoals nu."""
+    """Ook met leveranciers en contractpost van het boekjaareinde volgt een kwartaalopening de
+    werkkapitaalratio; met leveranciers van het kwartaal evenzo."""
     bron = kwartaalsnapshot()
     waarden = tuple(
         replace(v, waarde=JAAR_LEVERANCIERS, handelsdatum=EINDE)
@@ -148,22 +148,35 @@ def test_contractaftrek_met_leveranciers_uit_de_jaarbalans() -> None:
     snapshot = replace(bron, waarden=(*waarden, _contractpost()))
     invoer, opgelost = los_op(_zonder_opening(aannames()), snapshot, PROFIEL)
     assert cast(Document, opgelost["openingsdatum"])["soort"] == "kwartaal"
+    _volgt_de_ratio(invoer.opening, opgelost)
+    herkomst = cast(Document, cast(Document, opgelost["herkomst"])["opening.werkkapitaal"])
+    assert ALLEEN_PER_BOEKJAAR in str(herkomst["voorbehoud"])
+
+    # Ontbreekt een jaarpost, dan is de ratio onbruikbaar: de stand met de contractaftrek,
+    # met balansdatums, vindplaatsen en de reden van de terugval.
+    zonder_jaarpost = replace(
+        snapshot,
+        waarden=tuple(
+            v
+            for v in snapshot.waarden
+            if not (v.begrip == "voorraden" and v.datum == EINDE and v.handelsdatum is None)
+        ),
+    )
+    invoer, opgelost = los_op(_zonder_opening(aannames()), zonder_jaarpost, PROFIEL)
     assert invoer.opening.werkkapitaal == (
         AHOLD_Q3["voorraden"] + AHOLD_Q3["handelsvorderingen"] - CONTRACT
     )
     herkomst = cast(Document, cast(Document, opgelost["herkomst"])["opening.werkkapitaal"])
     assert cast(Document, herkomst["verwijzing"])["regel"] == CONTRACTREGEL
     assert herkomst["voorbehoud"] == (
-        f"schulden aan leveranciers per {EINDE:%d-%m-%Y} uit de jaarbalans; "
-        "geen kwartaalwaarde bij EODHD of in het kwartaalbericht"
+        f"{RATIO_ONBRUIKBAAR}; schulden aan leveranciers per {EINDE:%d-%m-%Y} uit de jaarbalans; "
+        f"geen kwartaalwaarde bij EODHD of in het kwartaalbericht; {ALLEEN_PER_BOEKJAAR}"
     )
     datums = {(b["vindplaats"], b["datum"]) for b in cast(list[Document], herkomst["bronnen"])}
     assert (CONTRACTTAG, EINDE.isoformat()) in datums
+    assert KWARTAAL.isoformat() in {d for _, d in datums}
 
-    # Leveranciers van het kwartaal: de kwartaalopening volgt de basislijn, zonder voorbehoud.
+    # Leveranciers van het kwartaal: dezelfde regel.
     gewoon = replace(bron, waarden=(*bron.waarden, _contractpost()))
     invoer, opgelost = los_op(_zonder_opening(aannames()), gewoon, PROFIEL)
-    basis = cast(Document, cast(Document, opgelost["basislijn"])["opening.werkkapitaal"])
-    assert invoer.opening.werkkapitaal == basis["waarde"]
-    herkomst = cast(Document, cast(Document, opgelost["herkomst"])["opening.werkkapitaal"])
-    assert "voorbehoud" not in herkomst or "jaarbalans" not in str(herkomst["voorbehoud"])
+    _volgt_de_ratio(invoer.opening, opgelost)

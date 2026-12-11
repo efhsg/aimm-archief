@@ -9,9 +9,11 @@ from types import UnionType
 from typing import Literal, TypeAliasType, cast, get_args, get_origin
 
 from aimm.analytics.basislijn import (
+    ALLEEN_PER_BOEKJAAR,
     CONTRACTREGEL,
     JAARVELDEN,
     OPENINGSPOSTEN,
+    RATIO_ONBRUIKBAAR,
     WERKKAPITAALREGEL,
     Openingsdatum,
     basislijn,
@@ -460,6 +462,19 @@ def _ev_bij_p0(snapshot: SnapshotInvoer, start: Openingsdatum) -> Document:
     return uitkomst
 
 
+def _standvoorbehoud(jaarposten: dict[str, date], *, terugval: bool, regel: str) -> str:
+    """Het voorbehoud bij een stand uit de posten: de terugval van een kwartaalopening, de
+    posten uit de jaarbalans en de contractpost die alleen per boekjaar bestaat."""
+    delen = [RATIO_ONBRUIKBAAR] if terugval else []
+    delen += [
+        f"{begrip.replace('_', ' ')} per {moment:%d-%m-%Y} uit de jaarbalans"
+        for begrip, moment in jaarposten.items()
+    ]
+    delen += ["geen kwartaalwaarde bij EODHD of in het kwartaalbericht"] if jaarposten else []
+    delen += [ALLEEN_PER_BOEKJAAR] if terugval and regel == CONTRACTREGEL else []
+    return "; ".join(delen)
+
+
 def _vul_opening_in(
     waarden: Document,
     opening: Document,
@@ -471,9 +486,9 @@ def _vul_opening_in(
     `OPENINGSVERWIJZING`) uit de openingsdatum; een eigen waarde van de agent wint, en bij
     operationele leases blijft de schuld open. Geeft het openingsveld van de run (datum,
     soort en de posten die AIMM vulde). Met extra aftrek voor de contractpost op het
-    boekjaareinde telt die post mee; bij een kwartaalopening volgt het werkkapitaal dan de
-    basislijn, tenzij de schulden aan leveranciers daar zelf van het boekjaareinde komen
-    (werkkapitaalpost-uit-jaarbalans): dan telt de contractregel met de jaarposten."""
+    boekjaareinde telt die post mee. Een kwartaalopening laat het werkkapitaal aan de
+    basislijn (werkkapitaalratio * opening.omzet); alleen bij een onbruikbare ratio vult
+    zij de stand, met balansdatums, vindplaatsen en de reden."""
     dag = None if start.datum is None else start.datum.isoformat()
     gevuld: list[Json] = []
     contract = contractpost(snapshot)
@@ -498,12 +513,12 @@ def _vul_opening_in(
     posten = [start.posten.get(b) for b in OPENINGSPOSTEN[2:]]
     regel = WERKKAPITAALREGEL
     jaarposten = start.uit_jaarbalans()
-    if extra and werkkapitaal is not None:
-        # De aftrek rekent met de leveranciers op het boekjaareinde; een kwartaalopening
-        # gebruikt haar alleen als de opening die post ook van dat boekjaareinde neemt.
-        jaarleveranciers = "schulden_aan_leveranciers" in jaarposten
-        telt = start.soort == "boekjaareinde" or jaarleveranciers
-        werkkapitaal = werkkapitaal - extra if telt else None
+    terugval = start.soort == "kwartaal" and not _operationeel(waarden)
+    if terugval and "waarde" in cast(Document, basislijn(snapshot)["werkkapitaalratio"]):
+        # Een kwartaalopening volgt de werkkapitaalratio; de basislijn vult haar.
+        werkkapitaal = None
+    elif extra and werkkapitaal is not None:
+        werkkapitaal -= extra
         posten.append(contract)
         regel = CONTRACTREGEL
     if leeg("werkkapitaal") and werkkapitaal is not None:
@@ -535,14 +550,8 @@ def _vul_opening_in(
                 for (b, o, d), v in bronnen.items()
             ],
         }
-        if jaarposten:
-            afgeleid["voorbehoud"] = (
-                "; ".join(
-                    f"{begrip.replace('_', ' ')} per {moment:%d-%m-%Y} uit de jaarbalans"
-                    for begrip, moment in jaarposten.items()
-                )
-                + "; geen kwartaalwaarde bij EODHD of in het kwartaalbericht"
-            )
+        if voorbehoud := _standvoorbehoud(jaarposten, terugval=terugval, regel=regel):
+            afgeleid["voorbehoud"] = voorbehoud
         bewaar("werkkapitaal", werkkapitaal, afgeleid)
     elif opening.get("werkkapitaal") == OPENINGSVERWIJZING:
         # Zonder volledig werkkapitaal op de openingsdatum ontbreekt de post, zoals een

@@ -38,6 +38,10 @@ CONTRACTREGEL = (
 )
 OVERLAP = "overlap onbekend, correctie is een ondergrens"
 ALLEEN_PER_BOEKJAAR = "contractverplichtingen alleen per boekjaar"
+RATIO_ONBRUIKBAAR = (
+    "werkkapitaalratio onbruikbaar (jaarpost ontbreekt of omzet niet positief); "
+    "stand uit de posten van het kwartaal"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -398,28 +402,33 @@ def basislijn(  # noqa: PLR0915 — de regels volgen de invoervelden van één b
         for veld, begrip in (("cash", "liquide_middelen"), ("bruto_schuld", "bruto_schuld_totaal")):
             voeg_toe(f"opening.{veld}", begrip, bij_opening.get(begrip))
         opening_werkkapitaal = start.werkkapitaal()
-        if not extra:
-            voeg_toe("opening.werkkapitaal", WERKKAPITAALREGEL, opening_werkkapitaal)
-        elif start.soort == "boekjaareinde":
-            voeg_toe(
-                "opening.werkkapitaal",
-                CONTRACTREGEL,
-                None if opening_werkkapitaal is None else opening_werkkapitaal - extra,
-            )
-        else:
-            # Kwartaalopening: de jaarverhouding op de openingsomzet (resultaat 3).
-            omzet_bij_opening = openingsomzet if opening is None else _getal(opening.get("omzet"))
+        if opening_werkkapitaal is not None and extra:
+            opening_werkkapitaal -= extra
+        stand = CONTRACTREGEL if extra else WERKKAPITAALREGEL
+        omzet_bij_opening = openingsomzet if opening is None else _getal(opening.get("omzet"))
+        if start.soort == "boekjaareinde":
+            voeg_toe("opening.werkkapitaal", stand, opening_werkkapitaal)
+        elif (
+            werkkapitaal is not None
+            and omzet is not None
+            and omzet > 0
+            and omzet_bij_opening is not None
+        ):
+            # Kwartaalopening: stand en ratio op hetzelfde balansmoment, zodat de mutatie in
+            # jaar 1 alleen de omzetgroei volgt (Damodaran, H. 10; McKinsey, H. 9).
             voeg_toe(
                 "opening.werkkapitaal",
                 "werkkapitaalratio * opening.omzet",
-                werkkapitaal / omzet * omzet_bij_opening
-                if werkkapitaal is not None
-                and omzet_bij_opening is not None
-                and omzet is not None
-                and omzet > 0
-                else None,
+                werkkapitaal / omzet * omzet_bij_opening,
             )
-            cast(Document, resultaat["opening.werkkapitaal"])["voorbehoud"] = ALLEEN_PER_BOEKJAAR
+            cast(Document, resultaat["opening.werkkapitaal"])["voorbehoud"] = "; ".join(
+                [f"werkkapitaalratio per boekjaareinde {einde}"]
+                + ([ALLEEN_PER_BOEKJAAR] if extra else [])
+            )
+        else:
+            voeg_toe("opening.werkkapitaal", stand, opening_werkkapitaal)
+            if opening_werkkapitaal is not None:
+                cast(Document, resultaat["opening.werkkapitaal"])["voorbehoud"] = RATIO_ONBRUIKBAAR
         voeg_toe("werkkapitaalratio", f"({regel}) / netto_omzet", werkkapitaal, omzet)
         voorbehoud = OVERLAP if contract is not None else snapshot.contract_melding
         if voorbehoud is not None:

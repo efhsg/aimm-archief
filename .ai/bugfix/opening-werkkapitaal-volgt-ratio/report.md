@@ -75,3 +75,62 @@ jaarbalans (`_run_input.py:501-507`). Die uitzondering gaf ASML de sprong.
   snapshots op een kwartaal openen en is een eigen opdracht.
 - Een eigen werkkapitaalratio van de agent in een scenario (Negatief rekent hier met 5–8%).
 - Een ratio per kwartaal, of contractverplichtingen uit het kwartaalbericht.
+
+## Reparatie
+
+**Oorzaak.** Twee routes vulden `opening.werkkapitaal` bij een kwartaalopening. `_vul_opening_in`
+(`analytics/_run_input.py`) zette de kwartaalstand uit de posten, en met extra aftrek plus schulden aan
+leveranciers uit de jaarbalans de stand min de aftrek. Alleen als hij niets zette, vulde de basislijn
+`werkkapitaalratio * opening.omzet`. Zonder contractpost en in het ASML-geval won dus de stand.
+
+**Wijziging.**
+- `_vul_opening_in` laat het werkkapitaal van een kwartaalopening altijd aan de basislijn; de tak voor de
+  jaarposten en de contractdatum per kwartaal vervallen. Bij operationele leases (geen basislijn) blijft de
+  stand zoals nu. Een opening op het boekjaareinde en een eigen waarde van de agent blijven ongewijzigd.
+- `basislijn` (`analytics/basislijn.py`): een kwartaalopening geeft `werkkapitaalratio * opening.omzet`, met
+  of zonder contractpost. Het voorbehoud noemt het boekjaareinde van de ratio, met extra aftrek aangevuld
+  met "contractverplichtingen alleen per boekjaar". Is de ratio onbruikbaar (jaarpost ontbreekt, omzet niet
+  positief of geen openingsomzet), dan blijft de stand uit de kwartaalposten (min een eventuele aftrek), met
+  die reden als voorbehoud. Het boekjaareinde houdt regel en waarde exact.
+- `CALCULATION_VERSION` 22 → 23.
+- `scripts/verify-kwartaalopening-uit-kwartaalbericht-live.sh` verwacht niet meer het voorbehoud van de
+  jaarbalans. Het logt regel, ratio en openingsomzet en eist `werkkapitaalratio * opening.omzet` uit dezelfde
+  runinvoer binnen 0,5%.
+
+**Bewijs.**
+- `test_werkkapitaal_jaarbalans.py::test_contractaftrek_met_leveranciers_uit_de_jaarbalans` faalt zonder de
+  fix: het ASML-geval met contractpost en leveranciers uit de jaarbalans gaf de stand.
+- `test_analyse_opent_op_het_kwartaal_en_noemt_de_jaarpost` dekt dat zonder contractpost.
+- `test_basislijn.py::test_kwartaalopening_volgt_de_jaarverhouding_op_de_openingsomzet` draait met en
+  zonder contractpost.
+- Het faalgeval is `test_kwartaalopening_met_onbruikbare_ratio_houdt_de_stand`.
+- `test_opening_peildatum.py` volgt de nieuwe regel. Bij operationele leases blijft de kwartaalstand.
+- Lokaal: ruff, mypy en lint-imports slagen. `pytest -m "not integration"` geeft 700 passed. Het
+  live-script is op syntax gecontroleerd (`sh -n`), niet gedraaid. De integratietests zijn niet gedraaid;
+  geen ervan controleert het werkkapitaal.
+
+### Herstel R1-F2
+
+**Geschonden regel.** Bij een onbruikbare ratio blijft de opening de stand uit de kwartaalposten, "met die reden in
+de herkomst". De terugval kwam uit de basislijn. Daardoor verdween de herkomst van de stand: balansdatums,
+vindplaatsen, het voorbehoud voor jaarposten en de datum van de contractpost. Alleen de reden bleef over.
+
+**Wijziging.**
+- `_vul_opening_in` laat een kwartaalopening alleen aan de basislijn over als de ratio bruikbaar is: de
+  basislijn van het snapshot heeft een `werkkapitaalratio` met waarde.
+- Anders vult `_vul_opening_in` zelf de stand, langs de bestaande route met bronnen per balansmoment.
+  Met extra aftrek trekt de stand de contractpost af, en die post houdt de datum van het boekjaareinde.
+- Het voorbehoud komt uit `_standvoorbehoud` en noemt drie dingen: eerst de terugval (`RATIO_ONBRUIKBAAR`,
+  nu een constante in `basislijn.py`), dan de posten uit de jaarbalans, en met contractregel "contractverplichtingen
+  alleen per boekjaar".
+- Zonder terugval blijft het voorbehoud bij operationele leases en bij een opening op het boekjaareinde
+  letterlijk zoals het was.
+
+**Bewijs.**
+- `test_werkkapitaal_jaarbalans.py::test_contractaftrek_met_leveranciers_uit_de_jaarbalans` heeft een nieuw
+  geval: de Ahold-proef met leveranciers uit de jaarbalans en een contractpost, zonder voorraden op het
+  boekjaareinde.
+- De test eist de stand min de contractpost, de `CONTRACTREGEL` in de verwijzing, het volledige voorbehoud en
+  bronnen op kwartaal en boekjaareinde, met de contracttag per boekjaareinde.
+- Op de vorige versie faalt het geval met `KeyError: 'verwijzing'`.
+- Lokaal slagen ruff, mypy en lint-imports. `pytest -m "not integration"` geeft 700 passed.
