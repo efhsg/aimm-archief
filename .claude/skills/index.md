@@ -13,7 +13,7 @@ dan geldt het skillbestand van AIMM.
 | — | `/commit-push` | Commit `*.md` op `main` en push, of een losse branchcommit | Iedereen |
 | — | `/module-review` | Eén module tegen haar contract; schrijft het moduleverslag | Eigen sessie op `main` |
 | — | `/audit-config` | Snoeironde van het agentharnas; voorstel eerst | Iedereen |
-| — | `/start-loop` | Start een lus via de PromptManager-MCP en volgt haar live | Erwin, of een agent op zijn verzoek |
+| — | `/start-loop` | Start een lus via de PromptManager-MCP en volgt haar live | Erwin, of een agent op zijn verzoek; een specreview start een agent zelf |
 | — | `/loop-monitor` | Volgt een lopende Loop live; de skill staat in PromptManager | Iedereen |
 | — | `/loop-spec-focus` | Toetst na een Loop spec-helderheid en focus per stap; de skill staat in PromptManager | Iedereen |
 | — | `/toets-principes` | Toetst wijziging, spec, run, module of skill aan de principes; noemt wat weg kan | Iedereen |
