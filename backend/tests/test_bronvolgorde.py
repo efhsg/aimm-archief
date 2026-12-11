@@ -7,6 +7,7 @@ ongeldige waarde als terugval, een mislukte filingtoets die een geldige ESEF-waa
 tegenhoudt, en oudere guidance die verdwijnt naast een nieuwer bericht zonder vooruitblik.
 """
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -264,3 +265,31 @@ def test_oudere_guidance_telt_naast_een_nieuwer_bericht_zonder_vooruitblik() -> 
     (guidance,) = [c for c in found.confirmations if c.concept == "guidance"]
     (taken,) = snapshot_values((guidance,))
     assert [s.origin for s in taken.sources] == [str(half_year.id)]
+
+    # R3-F2: een jaarverslag 2025 met guidance, gedateerd op een vergelijkend cijfer over 2024,
+    # gaat voor zodra een zoekrun het aan boekjaar 2025 koppelt.
+    annual = replace(half_year, id=uuid4(), document_id=uuid4(), period_end=_YEAR.end)
+    q3_guidance = replace(half_year, id=uuid4(), period_end=date(2025, 9, 30))
+    linked = confirm(
+        _FISCAL,
+        (),
+        (annual, q3_guidance),
+        reference_date=date(2026, 11, 1),
+        document_ends={annual.document_id: date(2025, 12, 31)},
+    )
+    (guidance,) = [c for c in linked.confirmations if c.concept == "guidance"]
+    assert guidance.values[0].origin == str(annual.id)
+
+    # R3-F1: een waarneming op een later einde verschuift een gezocht document niet.
+    searched, added = uuid4(), uuid4()
+    documents = (
+        _document("102", document_id=searched, id=UUID(int=1)),
+        _document("1", document_id=searched, end=date(2025, 9, 27), concept="liquide_middelen"),
+        _document("104", document_id=added, id=UUID(int=2)),
+        _document("1", document_id=added, end=date(2025, 9, 27), concept="liquide_middelen"),
+    )
+    found = confirm(
+        _FISCAL, (), documents, currency="EUR", document_ends={searched: date(2025, 9, 20)}
+    )
+    (revenue,) = [c for c in found.confirmations if c.concept == "netto_omzet"]
+    assert revenue.values[0].observation.value == Decimal(104)

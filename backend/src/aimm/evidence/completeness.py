@@ -592,13 +592,14 @@ def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
 def _document_ends(
     manual: Iterable[ManualObservation], known: Mapping[UUID, date]
 ) -> dict[str, date]:
-    """Per waarneming-ID de verslagperiode van haar document: het laatste periode-einde uit
-    `known` en van de actieve waarnemingen op dat document (een citaat draagt de
-    verslagperiode van zijn document)."""
+    """Per waarneming-ID de verslagperiode van haar document (resultaat 1): het periode-einde
+    uit de zoekrun (`known`); zonder zoekrun het laatste periode-einde van de actieve
+    waarnemingen op dat document."""
     manual = tuple(manual)
     latest = dict(known)
     for o in manual:
-        latest[o.document_id] = max(latest.get(o.document_id, o.period_end), o.period_end)
+        if o.document_id not in known:
+            latest[o.document_id] = max(latest.get(o.document_id, o.period_end), o.period_end)
     return {str(o.id): latest[o.document_id] for o in manual}
 
 
@@ -805,7 +806,7 @@ def _confirmation(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     andere bronwaarden, een herpresentatie, één bron bij een kwartaal, een EODHD-bedrag zonder
     document en een mislukte filingtoets van een getelde filing."""
     if is_text(concept) and isinstance(target, date):
-        return _text_confirmation(concept, target, values)
+        return _text_confirmation(concept, target, values, ends)
     active = _active_corrections(values, ends)
     ranked = sorted(values, key=lambda v: _rank(v, ends, active))
     problems = {id(v): _value_problems(concept, target, v, currency) for v in ranked}
@@ -882,11 +883,16 @@ def _within_source(
     return "; ".join(found) or None
 
 
-def _text_confirmation(concept: str, on_date: date, values: list[SourceValue]) -> Confirmation:
+def _text_confirmation(
+    concept: str, on_date: date, values: list[SourceValue], ends: Mapping[str, date]
+) -> Confirmation:
     """Een tekstbegrip telt zonder keuze (documentketen 4a): de documentwaarde met de laatste
     verslagperiode staat vooraan en telt (`leidend`); de andere blijven zichtbaar. Een
     nieuwer bericht zonder citaat verandert dat niet."""
-    values = sorted(values, key=lambda v: (-v.observation.provider_key.toordinal(), v.origin))
+    values = sorted(
+        values,
+        key=lambda v: (-ends.get(v.origin, v.observation.provider_key).toordinal(), v.origin),
+    )
     return Confirmation(concept, None, on_date, "leidend", tuple(values))
 
 
