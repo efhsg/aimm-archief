@@ -51,7 +51,7 @@ twee klikken diep; ‘Vaste aannames’ toont ruim 500 regels ruwe sleutels.
 De taal van de aanbevelingstekst (sleutelnamen als `omslag_k_e` en `basis_j1`), een brug tussen de economische en de
 verkoopmultiple, een ruimer zoekinterval voor de omgekeerde toets, multiplehistorie vóór 2021, de omzetverwachting
 van het bedrijf als anker (documentketen stap 4) en de
-[werkkapitaalsprong in jaar 1](../../bugfix/opening-werkkapitaal-volgt-ratio/report.md).
+[werkkapitaalsprong in jaar 1](../../bugfix/.archive/opening-werkkapitaal-volgt-ratio/report.md).
 
 ## Meetbare acceptatie
 
