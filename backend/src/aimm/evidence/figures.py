@@ -474,13 +474,17 @@ _MONTHS = {
 _DAY_MONTH_YEAR = re.compile(r"\b(\d{1,2})\.?\s+([A-Za-z]{3,})\.?,?\s+(\d{4})\b")
 _MONTH_DAY_YEAR = re.compile(r"\b([A-Za-z]{3,})\.?\s+(\d{1,2}),?\s+(\d{4})\b")
 _ISO_DAY = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+# Een numerieke datum (`30/09/2026`, `30-09-2026`, `30.09.2026`); dag of maand volgt uit het
+# getal boven 12, anders is ze dubbelzinnig.
+_NUMERIC_DAY = re.compile(r"(?<![\d./-])(\d{1,2})([./-])(\d{1,2})\2(\d{4})\b")
 _MONTH_YEAR = re.compile(r"\b([A-Za-z]{3,})\.?\s+(\d{4})\b")
 
 
 def column_dates(column: str) -> tuple[date, ...]:
     """De balansdatums die een kolomkop noemt: dag, maand en jaar (`Sep 27, 2026`,
-    `27 september 2026`, `2026-09-27`), of maand en jaar als het einde van die maand. Leeg als
-    de kop geen datum noemt, zoals `Q3 2026`."""
+    `27 september 2026`, `2026-09-27`, `30/09/2026`), of maand en jaar als het einde van die
+    maand. Een numerieke datum met dag en maand allebei 12 of lager is dubbelzinnig en telt
+    niet. Leeg als de kop geen datum noemt, zoals `Q3 2026`."""
     found: list[date] = []
 
     def add(year: str, month: int | None, day: int | None) -> None:
@@ -499,6 +503,12 @@ def column_dates(column: str) -> tuple[date, ...]:
         add(y, month(m), int(d))
     for y, m, d in _ISO_DAY.findall(column):
         add(y, int(m) if 1 <= int(m) <= 12 else None, int(d))
+    for first, _, second, y in _NUMERIC_DAY.findall(column):
+        a, b = int(first), int(second)
+        if a > 12 >= b:
+            add(y, b, a)
+        elif b > 12 >= a:
+            add(y, a, b)
     if not found:
         for m, y in _MONTH_YEAR.findall(column):
             add(y, month(m), None)

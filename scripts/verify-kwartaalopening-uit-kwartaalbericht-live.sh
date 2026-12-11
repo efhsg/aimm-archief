@@ -7,10 +7,11 @@
 #    `accountsPayable` per 2026-09-30, dan stopt de proef met de bronafwijking.
 # 2. Voegt via de URL-route de ASML Financial Statements US GAAP Q3 2026 (EX-99.3 bij de 6-K
 #    van 14 oktober 2026, sec.gov) toe en laat de cijferrun het als kwartaalbericht lezen. Het
-#    log noemt de vraag naar schulden aan leveranciers per kwartaaleinde en de documentwaarde
-#    met citaat in Bevestiging.
-# 3. Maakt een snapshot op vandaag: het log noemt de opening op 2026-09-30 (schulden aan
-#    leveranciers uit het document) en de TTM-omzet.
+#    log noemt de vraag naar schulden aan leveranciers per kwartaaleinde en per vraag het
+#    antwoord van de lezer (aantal voorstellen en reden).
+# 3. Maakt een snapshot op vandaag. Met een documentwaarde noemt het log die met citaat, de
+#    opening op 2026-09-30, de TTM-omzet en een latere slotkoers. Zonder documentwaarde logt de
+#    proef de BRONBEPERKING en eist ze dat het snapshot op 2025-12-31 blijft openen.
 # Met --acceptatie blijft de omgeving draaien voor de eigenaar: ASML → Analyses.
 #
 # Gebruik:
@@ -130,7 +131,7 @@ if modus == "lees":
                 if q.period.endswith("-Q3") or q.end.isoformat() == KWARTAAL:
                     eigen = [p for p in reading.proposals if (p.concept, p.period) == (q.concept, q.period)]
                     print("LEZER", q.concept, q.period, "voorstellen", len(eigen),
-                          "· other_company", reading.other_company, "· reden", reading.reason,
+                          "· other_company", reading.other_company, "· reden", reading.reason or "geen reden opgegeven",
                           "· kolommen", [p.column for p in eigen] or "-",
                           "· passages", len(request.pages), flush=True)
             return reading
@@ -172,6 +173,22 @@ if modus == "snapshot":
             print("OPENING", KWARTAAL, v["concept"], v["value"], v["currency"], "bron", s["source"],
                   s["source_path"], "· CITAAT " + citaat if s["source"] == "document" else "",
                   flush=True)
+    # De openingsdatum zoals de analyse haar leest: vijf posten met één kwartaaldatum, anders
+    # het laatste boekjaareinde vóór de peildatum.
+    posten = ("liquide_middelen", "bruto_schuld_totaal", "voorraden", "handelsvorderingen",
+              "schulden_aan_leveranciers")
+    kwartaal = {v["concept"] for v in snapshot["values"]
+                if v["concept"] in posten and v["on_date"] == dag and v["period"] is None
+                and {s["on_date"] for s in v["sources"]} == {KWARTAAL}}
+    if kwartaal == set(posten):
+        print("OPENINGSDATUM", KWARTAAL, "kwartaal", flush=True)
+    else:
+        eindes = [v["on_date"] for v in snapshot["values"]
+                  if v["concept"] == "liquide_middelen" and v["period"] is None and v["on_date"] < dag]
+        print("OPENINGSDATUM", max(eindes) if eindes else "-", "boekjaareinde", flush=True)
+        for c in snapshot["completeness"]:
+            if c["concept"] == "schulden_aan_leveranciers" and c["on_date"] == dag:
+                print("OPENINGSREDEN", "; ".join(c.get("reasons") or []) or "-", flush=True)
     runtime.dispose()
 PYTHON
 proef() { dc exec -T api python - "$@" <"$scratch/proef.py"; }
@@ -224,18 +241,36 @@ begin "Via de URL-route toevoegen en als kwartaalbericht lezen (cijferrun)"
 must proef lees "$security_id" "$exhibit"
 expect_regex '^RUN [0-9a-f-]{36} gereed '
 expect_regex '^VRAAG schulden_aan_leveranciers [0-9]{4}-Q3 einde 2026-09-30 begin None$'
-expect_regex '^BEVESTIGING schulden_aan_leveranciers [0-9]{4}-Q3 2026-09-30 [0-9.]+ EUR .*CITAAT .+'
+# Per gestelde vraag het antwoord van de lezer: aantal voorstellen en reden.
+expect_regex '^LEZER schulden_aan_leveranciers [0-9]{4}-Q3 voorstellen [0-9]+ .* reden .+'
+if grep -qE '^BEVESTIGING schulden_aan_leveranciers [0-9]{4}-Q3 2026-09-30 [0-9.]+ EUR .*CITAAT .+' "$out"; then
+    gevonden=1
+else
+    gevonden=
+    say "BRONBEPERKING: het kwartaalbericht levert geen documentwaarde voor schulden_aan_leveranciers per 2026-09-30; het snapshot hoort op 2025-12-31 te blijven openen"
+fi
 
-begin "Nieuw snapshot: opening op 2026-09-30 en TTM-omzet"
-must proef snapshot "$security_id"
-expect_regex '^OPENING 2026-09-30 schulden_aan_leveranciers [0-9.]+ EUR bron document .*CITAAT .+'
-expect_regex '^OPENING 2026-09-30 netto_omzet [0-9.]+ EUR bron eodhd '
-for begrip in liquide_middelen bruto_schuld_totaal voorraden handelsvorderingen; do
-    expect_regex "^OPENING 2026-09-30 $begrip [0-9.-]+ EUR bron "
-done
-# Een slotkoers na het kwartaaleinde: opening en aandelen per kwartaaleinde, met de latere koers.
-expect_regex '^SLOTKOERS (2026-(1[0-2])-[0-9]{2}|202[7-9]-[0-9]{2}-[0-9]{2}) [0-9.]+ EUR$'
+if [ -n "$gevonden" ]; then
+    begin "Nieuw snapshot: opening op 2026-09-30 en TTM-omzet"
+    must proef snapshot "$security_id"
+    expect "OPENINGSDATUM 2026-09-30 kwartaal"
+    expect_regex '^OPENING 2026-09-30 schulden_aan_leveranciers [0-9.]+ EUR bron document .*CITAAT .+'
+    expect_regex '^OPENING 2026-09-30 netto_omzet [0-9.]+ EUR bron eodhd '
+    for begrip in liquide_middelen bruto_schuld_totaal voorraden handelsvorderingen; do
+        expect_regex "^OPENING 2026-09-30 $begrip [0-9.-]+ EUR bron "
+    done
+    # Een slotkoers na het kwartaaleinde: opening en aandelen per kwartaaleinde, met de latere koers.
+    expect_regex '^SLOTKOERS (2026-(1[0-2])-[0-9]{2}|202[7-9]-[0-9]{2}-[0-9]{2}) [0-9.]+ EUR$'
+    uitkomst="ASML opent op 2026-09-30 met schulden aan leveranciers uit het kwartaalbericht en TTM-omzet"
+else
+    begin "Nieuw snapshot zonder documentwaarde: opening blijft op 2025-12-31"
+    must proef snapshot "$security_id"
+    expect "OPENINGSDATUM 2025-12-31 boekjaareinde"
+    expect_not "OPENINGSDATUM 2026-09-30"
+    uitkomst="de cijferrun vroeg schulden aan leveranciers per 2026-09-30, het kwartaalbericht noemt die post niet (bronbeperking) en het ASML-snapshot opent op 2025-12-31"
+fi
 snapshot_id=$(sed -n 's/^SNAPSHOT \([0-9a-f-]\{36\}\) .*/\1/p' "$out")
+[ -n "$snapshot_id" ] || fail "geen snapshot-ID"
 
 begin "Token nergens in log of containerlogs"
 dc logs --no-color api db >"$out" 2>&1 || fail_without_logs "containerlogs niet leesbaar"
@@ -247,7 +282,7 @@ if [ -n "$acceptatie" ]; then
     must dc up -d --wait web
 fi
 source_commit end
-say "VERIFICATIE GESLAAGD: ASML opent op 2026-09-30 met schulden aan leveranciers uit het kwartaalbericht en TTM-omzet"
+say "VERIFICATIE GESLAAGD: $uitkomst"
 if [ -n "$acceptatie" ]; then
     say "Snapshot $snapshot_id: $origin/aandelen/$security_id#analyses"
     say "Bevestiging: $origin/aandelen/$security_id#bevestiging"

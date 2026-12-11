@@ -124,6 +124,10 @@ def test_een_nul_in_het_document_vult_de_opening_aan() -> None:
         ("2026-09-27", (date(2026, 9, 27),)),
         ("September 2026", (date(2026, 9, 30),)),
         ("Q3 2026", ()),
+        ("30/09/2026", (date(2026, 9, 30),)),
+        ("30-09-2026", (date(2026, 9, 30),)),
+        ("30.09.2026", (date(2026, 9, 30),)),
+        ("05/09/2026", ()),  # dag en maand allebei 12 of lager: dubbelzinnig
     ],
 )
 def test_kolomkop_noemt_haar_balansdatum(kop: str, datums: tuple[date, ...]) -> None:
@@ -163,6 +167,21 @@ def test_asml_balanskolom_van_27_september_telt_voor_2026_q3(
     assert all(woord in ASML_BALANS for woord in kop.split())
     afwijking = _period_mismatch(vraag, periode, voorstel)
     assert afwijking is None if reden is None else reden in (afwijking or "")
+
+
+@pytest.mark.parametrize(
+    ("kop", "telt"), [("30/09/2026", True), ("31/12/2025", False), ("05/09/2026", False)]
+)
+def test_numerieke_kolomkop_telt_alleen_binnen_31_dagen(kop: str, *, telt: bool) -> None:
+    """Een kolom 30/09/2026 draagt 2026-Q3; de vergelijkingskolom 31/12/2025 en een
+    dubbelzinnige numerieke datum nooit."""
+    vraag = FigureQuestion("schulden_aan_leveranciers", "", "", "2026-Q3", None, KWARTAAL, 31)
+    periode = FiscalPeriod("kwartaal", "2026-Q3", date(2026, 7, 1), KWARTAAL, "document")
+    voorstel = FigureProposal(
+        "schulden_aan_leveranciers", "2026-Q3", 1, "Trade payables", kop, "2,500",
+        1_000_000, "EUR",
+    )  # fmt: skip
+    assert (_period_mismatch(vraag, periode, voorstel) is None) == telt
 
 
 @pytest.mark.integration
