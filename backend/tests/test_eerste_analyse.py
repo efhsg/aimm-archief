@@ -2,7 +2,7 @@
 
 import json
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import replace
@@ -1686,31 +1686,155 @@ def test_kern_vult_rapportinvoer_tot_in_het_rapport(monkeypatch: pytest.MonkeyPa
     assert not any("…" in t for t in getekend if "beperkt" in t or "peildatum" in t)
 
 
-def test_herziening_houdt_de_bevestigde_kasbrugverklaring_van_het_vertrekpunt() -> None:
-    """Een vertrekpunt met bevestigde kasbrugverklaring, letterlijk overgenomen op hetzelfde
-    snapshot, is volgens Analytics dezelfde invoer: geen nieuwe run en geen tweede advies."""
+type Antwoord = Callable[[Document], Document]
+
+
+def _herzien(env: Omgeving, vertrekpunt: Run, eerste: Antwoord, *herstel: Document) -> None:
+    """Herzie `vertrekpunt`: de eerste beurt maakt van het vertrekpunt uit de vraag haar
+    aannamebestand, elke herstelbeurt levert de volgende gerichte wijzigingen."""
+    beurten = iter(herstel)
+
+    def lees(schema: dict[str, object], vraag: str) -> HeadlessReading:
+        env.vragen.append(vraag)
+        if "aannames_json" not in cast(Document, schema["properties"]):
+            return HeadlessReading(next(beurten), "test-cli", "testmodel")
+        vertrek = cast(Document, lees_document(vraag.rsplit("\n", 1)[1])["vertrekpunt"])
+        return HeadlessReading({"aannames_json": json_tekst(eerste(vertrek))}, "test-cli", "x")
+
+    env.schrijver.read_json.side_effect = lees
+    env.vragen.clear()
+    env.dossier.opdrachten.start.reset_mock()
+    opdracht, _ = eerste_analyse.start_met_peildatum(
+        env.open, env.effect, "codex", vertrekpunt_id=vertrekpunt.id
+    )
+    assert opdracht.run_id is None
+    eerste_analyse.uitvoer(env.open, opdracht, env.schrijver, vertrekpunt.id)
+
+
+def _jaar(data: Document, rol: str) -> Document:
+    scenario = next(
+        cast(Document, s["waarde"])
+        for s in cast(list[Document], data["scenarios"])
+        if cast(Document, s["waarde"])["rol"] == rol
+    )
+    return cast(list[Document], scenario["jaren"])[0]
+
+
+def _geen_wijziging(env: Omgeving, vertrekpunt: Run, runs: int) -> None:
+    # Resultaat 3: geen nieuwe run en geen advies.
+    env.dossier.opdrachten.start.assert_not_called()
+    assert env.opdracht is not None
+    assert (env.opdracht.status, env.opdracht.reden) == ("gereed", GEEN_WIJZIGING)
+    assert env.opdracht.run_id == vertrekpunt.id and len(env.runs) == runs
+
+
+def test_herziening_van_een_vertrekpunt_met_kansen_van_de_eigenaar() -> None:
+    """R1-F1: kansen via Nieuwe analyse dragen `bron: eigenaar`; letterlijk overgenomen is dat
+    'Geen aanname gewijzigd', niet mislukt."""
+    env = Omgeving()
+    env.voer_uit()
+    (ouder,) = env.runs
+    kansen = {"negatief": Decimal("0.1"), "bescheiden tegenvaller": Decimal("0.2")}
+    kansen |= {"basis": Decimal("0.4"), "positief": Decimal("0.3")}
+    invoer_ = snapshot_invoer(env.dossier, env.snapshot)
+    vertrekpunt = env.dossier.analytics.nieuwe_analyse(
+        env.effect, invoer_, ouder, kansen=kansen, reden="Eigen weging na het jaarverslag."
+    ).run
+    assert "eigenaar" in json_tekst(vertrekpunt.aannames)
+    _herzien(env, vertrekpunt, lambda vertrek: vertrek)
+    assert len(env.vragen) == 1
+    _geen_wijziging(env, vertrekpunt, 2)
+
+
+def test_herziening_weigert_een_andere_waarde_met_de_oude_reden() -> None:
+    """R1-F2: een hogere marge met de reden van het vertrekpunt noemt geen feit; de herstelbeurt
+    neemt de waarde van het vertrekpunt weer over."""
+    env = Omgeving()
+    env.voer_uit()
+    (vertrekpunt,) = env.runs
+    oud = deepcopy(_jaar(invoer(), "basis")["ebitmarge"])
+
+    def hoger(vertrek: Document) -> Document:
+        marge = cast(Document, _jaar(vertrek, "basis")["ebitmarge"])
+        marge["waarde"] = str(Decimal(str(marge["waarde"])) + Decimal("0.01"))
+        return vertrek
+
+    _herzien(env, vertrekpunt, hoger, wijzigingen(("scenarios[basis].jaren[1].ebitmarge", oud)))
+    assert len(env.vragen) == 2
+    assert (
+        "Gewijzigde waarde met de reden van het vertrekpunt: scenarios[basis].jaren[1].ebitmarge"
+        in env.vragen[1]
+    )
+    _geen_wijziging(env, vertrekpunt, 1)
+
+
+def test_herziening_bewaart_geen_tussenrun() -> None:
+    """R1-F3: een geblokkeerde eerste poging die in herstel terugkeert naar het vertrekpunt laat
+    geen analyse achter; de getoonde analyse blijft de nieuwste."""
+    env = Omgeving()
+    env.voer_uit()
+    (vertrekpunt,) = env.runs
+    rol = cast(Document, cast(list[Document], invoer()["scenarios"])[0]["waarde"])["rol"]
+
+    def geblokkeerd(vertrek: Document) -> Document:
+        scenario = cast(Document, cast(list[Document], vertrek["scenarios"])[0]["waarde"])
+        scenario["bufferpad"] = {"waarde": [1000] * 6, "reden": "Q3 2026, p. 9: hogere buffer."}
+        return vertrek
+
+    _herzien(env, vertrekpunt, geblokkeerd, wijzigingen((f"scenarios[{rol}].bufferpad", [0] * 6)))
+    assert len(env.vragen) == 2 and "Modelzone niet bruikbaar" in env.vragen[1]
+    _geen_wijziging(env, vertrekpunt, 1)
+
+
+def _kasbrugvertrekpunt() -> tuple[Omgeving, Run]:
     env, data = rapportproef(alleen_netto=True)
     env.uitvoer = rapportantwoorden(data)
     env.voer_uit()
     (vertrekpunt,) = [r for r in env.runs if "kasbrugafwijking" in r.aannames]
     assert env.opdracht is not None and env.opdracht.run_id == vertrekpunt.id
+    return env, vertrekpunt
 
-    def lees(schema: dict[str, object], vraag: str) -> HeadlessReading:
-        env.vragen.append(vraag)
-        overgenomen = lees_document(vraag.rsplit("\n", 1)[1])["vertrekpunt"]
-        return HeadlessReading({"aannames_json": json_tekst(overgenomen)}, "test-cli", "testmodel")
 
-    # Een vervallen verklaring is geen onverklaarde wijziging: de kasbrugtoets meldt het zelf.
-    zonder = {k: v for k, v in vertrekpunt.aannames.items() if k != "kasbrugafwijking"}
-    invoer_ = snapshot_invoer(env.dossier, env.snapshot)
-    variant = env.dossier.analytics.maak(env.effect, invoer_, zonder, vertrekpunt).run
-    assert cast(Document, variant.uitvoer["kasbrugtoets"])["duiding"] == "onverklaard"
-
-    env.schrijver.read_json.side_effect = lees
+def test_herziening_houdt_de_bevestigde_kasbrugverklaring_van_het_vertrekpunt() -> None:
+    """R1-F4: op dezelfde berekening blijft de bevestigde verklaring staan. Laat de herziening
+    haar vallen, dan vraagt een herstel haar terug; letterlijk is dat dezelfde invoer."""
+    env, vertrekpunt = _kasbrugvertrekpunt()
     runs = len(env.runs)
-    opdracht, _ = eerste_analyse.start_met_peildatum(
-        env.open, env.effect, "codex", vertrekpunt_id=vertrekpunt.id
-    )
-    assert eerste_analyse.uitvoer(env.open, opdracht, env.schrijver, vertrekpunt.id) is None
-    assert env.opdracht.reden == GEEN_WIJZIGING and env.opdracht.status == "gereed"
-    assert env.opdracht.run_id == vertrekpunt.id and len(env.runs) == runs
+    _herzien(env, vertrekpunt, lambda vertrek: vertrek)
+    _geen_wijziging(env, vertrekpunt, runs)
+
+    verklaring = vertrekpunt.aannames["kasbrugafwijking"]
+
+    def zonder(vertrek: Document) -> Document:
+        vertrek.pop("kasbrugafwijking")
+        return vertrek
+
+    _herzien(env, vertrekpunt, zonder, wijzigingen(("kasbrugafwijking", verklaring)))
+    assert "neem de verklaring van het vertrekpunt letterlijk over" in env.vragen[1]
+    _geen_wijziging(env, vertrekpunt, runs)
+
+
+def test_herziening_verklaart_een_gewijzigde_kasbrugberekening_opnieuw() -> None:
+    """R1-F4: een gewijzigde J1-aanname verandert de kasbrug; de oude verklaring telt dan niet
+    en een nieuwe reden geldt pas na de nieuwe berekening."""
+    env, vertrekpunt = _kasbrugvertrekpunt()
+    feit = "Q3 2026, p. 4: brutomarge 0,4 procentpunt hoger door lagere inkoopprijzen."
+    nieuw: Document = {
+        "waarde": True,
+        "reden": "Kasbrug op de hogere marge: Q3 2026, p. 4 en p. 12.",
+    }
+
+    def marge(vertrek: Document) -> Document:
+        jaar = _jaar(vertrek, "basis")
+        oud = jaar["ebitmarge"]
+        waarde = oud["waarde"] if isinstance(oud, dict) else oud
+        jaar["ebitmarge"] = {"waarde": str(Decimal(str(waarde)) + Decimal("0.004")), "reden": feit}
+        return vertrek
+
+    _herzien(env, vertrekpunt, marge, wijzigingen(("kasbrugafwijking", nieuw)))
+    assert "Kasbrugberekening gewijzigd ten opzichte van het vertrekpunt" in env.vragen[1]
+    assert env.opdracht is not None and env.opdracht.status == "gereed", env.opdracht
+    run = env.runs[-1]
+    assert run.id == env.opdracht.run_id and run.ouder_id == vertrekpunt.id
+    assert run.aannames["kasbrugafwijking"] == nieuw
+    assert cast(Document, run.uitvoer["kasbrugtoets"])["redenen"] in ([nieuw["reden"]], [])

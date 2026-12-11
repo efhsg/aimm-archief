@@ -149,9 +149,6 @@ def _valideer_variant(
     oude_redenen, redenen = _veldherkomst(oude_redenen), _veldherkomst(redenen)
     if "markt" not in nieuw:
         redenen["markt"] = "Marktinvoer uit het eigen snapshot"
-    if "kasbrugafwijking" in oud and "kasbrugafwijking" not in nieuw:
-        # Een vervallen verklaring claimt niets: de kasbrugtoets meldt de afwijking dan zelf.
-        redenen["kasbrugafwijking"] = "Kasbrugverklaring vervallen; de kasbrugtoets geldt"
     # Alleen wat AIMM nu uit het eigen snapshot vult, of wat het daar niet vindt, is
     # automatisch verklaard; een eigen waarde vraagt een reden zoals elk veld.
     open_ = [pad for pad in aangevuld(ouder.aannames) if not _heeft(nieuw, pad)]

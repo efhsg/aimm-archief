@@ -632,8 +632,11 @@ assert start["snapshot_id"] == vertrekpunt["snapshot_id"], "niet hetzelfde snaps
 herzien = wacht(start, "HERZIENING")
 assert herzien["status"] == "gereed", herzien
 if herzien["reden"] == "Geen aanname gewijzigd":
+    # De analyse die de opdracht als uitkomst meldt; een tussenrun van de eerste analyse
+    # mag bestaan, maar het tabblad toont standaard het vertrekpunt.
     assert herzien["run_id"] == vertrekpunt["id"], herzien
-    assert [r["id"] for r in request("/analyses")] == [vertrekpunt["id"]]
+    analyses = [r["id"] for r in request("/analyses")]
+    assert analyses[0] == vertrekpunt["id"], analyses
     print("MODELZONE NIEUW", zone(vertrekpunt), "(geen nieuwe analyse)")
     print("UITKOMST Geen aanname gewijzigd; de getoonde analyse blijft", vertrekpunt["id"])
 else:

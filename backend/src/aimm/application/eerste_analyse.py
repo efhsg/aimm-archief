@@ -11,9 +11,22 @@ from uuid import UUID, uuid4
 
 from aimm.analytics.contracts import Invoer
 from aimm.analytics.rapportinvoer import aanvulling, zonder_aanvulling
-from aimm.analytics.run_contracts import Beslisprofiel, Document, Json, Run, SnapshotInvoer
+from aimm.analytics.run_contracts import (
+    EIGENAAR,
+    Beslisprofiel,
+    Document,
+    Json,
+    Run,
+    SnapshotInvoer,
+)
 from aimm.analytics.run_output import bereken_kasbrug
-from aimm.analytics.runs import IdentiekeVariantError, json_tekst, los_op
+from aimm.analytics.runs import (
+    NORMEN,
+    IdentiekeVariantError,
+    invoerverschillen,
+    json_tekst,
+    los_op,
+)
 from aimm.analytics.snapshotvariant import snapshotvariant
 from aimm.application import eerste_analyse_herstel, use_cases
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht, AdviesSchrijver
@@ -217,7 +230,11 @@ def _aannames(basis: Document, peildatum: str, horizon: Json = 5) -> Document:
                 fouten.append(f"scenario {nummer} vereist een waarde met een reden")
                 continue
             inhoud = scenario.get("waarde") if isinstance(scenario, dict) else None
-            if not isinstance(inhoud, dict) or not _met_reden(inhoud.get("gewicht")):
+            gewicht = inhoud.get("gewicht") if isinstance(inhoud, dict) else None
+            # Een kans die de eigenaar via Nieuwe analyse koos, draagt ook `bron: eigenaar`.
+            if isinstance(gewicht, dict) and gewicht.get("bron") == EIGENAAR:
+                gewicht = {k: v for k, v in gewicht.items() if k != "bron"}
+            if not isinstance(inhoud, dict) or not _met_reden(gewicht):
                 fouten.append(f"scenario {nummer}: gewicht vereist een waarde met een bronreden")
             if isinstance(inhoud, dict):
                 fouten.extend(_dividendeenheden(inhoud, nummer))
@@ -321,6 +338,8 @@ class _KasbrugContext:
     feedback: Document | None = None
     bevestigd: tuple[Document, Json] | None = None
     vooraf: Json = None
+    # De kasbrugberekening en bevestigde verklaring van het vertrekpunt van een herziening.
+    vertrekpunt: tuple[Document, Json] | None = None
 
     def voorbereiden(
         self, aannames: Document, vorige: Json, snapshot: SnapshotInvoer, profiel: Beslisprofiel
@@ -339,12 +358,29 @@ class _KasbrugContext:
                 self.bevestigd = actueel, deepcopy(verklaring)
         # Een bevestigde verklaring, ook die van het vertrekpunt, blijft alleen bij dezelfde
         # berekening staan.
-        if (
-            self.bevestigd is not None
-            and self.bevestigd[1] == verklaring
-            and self.bevestigd[0] == _kasbrugbasis(bereken_kasbrug(invoer, opgelost))
-        ):
+        if self.bevestigd is None and self.vertrekpunt is None:
+            return
+        toets = bereken_kasbrug(invoer, opgelost)
+        actueel = _kasbrugbasis(toets)
+        if self.bevestigd is not None and self.bevestigd == (actueel, verklaring):
             aannames["kasbrugafwijking"] = verklaring
+            return
+        if self.vertrekpunt is None:
+            return
+        basis, oude = self.vertrekpunt
+        if actueel == basis:
+            raise ValueError(
+                "kasbrugafwijking: de kasbrugberekening is gelijk aan die van het vertrekpunt; "
+                "neem de verklaring van het vertrekpunt letterlijk over: " + json_tekst(oude)
+            )
+        # Een andere berekening: de verklaring van het vertrekpunt telt niet meer. Een nieuwe
+        # verklaring telt pas na deze berekening, zoals in de gewone kasbrugcontrole.
+        self.feedback = toets
+        raise ValueError(
+            "Kasbrugberekening gewijzigd ten opzichte van het vertrekpunt: "
+            + json_tekst({"vertrekpunt": basis, "nu": actueel})
+            + ". Geef kasbrugafwijking een nieuwe reden die deze berekening verklaart, met bron."
+        )
 
     def beoordeel(self, run: Run) -> str | None:
         toets = run.uitvoer.get("kasbrugtoets")
@@ -380,7 +416,9 @@ def _vertrekpunt(ouder: Run, snapshot: SnapshotInvoer) -> Document:
     zoals `snapshotvariant`, zonder wat AIMM vult en met de dividendvloer per aandeel."""
     basis = ouder.aannames if ouder.snapshot_id == snapshot.id else snapshotvariant(ouder, snapshot)
     aannames = zonder_aanvulling(deepcopy(basis))
-    aannames.pop("h", None)
+    # AIMM vult h en de normen; een weggelaten norm houdt die van het vertrekpunt (`los_op`).
+    for veld in ("h", *NORMEN):
+        aannames.pop(veld, None)
     scenarios = aannames.get("scenarios")
     for scenario in scenarios if isinstance(scenarios, list) else []:
         inhoud = _waarde(scenario)
@@ -448,7 +486,7 @@ def _vertrekbasis(ouder: Run | None, horizon: Horizon) -> tuple[Json, _KasbrugCo
     verklaring = ouder.aannames.get("kasbrugafwijking")
     toets = ouder.uitvoer.get("kasbrugtoets")
     if verklaring is not None and isinstance(toets, dict):
-        kasbrug.bevestigd = _kasbrugbasis(toets), deepcopy(verklaring)
+        kasbrug.bevestigd = kasbrug.vertrekpunt = _kasbrugbasis(toets), deepcopy(verklaring)
     return ouder.aannames.get("h", horizon), kasbrug
 
 
@@ -473,10 +511,35 @@ def _bewaar_run(
         ouder_id=ouder_id,
         eerste_analyse_id=herkomst,
     )
-    # Een herziening mag op een eerder bewaarde gelijke variant uitkomen.
-    if ouder_id is None and herkomst not in (made.run.eerste_analyse_id, made.run.id):
-        raise ValueError("Dit aandeel heeft al een analyse")
+    if ouder_id is None:
+        if herkomst not in (made.run.eerste_analyse_id, made.run.id):
+            raise ValueError("Dit aandeel heeft al een analyse")
+        return made.run
+    # Een herziening mag op een eerder bewaarde gelijke variant uitkomen. Een andere waarde
+    # met de reden van het vertrekpunt noemt geen feit: weiger haar, dan volgt een herstel.
+    zonder_feit = [
+        verschil.pad
+        for verschil in invoerverschillen(dossier.analytics.toon(ouder_id), made.run)
+        if _zonder_feit(verschil.oud, verschil.nieuw)
+    ]
+    if zonder_feit:
+        raise ValueError(
+            "Gewijzigde waarde met de reden van het vertrekpunt: "
+            + ", ".join(zonder_feit)
+            + ". Noem in de reden het feit uit het snapshot of een geciteerde passage dat de "
+            "nieuwe waarde draagt, of neem de waarde van het vertrekpunt over."
+        )
     return made.run
+
+
+def _zonder_feit(oud: Json, nieuw: Json) -> bool:
+    return (
+        isinstance(oud, dict)
+        and isinstance(nieuw, dict)
+        and set(oud) == set(nieuw) == {"waarde", "reden"}
+        and oud["reden"] == nieuw["reden"]
+        and oud["waarde"] != nieuw["waarde"]
+    )
 
 
 def uitvoer(  # noqa: PLR0915 — de herstellus houdt pogingen, opslag en afronding samen
@@ -530,6 +593,10 @@ def uitvoer(  # noqa: PLR0915 — de herstellus houdt pogingen, opslag en afrond
                         laatste_run = max(
                             (laatste_run, laatste_tussenrun), key=lambda r: (r.tijdstip, r.id)
                         )
+                    if herstel and poging < 2 and vertrekpunt_id is not None:
+                        # Een herziening bewaart geen tussenrun: de getoonde analyse blijft
+                        # staan tot de herziening haar uitkomst heeft.
+                        raise ValueError(herstel)
                     if herstel and poging < 2:
                         dossier.eerste_analyses.bewaar(replace(bijgewerkt, run_id=laatste_run.id))
                         aanbeveling = None
