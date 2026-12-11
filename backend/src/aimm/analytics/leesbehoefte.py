@@ -85,6 +85,9 @@ LEESBEHOEFTE: tuple[Leesregel, ...] = (
         "capex_totaal",
         "aandelengebaseerde_beloning",
     ),
+    # Tekstbegrippen op de peildatum (documentketen 4a): de aannamebeurt leest hun citaten als
+    # anker voor groei, uitkering en stresspad; de rekenkern leest ze niet.
+    *_regels("peildatum", False, "guidance", "kapitaalbeleid", "hoofdrisicos"),
     # De historie: maatstaven, kasbrug en multiples per afgesloten boekjaar, en wat het rapport
     # en de eerste analyse per boekjaar lezen (nieuwe schuld en aflossing).
     *_regels(

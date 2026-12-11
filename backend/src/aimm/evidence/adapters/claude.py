@@ -182,8 +182,8 @@ class ClaudeFigureReader(_ClaudeCli):
         answer = proposals(turn.output)
         if answer is None:
             return FigureReading(turn.version, turn.model, reason=_INVALID)
-        values, other = answer
-        return FigureReading(turn.version, turn.model, values, other_company=other)
+        values, other, quotes = answer
+        return FigureReading(turn.version, turn.model, values, other_company=other, quotes=quotes)
 
 
 class ClaudeReportFinder(_ClaudeCli):

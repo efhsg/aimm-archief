@@ -278,7 +278,7 @@ def test_ma8_de_cli_krijgt_alleen_pad_home_en_loginmap_en_start_read_only_zonder
             off = {command[i + 1] for i, part in enumerate(command) if part == "--disable"}
             state = "false" if "shell_tool" in off else "true"
             return subprocess.CompletedProcess(command, 0, _features(shell_tool=state), "")
-        answer = json.dumps({"other_company": False, "values": []})
+        answer = json.dumps({"other_company": False, "values": [], "quotes": []})
         event = {"type": "item.completed", "item": {"type": "agent_message", "text": answer}}
         return subprocess.CompletedProcess(command, 0, json.dumps(event) + "\n", "")
 
@@ -324,7 +324,10 @@ def _codex_features(
             return subprocess.CompletedProcess(command, returncode, stdout, "")
         turns.append(command)
         return subprocess.CompletedProcess(
-            command, 0, _events(_message('{"other_company": false, "values": []}')), ""
+            command,
+            0,
+            _events(_message('{"other_company": false, "values": [], "quotes": []}')),
+            "",
         )
 
     monkeypatch.setattr("aimm.evidence.adapters.codex.subprocess.run", fake_run)
@@ -382,7 +385,7 @@ def _result(**fields: Any) -> str:
         "type": "result",
         "is_error": False,
         "permission_denials": [],
-        "structured_output": {"other_company": False, "values": []},
+        "structured_output": {"other_company": False, "values": [], "quotes": []},
     }
     return json.dumps(base | fields)
 
@@ -501,7 +504,7 @@ def _message(text: str) -> dict[str, Any]:
             0,
             _events(
                 {"type": "item.completed", "item": {"type": "command_execution"}},
-                _message('{"other_company": false, "values": []}'),
+                _message('{"other_company": false, "values": [], "quotes": []}'),
             ),
         ),
         (
@@ -512,6 +515,7 @@ def _message(text: str) -> dict[str, Any]:
                         {
                             "other_company": False,
                             "values": [_schema_value(), _schema_value(scale=42)],
+                            "quotes": [],
                         }
                     )
                 )

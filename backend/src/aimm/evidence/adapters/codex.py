@@ -562,8 +562,8 @@ def reading(
     parsed = proposals(answer)
     if parsed is None:
         return FigureReading(version, model, items=found, reason=_INVALID)
-    values, other = parsed
-    return FigureReading(version, model, values, found, other_company=other)
+    values, other, quotes = parsed
+    return FigureReading(version, model, values, found, other_company=other, quotes=quotes)
 
 
 def finding(

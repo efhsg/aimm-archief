@@ -196,8 +196,8 @@
     "name": "Dividend per aandeel"
   },
   {
-    "key": "dividend_inkoopbeleid",
-    "name": "Dividend- en inkoopbeleid"
+    "key": "kapitaalbeleid",
+    "name": "Kapitaalbeleid"
   },
   {
     "key": "adr_verhouding",
@@ -218,6 +218,10 @@
   {
     "key": "guidance",
     "name": "Guidance"
+  },
+  {
+    "key": "hoofdrisicos",
+    "name": "Hoofdrisico's"
   },
   {
     "key": "consensusramingen",

@@ -46,7 +46,13 @@ from itertools import pairwise
 from uuid import UUID
 
 from aimm.evidence.actualiteit import document_periods, open_periods
-from aimm.evidence.catalog import CATALOG, CATALOG_VERSION, LISTING_PRICES, MARKET_KEYS
+from aimm.evidence.catalog import (
+    ANNUAL_REPORT_ONLY,
+    CATALOG,
+    CATALOG_VERSION,
+    LISTING_PRICES,
+    MARKET_KEYS,
+)
 from aimm.evidence.contracts import (
     CHECKED_CONCEPTS,
     SEC_PRECEDES_EODHD,
@@ -511,6 +517,12 @@ def is_stock(key: str) -> bool:
     return bool(concept.periods.year_ends)
 
 
+def is_text(key: str) -> bool:
+    """Een tekstbegrip (documentketen 4a): zijn waarde is een of meer letterlijke citaten."""
+    concept = _CONCEPTS.get(key)
+    return concept is not None and concept.unit == "tekst"
+
+
 # --- Bevestiging per bronsoort (F2.9, besluit 9) ---------------------------------------
 
 type _Target = ReportingPeriod | date
@@ -551,6 +563,7 @@ def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
     *,
     currency: str | None = None,
     calculation_source: str = "ESEF",
+    reference_date: date | None = None,
 ) -> ConfirmationResult:
     """Per begrip en periode of datum één bevestigingsstatus; niets wordt gekozen.
 
@@ -569,6 +582,10 @@ def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
     rekencontroles van de geselecteerde filings, gekoppeld op begin en einde, en
     `filing_ends` het periode-einde per filing-ID (`ReportReference.period_end`), voor een
     herpresentatie.
+
+    Een tekstbegrip (documentketen 4a) koppelt aan de peildatum `reference_date`: elke
+    documentwaarde met een verslagperiode die uiterlijk dan eindigt; een latere of zonder
+    peildatum telt niet en staat nergens (`_text_confirmation`).
 
     Een bedrag in een andere valuta dan de rekenvaluta `currency` telt niet zolang een
     andere bronwaarde in de rekenvaluta er is (besluit valuta, punt 2): die bronwaarden
@@ -591,6 +608,10 @@ def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
         observation = source_value.observation
         stock = is_stock(observation.concept)  # een onbekend begrip is een fout
         target: _Target | None
+        if is_text(observation.concept):
+            if reference_date is not None and observation.provider_key <= reference_date:
+                groups.setdefault((observation.concept, reference_date), []).append(value)
+            continue
         if value.source == "eodhd":
             key = (observation.period_kind, observation.provider_key)
             period = links.get(key)
@@ -797,6 +818,8 @@ def _confirmation(
             value.observation.source_path,
         )
 
+    if is_text(concept) and isinstance(target, date):
+        return _text_confirmation(concept, target, values)
     values = sorted(values, key=order)
     period = target if isinstance(target, ReportingPeriod) else None
     on_date = None if isinstance(target, ReportingPeriod) else target
@@ -866,6 +889,13 @@ def _confirmation(
         blocked=blocked,
         counted=tuple(sorted(origins)),
     )
+
+
+def _text_confirmation(concept: str, on_date: date, values: list[SourceValue]) -> Confirmation:
+    """Een tekstbegrip telt zonder keuze (documentketen 4a): de documentwaarde met de laatste
+    verslagperiode staat vooraan en telt (`leidend`); de andere blijven zichtbaar."""
+    values = sorted(values, key=lambda v: (-v.observation.provider_key.toordinal(), v.origin))
+    return Confirmation(concept, None, on_date, "leidend", tuple(values))
 
 
 def _informative(others: list[SourceValue], name: str, lead: SourceValue) -> str:
@@ -2007,6 +2037,8 @@ def _confirmed_value(confirmation: Confirmation) -> SnapshotValue:
         for v in confirmation.values
         if _confirms(v, lead) and (v.source != "esef" or v.origin in confirmation.counted)
     ]
+    if is_text(confirmation.concept):  # alleen het document dat telt (`_text_confirmation`)
+        carrying = [lead]
     first = carrying[0].observation
     return SnapshotValue(
         concept=confirmation.concept,
@@ -2058,6 +2090,9 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
     gaps: dict[str, list[str]] = {}
     periods = tuple(p.period for p in calendar)
     required: set[CombinationKey] = set()
+    # Een tekstbegrip staat op de peildatum, ook zonder waarde (documentketen 4a).
+    texts = (c.key for c in CATALOG if c.unit == "tekst" and periods)
+    keys.update(dict.fromkeys((key, reference_date) for key in texts))
     for concept in CATALOG:
         if concept.unit not in ("bedrag", "aantal"):
             continue
@@ -2078,8 +2113,8 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
         if observation.concept not in _CONCEPTS:
             stored, _ = retired.setdefault(key, ([], []))
             stored.append(observation)
-        elif observation.withdrawn_at is not None:
-            keys.setdefault(key)
+        elif observation.withdrawn_at is not None and not is_text(observation.concept):
+            keys.setdefault(key)  # een tekstbegrip toont zijn ingetrokken citaten op de peildatum
     for choice in choices:
         key = (choice.concept, choice.target)
         if choice.concept in _CONCEPTS:
@@ -2140,6 +2175,7 @@ def _quarter_stocks(
             observation.period_kind == "kwartaal"
             and observation.period_start is None
             and observation.concept in _CONCEPTS
+            and not is_text(observation.concept)
             and key not in coupled
         ):
             found.setdefault(key, []).append(observation)
@@ -2453,8 +2489,8 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     (`ConfirmationResult.notices`)."""
     concept, target = key
     unit = _CONCEPTS[concept].unit
-    if unit not in ("bedrag", "aantal"):
-        raise ValueError(f"{concept}: het overzicht kent alleen bedragen en aantallen")
+    if unit not in ("bedrag", "aantal", "tekst"):
+        raise ValueError(f"{concept}: het overzicht kent alleen bedragen, aantallen en tekst")
     status: OverviewStatus = "ontbrekend" if confirmation is None else confirmation.status
     values = () if confirmation is None else confirmation.values
     with_document = any(v.source == "document" for v in values)
@@ -2494,7 +2530,11 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         on_date=None if isinstance(target, ReportingPeriod) else target,
         calendar_label=_calendar_label(calendar, target),
         status=status,
-        reason=None if confirmation is None else confirmation.reason,
+        reason=confirmation.reason
+        if confirmation is not None
+        else _missing_text(concept)
+        if unit == "tekst"
+        else None,
         values=tuple(
             OverviewValue(
                 v,
@@ -2506,7 +2546,12 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         withdrawn=tuple(
             o
             for o in manual
-            if o.withdrawn_at is not None and (o.concept, _observation_target(o)) == key
+            if o.withdrawn_at is not None
+            and (
+                o.concept == concept
+                if unit == "tekst"
+                else (o.concept, _observation_target(o)) == key
+            )
         ),
         current=current,
         history=tuple(
@@ -2538,6 +2583,13 @@ def _row(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         derived_value=None if confirmation is None else confirmation.value,
         derived_currency=None if confirmation is None else confirmation.currency,
     )
+
+
+def _missing_text(concept: str) -> str:
+    """De reden bij een tekstbegrip zonder citaat (documentketen 4a)."""
+    if concept in ANNUAL_REPORT_ONLY:
+        return "nog geen citaat uit een jaarverslag"
+    return "nog geen citaat uit een jaarverslag of kwartaalbericht"
 
 
 def _foreign_choice(current: CurrentChoice | None, currency: str | None) -> str | None:

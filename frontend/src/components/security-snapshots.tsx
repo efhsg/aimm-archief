@@ -298,7 +298,7 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
     .filter((item) => MARKET.includes(item.concept) && item.status === "beschikbaar" && item.reasons.length > 0)
     .map((item) => [item.concept, item.reasons.join("; ")]));
   // De eenheid één keer in de regel als alle waarden haar hebben; anders per waarde.
-  const units = new Set(snapshot.values.map((value) => figure(value).unit));
+  const units = new Set(snapshot.values.filter((value) => value.unit !== "tekst").map((value) => figure(value).unit));
   const unit = units.size === 1 ? [...units][0] || null : null;
   const counts = STATUSES.filter((status) => status !== "beschikbaar").flatMap((status) => {
     const count = snapshot.completeness.filter((item) => item.status === status && !MARKET.includes(item.concept)).length;
@@ -328,7 +328,8 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
               <td><strong>{name(value.concept)}</strong></td>
               <td>{year(value)}</td>
               <td className="num" data-label="Waarde">{value.concept === "wisselkoers" ? exact(value.value)
-                : <>{amount.text}{unit === null && amount.unit && ` ${amount.unit}`}</>}</td>
+                : value.unit === "tekst" ? (value.sources.length === 1 ? "1 citaat" : `${value.sources.length} citaten`)
+                  : <>{amount.text}{unit === null && amount.unit && ` ${amount.unit}`}</>}</td>
               <td>{value.concept === "wisselkoers" ? exchange(value, valuta?.listing_currency ?? null)
                 : provenance(value, rule?.version ?? null)}
                 {value.sources.filter((source) => source.document_id).map((source) => <div key={`${source.origin}|${source.position ?? ""}`}>

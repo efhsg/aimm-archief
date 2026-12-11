@@ -1,12 +1,19 @@
 """De vraag en het antwoordschema van een figure-run (documentcijfers), gedeeld door de
 Codex- en de Claude-adapter: dezelfde instructie, hetzelfde JSON-schema en dezelfde omzetting
-naar voorstellen. De controle per waarde blijft in Evidence (`figures.check_figure`).
+naar voorstellen en citaten (documentketen 4a). De controle per waarde en per citaat blijft in
+Evidence (`figures.check_figure`, `figures.check_quote`).
 """
 
 import json
 from typing import Any
 
-from aimm.evidence.contracts import FIGURE_SCALES, FigureCell, FigureProposal, FigureRequest
+from aimm.evidence.contracts import (
+    FIGURE_SCALES,
+    FigureCell,
+    FigureProposal,
+    FigureQuote,
+    FigureRequest,
+)
 
 _CELL: dict[str, Any] = {
     "page": {"type": "integer"},
@@ -18,9 +25,22 @@ _CELL: dict[str, Any] = {
 SCHEMA: dict[str, Any] = {
     "type": "object",
     "additionalProperties": False,
-    "required": ["other_company", "values"],
+    "required": ["other_company", "values", "quotes"],
     "properties": {
         "other_company": {"type": "boolean"},
+        "quotes": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["concept", "page", "quote"],
+                "properties": {
+                    "concept": {"type": "string"},
+                    "page": {"type": "integer"},
+                    "quote": {"type": "string"},
+                },
+            },
+        },
         "values": {
             "type": "array",
             "items": {
@@ -91,9 +111,16 @@ Rules:
   requested definition stays its value, also when its label resembles an example in the
   other definition.
 
+- "quotes" answers the text questions: for each text concept, copy one or more passages of
+  the text that state it, word for word as printed, each with the "page" ({unit}) where it
+  stands. A quote stays within one {unit}; it may be several sentences. Never paraphrase,
+  shorten inside the quote or combine text from different places into one quote. Leave a
+  text concept out if the text does not state it; without text questions "quotes" is empty.
+
 The request follows as JSON: "questions" lists the combinations (concept key, definition,
-sign, period label with start and end; start is null for a balance on the end date) and
-"{units}" lists the text with its number.
+sign, period label with start and end; start is null for a balance on the end date),
+"text_questions" the text concepts (concept key and definition) and "{units}" lists the text
+with its number.
 """
 
 
@@ -113,21 +140,29 @@ def prompt(request: FigureRequest) -> str:
             | ({"end_margin_days": q.margin_days} if q.margin_days else {})
             for q in request.questions
         ],
+        "text_questions": [
+            {"concept": concept, "definition": definition} for concept, definition in request.texts
+        ],
         units: [{unit: n, "text": text} for n, text in enumerate(request.pages, request.first)],
     }
     instructions = _INSTRUCTIONS.format(unit=unit, units=units, company=request.company)
     return instructions + "\n" + json.dumps(body, ensure_ascii=False)
 
 
-def proposals(data: object) -> tuple[tuple[FigureProposal, ...], bool] | None:
-    """De voorstellen uit een antwoord volgens het schema (al als JSON gelezen) en of het
-    model zegt dat de tekst over een andere onderneming gaat; None bij elke afwijking, ook
-    bij één ongeldig voorstel naast geldige of een extra veld op welk niveau ook: de run
-    mislukt dan zonder waarneming."""
-    if not isinstance(data, dict) or set(data) != {"other_company", "values"}:
+def proposals(
+    data: object,
+) -> tuple[tuple[FigureProposal, ...], bool, tuple[FigureQuote, ...]] | None:
+    """De voorstellen uit een antwoord volgens het schema (al als JSON gelezen), of het
+    model zegt dat de tekst over een andere onderneming gaat, en de citaten; None bij elke
+    afwijking, ook bij één ongeldig voorstel of citaat naast geldige of een extra veld op welk
+    niveau ook: de run mislukt dan zonder waarneming."""
+    if not isinstance(data, dict) or set(data) != {"other_company", "values", "quotes"}:
         return None
-    values, other = data["values"], data["other_company"]
+    values, other, quoted = data["values"], data["other_company"], data["quotes"]
     if not isinstance(values, list) or not isinstance(other, bool):
+        return None
+    quotes = _quotes(quoted)
+    if quotes is None:
         return None
     found: list[FigureProposal] = []
     for value in values:
@@ -160,7 +195,22 @@ def proposals(data: object) -> tuple[tuple[FigureProposal, ...], bool] | None:
                 tuple(cell for cell in cells if cell is not None),
             )
         )
-    return tuple(found), other
+    return tuple(found), other, quotes
+
+
+def _quotes(data: object) -> tuple[FigureQuote, ...] | None:
+    """De citaten volgens het schema; None bij elke afwijking."""
+    if not isinstance(data, list):
+        return None
+    found: list[FigureQuote] = []
+    for item in data:
+        if not isinstance(item, dict) or set(item) != {"concept", "page", "quote"}:
+            return None
+        concept, page, text = item["concept"], item["page"], item["quote"]
+        if not isinstance(concept, str) or type(page) is not int or not isinstance(text, str):
+            return None
+        found.append(FigureQuote(concept, page, text))
+    return tuple(found)
 
 
 def _cell(value: dict[str, Any]) -> FigureCell | None:

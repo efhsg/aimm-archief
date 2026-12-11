@@ -6857,7 +6857,8 @@
               "bedrag",
               "aantal",
               "fractie",
-              "verhouding"
+              "verhouding",
+              "tekst"
             ],
             "title": "Unit"
           },
@@ -7189,7 +7190,8 @@
               "bedrag",
               "aantal",
               "fractie",
-              "verhouding"
+              "verhouding",
+              "tekst"
             ],
             "title": "Unit"
           },
@@ -9254,7 +9256,8 @@
               "bedrag",
               "aantal",
               "fractie",
-              "verhouding"
+              "verhouding",
+              "tekst"
             ],
             "title": "Unit"
           },
@@ -11107,7 +11110,8 @@
               "bedrag",
               "aantal",
               "fractie",
-              "verhouding"
+              "verhouding",
+              "tekst"
             ],
             "title": "Unit"
           },
@@ -13222,7 +13226,8 @@
               "aantal",
               "bedrag_per_aandeel",
               "fractie",
-              "verhouding"
+              "verhouding",
+              "tekst"
             ],
             "title": "Unit"
           },
@@ -13342,7 +13347,8 @@
               "bedrag",
               "aantal",
               "fractie",
-              "verhouding"
+              "verhouding",
+              "tekst"
             ],
             "title": "Unit"
           },

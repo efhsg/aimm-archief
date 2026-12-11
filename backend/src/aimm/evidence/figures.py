@@ -1,4 +1,5 @@
-"""Cijfers uit documenten (documentcijfers): de vaste controle van een voorgestelde waarde.
+"""Cijfers uit documenten (documentcijfers): de vaste controle van een voorgestelde waarde,
+en van een citaat voor een tekstbegrip (documentketen 4a: `check_quote`).
 
 Pure functies, zonder opslag, netwerk of klok. Een taalmodel noemt per waarde begrip,
 periode, pagina, regellabel, kolomkop, de getoonde tekst van het getal, schaal en valuta;
@@ -30,6 +31,7 @@ from aimm.evidence.contracts import (
     Concept,
     FigureCell,
     FigureProposal,
+    FigureQuote,
     FigureReading,
     FigureRejection,
     FigureRequest,
@@ -92,7 +94,7 @@ CURRENCY_NAMES: dict[str, tuple[str, ...]] = {
 # Wie de leescode wijzigt (`figures.py`, `adapters/figure_prompt.py`, de figure-lezers in
 # `adapters/codex.py` en `adapters/claude.py`, `figure_request`, `record_figure_run` en
 # `_figure_values` in `evidence/api.py`, en hun hulpfuncties), verhoogt dit getal.
-FIGURE_READ_VERSION = 3
+FIGURE_READ_VERSION = 4
 _ISO = re.compile(r"[A-Z]{3}")
 _MINUS = ("-", "\u2212", "\u2013")  # koppelteken-min, wiskundige min en en-dash
 _APOSTROPHES = "'\u2019"
@@ -217,6 +219,17 @@ def check_figure(  # noqa: PLR0911 — elke controle heeft haar eigen reden
     return CheckedFigure(value, line, rounding, cells)
 
 
+def check_quote(quote: str, passage: str) -> str | None:
+    """Staat het citaat letterlijk in zijn pagina of passage, met witruimte genormaliseerd
+    (`normalize`)? None als het past, anders de korte reden."""
+    text = normalize(quote)
+    if not text:
+        return "leeg citaat"
+    if text not in normalize(passage):
+        return "het citaat staat niet letterlijk in die pagina of passage"
+    return None
+
+
 def signed_value(number: ShownNumber, scale: int, concept: Concept) -> Decimal:
     """Het getoonde getal maal de schaal, met de tekenregel: bij een niet-negatief begrip telt
     de absolute waarde, anders maken een min-teken of haakjes het negatief."""
@@ -297,19 +310,21 @@ def merge_readings(
 
     Zegt een deel dat de tekst over een andere onderneming gaat, dan telt geen deel: de
     uitkomst heeft die reden. Een mislukt deel wordt een afwijzing "deel N: <reden>"; een
-    voorstel met een cel buiten zijn deel wordt afgewezen. Telt geen deel, dan heeft de
-    uitkomst de reden(en). Bij één deel blijft de uitkomst zoals de beurt haar gaf."""
+    voorstel met een cel buiten zijn deel wordt afgewezen, net als een citaat buiten zijn deel.
+    Telt geen deel, dan heeft de uitkomst de reden(en). Bij één deel blijft de uitkomst zoals
+    de beurt haar gaf."""
     many = len(parts) > 1
     if not many and not readings[0].other_company:
         return readings[0]
     proposals: list[FigureProposal] = []
+    quotes: list[FigureQuote] = []
     rejections: list[FigureRejection] = []
     failed: list[str] = []
     for number, (part, reading) in enumerate(zip(parts, readings, strict=True), 1):
         prefix = f"deel {number}: " if many else ""
         if reading.other_company:
             other = f"{prefix}de tekst gaat over een andere onderneming dan {part.company}"
-            return _merged(readings, (), (), other)
+            return _merged(readings, (), (), other, ())
         if reading.reason is not None:
             failed.append(prefix + reading.reason)
             continue
@@ -328,12 +343,25 @@ def merge_readings(
                 )
                 continue
             proposals.append(proposal)
+        for quote in reading.quotes:
+            if many and not part.first <= quote.position <= last:
+                rejections.append(
+                    FigureRejection(
+                        quote.concept[:100],
+                        "",
+                        quote.position,
+                        f"positie {quote.position} valt buiten deel {number} "
+                        f"(pagina {part.first} tot en met {last})",
+                    )
+                )
+                continue
+            quotes.append(quote)
     if len(failed) == len(parts):
-        return _merged(readings, (), (), "; ".join(failed))
+        return _merged(readings, (), (), "; ".join(failed), ())
     rejections += [
         FigureRejection("", "", None, reason[:FIGURE_REASON_MAX_LENGTH]) for reason in failed
     ]
-    return _merged(readings, tuple(proposals), tuple(rejections), None)
+    return _merged(readings, tuple(proposals), tuple(rejections), None, tuple(quotes))
 
 
 def _merged(
@@ -341,6 +369,7 @@ def _merged(
     proposals: tuple[FigureProposal, ...],
     rejections: tuple[FigureRejection, ...],
     reason: str | None,
+    quotes: tuple[FigureQuote, ...],
 ) -> FigureReading:
     """De samengevoegde uitkomst met CLI-versie, model en uitvoersoorten van de beurten."""
     return FigureReading(
@@ -350,6 +379,7 @@ def _merged(
         tuple(dict.fromkeys(item for r in readings for item in r.items)),
         reason,
         rejections=rejections,
+        quotes=quotes,
     )
 
 

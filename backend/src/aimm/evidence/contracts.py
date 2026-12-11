@@ -219,7 +219,7 @@ class FinancialObservation:
     period_kind: FinancialPeriodKind
     provider_key: date
     value: Decimal
-    unit: Literal["bedrag", "aantal", "fractie", "verhouding"]
+    unit: Literal["bedrag", "aantal", "fractie", "verhouding", "tekst"]
     currency: str | None
     source_path: str
     period_start: date | None = None
@@ -782,6 +782,9 @@ class FigureRequest:
     # De combinaties van de broncontrole-opdracht (begrip, kalenderlabel) die deze vraag stelt;
     # zonder waarde wordt elk een afwijzing met reden.
     extra: tuple[tuple[str, str], ...] = ()
+    # De tekstbegrippen (begrip, definitie) waarvoor de lezer letterlijke citaten levert
+    # (documentketen 4a); geen periode: het document zelf is de vindplaats.
+    texts: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -820,12 +823,23 @@ class FigureProposal:
 
 
 @dataclass(frozen=True, slots=True)
+class FigureQuote:
+    """Een letterlijk citaat voor een tekstbegrip zoals het model het noemt, met de pagina of
+    passage waar het staat; nog ongecontroleerd (documentketen 4a)."""
+
+    concept: str
+    position: int
+    text: str
+
+
+@dataclass(frozen=True, slots=True)
 class FigureReading:
     """De uitkomst van één modelbeurt: de voorstellen, of de reden van falen (`reason`).
     `items` zijn de soorten uitvoer van de CLI, zonder inhoud. `cli_version` zodra de adapter
     die bepaalde; `model` alleen als de beurt is uitgevoerd. `other_company`: het model zegt
     dat de tekst over een andere onderneming gaat. `rejections` zijn de afwijzingen die het
-    samenvoegen van de delen al gaf (`merge_readings`)."""
+    samenvoegen van de delen al gaf (`merge_readings`). `quotes` zijn de citaten voor de
+    tekstbegrippen."""
 
     cli_version: str | None
     model: str | None
@@ -834,6 +848,7 @@ class FigureReading:
     reason: str | None = None
     other_company: bool = False
     rejections: tuple[FigureRejection, ...] = ()
+    quotes: tuple[FigureQuote, ...] = ()
 
 
 # Rapporten zoeken (rapporten-zoeken): één headless beurt met alleen de zoektool van de
@@ -1569,7 +1584,7 @@ class ManualObservation:
     period_start: date | None
     period_end: date
     value: Decimal
-    unit: Literal["bedrag", "aantal", "fractie", "verhouding"]
+    unit: Literal["bedrag", "aantal", "fractie", "verhouding", "tekst"]
     currency: str | None
     document_id: UUID
     document_security_id: UUID
@@ -1647,7 +1662,7 @@ class Choice:
     period_start: date | None
     period_end: date
     value: Decimal
-    unit: Literal["bedrag", "aantal", "fractie", "verhouding"]
+    unit: Literal["bedrag", "aantal", "fractie", "verhouding", "tekst"]
     currency: str | None
     source: SourceKind
     origin: str
@@ -1722,7 +1737,7 @@ class OverviewRow:
 
     concept: str
     required: bool
-    unit: Literal["bedrag", "aantal", "fractie", "verhouding"]
+    unit: Literal["bedrag", "aantal", "fractie", "verhouding", "tekst"]
     period: ReportingPeriod | None
     on_date: date | None
     calendar_label: str | None
@@ -1873,7 +1888,7 @@ class SnapshotValue:
     period: ReportingPeriod | None
     on_date: date | None
     value: Decimal
-    unit: Literal["bedrag", "aantal", "bedrag_per_aandeel", "fractie", "verhouding"]
+    unit: Literal["bedrag", "aantal", "bedrag_per_aandeel", "fractie", "verhouding", "tekst"]
     currency: str | None
     origin: SnapshotOrigin
     sources: tuple[SnapshotSource, ...]

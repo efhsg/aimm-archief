@@ -1823,7 +1823,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "bedrag" | "aantal" | "fractie" | "verhouding";
+            unit: "bedrag" | "aantal" | "fractie" | "verhouding" | "tekst";
             /** Currency */
             currency: string | null;
             /**
@@ -1973,7 +1973,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "bedrag" | "aantal" | "fractie" | "verhouding";
+            unit: "bedrag" | "aantal" | "fractie" | "verhouding" | "tekst";
             period: components["schemas"]["ReportingPeriod"] | null;
             /** On Date */
             on_date: string | null;
@@ -2732,7 +2732,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "bedrag" | "aantal" | "fractie" | "verhouding";
+            unit: "bedrag" | "aantal" | "fractie" | "verhouding" | "tekst";
             /** Currency */
             currency: string | null;
             /** Source Path */
@@ -3441,7 +3441,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "bedrag" | "aantal" | "fractie" | "verhouding";
+            unit: "bedrag" | "aantal" | "fractie" | "verhouding" | "tekst";
             /** Currency */
             currency: string | null;
             /**
@@ -4250,7 +4250,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "bedrag" | "aantal" | "bedrag_per_aandeel" | "fractie" | "verhouding";
+            unit: "bedrag" | "aantal" | "bedrag_per_aandeel" | "fractie" | "verhouding" | "tekst";
             /** Currency */
             currency: string | null;
             /**
@@ -4295,7 +4295,7 @@ export interface components {
              * Unit
              * @enum {string}
              */
-            unit: "bedrag" | "aantal" | "fractie" | "verhouding";
+            unit: "bedrag" | "aantal" | "fractie" | "verhouding" | "tekst";
             /** Currency */
             currency: string | null;
             /** Origin */

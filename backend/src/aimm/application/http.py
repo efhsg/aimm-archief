@@ -744,7 +744,7 @@ class ObservationResponse(BaseModel):
     period_start: date | None
     period_end: date
     value: Decimal
-    unit: Literal["bedrag", "aantal", "fractie", "verhouding"]
+    unit: Literal["bedrag", "aantal", "fractie", "verhouding", "tekst"]
     currency: str | None
     document_id: UUID
     document_security_id: UUID
@@ -789,7 +789,7 @@ class ChoiceResponse(BaseModel):
     period_start: date | None
     period_end: date
     value: Decimal
-    unit: Literal["bedrag", "aantal", "fractie", "verhouding"]
+    unit: Literal["bedrag", "aantal", "fractie", "verhouding", "tekst"]
     currency: str | None
     source: SourceKind
     origin: str
@@ -811,7 +811,7 @@ class SourceValueResponse(BaseModel):
 
     source: SourceKind
     value: Decimal
-    unit: Literal["bedrag", "aantal", "fractie", "verhouding"]
+    unit: Literal["bedrag", "aantal", "fractie", "verhouding", "tekst"]
     currency: str | None
     origin: str
     source_path: str
@@ -859,7 +859,7 @@ class ConfirmationRowResponse(BaseModel):
 
     concept: str
     required: bool
-    unit: Literal["bedrag", "aantal", "fractie", "verhouding"]
+    unit: Literal["bedrag", "aantal", "fractie", "verhouding", "tekst"]
     period: ReportingPeriod | None
     on_date: date | None
     period_label: str | None
@@ -1075,7 +1075,7 @@ class SnapshotValueResponse(BaseModel):
     period: ReportingPeriod | None
     on_date: date | None
     value: Decimal
-    unit: Literal["bedrag", "aantal", "bedrag_per_aandeel", "fractie", "verhouding"]
+    unit: Literal["bedrag", "aantal", "bedrag_per_aandeel", "fractie", "verhouding", "tekst"]
     currency: str | None
     origin: SnapshotOrigin
     sources: list[SnapshotSourceResponse]

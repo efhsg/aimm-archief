@@ -3,16 +3,22 @@
 # met de code van deze werkboom; nooit aimm-dev. Twee betaalde EODHD-requests (fundamentals en
 # slotkoersen); Claude leest met CLAUDE_CODE_OAUTH_TOKEN uit de omgeving (het token gaat alleen naar de api).
 #
-# 1. Maakt ASML aan (EODHD ASML.AS) en importeert fundamentals en slotkoersen. Levert EODHD
-#    `accountsPayable` per 2026-09-30 inmiddels, dan meldt het log de bronwijziging en slaat de
-#    proef het kwartaalbericht over.
+# 1. Maakt ASML aan (EODHD ASML.AS, ESEF 724500Y6DUVHQD6OXN27) en importeert fundamentals,
+#    slotkoersen en de ESEF-filings, zoals de normale import. Levert EODHD `accountsPayable` per
+#    2026-09-30 inmiddels, dan meldt het log de bronwijziging en slaat de proef het
+#    kwartaalbericht over.
+# 1b. Voegt het ESEF-jaarverslag 2025 (XHTML van filings.xbrl.org) via de URL-route toe en laat
+#    de cijferrun het als jaarverslag lezen (documentketen 4a). Het log noemt per tekstbegrip
+#    (guidance, kapitaalbeleid, hoofdrisicos) het aantal citaten van de lezer en elk geweigerd
+#    citaat met reden.
 # 2. Voegt via de URL-route de ASML Financial Statements US GAAP Q3 2026 (EX-99.3 bij de 6-K
 #    van 14 oktober 2026, sec.gov) toe en laat de cijferrun het als kwartaalbericht lezen. Het
 #    log noemt de vraag naar schulden aan leveranciers per kwartaaleinde en per vraag het
 #    antwoord van de lezer (aantal voorstellen en reden).
 # 3. Legt de vier verplichte marktbegrippen vast (scripts/marktbegrippen-proef.py, zoals de
 #    Ahold-keten) en maakt een snapshot op vandaag. Met een documentwaarde noemt het log die met citaat, de
-#    opening op 2026-09-30, de TTM-omzet en een latere slotkoers. Zonder documentwaarde logt de
+#    opening op 2026-09-30, de TTM-omzet, een latere slotkoers en per tekstbegrip zijn citaten
+#    met vindplaats (TEKST). Zonder documentwaarde logt de
 #    proef de BRONBEPERKING en opent het snapshot toch op 2026-09-30 (werkkapitaalpost-uit-
 #    jaarbalans): kas 8.030,9 mln van de EODHD-kwartaalbalans en schulden aan leveranciers
 #    3.521,8 mln per 2025-12-31 uit de jaarbalans (elk 0,5%), met TTM-omzet.
@@ -44,7 +50,9 @@ AIMM_AI_PROVIDER=claude
 export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
 unset AIMM_CLAUDE_MODEL AIMM_CODEX_VERSION AIMM_CLAUDE_VERSION AIMM_CODEX_VOLUME AIMM_CODEX_EXTERNAL
 
-body='{"company_name":"ASML Holding N.V.","name":"ASML","isin":"NL0010273215","share_class":"Gewoon","listings":[{"exchange":"XAMS","symbol":"ASML","currency":"EUR","quote_unit":"1","provider_identifiers":[{"provider":"eodhd","code":"ASML.AS","valid_from":"2020-01-01"}]}]}'
+body='{"company_name":"ASML Holding N.V.","name":"ASML","isin":"NL0010273215","share_class":"Gewoon","listings":[{"exchange":"XAMS","symbol":"ASML","currency":"EUR","quote_unit":"1","provider_identifiers":[{"provider":"eodhd","code":"ASML.AS","valid_from":"2020-01-01"},{"provider":"esef","code":"724500Y6DUVHQD6OXN27","valid_from":"2020-01-01"}]}]}'
+# Het ESEF-jaarverslag 2025 van ASML (report_url van filing 23718 op filings.xbrl.org, 47 MB).
+jaarverslag=https://filings.xbrl.org/724500Y6DUVHQD6OXN27/2025-12-31/ESEF/NL/0/asml-2025-12-31-1-en/reports/asml-2025-12-31-1-en.xhtml
 # De 6-K van 14 oktober 2026 met de kwartaalstukken over Q3 2026.
 filing=https://www.sec.gov/Archives/edgar/data/937966/000162828026065813
 filing_index=$filing/0001628280-26-065813-index.htm
@@ -110,8 +118,9 @@ runtime = Runtime(load_settings(), ai=load_ai_settings())
 now = lambda: datetime.now(UTC)
 
 if modus == "lees":
-    # Toegevoegd als presentatie (geen automatische run), dan als kwartaalbericht door de
-    # gewone cijferrun gelezen; de lezer van de api logt de vraag.
+    # Toegevoegd als presentatie (geen automatische run), dan als kwartaalbericht of
+    # jaarverslag (args[2]) door de gewone cijferrun gelezen; de lezer van de api logt de vraag.
+    soort = args[2] if len(args) > 2 else "kwartaalbericht"
     document = call(base + "/documents/url", {"url": args[1], "source_type": "presentatie"})
     document_id = UUID(document["id"])
     print("DOCUMENT", document_id, flush=True)
@@ -123,7 +132,7 @@ if modus == "lees":
         time.sleep(5)
     print("EXTRACTIE", status, flush=True)
     assert status == "gereed", status
-    use_cases.set_document_source(runtime.evidence, security_id, document_id, "kwartaalbericht", None)
+    use_cases.set_document_source(runtime.evidence, security_id, document_id, soort, None)
 
     class Lezer:
         provider = runtime.figure_reader.provider
@@ -131,7 +140,13 @@ if modus == "lees":
             for q in request.questions:
                 if q.period.endswith("-Q3") or q.end.isoformat() == KWARTAAL:
                     print("VRAAG", q.concept, q.period, "einde", q.end, "begin", q.start, flush=True)
+            for concept, _ in request.texts:
+                print("TEKSTVRAAG", concept, flush=True)
             reading = runtime.figure_reader.read(request)
+            for concept, _ in request.texts:
+                print("LEZER-TEKST", concept, "citaten",
+                      sum(1 for q in reading.quotes if q.concept == concept),
+                      "· reden", reading.reason or "geen reden opgegeven", flush=True)
             # Per gestelde Q3-vraag wat de lezer teruggaf, zodat een afwijking haar oorzaak toont.
             for q in request.questions:
                 if q.period.endswith("-Q3") or q.end.isoformat() == KWARTAAL:
@@ -152,6 +167,12 @@ if modus == "lees":
         print("AFGEWEZEN", r.concept, r.period, r.position, r.reason, flush=True)
     view = use_cases.confirmation(runtime.securities, runtime.evidence, security_id, now())
     for row in view.overview.rows:
+        if row.unit == "tekst":
+            eigen = [v.observation for v in row.values
+                     if v.observation is not None and v.observation.document_id == document_id]
+            for o in eigen:
+                print("BEVESTIGING-TEKST", row.concept, row.status, "citaten", o.value, "positie",
+                      o.position, "· CITAAT", " ".join((o.quote or "").split())[:200], flush=True)
         for v in row.values:
             o = v.observation
             if o is not None and o.document_id == document_id and o.period_kind == "kwartaal":
@@ -175,6 +196,10 @@ if modus == "snapshot":
     # de jaarbalans het boekjaareinde.
     moment = {}
     for v in snapshot["values"]:
+        if v["unit"] == "tekst":
+            for s in v["sources"]:
+                print("TEKST", v["concept"], s["source_path"], "· CITAAT",
+                      " ".join((s.get("quote") or "").split())[:200], flush=True)
         if v["concept"] == "slotkoers":
             print("SLOTKOERS", v["sources"][0]["on_date"], v["value"], v["currency"], flush=True)
         if v["on_date"] != dag or v["period"] is not None:
@@ -250,13 +275,22 @@ if ! dc exec -T api sh -c 'test -n "${AIMM_CONTACT:-}"' >/dev/null 2>&1; then
 fi
 say "AIMM_CONTACT is gezet"
 
-begin "ASML aanmaken en EODHD-fundamentals en slotkoersen importeren"
+begin "ASML aanmaken en EODHD-fundamentals, slotkoersen en ESEF-filings importeren"
 must proef effect "$body"
 security_id=$(sed -n 's/^EFFECT \([0-9a-f-]\{36\}\)$/\1/p' "$out")
 [ -n "$security_id" ] || fail "geen effect-ID"
 # De slotkoersen via de bestaande marktimport, zodat het snapshot een latere koers heeft.
 for dataset in fundamentals eod; do
     must dc run --rm -T -e EODHD_API_KEY api aimm import eodhd "$security_id" --dataset "$dataset"
+done
+must dc run --rm -T api aimm import esef "$security_id"
+
+begin "ESEF-jaarverslag 2025 via de URL-route als jaarverslag lezen (tekstbegrippen)"
+must proef lees "$security_id" "$jaarverslag" jaarverslag
+expect_regex '^RUN [0-9a-f-]{36} gereed '
+for begrip in guidance kapitaalbeleid hoofdrisicos; do
+    expect "TEKSTVRAAG $begrip"
+    expect_regex "^BEVESTIGING-TEKST $begrip leidend citaten [1-9][0-9]* positie [0-9]+ · CITAAT .+"
 done
 
 begin "EODHD-kwartaalbalans 2026-09-30: accountsPayable hoort te ontbreken"
@@ -336,6 +370,11 @@ else
     fi
 fi
 expect_regex '^SLOTKOERS (2026-(1[0-2])-[0-9]{2}|202[7-9]-[0-9]{2}-[0-9]{2}) [0-9.]+ EUR$'
+# De drie tekstbegrippen staan met citaat en vindplaats in het snapshot (documentketen 4a).
+for begrip in guidance kapitaalbeleid hoofdrisicos; do
+    expect_regex "^TEKST $begrip .+ · CITAAT .+"
+done
+uitkomst="$uitkomst; guidance, kapitaalbeleid en hoofdrisico's staan met citaat in het snapshot"
 snapshot_id=$(sed -n 's/^SNAPSHOT \([0-9a-f-]\{36\}\) .*/\1/p' "$out")
 [ -n "$snapshot_id" ] || fail "geen snapshot-ID"
 
@@ -365,6 +404,6 @@ source_commit end
 say "VERIFICATIE GESLAAGD: $uitkomst"
 if [ -n "$acceptatie" ]; then
     say "Snapshot $snapshot_id: $origin/aandelen/$security_id#analyses"
-    say "Bevestiging: $origin/aandelen/$security_id#bevestiging"
+    say "Bevestiging (guidance, kapitaalbeleid en hoofdrisico's met citaat): $origin/aandelen/$security_id#bevestiging"
     keep_project
 fi

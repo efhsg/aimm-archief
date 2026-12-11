@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Assumptions, role, ticks } from "@/components/analysis-assumptions";
 import { conceptName } from "@/components/dossier-overview";
-import { Badge, Fold, LoadError, Loading, StatusLine, formatAmount, formatDate, formatDateTime, formatMeasurementPeriod, formatMultiple, formatPercent, formatTime } from "@/components/ui";
+import { Badge, Clamp, Fold, LoadError, Loading, StatusLine, formatAmount, formatDate, formatDateTime, formatMeasurementPeriod, formatMultiple, formatPercent, formatTime } from "@/components/ui";
 import type { components } from "@/generated/api";
 import { HistoryDelete, numbers } from "@/components/history-delete";
 import { FirstAnalysisNorms, fraction, holdAboveQ, invalidNorm, normDiffers, normsLine, normValue, normVelden, percentText, shiftDecimal, useDecisionProfile, type Norm } from "@/components/decision-profile";
@@ -1528,14 +1528,6 @@ function RecommendationOrder({ run, securityId, onLocked, onStarted }: {
     </button>
     {failure && <p role="alert">{failure}</p>}
   </>;
-}
-
-function Clamp({ lines, label, children }: { lines: 3 | 4; label: string; children: ReactNode }) {
-  const [full, setFull] = useState(false);
-  return <div className="clamp-box">
-    <div className={full ? undefined : `clamp-${lines}`}>{children}</div>
-    <button type="button" className="link" aria-expanded={full} onClick={() => setFull(!full)}>{full ? "Korter" : label}</button>
-  </div>;
 }
 
 const judged = ["kwaliteitsoordeel", "kans", "risico"] as const;
