@@ -4,9 +4,9 @@
 **Doel:** Een vooruitblik die door een nieuwer periodiek bericht is ingehaald, telt niet als guidance in het snapshot.
 Dan ankert de analyse niet op een verouderde verwachting, en ziet Erwin in Bevestiging waarom guidance ontbreekt.
 Permanent en generiek: een vaste regel in de bronregels, voor elk aandeel; niet afhankelijk van wat het model leest.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md);
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes) en [testing.md](../../../../.claude/rules/testing.md);
 de bestaande koppeling van document aan verslagperiode (`document_periods`) en de regel ‘het document met de laatste
-verslagperiode telt’ uit [documentketen 4a](../../features/.archive/documentketen-4a-tekstbegrippen/spec.md) hergebruiken.
+verslagperiode telt’ uit [documentketen 4a](../../../features/.archive/documentketen-4a-tekstbegrippen/spec.md) hergebruiken.
 **Vastgelegd:** 11 december 2026, uit de proef van run 460.
 
 ## Symptoom
@@ -83,3 +83,48 @@ faalt de test, want guidance staat dan in het snapshot. Normaal geval: de bestaa
 guidance uit het nieuwste kwartaalbericht telt. Beide tests slagen (`docker compose run …
 pytest -m integration tests/test_tekstbegrippen.py`: 2 passed). Ruff, mypy, lint-imports en
 de 451 geselecteerde unit-tests slagen.
+
+<!-- promptmanager-loop-run-trace run=462 -->
+### Runspoor looprun #462
+
+Dit runspoor vat het opgeslagen bewijs van looprun #462 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 462
+- Keten: `Bugfix`
+- Branch: `delivery/run-462-guidance-verslagperiode` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `4f5e75419305`, spec `0c309b1560b6`
+
+#### Release
+
+- Releasecommit: `5d31fb012aa7`
+- Mergecommit: `fa5b71253c90`
+- Gedeployde commit: `fa5b71253c90`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_kwartaalopening_document.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_opening_peildatum.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_tekstbegrippen.py`, `tests/test_waarneming_integration.py`
+- Opdracht `sh scripts/check.sh 6a34cd95516a38947eee8026fb485117113da3db`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `4f5e75419305`, spec `0c309b1560b6`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_activiteit.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_ur…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `4f5e75419305`, spec `0c309b1560b6`
+- Eerdere controlerondes: 0
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 6, gecontroleerde versie inhoud `4f5e75419305`, spec `0c309b1560b6`, bevindingen: 3
+  - hoog: Een kwartaalbericht dat de bestaande naamcontrole als rapport van een andere onderneming heeft afgewezen, hoort de guidance van het aandeel ongemoeid te laten, maar '\_report\_end' gebruikt alsnog de verslagdatum en laat in de proef geldige guidance uit het snapshot verdwijnen met de melding ‘nieuwer…
+  - middel: Een jaarverslag zonder vooruitblik hoort oudere kwartaalguidance ook vóór de volgende cijfersimport te blokkeren, maar in de proef negeert '\_report\_period' de expliciete 'document\_periods'-koppeling met 2026-12-31 zolang de kalender tot 2025 loopt en blijft Q3-guidance in het snapshot staan.
+  - middel: Een toegevoegd Frans halfjaarbericht zonder vooruitblik hoort oudere guidance ook zonder zoekkoppeling of cijferwaarneming te blokkeren, maar in de proef herkent 'column\_dates' de verslagdatum ‘30 juin 2026’ niet en blijft de jaarverslagguidance in het snapshot staan.
+  - Tegelijk met de controles (item #8368): controles green in 64 s, review in 212 s
+
+#### Acceptatieproeven
+
+- Versie `5d31fb012aa7`: AFKEUREN
+
+#### Eigenaarsbesluiten
+
+- 2026-12-11 15:39:17: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
