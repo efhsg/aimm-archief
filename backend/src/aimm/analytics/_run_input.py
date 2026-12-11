@@ -458,7 +458,8 @@ def _vul_opening_in(
     operationele leases blijft de schuld open. Geeft het openingsveld van de run (datum,
     soort en de posten die AIMM vulde). Met extra aftrek voor de contractpost op het
     boekjaareinde telt die post mee; bij een kwartaalopening volgt het werkkapitaal dan de
-    basislijn."""
+    basislijn, tenzij de schulden aan leveranciers daar zelf van het boekjaareinde komen
+    (werkkapitaalpost-uit-jaarbalans): dan telt de contractregel met de jaarposten."""
     dag = None if start.datum is None else start.datum.isoformat()
     gevuld: list[Json] = []
     contract = contractpost(snapshot)
@@ -482,8 +483,13 @@ def _vul_opening_in(
     werkkapitaal = start.werkkapitaal()
     posten = [start.posten.get(b) for b in OPENINGSPOSTEN[2:]]
     regel = WERKKAPITAALREGEL
+    jaarposten = start.uit_jaarbalans()
     if extra and werkkapitaal is not None:
-        werkkapitaal = werkkapitaal - extra if start.soort == "boekjaareinde" else None
+        # De aftrek rekent met de leveranciers op het boekjaareinde; een kwartaalopening
+        # gebruikt haar alleen als de opening die post ook van dat boekjaareinde neemt.
+        jaarleveranciers = "schulden_aan_leveranciers" in jaarposten
+        telt = start.soort == "boekjaareinde" or jaarleveranciers
+        werkkapitaal = werkkapitaal - extra if telt else None
         posten.append(contract)
         regel = CONTRACTREGEL
     if leeg("werkkapitaal") and werkkapitaal is not None:
@@ -494,6 +500,8 @@ def _vul_opening_in(
             moment = dag
             if post is not None and post.handelsdatum not in (None, start.datum):
                 moment = str(post.handelsdatum)
+            elif post is not None and post is contract and start.soort == "kwartaal":
+                moment = str(post.datum)  # de contractpost staat op het boekjaareinde
             for bron in cast(list[Document], post.herkomst.get("bronnen") or [] if post else []):
                 sleutel = (bron.get("bron"), bron.get("oorsprong"), moment)
                 bronnen.setdefault(sleutel, []).append(str(bron.get("vindplaats")))
@@ -513,7 +521,7 @@ def _vul_opening_in(
                 for (b, o, d), v in bronnen.items()
             ],
         }
-        if jaarposten := start.uit_jaarbalans():
+        if jaarposten:
             afgeleid["voorbehoud"] = (
                 "; ".join(
                     f"{begrip.replace('_', ' ')} per {moment:%d-%m-%Y} uit de jaarbalans"

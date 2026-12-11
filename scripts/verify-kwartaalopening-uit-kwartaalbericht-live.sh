@@ -10,7 +10,8 @@
 #    van 14 oktober 2026, sec.gov) toe en laat de cijferrun het als kwartaalbericht lezen. Het
 #    log noemt de vraag naar schulden aan leveranciers per kwartaaleinde en per vraag het
 #    antwoord van de lezer (aantal voorstellen en reden).
-# 3. Maakt een snapshot op vandaag. Met een documentwaarde noemt het log die met citaat, de
+# 3. Legt de vier verplichte marktbegrippen vast (scripts/marktbegrippen-proef.py, zoals de
+#    Ahold-keten) en maakt een snapshot op vandaag. Met een documentwaarde noemt het log die met citaat, de
 #    opening op 2026-09-30, de TTM-omzet en een latere slotkoers. Zonder documentwaarde logt de
 #    proef de BRONBEPERKING en opent het snapshot toch op 2026-09-30 (werkkapitaalpost-uit-
 #    jaarbalans): kas 8.030,9 mln van de EODHD-kwartaalbalans en schulden aan leveranciers
@@ -217,6 +218,7 @@ if modus == "analyse":
     print("EERSTE ANALYSE", opdracht["status"], opdracht["reden"], "run", opdracht["run_id"],
           flush=True)
     assert opdracht["status"] == "gereed" and opdracht["run_id"], opdracht
+    print("ANALYSE", opdracht["run_id"], flush=True)
     with runtime.dossier() as dossier:
         run = dossier.analytics.toon(UUID(opdracht["run_id"]))
     opgelost = run.opgeloste_invoer
@@ -226,7 +228,6 @@ if modus == "analyse":
     herkomst = opgelost["herkomst"].get("opening.werkkapitaal") or {}
     print("WERKKAPITAAL", opgelost["waarden"]["opening"].get("werkkapitaal"),
           "· VOORBEHOUD", herkomst.get("voorbehoud") or "-", flush=True)
-    print("ANALYSE", opdracht["run_id"], flush=True)
     runtime.dispose()
 PYTHON
 proef() { dc exec -T api python - "$@" <"$scratch/proef.py"; }
@@ -297,6 +298,13 @@ else
 fi
 fi
 
+# Zonder de vier verplichte marktbegrippen weigert Eerste analyse ("Marktgegevens ontbreken");
+# dezelfde route als stap_marktbegrippen in verify-ahold-keten-live.sh.
+begin "Vier marktbegrippen uit aangeleverde bronnotities op 28 november 2026"
+must dc exec -T api python -c "$(cat "$root/scripts/marktbegrippen-proef.py")" \
+    "$security_id" "$(cat "$root/backend/tests/fixtures/market-observations.json")"
+expect "MARKTBEGRIPPEN GETOETST"
+
 if [ -n "$gevonden" ]; then
     begin "Nieuw snapshot: opening op 2026-09-30 en TTM-omzet"
     must proef snapshot "$security_id"
@@ -333,13 +341,16 @@ snapshot_id=$(sed -n 's/^SNAPSHOT \([0-9a-f-]\{36\}\) .*/\1/p' "$out")
 
 begin "Eerste analyse op dat snapshot (echt model)"
 must proef analyse "$security_id" "$snapshot_id"
-expect "RUN-OPENING 2026-09-30 kwartaal"
-if [ -z "$gevonden" ] && [ -z "$bronwijziging" ]; then
-    expect_regex '^WERKKAPITAAL .* VOORBEHOUD schulden aan leveranciers per 31-12-2025 uit de jaarbalans'
-fi
 analyse_id=$(sed -n 's/^ANALYSE \([0-9a-f-]\{36\}\)$/\1/p' "$out")
 [ -n "$analyse_id" ] || fail "geen analyse-ID"
 say "Analyse: $origin/aandelen/$security_id#analyse/$analyse_id"
+expect "RUN-OPENING 2026-09-30 kwartaal"
+# Het werkkapitaal is gevuld (een getal, geen None).
+expect_regex '^WERKKAPITAAL -?[0-9]'
+# Met een documentwaarde of na een bronwijziging valt geen post terug op de jaarbalans.
+if [ -z "$gevonden" ] && [ -z "$bronwijziging" ]; then
+    expect_regex '^WERKKAPITAAL .* VOORBEHOUD schulden aan leveranciers per 31-12-2025 uit de jaarbalans'
+fi
 
 begin "Token nergens in log of containerlogs"
 dc logs --no-color api db >"$out" 2>&1 || fail_without_logs "containerlogs niet leesbaar"

@@ -22,6 +22,7 @@ from test_opening_peildatum import (
     kwartaalsnapshot,
 )
 
+from aimm.analytics.basislijn import CONTRACTREGEL
 from aimm.analytics.run_contracts import Document, SnapshotGetal
 from aimm.analytics.runs import los_op
 from aimm.evidence.completeness import opening_values
@@ -121,3 +122,48 @@ def test_analyse_opent_op_het_kwartaal_en_noemt_de_jaarpost() -> None:
     _, opgelost = los_op(_zonder_opening(aannames()), gemengd, PROFIEL)
     assert cast(Document, opgelost["openingsdatum"])["soort"] == "boekjaareinde"
     assert date.fromisoformat(str(cast(Document, opgelost["openingsdatum"])["datum"])) == EINDE
+
+
+CONTRACTTAG = "ifrs-full:CurrentContractLiabilities"
+CONTRACT = D(10000000000)  # boven de leveranciers van 9.009 mln op het boekjaareinde
+
+
+def _contractpost() -> SnapshotGetal:
+    bron: Document = {"bron": "esef", "oorsprong": "R1", "vindplaats": CONTRACTTAG}
+    return SnapshotGetal(
+        "contractverplichtingen", None, EINDE, CONTRACT, "bedrag", {"bronnen": [bron]}
+    )
+
+
+def test_contractaftrek_met_leveranciers_uit_de_jaarbalans() -> None:
+    """Met leveranciers van het boekjaareinde telt de contractregel met de jaarposten; met
+    leveranciers van het kwartaal volgt het werkkapitaal de basislijn zoals nu."""
+    bron = kwartaalsnapshot()
+    waarden = tuple(
+        replace(v, waarde=JAAR_LEVERANCIERS, handelsdatum=EINDE)
+        if v.begrip == "schulden_aan_leveranciers" and v.handelsdatum == KWARTAAL
+        else v
+        for v in bron.waarden
+    )
+    snapshot = replace(bron, waarden=(*waarden, _contractpost()))
+    invoer, opgelost = los_op(_zonder_opening(aannames()), snapshot, PROFIEL)
+    assert cast(Document, opgelost["openingsdatum"])["soort"] == "kwartaal"
+    assert invoer.opening.werkkapitaal == (
+        AHOLD_Q3["voorraden"] + AHOLD_Q3["handelsvorderingen"] - CONTRACT
+    )
+    herkomst = cast(Document, cast(Document, opgelost["herkomst"])["opening.werkkapitaal"])
+    assert cast(Document, herkomst["verwijzing"])["regel"] == CONTRACTREGEL
+    assert herkomst["voorbehoud"] == (
+        f"schulden aan leveranciers per {EINDE:%d-%m-%Y} uit de jaarbalans; "
+        "geen kwartaalwaarde bij EODHD of in het kwartaalbericht"
+    )
+    datums = {(b["vindplaats"], b["datum"]) for b in cast(list[Document], herkomst["bronnen"])}
+    assert (CONTRACTTAG, EINDE.isoformat()) in datums
+
+    # Leveranciers van het kwartaal: de kwartaalopening volgt de basislijn, zonder voorbehoud.
+    gewoon = replace(bron, waarden=(*bron.waarden, _contractpost()))
+    invoer, opgelost = los_op(_zonder_opening(aannames()), gewoon, PROFIEL)
+    basis = cast(Document, cast(Document, opgelost["basislijn"])["opening.werkkapitaal"])
+    assert invoer.opening.werkkapitaal == basis["waarde"]
+    herkomst = cast(Document, cast(Document, opgelost["herkomst"])["opening.werkkapitaal"])
+    assert "voorbehoud" not in herkomst or "jaarbalans" not in str(herkomst["voorbehoud"])
