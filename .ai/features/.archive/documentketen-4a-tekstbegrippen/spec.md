@@ -3,10 +3,10 @@
 **Doel** — Voor het prijsoordeel staan de bedrijfsverwachting, het kapitaalbeleid en de hoofdrisico’s als begrippen
 met letterlijke citaten in het snapshot en in Bevestiging. Zo krijgen groei, uitkering en stresspad een anker.
 Goed genoeg: alleen citaten met vindplaats, geen velden, geen publicatiedatum, geen tweede bron. Stap 4a van de
-[documentketen](../../../project/evaluaties/documentketen.md#besluiten); voorstel en review:
-[tekstbegrippen](../../../project/evaluaties/tekstbegrippen.md).
+[documentketen](../../../../project/evaluaties/documentketen.md#besluiten); voorstel en review:
+[tekstbegrippen](../../../../project/evaluaties/tekstbegrippen.md).
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en [testing.md](../../../../.claude/rules/testing.md).
 Bestaande mechanismen: catalogus (`evidence/catalog.py`, `guidance`, `dividend_inkoopbeleid`), leesbehoefte
 (`analytics/leesbehoefte.py`), de cijferrun met haar controle (`evidence/figures.py:180`) en de bronregels
 (`evidence/completeness.py`). Geen tweede leesroute; geen nieuwe rekenversie.
