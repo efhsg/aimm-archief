@@ -1,6 +1,6 @@
 # Tekstbegrippen voor de analyse (documentketen stap 4)
 
-**Status:** voorstel, 11 december 2026; review gevraagd.
+**Status:** besloten, 11 december 2026, na review; uitvoering in spec 4a.
 **Besluit waarop dit bouwt:** [documentketen B4, route A](documentketen.md#besluiten): wat de analyse uit tekst
 nodig heeft, wordt een catalogusbegrip met citaat in het snapshot; `aanbevelingspassages` (tot 300.000 tekens), de
 300.000-grens en de extra zoekbeurt in het advies vervallen.
@@ -64,3 +64,13 @@ Later, met het kwaliteitsoordeel uit het [herontwerp](../price_quality_analysis/
    10-Q), met publicatiedatum?
 3. Is ‘drie tot vijf risico’s’ toetsbaar, of moet het begrip anders worden afgebakend?
 4. Wat verliest de analyse als de passages verdwijnen en alleen deze drie overblijven?
+
+## Uitkomst review (11 december 2026)
+
+Overgenomen: risico’s worden de eigen samenvatting van de onderneming, alleen uit het jaarverslag (‘de zwaarste’ is
+niet toetsbaar); guidance met middellange-termijndoelen, zonder vorige versie; financieringsvoorwaarden vervallen (de
+basislijn rekent de schuldrentevoet al); alle drie als letterlijk citaat zonder velden; één citaat telt zonder keuze;
+het document met de laatste verslagperiode telt; geen publicatiedatum.
+
+Niet gedaan: consensus als anker. EODHD levert haar ook voor EU-aandelen (ASML 2026 € 44,4 mrd, 36 analisten), maar
+guidance geeft hetzelfde anker en Erwins besluit van 4 december houdt consensus in Analistenvisie, buiten de analyse.
