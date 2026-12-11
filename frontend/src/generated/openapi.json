@@ -5617,6 +5617,16 @@
                 "type": "null"
               }
             ]
+          },
+          "kans_onder_eis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",

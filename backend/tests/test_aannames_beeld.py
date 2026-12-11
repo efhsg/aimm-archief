@@ -16,6 +16,7 @@ from test_eerste_analyse import basislijnproef
 from aimm.analytics.api import CALCULATION_VERSION
 from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.application import aannames_beeld as beeld
+from aimm.application import analysis_read as read
 from aimm.application.aannames_beeld import aannames_in_beeld
 from aimm.application.analysis_read import analyse_in_dossier
 from aimm.equity_intelligence.contracts import Aanbeveling, DragendeAanname
@@ -374,3 +375,60 @@ def test_analyse_toont_de_sectie_ook_voor_een_run_van_voor_versie_4(versie: int)
     assert gelezen.irr == cast(Document, cast(Document, run.uitvoer["gewogen"])["irr"])["waarde"]
     assert len(gelezen.stroken) == 6
     assert env.runs[0] == run
+
+
+def test_verkoopstrook_toont_het_stresspad_in_dezelfde_maat_buiten_het_gewogen() -> None:
+    """Oordeel eerst R6: een stresspad dat in EV/EBITDA verkoopt, staat als stip (18x) op de as;
+    het gewogen gemiddelde blijft zonder stresspad."""
+    run = _run(verkoopmaatstaf="ev_ebitda")
+    voor = next(
+        s for s in aannames_in_beeld(run, SNAPSHOT, set()).stroken if s.sleutel == "verkoopmultiple"
+    )
+    opgelost = deepcopy(run.opgeloste_invoer)
+    waarden = cast(Document, opgelost["waarden"])
+    for scenario in cast(list[Document], waarden["scenarios"]):
+        if scenario["rol"] == waarden["stresspad"]:
+            scenario["verkoopaanname"] = {"naam": "EV/EBITDA", "ev_ebitda": D(18)}
+    strook = next(
+        s
+        for s in aannames_in_beeld(replace(run, opgeloste_invoer=opgelost), SNAPSHOT, set()).stroken
+        if s.sleutel == "verkoopmultiple"
+    )
+    assert {s.rol: s.waarde for s in strook.stippen} == {
+        s.rol: D(18) if s.rol == waarden["stresspad"] else D(6) for s in strook.stippen
+    }
+    assert strook.gewogen == voor.gewogen
+
+
+def test_kans_onder_de_eis_uit_gewichten_en_rendementen() -> None:
+    """Oordeel eerst R3: 15/25/45/15 bij -10,16%, 6,00%, 15,15% en 30,02% tegen q 9% is 40%;
+    zonder rendement geen kans, met de reden."""
+    env, data = basislijnproef()
+    env.uitvoer = [data]
+    env.voer_uit()
+    gelezen = analyse_in_dossier(env.dossier, env.runs[0].id)
+    assert gelezen.kans_onder_eis is not None
+    assert gelezen.kans_onder_eis["status"] == "bruikbaar"
+    basis = gelezen.scenarios[0]
+    rollen = ("negatief", "bescheiden tegenvaller", "basis", "positief")
+    paren = zip(
+        rollen,
+        ("0.15", "0.25", "0.45", "0.15"),
+        ("-0.1016", "0.06", "0.1515", "0.3002"),
+        strict=True,
+    )
+    scenarios = tuple(
+        replace(basis, rol=rol, gewicht=D(g), irr={"waarde": D(r), "status": "bruikbaar"})
+        for rol, g, r in paren
+    )
+    assert read.kans_onder_eis(scenarios, D("0.09")) == {
+        "waarde": D("0.40"), "status": "bruikbaar", "redenen": [],
+    }  # fmt: skip
+    zonder = (
+        *scenarios[:3],
+        replace(scenarios[3], irr={"waarde": None, "status": "onbeschikbaar"}),
+    )
+    assert read.kans_onder_eis(zonder, D("0.09")) == {
+        "waarde": None, "status": "onbeschikbaar",
+        "redenen": ["Rendement ontbreekt in scenario positief."],
+    }  # fmt: skip

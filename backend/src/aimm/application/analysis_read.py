@@ -196,6 +196,8 @@ class Analyse:
     modelvorm_reden: str | None = None
     # Aannames in beeld: kernaannames naast anker, historie en omslag; ook voor oude runs.
     aannames: AannamesInBeeld | None = None
+    # De som van de gewichten van de scenario's met een rendement onder q; ook voor oude runs.
+    kans_onder_eis: AnalyseDocument | None = None
 
 
 def _object(waarde: Json) -> Document:
@@ -561,6 +563,28 @@ def _scenario(scenario: Document) -> AnalyseScenario:
     )
 
 
+def kans_onder_eis(scenarios: tuple[AnalyseScenario, ...], q: Decimal) -> Document:
+    """De kans onder de eis: de som van de opgeslagen gewichten van de scenario's waarvan het
+    opgeslagen rendement onder q ligt. Ontbreekt een gewicht of rendement, dan geen kans."""
+    redenen: list[Json] = [
+        f"{wat} ontbreekt in scenario {s.rol}."
+        for s in scenarios
+        for wat, ontbreekt in (
+            ("Gewicht", s.gewicht is None),
+            ("Rendement", not isinstance(s.irr.get("waarde"), int | Decimal)),
+        )
+        if ontbreekt
+    ]
+    if not scenarios:
+        redenen = ["Geen scenario's in deze analyse."]
+    if redenen:
+        return {"waarde": None, "status": "onbeschikbaar", "redenen": redenen}
+    kans = sum(
+        (s.gewicht or Decimal(0) for s in scenarios if _getal(s.irr["waarde"]) < q), Decimal(0)
+    )
+    return {"waarde": kans, "status": "bruikbaar", "redenen": []}
+
+
 def analysenummers(runs: tuple[Run, ...]) -> dict[UUID, int]:
     """Analysenummers: de oudste overgebleven analyse is nr. 1."""
     return {run.id: nummer for nummer, run in enumerate(reversed(runs), start=1)}
@@ -751,4 +775,5 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
         },
         modelvorm_reden=snapshot.model_scope_reason,
         aannames=aannames_in_beeld(run, snapshot, basislijnpaden, aanbevelingen),
+        kans_onder_eis=kans_onder_eis(scenarios, _getal(waarden["q"])),
     )

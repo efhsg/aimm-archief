@@ -2745,19 +2745,50 @@ button.link-quiet:hover {
   top: 20px;
 }
 
+/* Kerncijfers: vier cijfers op een rij, elk met een korte naam eronder; telefoon twee bij twee. */
 .analysis-figures {
-  margin: var(--s4) 0 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s3);
+  margin: 0 0 var(--s4);
 }
 
 .analysis-figure {
-  margin: 0 0 var(--s1);
+  min-width: 0;
+}
+
+.analysis-figure p {
+  margin: 0;
+}
+
+.analysis-figure-value {
+  font-size: var(--fs-3);
+}
+
+.analysis-figure-value .mono {
+  font-size: var(--fs-5);
+}
+
+.analysis-figure-name {
   color: var(--text-2);
   font-size: var(--fs-2);
 }
 
-.analysis-figure .mono {
-  color: var(--text);
-  font-size: var(--fs-5);
+/* Reden van de afwijking en de koper in jaar H, direct onder het oordeel. */
+.analysis-deviation,
+.analysis-buyer {
+  margin: 0 0 var(--s4);
+}
+
+.analysis-deviation p,
+.analysis-buyer p {
+  margin: 0 0 var(--s1);
+}
+
+@media (max-width: 480px) {
+  .analysis-figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* Ingeklapte sectie: kop, titelregel van één regel en een pijltje */
@@ -3392,6 +3423,10 @@ button.assume-share-part[aria-pressed="true"] {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
+.analysis-tiles-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .analysis-tile {
   min-width: 0;
   padding: var(--s3) var(--s4);
@@ -3414,8 +3449,7 @@ button.assume-share-part[aria-pressed="true"] {
   font-size: var(--fs-5);
 }
 
-.analysis-tile-line,
-.analysis-tile-detail {
+.analysis-tile-line {
   color: var(--text-2);
   font-size: var(--fs-2);
 }
@@ -3587,6 +3621,7 @@ button.assume-share-part[aria-pressed="true"] {
 
   .analysis-answer,
   .analysis-tiles,
+  .analysis-tiles-2,
   .analysis-tiles-3 {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -3698,6 +3733,12 @@ button.assume-share-part[aria-pressed="true"] {
 
 .analysis :is(td, dt, dd, p, .card-h) {
   overflow-wrap: anywhere;
+}
+
+/* Een scenarionaam breekt alleen op een spatie (‘Bescheiden’ / ‘tegenvaller’). */
+.analysis .analysis-scenario-table td:first-child,
+.analysis .analysis-herkomst-table td:first-child {
+  overflow-wrap: normal;
 }
 
 .analysis-decision-reason {
