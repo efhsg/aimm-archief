@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { conceptName } from "@/components/dossier-overview";
 import { ConfirmBlock, Loading, formatDate } from "@/components/ui";
 import {
   deleteDocument, errorMessage, isUnauthorized, listDocuments,
@@ -18,16 +17,12 @@ function count(n: number, one: string, more: string): string {
 
 // De enige plek die een tegenhouder in woorden noemt: in blok, lijst en statusregel.
 function blockerText(blocker: DeleteBlocker): string {
-  if (blocker.soort === "keuze") {
-    const begrip = blocker.begrip ?? "";
-    return `keuze voor ${conceptName(begrip) ?? begrip} ${blocker.periode ?? ""}`.trim();
-  }
   if (blocker.soort === "snapshot") return blocker.peildatum ? `snapshot van ${formatDate(blocker.peildatum)}` : "snapshot";
   if (blocker.soort === "notitie") return "notitie";
   return blocker.analysenummer === null ? "citaat" : `citaat in analyse nr. ${blocker.analysenummer}`;
 }
 
-// "keuze voor … en snapshot van … gebruiken het nog": dezelfde reden in blok en statusregel.
+// "snapshot van … en citaat in analyse nr. … gebruiken het nog": dezelfde reden in blok en statusregel.
 export function blockedReason(tegenhouders: DeleteBlocker[]): string {
   const labels = tegenhouders.map(blockerText);
   const last = labels.pop() ?? "";
@@ -36,14 +31,12 @@ export function blockedReason(tegenhouders: DeleteBlocker[]): string {
 }
 
 function losses(gevolgen: DeleteConsequences): string {
-  return `${count(gevolgen.waarnemingen, "waarneming", "waarnemingen")} en ` +
-    `${count(gevolgen.ingetrokken_keuzes, "ingetrokken keuze", "ingetrokken keuzes")}`;
+  return count(gevolgen.waarnemingen, "waarneming", "waarnemingen");
 }
 
-// Een keuze trek je in Bevestiging in, een snapshot verwijder je in Snapshots, een notitie
+// Een snapshot verwijder je in Snapshots, een notitie
 // pas je aan in Notities en een citaat gaat met zijn analyse in Analyse.
 function blockerHref(blocker: DeleteBlocker): string {
-  if (blocker.soort === "keuze") return `#bevestiging/keuze/${encodeURIComponent(blocker.id)}`;
   if (blocker.soort === "notitie") return "#notities";
   return blocker.soort === "snapshot" ? "#snapshots" : "#analyse";
 }

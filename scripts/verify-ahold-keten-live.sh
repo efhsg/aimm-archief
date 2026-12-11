@@ -950,7 +950,7 @@ from aimm.application.rapport import rapport_pdf
 from aimm.application.rapport_schema import Rapportinvoer, schema8
 from aimm.report import render
 from aimm.analytics.runs import lees_document
-from aimm.evidence.contracts import ObservationInput, ChoiceInput
+from aimm.evidence.contracts import ObservationInput
 
 D = Decimal
 runtime = Runtime(load_settings())
@@ -971,21 +971,31 @@ bron = "Ahold Q4 2025 p. 17; jaarverslag 2025 Note 28 en broncontrole canonical 
 for jaar, posten in (("2025", (261000000, 2564000000, 1944000000)),
                      ("2024", (230000000, 2299000000, 1743000000))):
     for begrip, getal in zip(("betaalde_rente_buiten_cfo", "capex_totaal", "leasebetalingen"), posten):
-        if begrip != "betaalde_rente_buiten_cfo":
-            w = use_cases.record_observation(runtime.securities, runtime.evidence, effect,
-                ObservationInput(begrip, jaar, str(getal), "EUR", doc.id, 17, bron), nu(),
+        def rij():
+            overzicht = use_cases.confirmation(runtime.securities, runtime.evidence, effect,
+                                               nu()).overview
+            return next(r for r in overzicht.rows if r.concept == begrip
+                        and r.period is not None and r.period.label == jaar)
+        def leg_vast(corrects=None):
+            return use_cases.record_observation(runtime.securities, runtime.evidence, effect,
+                ObservationInput(begrip, jaar, str(getal), "EUR", doc.id, 17, bron,
+                                 corrects=corrects), nu(),
                 marktbegrip_lock=runtime.marktbegrip_lock)
-        overzicht = use_cases.confirmation(runtime.securities, runtime.evidence, effect, nu()).overview
-        rij = next(r for r in overzicht.rows if r.concept == begrip
-                   and r.period is not None and r.period.label == jaar)
+        wijze = "automatisch"
         if begrip == "betaalde_rente_buiten_cfo":
-            assert rij.status == "leidend" and rij.usable, rij
-        elif rij.choice_needed:
-            use_cases.record_choice(runtime.securities, runtime.evidence, effect,
-                ChoiceInput(begrip, jaar, "document", bron, origin=str(w.id)), nu())
+            r = rij()
+            assert r.status == "leidend" and r.usable, r
         else:
-            assert rij.usable, rij
-        print("BRONKEUZE", jaar, begrip, rij.status, "expliciet" if rij.choice_needed else "automatisch")
+            # Besluit D2: de documentwaarde telt boven EODHD; wijkt ESEF af, dan vervangt een
+            # correctie de ESEF-waarde, zodat de broncontrole telt.
+            leg_vast()
+            r = rij()
+            if r.status == "conflict" and r.values[0].value.source == "esef":
+                leg_vast("esef")
+                wijze = "correctie esef"
+                r = rij()
+            assert r.usable and (r.status != "conflict" or r.values[0].value.source == "document"), r
+        print("BRONVOLGORDE", jaar, begrip, r.status, wijze)
 snapshot = use_cases.make_snapshot(runtime.securities, runtime.evidence, effect,
                                     oud.reference_date, nu()).snapshot
 for jaar, verwacht in (("2025", D(261000000)), ("2024", D(230000000))):
@@ -2406,9 +2416,10 @@ run_url "Nieuwe analyse; kies Verwijderen bij haar snapshot" "$security_id" "$na
 
 stap_documentverwijderen() {
 begin "Document volledig verwijderen: Proef verwijderen A weg, B bewaard"
-# A en B krijgen elk één waarneming en een keuze op het nieuwste boekjaar. A: 200 met de
-# keuze (begrip en periode); na intrekken van de keuze geeft de oude bevestiging (intrekken) 409 en de
-# herbevestiging met de actuele aantallen 204. B blijft met zijn keuze staan.
+# A en B krijgen elk één waarneming op het nieuwste boekjaar. A heeft geen tegenhouder: met de
+# bevestiging van vóór de waarneming geeft verwijderen 409, met de actuele aantallen 204.
+# B krijgt de getelde netto-omzet; een nieuw snapshot neemt die waarneming als bron op en
+# houdt B tegen. B blijft staan.
 must dc exec -T api python -c '
 import json, os, sys, time, urllib.error, urllib.parse, urllib.request
 base = "http://127.0.0.1:8000/api/v1/securities/" + sys.argv[1]
@@ -2426,6 +2437,9 @@ def request(path, data=None, method=None, raw=None, ctype="application/json"):
         return error.code, json.loads(error.read() or b"null")
 _, bevestiging = request("/confirmation")
 jaar = max((p for p in bevestiging["calendar"] if p["kind"] == "boekjaar"), key=lambda p: p["end"])["label"]
+rij = next(r for r in bevestiging["rows"]
+           if r["concept"] == "netto_omzet" and r["period_label"] == jaar and r["values"])
+telt = str(rij["values"][0]["value"])  # besluit D2: de eerste waarde telt
 def proef(naam, waarde):
     query = urllib.parse.urlencode({"filename": naam + ".txt", "source_type": "presentatie"})
     status, document = request("/documents?" + query,
@@ -2435,64 +2449,64 @@ def proef(naam, waarde):
         if (gelezen(document["id"]).get("extraction") or {}).get("status") == "gereed":
             break
         time.sleep(1)
+    return document["id"]
+def waarneem(document, waarde):
     status, waarneming = request("/observations", {"concept": "netto_omzet", "period": jaar,
-        "value": waarde, "currency": "EUR", "document_id": document["id"], "position": 1,
+        "value": waarde, "currency": "EUR", "document_id": document, "position": 1,
         "reason": "proef"})
     assert status == 201, (status, waarneming)
-    status, keuze = request("/choices", {"concept": "netto_omzet", "period": jaar,
-        "source": "document", "reason": "proef", "origin": waarneming["id"]})
-    assert status == 201, (status, keuze)
-    return document["id"], keuze["id"]
+    return waarneming["id"]
 def gelezen(document):
     _, lijst = request("/documents")
     return next(d for d in lijst if d["id"] == document)
 def gevolgen(document):
     return gelezen(document)["gevolgen"]
 def verwijder(document, bevestigd):
-    query = urllib.parse.urlencode({k: bevestigd[k] for k in ("uitkomst", "waarnemingen", "ingetrokken_keuzes")})
+    query = urllib.parse.urlencode({k: bevestigd[k] for k in ("uitkomst", "waarnemingen")})
     return request("/documents/" + document + "?" + query, method="DELETE")
-keuze = lambda t: (t["soort"], t["begrip"], t["periode"])
-label = ("keuze", "netto_omzet", jaar)
-a, keuze_a = proef("Proef verwijderen A", "1")
+a = proef("Proef verwijderen A", "1")
 eerst = gevolgen(a)
-status, ingetrokken = verwijder(a, eerst)
-assert status == 200 and [keuze(t) for t in ingetrokken["tegenhouders"]] == [label], (status, ingetrokken)
-status, _ = request("/choices/" + keuze_a + "/withdrawal", {"reason": "proef"})
-assert status == 200, status
+assert (eerst["uitkomst"], eerst["waarnemingen"], eerst["tegenhouders"]) == ("verwijderen", 0, []), eerst
+waarneem(a, "1")
 status, conflict = verwijder(a, eerst)
 assert status == 409 and conflict["gevolgen"]["uitkomst"] == "verwijderen", (status, conflict)
-assert (conflict["gevolgen"]["waarnemingen"], conflict["gevolgen"]["ingetrokken_keuzes"]) == (1, 1), conflict
+assert (conflict["gevolgen"]["waarnemingen"], conflict["gevolgen"]["tegenhouders"]) == (1, []), conflict
 status, _ = verwijder(a, conflict["gevolgen"])
 assert status == 204, status
 assert all(d["id"] != a for d in request("/documents")[1])
-b, _ = proef("Proef verwijderen B", "2")
+b = proef("Proef verwijderen B", telt)
+w = waarneem(b, telt)
+status, snapshot = request("/snapshots", {})
+assert status == 201, (status, snapshot)
+assert any(s["source"] == "document" and s["origin"] == w
+           for v in snapshot["values"] for s in v["sources"]), snapshot["values"]
 tegen = gevolgen(b)["tegenhouders"]
-assert [keuze(t) for t in tegen] == [label], tegen
-print("DOCUMENT VERWIJDERD", a, keuze_a, "BEWAARD", b, *label)
+assert [(t["soort"], t["id"]) for t in tegen] == [("snapshot", snapshot["id"])], tegen
+print("DOCUMENT VERWIJDERD", a, "BEWAARD", b, "SNAPSHOT", snapshot["id"], "netto_omzet", jaar)
 ' "$security_id"
 expect "DOCUMENT VERWIJDERD"
 weg=$(awk '/^DOCUMENT VERWIJDERD/ {print $3}' "$out")
-weg_keuze=$(awk '/^DOCUMENT VERWIJDERD/ {print $4}' "$out")
 db_sql "SELECT 'ACHTERGEBLEVEN ' || ((SELECT count(*) FROM evidence.manual_observations
-            WHERE document_id = '$weg') + (SELECT count(*) FROM evidence.choices
-            WHERE id = '$weg_keuze') + (SELECT count(*) FROM evidence.documents WHERE id = '$weg'))"
+            WHERE document_id = '$weg') + (SELECT count(*) FROM evidence.documents WHERE id = '$weg'))"
 expect "ACHTERGEBLEVEN 0"
 run_urls="${run_urls}Dossier met Proef verwijderen B (Documenten): $origin/aandelen/$security_id#documenten
 "
 }
 
 stap_documentketen2a() {
-begin "Documentketen 2a: verschoven regel houdt keuze, mislukte ronde houdt tekst"
-# Synthetisch jaarverslag met een afwijkende netto-omzet. Een handmatige waarde (1.000 mln) en
-# de figure-run van een vaste lezer (1.234 mln) staan tegenover ESEF; de keuze valt op de
-# figure-waarde. Opnieuw uitlezen zet één passage vooraan; dezelfde figure-run vindt de regel
+begin "Documentketen 2a: verschoven regel houdt documentbron, mislukte ronde houdt tekst"
+# Synthetisch jaarverslag met een afwijkende netto-omzet. Een handmatige correctie op ESEF
+# (1.234 mln) en de figure-run van een vaste lezer (1.234 mln) staan tegenover ESEF; volgens
+# besluit D2 staat de correctie op de plaats van ESEF en telt, en de gelijke figure-waarde
+# draagt haar mee. Opnieuw uitlezen zet één passage vooraan; dezelfde figure-run vindt de regel
 # één passage verder. Zoals stap 3 straks leest die run onder een nieuwe leesversie (+1, alleen
-# in dit proces), zodat de gekozen waarde opnieuw wordt gevraagd. Draait na `documententaak`,
+# in dit proces), zodat de getelde waarde opnieuw wordt gevraagd. Draait na `documententaak`,
 # omdat die alle runs op de huidige leesversie toetst.
 cat >"$scratch/documentketen2a.py" <<'PYTHON'
 import json, os, sys, time, urllib.error, urllib.parse, urllib.request
 from dataclasses import replace
 from datetime import UTC, datetime
+from decimal import Decimal
 from uuid import UUID
 
 import aimm.evidence.api as evidence_api
@@ -2501,7 +2515,7 @@ from aimm.application.bootstrap import Runtime
 from aimm.application.config import load_settings
 from aimm.evidence.api import DocumentReader
 from aimm.evidence.contracts import (
-    ChoiceInput, ExtractedText, FigureProposal, FigureReading, ObservationInput,
+    ExtractedText, FigureProposal, FigureReading, ObservationInput,
 )
 
 security_id = UUID(sys.argv[1])
@@ -2569,14 +2583,13 @@ def extractie():
                    for p in range(1, found.extraction.item_count + 1)]
     return found.extraction, teksten
 
-use_cases.record_observation(runtime.securities, runtime.evidence, security_id,
-    ObservationInput("netto_omzet", jaar, "1000000000", "EUR", document_id, 1, "proef 2a"), now(),
+correctie = use_cases.record_observation(runtime.securities, runtime.evidence, security_id,
+    ObservationInput("netto_omzet", jaar, "1234000000", "EUR", document_id, 1, "proef 2a",
+                     corrects="esef"), now(),
     marktbegrip_lock=runtime.marktbegrip_lock)
 use_cases.set_document_source(runtime.evidence, security_id, document_id, "jaarverslag", None)
 figure_run(2)
 (eerst,) = automatisch()
-keuze = use_cases.record_choice(runtime.securities, runtime.evidence, security_id,
-    ChoiceInput("netto_omzet", jaar, "document", "proef documentketen 2a", str(eerst.id)), now())
 
 _, passages = extractie()
 uitlezen(ExtractedText("vast", "1", ("Extra passage vooraan (documentketen 2a).", *passages)))
@@ -2587,11 +2600,12 @@ assert daarna.id == eerst.id, (daarna.id, eerst.id)
 made = use_cases.make_snapshot(runtime.securities, runtime.evidence, security_id, None, now())
 (waarde,) = [v for v in made.snapshot.values if v.concept == "netto_omzet"
              and v.period is not None and v.period.label == jaar]
-assert waarde.choice_id == keuze.id, (waarde.choice_id, keuze.id)
+assert waarde.origin == "bevestigd" and waarde.value == Decimal(1234000000), waarde
+assert any(s.origin == str(correctie.id) for s in waarde.sources), waarde.sources
 bronnen = [s for s in waarde.sources if s.source == "document" and s.origin == str(eerst.id)]
 assert len(bronnen) == 1, waarde.sources
 assert daarna.position == eerst.position + 1, (eerst.position, daarna.position)
-print("KEUZE", keuze.id, "GELIJK · WAARNEMING", eerst.id, "GELIJK · POSITIE",
+print("CORRECTIE", correctie.id, "TELT · WAARNEMING", eerst.id, "GELIJK · POSITIE",
       eerst.position, "->", daarna.position, flush=True)
 print("SNAPSHOT", made.snapshot.id, "DOCUMENTBRON", len(bronnen), bronnen[0].source_path, flush=True)
 
@@ -2676,7 +2690,7 @@ expect "DOCUMENTBRON 1"
 expect "PASSAGES GELIJK"
 expect "VINDPLAATS NA WEGHALEN KOP · ZONDER TEKST: citaat ontbreekt"
 expect "CIJFERRUN mislukt · document intussen opnieuw uitgelezen"
-run_urls="${run_urls}Bevestiging van Ahold (netto-omzet, keuze uit documentketen 2a): $origin/aandelen/$security_id#bevestiging
+run_urls="${run_urls}Bevestiging van Ahold (netto-omzet, correctie uit documentketen 2a): $origin/aandelen/$security_id#bevestiging
 Notities van Ahold (Proef documentketen 2b): $origin/aandelen/$security_id#notities
 Snapshots van Ahold (snapshot uit documentketen 2a): $origin/aandelen/$security_id#snapshots
 Documenten van Ahold (mislukte cijferrun, Proef documentketen 2a.txt): $origin/aandelen/$security_id#documenten
@@ -2924,8 +2938,8 @@ stap_automatischnalezen() {
 begin "Automatisch nalezen: de gewone cijferrun leest een omzet met één bron na en bevestigt binnen 0,5%"
 # Ahold-omzet over het laatste vereiste boekjaar met een EODHD-waarde. Draagt ESEF haar mee, dan
 # zet de proef die ESEF-rijen tijdelijk buiten de import (normalisatieversie + 1000); de
-# documentwaarden en de keuze van eerdere stappen (een volledige ketenproef) trekt zij tijdelijk
-# in met een eigen reden. Zo draagt alleen EODHD haar; aan het eind van de stap, of bij een
+# documentwaarden en correcties van eerdere stappen (een volledige ketenproef) trekt zij
+# tijdelijk in met een eigen reden. Zo draagt alleen EODHD haar; aan het eind van de stap, of bij een
 # fout, staat alles terug. Een
 # synthetisch jaarverslag noemt de omzet 0,3% lager; de gewone cijferrun (zonder knop en zonder
 # extra vraag) leest het met een vaste lezer in plaats van het model.
@@ -2982,7 +2996,7 @@ if modus == "na":
     gevonden = rij(label)
     print("NA TERUGZETTEN omzet", label, "status", gevonden.status, "bronnen", *bronnen(gevonden),
           flush=True)
-    # Met teruggezette waarden of een keuze van eerdere stappen beslissen die weer.
+    # Met teruggezette documentwaarden of correcties van eerdere stappen telt weer de bronvolgorde.
     assert sys.argv[4] != "streng" or gevonden.status == "bevestigd", gevonden.status
     runtime.dispose()
     sys.exit(0)
@@ -3062,7 +3076,7 @@ esef_omzet() {
             JOIN securities.listings l ON l.id = d.listing_id
             WHERE d.dataset = 'esef' AND l.security_id = '$security_id')"
 }
-# De actieve documentwaarden en keuzes van Ahold voor deze omzet; $1 is de tabel (o of c).
+# De documentwaarden van Ahold voor deze omzet; $1 is de tabelalias.
 nalezen_eigen() {
     printf "%s" "$1.concept = 'netto_omzet' AND $1.period_kind = 'boekjaar'
         AND $1.period_label = '$nalezenlabel'
@@ -3075,10 +3089,9 @@ nalezen_terug() {
     teruggezet=$(dc exec -T db sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "$1"' sh \
         "UPDATE evidence.financial_observations SET normalization_version = normalization_version - 1000
          WHERE normalization_version >= 1000 AND $(esef_omzet);
-         DELETE FROM evidence.observation_withdrawals WHERE reason = '$nalezen_reden';
-         DELETE FROM evidence.choice_withdrawals WHERE reason = '$nalezen_reden'" 2>&1) ||
+         DELETE FROM evidence.observation_withdrawals WHERE reason = '$nalezen_reden'" 2>&1) ||
         teruggezet="mislukt: $teruggezet"
-    say "Omzet $nalezenlabel teruggezet (ESEF, documentwaarden, keuze): $teruggezet"
+    say "Omzet $nalezenlabel teruggezet (ESEF, documentwaarden): $teruggezet"
     verborgen=
 }
 verborgen=ja
@@ -3094,15 +3107,10 @@ db_sql "INSERT INTO evidence.observation_withdrawals (observation_id, reason)
         SELECT o.id, '$nalezen_reden' FROM evidence.manual_observations o
         WHERE $(nalezen_eigen o) AND NOT EXISTS (
             SELECT 1 FROM evidence.observation_withdrawals w WHERE w.observation_id = o.id);
-        INSERT INTO evidence.choice_withdrawals (choice_id, reason)
-        SELECT c.id, '$nalezen_reden' FROM evidence.choices c
-        WHERE $(nalezen_eigen c) AND NOT EXISTS (
-            SELECT 1 FROM evidence.choice_withdrawals w WHERE w.choice_id = c.id);
         SELECT 'TIJDELIJK INGETROKKEN ' || (SELECT count(*) FROM evidence.observation_withdrawals
-            WHERE reason = '$nalezen_reden') + (SELECT count(*) FROM evidence.choice_withdrawals
             WHERE reason = '$nalezen_reden')"
 nalezen_ingetrokken=$(sed -n 's/^TIJDELIJK INGETROKKEN //p' "$out")
-say "Omzet $nalezenlabel: $nalezen_ingetrokken documentwaarde(n) en keuze(s) van eerdere stappen tijdelijk ingetrokken"
+say "Omzet $nalezenlabel: $nalezen_ingetrokken documentwaarde(n) van eerdere stappen tijdelijk ingetrokken"
 must nalezen_py lezen "$security_id" "$nalezenlabel"
 expect "ALLEEN EODHD"
 expect "EXTRA VRAAG netto_omzet $nalezenlabel"
@@ -3112,8 +3120,7 @@ nalezen_terug
 trap cleanup EXIT
 db_sql "SELECT 'NOG VERBORGEN ' || (SELECT count(*) FROM evidence.financial_observations
             WHERE normalization_version >= 1000 AND $(esef_omzet))
-        + (SELECT count(*) FROM evidence.observation_withdrawals WHERE reason = '$nalezen_reden')
-        + (SELECT count(*) FROM evidence.choice_withdrawals WHERE reason = '$nalezen_reden')"
+        + (SELECT count(*) FROM evidence.observation_withdrawals WHERE reason = '$nalezen_reden')"
 expect "NOG VERBORGEN 0"
 streng=streng
 [ "${nalezen_ingetrokken:-0}" = 0 ] || streng=los
@@ -3452,7 +3459,7 @@ PY
 }
 
 stap_r2documenten() {
-    begin "R2: twee proefdocumenten, een keuze voor de omzetbron en een later snapshot"
+    begin "R2: twee proefdocumenten, een correctie van de omzet en een later snapshot"
     later_dag=$(date -u +%F)
     cat >"$scratch/r2-voorbereiding.py" <<'PY'
 import json, sys
@@ -3461,7 +3468,7 @@ from uuid import UUID
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import load_settings
-from aimm.evidence.contracts import ChoiceInput, DocumentUpload, ObservationInput, WebPage
+from aimm.evidence.contracts import DocumentUpload, ObservationInput, WebPage
 
 effect, run_snapshot, later_dag = UUID(sys.argv[1]), UUID(sys.argv[2]), date.fromisoformat(sys.argv[3])
 runtime = Runtime(load_settings())
@@ -3512,18 +3519,18 @@ try:
                        "overig", "Proefupload zonder URL"), nu()).document
     revisies = {str(d.id): uitlezen(d.id) for d in (publicatie, upload)}
     # Het latere snapshot: een latere peildatum (andere slotkoers) en voor de netto-omzet
-    # 2025 een gekozen documentwaarde in plaats van de ESEF-waarde van het runsnapshot.
-    # De keuze noemt de proefwaarneming bij haar ID (haar Evidence-oorsprong): het ingelezen
-    # Q4-bericht biedt voor dezelfde combinatie een andere documentwaarde.
+    # 2025 een documentwaarde in plaats van de ESEF-waarde van het runsnapshot. Een correctie
+    # op ESEF staat volgens besluit D2 op de plaats van ESEF en telt; het ingelezen Q4-bericht
+    # biedt voor dezelfde combinatie een andere documentwaarde. Na het snapshot trekt de proef
+    # de correctie in, zodat latere stappen weer de bronvolgorde zien; het snapshot blijft.
     waarneming = use_cases.record_observation(runtime.securities, runtime.evidence, effect,
         ObservationInput("netto_omzet", "2025", "1000", "EUR", upload.id, 2,
-                         "Proefwaarneming acceptatie R2"), nu(),
+                         "Proefwaarneming acceptatie R2", corrects="esef"), nu(),
         marktbegrip_lock=runtime.marktbegrip_lock)
-    use_cases.record_choice(runtime.securities, runtime.evidence, effect,
-        ChoiceInput("netto_omzet", "2025", "document", "Proefkeuze acceptatie R2",
-                    origin=str(waarneming.id)), nu())
     later = use_cases.make_snapshot(runtime.securities, runtime.evidence, effect, later_dag,
                                     nu()).snapshot
+    use_cases.withdraw_observation(runtime.securities, runtime.evidence, effect, waarneming.id,
+                                   "Proef acceptatie R2: alleen voor het latere snapshot")
     oud = use_cases.snapshot(runtime.securities, runtime.evidence, effect, run_snapshot)
     verschil = {"run": {"id": str(oud.id), "peildatum": str(oud.reference_date),
                         "slotkoers": slotkoers(oud), "omzet": omzet_2025(oud)},

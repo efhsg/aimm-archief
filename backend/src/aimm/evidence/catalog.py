@@ -24,14 +24,16 @@ Canonical-validatie §2 documenteert de bronbevindingen per begrip:
   van haar notering ([besluit valuta](
   ../../../../project/aimm_canonical_validatie.md#besluit-valuta-erwin-4-december-2026)).
 - Bron "E ✓" en "E + controle" zijn E; "E (…) → D" is E→D; "D (eventueel ECB)" is D.
-- Besluit 8 (canonical-validatie §4): een leveranciersbedrag telt pas na bevestiging tegen
-  het document. Daarom is elk begrip met eenheid `bedrag` en bron E sinds versie 5 E→D:
-  de dertien begrippen van versie 4, waaronder `netto_omzet`, `belastinglast` en
-  `operationele_kasstroom`. E+D blijft E+D; begrippen met een andere eenheid houden E.
+- E→D (sinds versie 5): elk begrip met eenheid `bedrag` en bron E is E→D, de dertien
+  begrippen van versie 4, waaronder `netto_omzet`, `belastinglast` en
+  `operationele_kasstroom`: een cijferrun leest ze ook uit het document. Besluit D2
+  (canonical-validatie §4, Erwin 11 december 2026) vervangt de bevestigingsplicht van
+  besluit 8: de bronvolgorde ESEF > SEC > document > EODHD beslist, en een leveranciersbedrag
+  zonder document telt met een melding. E+D blijft E+D; begrippen met een andere eenheid
+  houden E.
 - Leaseaflossingen: §2 noemt bron D, de catalogus E→D. Het leveranciersaggregaat is
-  afgewezen (§3, jaarverslagaansluiting 7 november): EODHD levert geen passende post,
-  dus een leveranciers- of handmatige waarde telt alleen na documentbevestiging; bij D
-  zou zo'n gekozen waarde zonder bevestiging wel tellen. Sinds versie 2.
+  afgewezen (§3, jaarverslagaansluiting 7 november): EODHD levert geen passende post, dus
+  een cijferrun zoekt de waarde in het document. Sinds versie 2.
 - Tekstbegrippen (sinds versie 26, documentketen 4a): `guidance`, `kapitaalbeleid` (in plaats
   van `dividend_inkoopbeleid`) en `hoofdrisicos` hebben eenheid tekst, bron D en de peildatum.
   Hun waarde is een of meer letterlijke citaten met vindplaats, zonder velden of

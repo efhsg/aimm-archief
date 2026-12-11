@@ -39,11 +39,11 @@ export type TodoPoint = {
   concept?: string; periods?: string[]; href?: string; action?: string;
 };
 // Wat Bevestiging nu ziet, voor Dekking: de boekjaren uit ESEF en EODHD en per combinatie of de
-// waarde bruikbaar is of een keuze vraagt.
+// waarde bruikbaar is.
 export type CoverageYear = { label: string; start: string; end: string };
 export type CoverageFacts = {
   years: CoverageYear[];
-  cells: (CoverageYear & { concept: string; usable: boolean; choiceNeeded: boolean })[];
+  cells: (CoverageYear & { concept: string; usable: boolean })[];
 };
 // Wat een onderdeel doorgeeft. `failed`: het onderdeel kon niet laden, de punten zijn onbekend.
 // `loading`: het onderdeel leest opnieuw; de doorgegeven stand is van de vorige lezing.
@@ -484,16 +484,15 @@ function LatestNoteCard({ report, onOpen }: { report: PartReport | undefined; on
   );
 }
 
-// Per begrip en boekjaar: bruikbaar (✓), keuze nodig (?) of telt niet (–), zoals Bevestiging
-// het nu ziet. Een combinatie zonder regel telt niet.
-const COVERAGE_MARKS = ["ok", "choice", "none"] as const;
+// Per begrip en boekjaar: bruikbaar (✓) of telt niet (–), zoals Bevestiging het nu ziet. Een
+// ontbrekende of ongeldige waarde en een combinatie zonder regel tellen niet.
+const COVERAGE_MARKS = ["ok", "none"] as const;
 type Mark = (typeof COVERAGE_MARKS)[number];
 
 function markFor(facts: CoverageFacts, concept: string, year: CoverageYear): Mark {
   const cell = facts.cells.find((item) => item.concept === concept && item.label === year.label
     && item.start === year.start && item.end === year.end);
-  if (cell?.usable) return "ok";
-  return cell?.choiceNeeded ? "choice" : "none";
+  return cell?.usable ? "ok" : "none";
 }
 
 function Coverage({ report, hideEmpty, retainDuringRead }: {

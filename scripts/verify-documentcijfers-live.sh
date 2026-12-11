@@ -180,7 +180,7 @@ report_sha=175a4dce4ebf29a5ad50467077cfa7bab53be47db1d31c6e36f431d93959abbd
 #                     "AFLEIDING|<jaareinde>|<afgeleid>|<totaal>|<leases>|<gepubliceerd>|<afwijking %>"
 #                     en "MELDING|<jaareinde>|<melding>"; exit 1 als de waarde niet afgeleid
 #                     of niet bruikbaar is, niet het verschil is van de EODHD-jaarwaarden van
-#                     één levering en balansdatum waarmee totaal en leases zonder keuze tellen,
+#                     één levering en balansdatum waarmee totaal en leases tellen,
 #                     een van die jaarwaarden niet zelfstandig telt (niet positief of niet in
 #                     EUR: een leveranciersnul telt alleen dankzij een document), of meer dan
 #                     0,5% van de gepubliceerde afleiding afwijkt
@@ -277,11 +277,11 @@ elif command == "afleiding":
     rows = {(row["concept"], row["on_date"]): row for row in body["rows"] if row["on_date"]}
     def counted(concept, day, delivery, amount):
         # Het bronpad van de EODHD-jaarwaarde van `delivery` waarmee de regel telt, of None.
-        # Telt de regel automatisch (geen keuze), dan is de eerste waarde de getelde waarde.
+        # Besluit D2: de eerste waarde is de getelde waarde.
         # Die jaarwaarde telt alleen zelfstandig als ze positief is en in EUR: een
         # leveranciersnul telt alleen dankzij een gelijke document- of ESEF-waarde.
         row = rows.get((concept, day))
-        if (row is None or not row["usable"] or row["current_choice"] is not None
+        if (row is None or not row["usable"]
                 or row["status"] not in ("leidend", "bevestigd") or not row["values"]
                 or Decimal(row["values"][0]["value"]) != amount or amount <= 0):
             return None

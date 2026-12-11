@@ -5,7 +5,7 @@ verwijderd (aimm_app heeft daar ook geen rechten voor). Uitzonderingen: het bron
 een document met zijn omschrijving, de afgeleide tekst (extractie en passages), die een
 nieuwe extractie vervangt, en het verwijderen van een document met zijn tekst en herkomst
 zonder verwijzende waarneming, en de status van een figure-run (migratie 0020). Intrekken
-(van een waarneming, document of keuze) is een nieuwe rij. De actuele dataset is de
+(van een waarneming of document) is een nieuwe rij. De actuele dataset is de
 levering van de laatste geslaagde import. Een snapshot staat als JSON met een vingerafdruk
 van zijn inhoud. De adapter commit nooit.
 
@@ -36,13 +36,13 @@ from aimm.evidence.contracts import (
     CapitalAction,
     CapitalActionKind,
     CheckOutcome,
-    Choice,
     Citation,
     CombinationResult,
     CompletenessResult,
     CompletenessStatus,
     ConceptSummary,
     Dataset,
+    DisputableSource,
     DisputedValue,
     Document,
     DocumentBlocker,
@@ -68,7 +68,6 @@ from aimm.evidence.contracts import (
     ImportPoging,
     ImportRecord,
     ImportTarget,
-    InvalidChoiceError,
     InvalidSnapshotError,
     ManualObservation,
     NormalizedFacts,
@@ -448,8 +447,8 @@ _OBSERVATIONS = (
 )
 
 
-def _is_disputable(value: object) -> TypeIs[Literal["esef", "eodhd"]]:
-    return value in ("esef", "eodhd")
+def _is_disputable(value: object) -> TypeIs[DisputableSource]:
+    return value in get_args(DisputableSource)
 
 
 def _cells_json(cells: tuple[FigureEvidenceCell, ...]) -> str | None:
@@ -527,49 +526,10 @@ def _to_observation(row: Row[*tuple[Any, ...]]) -> ManualObservation:
     )
 
 
-_CHOICE_COLUMNS = (
-    "c.id, c.company_id, c.concept, c.period_kind, c.period_label, c.period_start, "
-    "c.period_end, c.value, c.unit, c.currency, c.source, c.origin, c.source_path, c.reason, "
-    "c.recorded_at, w.withdrawn_at, w.reason AS withdrawal_reason"
-)
-_CHOICES = "evidence.choices c LEFT JOIN evidence.choice_withdrawals w ON w.choice_id = c.id"
 _SNAPSHOT_COLUMNS = (
     "id, company_id, reference_date, catalog_version, recorded_at, "
     "snapshot_values::text AS snapshot_values, completeness::text AS completeness"
 )
-
-
-def _is_source(value: object) -> TypeIs[SourceKind]:
-    return value in get_args(SourceKind)
-
-
-def _to_choice(row: Row[*tuple[Any, ...]]) -> Choice:
-    # De CHECK-constraints garanderen dit; een afwijking is een fout, geen stille cast.
-    if not (
-        _is_financial_kind(row.period_kind)
-        and _is_financial_unit(row.unit)
-        and _is_source(row.source)
-    ):
-        raise ValueError(f"Onbekende soort, eenheid of bron in evidence.choices {row.id}")
-    return Choice(
-        id=row.id,
-        company_id=row.company_id,
-        concept=row.concept,
-        period_kind=row.period_kind,
-        period_label=row.period_label,
-        period_start=row.period_start,
-        period_end=row.period_end,
-        value=row.value,
-        unit=row.unit,
-        currency=row.currency,
-        source=row.source,
-        origin=row.origin,
-        source_path=row.source_path,
-        reason=row.reason,
-        recorded_at=row.recorded_at,
-        withdrawn_at=row.withdrawn_at,
-        withdrawal_reason=row.withdrawal_reason,
-    )
 
 
 # --- Snapshot als JSON: getallen als tekst, zodat de decimale schrijfwijze behouden blijft ---
@@ -632,7 +592,7 @@ def _value_json(value: SnapshotValue) -> dict[str, object]:
 
 @contextmanager
 def _document_source(error: type[ValueError]) -> Iterator[None]:
-    """Een keuze of snapshot op een intussen verwijderde documentbron (trigger
+    """Een snapshot op een intussen verwijderde documentbron (trigger
     `document_source`, migratie 0032) wordt de domeinfout van de aanroeper."""
     try:
         yield
@@ -1735,58 +1695,44 @@ class PostgresEvidenceStore:
         return None if found is None else found[0]
 
     def delete_document(
-        self, security_id: UUID, document_id: UUID, observations: int, choices: int
+        self, security_id: UUID, document_id: UUID, observations: int
     ) -> tuple[str, str] | None:
-        # Via de databasefunctie uit migratie 0033: zij vergrendelt, toetst tegenhouders en
+        # Via de databasefunctie uit migratie 0050: zij vergrendelt, toetst tegenhouders en
         # aantallen en wist alles in volgorde; aimm_app heeft op deze tabellen geen DELETE-recht.
         row = self._session.execute(
             text(
                 "SELECT file_sha256, file_storage_ref "
-                "FROM evidence.delete_document(:security_id, :id, :observations, :choices)"
+                "FROM evidence.delete_document(:security_id, :id, :observations)"
             ),
-            {
-                "security_id": security_id,
-                "id": document_id,
-                "observations": observations,
-                "choices": choices,
-            },
+            {"security_id": security_id, "id": document_id, "observations": observations},
         ).one_or_none()
         return None if row is None else (row.file_sha256, row.file_storage_ref)
 
     def document_use(self, document_id: UUID) -> DocumentUse:
         params = {"id": document_id}
-        observations, withdrawn = self._session.execute(
-            text(
-                "SELECT (SELECT count(*) FROM evidence.manual_observations "
-                "WHERE document_id = :id), (SELECT count(*) FROM evidence.choices c "
-                "JOIN evidence.manual_observations o ON c.origin = o.id::text "
-                "JOIN evidence.choice_withdrawals w ON w.choice_id = c.id "
-                "WHERE c.source = 'document' AND o.document_id = :id)"
-            ),
+        observations = self._session.execute(
+            text("SELECT count(*) FROM evidence.manual_observations WHERE document_id = :id"),
             params,
-        ).one()
+        ).scalar_one()
         rows = self._session.execute(
             text(
-                "SELECT b.kind, b.id, c.concept, c.period_label, s.reference_date "
+                "SELECT b.kind, b.id, s.reference_date "
                 "FROM evidence.document_blockers(:id) b "
-                "LEFT JOIN evidence.choices c ON b.kind = 'keuze' AND c.id = b.id "
                 "LEFT JOIN evidence.snapshots s ON b.kind = 'snapshot' AND s.id = b.id "
                 "LEFT JOIN evidence.citations x ON b.kind = 'citaat' AND x.id = b.id "
-                "ORDER BY coalesce(c.recorded_at, s.recorded_at, x.cited_at), b.id"
+                "ORDER BY coalesce(s.recorded_at, x.cited_at), b.id"
             ),
             params,
         ).all()
         blockers = tuple(
-            DocumentBlocker("keuze", row.id, begrip=row.concept, periode=row.period_label)
-            if row.kind == "keuze"
-            else DocumentBlocker("snapshot", row.id, peildatum=row.reference_date)
+            DocumentBlocker("snapshot", row.id, peildatum=row.reference_date)
             if row.kind == "snapshot"
             else DocumentBlocker("notitie", row.id)
             for row in rows
             if row.kind != "citaat"
         )
         citations = tuple(row.id for row in rows if row.kind == "citaat")
-        return DocumentUse(int(observations), int(withdrawn), blockers, citations)
+        return DocumentUse(int(observations), blockers, citations)
 
     def lock_document(
         self, security_id: UUID, document_id: UUID, *, exclusive: bool
@@ -2530,70 +2476,6 @@ class PostgresEvidenceStore:
                 "RETURNING observation_id"
             ),
             {"id": observation_id, "reason": reason},
-        ).one_or_none()
-        return row is not None
-
-    def add_choice(self, choice: Choice) -> Choice:
-        with _document_source(InvalidChoiceError):
-            self._insert_choice(choice)
-        stored = self.choice(choice.id)
-        if stored is None:
-            raise RuntimeError("evidence.choices: toegevoegde rij niet gevonden")
-        return stored
-
-    def _insert_choice(self, choice: Choice) -> None:
-        self._session.execute(
-            text(
-                "INSERT INTO evidence.choices (id, company_id, concept, period_kind, "
-                "period_label, period_start, period_end, value, unit, currency, source, origin, "
-                "source_path, reason, recorded_at) VALUES (:id, :company_id, :concept, "
-                ":period_kind, :period_label, :period_start, :period_end, :value, :unit, "
-                ":currency, :source, :origin, :source_path, :reason, :recorded_at)"
-            ),
-            {
-                "id": choice.id,
-                "company_id": choice.company_id,
-                "concept": choice.concept,
-                "period_kind": choice.period_kind,
-                "period_label": choice.period_label,
-                "period_start": choice.period_start,
-                "period_end": choice.period_end,
-                "value": choice.value,
-                "unit": choice.unit,
-                "currency": choice.currency,
-                "source": choice.source,
-                "origin": choice.origin,
-                "source_path": choice.source_path,
-                "reason": choice.reason,
-                "recorded_at": choice.recorded_at,
-            },
-        )
-
-    def choice(self, choice_id: UUID) -> Choice | None:
-        row = self._session.execute(
-            text(f"SELECT {_CHOICE_COLUMNS} FROM {_CHOICES} WHERE c.id = :id"),  # noqa: S608 — vaste tekst
-            {"id": choice_id},
-        ).one_or_none()
-        return None if row is None else _to_choice(row)
-
-    def choices(self, company_id: UUID) -> list[Choice]:
-        rows = self._session.execute(
-            text(
-                f"SELECT {_CHOICE_COLUMNS} FROM {_CHOICES} "  # noqa: S608 — vaste tekst
-                "WHERE c.company_id = :company_id ORDER BY c.recorded_at, c.id"
-            ),
-            {"company_id": company_id},
-        )
-        return [_to_choice(row) for row in rows]
-
-    def withdraw_choice(self, choice_id: UUID, reason: str) -> bool:
-        # De primaire sleutel laat één intrekking per keuze toe, ook gelijktijdig.
-        row = self._session.execute(
-            text(
-                "INSERT INTO evidence.choice_withdrawals (choice_id, reason) VALUES (:id, "
-                ":reason) ON CONFLICT (choice_id) DO NOTHING RETURNING choice_id"
-            ),
-            {"id": choice_id, "reason": reason},
         ).one_or_none()
         return row is not None
 

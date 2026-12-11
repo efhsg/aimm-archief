@@ -15,7 +15,6 @@ export function Logo({ size = 32 }: { size?: number }) {
 // de badges. `text` is de verborgen tekst; een cel kan een eigen, volledigere tekst geven.
 export const MARKS = {
   ok: { sign: "✓", text: "bruikbaar" },
-  choice: { sign: "?", text: "keuze nodig" },
   none: { sign: "–", text: "telt niet" },
   missing: { sign: "✕", text: "ontbreekt" },
   error: { sign: "!", text: "uitzondering" },

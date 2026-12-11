@@ -1425,11 +1425,6 @@ dd {
   color: var(--ok);
 }
 
-.mark-choice {
-  background: var(--warn-bg);
-  color: var(--warn);
-}
-
 .mark-missing,
 .mark-error {
   background: var(--err-bg);
@@ -2093,11 +2088,6 @@ button.link-danger:hover {
   font-size: var(--fs-2);
 }
 
-.confirmation-table .stack-action {
-  text-align: right;
-  white-space: nowrap;
-}
-
 /* Een rustige actie: tekstlink in de secundaire kleur. */
 button.link-quiet {
   color: var(--text-2);
@@ -2147,23 +2137,6 @@ button.link-quiet:hover {
   width: 100%;
 }
 
-.choice-options {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s3);
-  margin: var(--s2) 0;
-  padding: 0;
-  border: none;
-}
-
-.choice-options > label {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--s3);
-  min-height: 32px;
-  font-weight: 400;
-}
-
 .row-facts {
   margin-top: var(--s3);
   font-size: var(--fs-2);
@@ -2173,11 +2146,7 @@ button.link-quiet:hover {
   margin-bottom: 0;
 }
 
-.row-facts button.link + button.link {
-  margin-left: var(--s4);
-}
-
-/* Telefoon: elke regel een blok met begrip en status, de bronwaarden, telt en de actie. */
+/* Telefoon: elke regel een blok met begrip en status, de bronwaarden en telt. */
 @media (max-width: 480px) {
   .card > .table-box .confirmation-table td {
     display: block;
@@ -2193,10 +2162,6 @@ button.link-quiet:hover {
 
   .confirmation-table .phone-badge {
     display: inline;
-  }
-
-  .card > .table-box .confirmation-table .stack-action {
-    text-align: left;
   }
 
   .card > .table-box .confirmation-table .counts {

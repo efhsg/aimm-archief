@@ -473,14 +473,6 @@ def _row_currency(row: Mapping[str, object]) -> str | None:
     return currency if isinstance(currency, str) and _CURRENCY.fullmatch(currency) else None
 
 
-def eodhd_amount_currency(payload: object, source_path: str) -> str | None:
-    """Valuta van de rij achter een opgeslagen EODHD-keuze, via de gekozen vindplaats."""
-    row: object = payload
-    for key in source_path.split(".")[:-1]:
-        row = row.get(key) if isinstance(row, dict) else None
-    return _row_currency(row) if isinstance(row, dict) else None
-
-
 def eodhd_year_currencies(payload_text: str) -> dict[date, str | None]:
     """Jaarsleutels met een balanstotaal en jaarresultaat, elk met een bruikbare rijvaluta.
     De sleutel blijft staan bij verschillende valuta, met None als rekenvaluta."""

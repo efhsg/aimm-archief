@@ -79,7 +79,7 @@ export function setupSteps(security: Security, reports: Reports, onSearchInDetai
         <br />{modelScope}</> : `${usable.count} van ${usable.total} waarden tellen`,
       nowText: usable.total === 0 ? "Geen waarden te bevestigen."
         : n === 0 ? `Nog geen waarde telt: ${usable.count} van ${usable.total}. Bekijk in Bevestiging wat ontbreekt.`
-        : n === 1 ? "1 waarde vraagt een keuze of een waarneming." : `${n} waarden vragen een keuze of een waarneming.`,
+        : n === 1 ? "1 benodigde waarde ontbreekt of is ongeldig." : `${n} benodigde waarden ontbreken of zijn ongeldig.`,
     },
     {
       title: "Snapshot maken", shortTitle: "Snapshot maken", done: false, target: "snapshots", doneText: null,

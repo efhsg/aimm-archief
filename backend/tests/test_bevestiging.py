@@ -1,9 +1,8 @@
-"""Bevestiging met drie bronsoorten (F2.9): pure functie, synthetische waarden.
+"""Bevestiging met drie bronsoorten (F2.9, besluit D2): pure functie, synthetische waarden.
 
 Risico's: een waarde die als bevestigd telt terwijl de bronnen verschillen (ook binnen één
 bron, of in valuta), een koppeling die een periode uit iets anders afleidt dan de boekjaren
 uit ESEF, een ingetrokken waarneming die toch meetelt, en een stille nul.
-Naast ESEF is EODHD informatief (esef-leidend-2): geen conflict, wel een melding.
 """
 
 from collections.abc import Callable
@@ -13,16 +12,12 @@ from decimal import Decimal
 from uuid import UUID, uuid4
 
 import pytest
-from test_esef_leidend import choice
 
-from aimm.application.http import ConfirmationRowResponse
 from aimm.evidence.completeness import (
     confirm,
-    current_choices,
     overview,
     single_source_requirements,
     snapshot_values,
-    with_choices,
 )
 from aimm.evidence.contracts import (
     FinancialObservation,
@@ -95,7 +90,7 @@ def test_gelijke_bronnen_zijn_bevestigd_met_beide_vindplaatsen() -> None:
     result = confirm(CALENDAR, [eodhd("netto_omzet", "100"), esef("netto_omzet", "100.00")])
 
     (item,) = result.confirmations
-    assert (item.status, item.period, item.reason) == ("bevestigd", YEAR.period, None)
+    assert (item.status, item.period, item.notice) == ("bevestigd", YEAR.period, None)
     assert [(v.source, v.origin, v.observation.source_path) for v in item.values] == [
         ("esef", "A", "A ifrs-full:X"),
         ("eodhd", "levering-1", f"Financials.boekjaar.{_KEY}"),
@@ -113,8 +108,6 @@ def test_leveranciersnul_vraagt_alleen_aandacht_als_de_combinatie_verplicht_is(
         CALENDAR,
         result,
         (),
-        (),
-        {},
         reference_date=_NOW.date(),
         obligations={concept: PeriodRequirement("proef", fiscal_years=1)} if verplicht else {},
         currency="EUR",
@@ -200,60 +193,17 @@ def test_waarneming_van_vervallen_begrip_blijft_zichtbaar(concept: str, withdraw
     result = confirm(CALENDAR, (), (observation,))
     assert result.confirmations == ()
 
-    view = overview(
-        CALENDAR, result, (observation,), (), {}, reference_date=_NOW.date(), obligations={}
-    )
+    view = overview(CALENDAR, result, (observation,), reference_date=_NOW.date(), obligations={})
 
     (row,) = (r for r in view.rows if r.concept == concept)
     assert row.period == YEAR.period and row.unit == observation.unit
-    assert not (row.required or row.usable or row.choice_needed) and row.attention is None
+    assert not (row.required or row.usable) and row.attention is None
     assert row.calendar_label is None
     if withdrawn:
         assert row.withdrawn == (observation,) and row.values == ()
     else:
         (value,) = row.values
-        assert value.observation == observation and not value.choosable
-
-
-@pytest.mark.parametrize("concept", ["ontvangen_rente_in_cfo", "belastinggrondslag_cfo_bevestigd"])
-@pytest.mark.parametrize("has_observation", [True, False])
-def test_keuzes_van_vervallen_begrip_blijven_intrekbaar(
-    concept: str, has_observation: bool
-) -> None:
-    observation = document(concept, "1")
-    if concept == "belastinggrondslag_cfo_bevestigd":
-        observation = replace(observation, unit="aantal", currency=None)
-    selected = replace(
-        choice(concept, "document", "1", str(observation.id), period=YEAR),
-        company_id=observation.company_id,
-        unit=observation.unit,
-        currency=observation.currency,
-        source_path=observation.location,
-    )
-    earlier = replace(selected, id=uuid4())
-    withdrawn = replace(selected, id=uuid4(), withdrawn_at=_NOW, withdrawal_reason="Dubbel")
-    choices = (earlier, selected, withdrawn)
-    manual = (observation,) if has_observation else ()
-    result = confirm(CALENDAR, (), manual)
-    current = current_choices(choices, manual, CALENDAR)
-
-    view = overview(
-        CALENDAR, result, manual, choices, current, reference_date=_NOW.date(), obligations={}
-    )
-
-    (row,) = (r for r in view.rows if r.concept == concept)
-    response = ConfirmationRowResponse.from_contract(row, None)
-    assert response.period == YEAR.period and response.unit == selected.unit
-    assert response.current_choice is not None and response.current_choice.expired
-    assert (
-        response.current_choice.id == selected.id and response.current_choice.withdrawn_at is None
-    )
-    assert [(item.id, item.withdrawn_at) for item in response.history] == [
-        (withdrawn.id, _NOW),
-        (earlier.id, None),
-    ]
-    assert not (response.usable or response.choice_needed) and response.attention is None
-    assert snapshot_values(result.confirmations, current) == ()
+        assert value.observation == observation
 
 
 # --- Automatisch nalezen ----------------------------------------------------------------
@@ -267,24 +217,26 @@ def test_keuzes_van_vervallen_begrip_blijven_intrekbaar(
 def test_een_documentwaarde_binnen_een_half_procent_bevestigt_de_bronwaarde(
     bron: Callable[[str, str], SourceValue], documentwaarde: str, status: str
 ) -> None:
-    """Op 0,4% bevestigt de documentwaarde de ESEF- of EODHD-waarde, die blijft tellen; op
-    0,6% blijft het een conflict."""
+    """Op 0,4% bevestigen documentwaarde en bronwaarde elkaar en telt de waarde vooraan in de
+    bronvolgorde (ESEF vóór document, document vóór EODHD); op 0,6% telt die waarde met het
+    verschil als melding."""
     result = confirm(
         CALENDAR, [bron("netto_omzet", "100")], [document("netto_omzet", documentwaarde)]
     )
 
     (item,) = result.confirmations
     assert item.status == status
-    opgenomen = snapshot_values(result.confirmations, {})
+    (waarde,) = snapshot_values(result.confirmations)
+    getelde = Decimal(100) if bron is esef else Decimal(documentwaarde)
+    assert waarde.value == getelde
     if status == "conflict":
-        assert opgenomen == ()
+        assert item.notice is not None
         return
-    (waarde,) = opgenomen
-    assert waarde.value == Decimal(100) and waarde.document_confirmed
-    assert [(s.source, s.value) for s in waarde.sources] == [
-        (item.values[0].source, Decimal(100)),
+    assert waarde.document_confirmed and item.notice is None
+    assert {(s.source, s.value) for s in waarde.sources} == {
+        ("esef" if bron is esef else "eodhd", Decimal(100)),
         ("document", Decimal(documentwaarde)),
-    ]
+    }
 
 
 def test_automatisch_nalezen_vraagt_alleen_vereiste_combinaties_met_een_gestructureerde_bron() -> (
@@ -299,9 +251,7 @@ def test_automatisch_nalezen_vraagt_alleen_vereiste_combinaties_met_een_gestruct
         [eodhd("netto_omzet", "100"), esef("contractverplichtingen", "5", start=None)],
         manual,
     )
-    rows = overview(
-        CALENDAR, result, manual, (), {}, reference_date=_NOW.date(), obligations={}
-    ).rows
+    rows = overview(CALENDAR, result, manual, reference_date=_NOW.date(), obligations={}).rows
     gelezen = {"netto_omzet", "brutomarge", "contractverplichtingen"}
 
     def gevraagd(ends: set[date] | None) -> list[tuple[str, str | None, str]]:
@@ -321,54 +271,9 @@ def test_automatisch_nalezen_vraagt_alleen_vereiste_combinaties_met_een_gestruct
     assert single_source_requirements(CALENDAR, rows, _NOW.date(), {"brutomarge"}, None) == ()
 
 
-@pytest.mark.parametrize(
-    ("documentwaarden", "status"),
-    [(("32667251000", "32667000000"), "bevestigd"), (("32471000000",), "conflict")],
-)
-def test_een_keuze_blijft_tellen_bij_documentwaarden_binnen_een_half_procent(
-    documentwaarden: tuple[str, ...], status: str
-) -> None:
-    """ASML: gekozen EODHD 32.667,3 mln; jaarverslag en persbericht binnen 0,5% geven geen
-    conflict en de keuze telt. Een documentwaarde op 0,6% geeft een conflict."""
-    manual = [
-        document("netto_omzet", waarde, number=nummer)
-        for nummer, waarde in enumerate(documentwaarden, 1)
-    ]
-    result = confirm(CALENDAR, [eodhd("netto_omzet", "32667300000")], manual)
-    gekozen = replace(
-        choice("netto_omzet", "eodhd", "32667300000", "levering-1", period=YEAR),
-        source_path=f"Financials.boekjaar.{_KEY}",
-    )
-    current = current_choices([gekozen], manual, CALENDAR)
-
-    (item,) = with_choices(result, current).confirmations
-
-    assert item.status == status
-    if status == "bevestigd":
-        (waarde,) = snapshot_values((item,), current)
-        assert (waarde.value, waarde.choice_id) == (Decimal(32667300000), gekozen.id)
-        # De documentwaarden dragen de keuze: de E→D-omzet telt als bevestigd en geldig.
-        assert waarde.document_confirmed
-        assert [(s.source, s.value) for s in waarde.sources] == [
-            ("eodhd", Decimal(32667300000)),
-            *(("document", Decimal(w)) for w in documentwaarden),
-        ]
-        rijen = overview(
-            CALENDAR,
-            with_choices(result, current),
-            manual,
-            [gekozen],
-            current,
-            reference_date=_NOW.date(),
-            obligations={"netto_omzet": PeriodRequirement("proef", fiscal_years=1)},
-            currency="EUR",
-        ).rows
-        (rij,) = [r for r in rijen if r.concept == "netto_omzet" and r.period == YEAR.period]
-        assert (rij.status, rij.usable, rij.attention) == ("bevestigd", True, None)
-
-
 def test_een_stand_op_een_datum_vergelijkt_exact() -> None:
-    """Liquide middelen 996 in het document tegen 1000 bij EODHD blijven een conflict."""
+    """Liquide middelen 996 in het document tegen 1000 bij EODHD: het document telt, het
+    verschil is een melding."""
     stand = YEAR.end
     manual = [document("liquide_middelen", "996", span=(None, stand))]
 
@@ -376,4 +281,5 @@ def test_een_stand_op_een_datum_vergelijkt_exact() -> None:
 
     (item,) = result.confirmations
     assert (item.on_date, item.status) == (stand, "conflict")
-    assert snapshot_values(result.confirmations, {}) == ()
+    (waarde,) = snapshot_values(result.confirmations)
+    assert (waarde.value, [s.source for s in waarde.sources]) == (Decimal(996), ["document"])

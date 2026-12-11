@@ -21,7 +21,6 @@ from aimm.evidence.completeness import (
     check_completeness,
     confirm,
     couple_financials,
-    expand,
     snapshot_values,
 )
 from aimm.evidence.contracts import (
@@ -32,7 +31,6 @@ from aimm.evidence.contracts import (
     FinancialObservation,
     FinancialPeriodKind,
     FiscalPeriod,
-    IncompleteCalendarError,
     Observation,
     ObservationSource,
     PeriodLink,
@@ -196,63 +194,6 @@ def test_volledigheid_andere_valuta_eenheid_of_kalenderperiode_is_ongeldig() -> 
     assert all(c.value is None for c in result.deviations)
 
 
-@pytest.mark.parametrize(
-    ("source", "confirmed", "available"),
-    [("leverancier", False, False), ("leverancier", True, True)],
-)
-def test_volledigheid_leaseaflossingen_vragen_documentbevestiging(
-    source: ObservationSource, confirmed: bool, available: bool
-) -> None:
-    """E→D blijft: het leveranciersaggregaat is afgewezen, dus alleen na documentbevestiging."""
-    snapshot = complete_snapshot()
-    lease = next(
-        o
-        for o in snapshot.observations
-        if o.concept == "leaseaflossingen" and o.period and o.period.label == "2024"
-    )
-    changed = replace(lease, source=source, document_confirmed=confirmed)
-    observations = tuple(changed if o is lease else o for o in snapshot.observations)
-
-    result = check_completeness(replace(snapshot, observations=observations), VERPLICHTING)
-
-    [combination] = [
-        c
-        for c in result.combinations
-        if c.concept == "leaseaflossingen" and c.period and c.period.label == "2024"
-    ]
-    assert combination.status == ("beschikbaar" if available else "ongeldig")
-    assert combination.value == (lease.value if available else None)
-
-
-def test_volledigheid_periodeuitvouwing_vijf_afgesloten_boekjaren() -> None:
-    revenue = expand(_concept("netto_omzet"), CALENDAR, PEILDATUM)
-    years = [p for p in revenue if isinstance(p, ReportingPeriod) and p.kind == "boekjaar"]
-
-    assert [(p.label, p.weeks) for p in years] == [
-        ("2020", 53),
-        ("2021", 52),
-        ("2022", 52),
-        ("2023", 52),
-        ("2024", 52),
-    ]
-    assert years[0].end == date(2021, 1, 3)  # boekjaar 2020 eindigt in 2021
-    assert len(revenue) == len(years)  # geen kwartalen
-
-    shares = expand(_concept("aandelen_uitstaand"), CALENDAR, PEILDATUM)
-    assert shares[0] == date(2021, 1, 3)  # jaarultimo uit de kalender, niet 31 december
-    assert shares[-1] == PEILDATUM
-    assert len(shares) == len(set(shares)) == 6  # 5 jaarultimo's en de peildatum
-    stocks = expand(_concept("voorraden"), CALENDAR, PEILDATUM)
-    # Vijf jaarultimo's, geen tussentijdse stand; sinds catalogus 18 ook de openingsdatum op de
-    # peildatum, gewenst en niet vereist (spec 33).
-    assert stocks == (*(p.end for p in years), PEILDATUM)
-    vereist = VERPLICHTING["voorraden"]  # spec 41: alleen het laatste jaareinde
-    assert (vereist.year_ends, vereist.reference_date) == (1, False)
-
-    with pytest.raises(IncompleteCalendarError):
-        expand(_concept("netto_omzet"), CALENDAR[:4], PEILDATUM)
-
-
 @pytest.mark.parametrize("with_latest", [True, False])
 def test_volledigheid_verplicht_alleen_het_laatste_boekjaar(with_latest: bool) -> None:
     """Spec 41: een verplichting voor het laatste boekjaar maakt een ouder jaar optioneel."""
@@ -396,7 +337,7 @@ def test_kwartaalaandelen_tellen_alleen_als_jaarstand_op_het_boekjaareinde(
     if end == _YEAR_2025.end:
         rows += (replace(_financial("netto_omzet", "boekjaar"), provider_key=end),)
     confirmed = confirm((year,), (SourceValue("eodhd", "fundamentals", row) for row in rows))
-    values = snapshot_values(confirmed.confirmations, {})
+    values = snapshot_values(confirmed.confirmations)
 
     if expected is None:
         assert confirmed.confirmations == () and values == ()

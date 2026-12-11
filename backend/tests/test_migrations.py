@@ -1,4 +1,5 @@
-"""De Alembic-keten heeft precies één head en unieke revisie-ID's.
+"""De Alembic-keten heeft precies één head en unieke revisie-ID's, en een migratie laat
+opgeslagen snapshots ongewijzigd.
 
 Twee branches die elk een volgende migratie maken, botsen pas na de merge: dezelfde ID
 (Alembic waarschuwt alleen en houdt één bestand) of twee heads (de migratie bij de
@@ -6,9 +7,19 @@ deploy faalt). Deze test vangt beide in laag 1, vóór push en deploy.
 """
 
 import ast
+import json
+from decimal import Decimal
 from pathlib import Path
+from uuid import uuid4
 
+import pytest
+from alembic import command
+from alembic.config import Config
 from alembic.script import ScriptDirectory
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session
+
+from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 
 MIGRATIONS = Path(__file__).resolve().parents[1] / "migrations"
 
@@ -84,3 +95,75 @@ def test_two_successors_of_one_revision_name_both_heads(tmp_path: Path) -> None:
 
     assert len(errors) == 1
     assert all(part in errors[0] for part in ("0002_a.py", "0003_b.py"))
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("test_database_url", ["0049"], indirect=True)
+def test_keuzes_weg_keeps_old_snapshot_with_its_choice(test_database_url: str) -> None:
+    """0050 wist de keuzetabellen; een oud snapshot leest dezelfde keuzewaarde."""
+    company, choice, snapshot = uuid4(), uuid4(), uuid4()
+    period = {"kind": "boekjaar", "label": "2025", "start": "2025-01-01", "end": "2025-12-31"}
+    value = {
+        "concept": "netto_omzet",
+        "period": period,
+        "on_date": None,
+        "value": "1000",
+        "unit": "bedrag",
+        "currency": "EUR",
+        "origin": "keuze",
+        "sources": [
+            {"source": "eodhd", "origin": "levering", "source_path": "x", "value": "1000"},
+            {"source": "esef", "origin": "filing", "source_path": "y", "value": "990"},
+        ],
+        "document_confirmed": False,
+        "choice_id": str(choice),
+        "choice_reason": "proef",
+    }
+    completeness = {"outcome": "onvolledig", "combinations": [], "concepts": []}
+    engine = create_engine(test_database_url, hide_parameters=True)
+    with engine.begin() as connection:
+        connection.execute(
+            text("""
+            INSERT INTO evidence.choices (id, company_id, concept, period_kind, period_label,
+                period_start, period_end, value, unit, currency, source, origin, source_path,
+                reason, recorded_at)
+            VALUES (:choice, :company, 'netto_omzet', 'boekjaar', '2025', '2025-01-01',
+                '2025-12-31', 1000, 'bedrag', 'EUR', 'eodhd', 'levering', 'x', 'proef', now())
+            """),
+            {"choice": choice, "company": company},
+        )
+        connection.execute(
+            text("""
+            INSERT INTO evidence.snapshots (id, company_id, reference_date, catalog_version,
+                outcome, fingerprint, snapshot_values, completeness, recorded_at)
+            VALUES (:snapshot, :company, '2026-03-01', 1, 'onvolledig', 'oud',
+                CAST(:snapshot_values AS jsonb), CAST(:completeness AS jsonb), now())
+            """),
+            {
+                "company": company,
+                "snapshot": snapshot,
+                "snapshot_values": json.dumps([value]),
+                "completeness": json.dumps(completeness),
+            },
+        )
+    command.upgrade(Config("alembic.ini"), "0050")
+    with Session(engine) as session:
+        tables = tuple(
+            session.execute(
+                text(
+                    "SELECT to_regclass('evidence.choices'), "
+                    "to_regclass('evidence.choice_withdrawals')"
+                )
+            ).one()
+        )
+        stored = PostgresEvidenceStore(session).snapshot(snapshot)
+    engine.dispose()
+    assert tables == (None, None)
+    assert stored is not None
+    (read,) = stored.values
+    assert (read.origin, read.value, read.choice_id, read.choice_reason) == (
+        "keuze",
+        Decimal(1000),
+        choice,
+        "proef",
+    )

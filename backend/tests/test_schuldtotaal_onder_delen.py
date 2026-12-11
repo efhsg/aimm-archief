@@ -117,7 +117,6 @@ def _stored_evidence(listing: UUID, *, supported_comparative_debt: bool) -> Evid
     )
     store.observed_range.return_value = (_END_2023, _END_2025)
     store.manual_observations.return_value = []
-    store.choices.return_value = []
     store.currency_observations.return_value = []
     store.latest_close.return_value = None
     store.recent_quarter_shares.return_value = ()
@@ -135,9 +134,16 @@ def test_schuldtotaal_in_bevestiging_en_snapshot(supported_comparative_debt: boo
     state = evidence.confirmation(company, listings, _NOW)
     rows = {r.on_date: r for r in state.overview.rows if r.concept == _TOTAL}
     incomplete = rows[_END_2022]
-    assert incomplete.usable and (incomplete.status, incomplete.notice) == ("leidend", None)
+    alone = "EUR telt zonder document"
+    assert incomplete.usable and (incomplete.status, incomplete.notice) == (
+        "leidend",
+        f"EODHD 18403000000 {alone}",
+    )
     normal, corrected, divergent = rows[_END_2024], rows[_END_2025], rows[_END_2023]
-    assert normal.usable and (normal.status, normal.notice) == ("leidend", None)
+    assert normal.usable and (normal.status, normal.notice) == (
+        "leidend",
+        f"EODHD 4687600000 {alone}",
+    )
     assert normal.values[0].value.observation.value == Decimal("4687600000")
     assert corrected.usable and (corrected.status, corrected.derived_value, corrected.values) == (
         "afgeleid", Decimal("4390900000"), (),
@@ -154,7 +160,7 @@ def test_schuldtotaal_in_bevestiging_en_snapshot(supported_comparative_debt: boo
         assert part in corrected.notice
     assert divergent.usable and divergent.status == "leidend"
     assert divergent.notice == (
-        "ESEF 1697400000 EUR (filing 23718) wijkt meer dan 0,5% af van "
+        f"EODHD 1725400000 {alone}; ESEF 1697400000 EUR (filing 23718) wijkt meer dan 0,5% af van "
         "EODHD-totaal 1725400000 EUR; EODHD telt"
     )
 

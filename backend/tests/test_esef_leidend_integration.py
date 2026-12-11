@@ -2,10 +2,10 @@
 
 Synthetische bedragen. Kern: de bronregel na opslag en het onveranderlijke snapshot. Risico's:
 misvormde controle-invoer in een opgeslagen filing die de bevestiging laat falen (HTTP 500)
-of een import laat mislukken, een keuze bij `leidend`
-of bij een controleblokkade die toch wordt opgeslagen, een leesactie die een leverancier
-aanroept, een snapshot-ID dat bij gelijke inhoud verandert of bij een gewijzigde
-controle-uitkomst gelijk blijft, en een oud snapshot dat bij lezen verandert.
+of een import laat mislukken, een mislukte controle die een ESEF-waarde tegenhoudt in plaats
+van een melding te geven (besluit D2), een leesactie die een leverancier aanroept, een
+snapshot-ID dat bij gelijke inhoud verandert of bij een gewijzigde controle-uitkomst gelijk
+blijft, en een oud snapshot dat bij lezen verandert.
 """
 
 import socket
@@ -114,61 +114,39 @@ def _row(body: dict[str, Any], concept: str, label: str) -> dict[str, Any]:
     return next(r for r in body["rows"] if r["concept"] == concept and r["period_label"] == label)
 
 
-def _choices(url: str) -> object:
-    return _scalar(url, "SELECT count(*) FROM evidence.choices")
-
-
-def test_misvormde_kostprijs_leidend_en_weigeringen_zonder_opslag_of_netwerk(
+def test_misvormde_kostprijs_is_een_melding_zonder_netwerk(
     runtime: Runtime,
     client: TestClient,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
-    test_database_url: str,
 ) -> None:
     security_id, _ = _setup(runtime)
     calls = _block_network(monkeypatch)
     base = f"/api/v1/securities/{security_id}"
 
     response = client.get(f"{base}/confirmation", headers=_HEADERS)
-    refusals = [
-        client.post(f"{base}/choices", json=body, headers=_HEADERS)
-        for body in (
-            {"concept": "resultaat_voor_belasting", "period": "2025", "source": "esef",
-             "reason": "proef"},
-            {"concept": "netto_omzet", "period": "2024", "source": "esef", "reason": "proef"},
-        )
-    ]  # fmt: skip
-    status, _, _ = _cli(
-        runtime, capsys, "keuze", "vastleggen", str(security_id), "--begrip",
-        "resultaat_voor_belasting", "--periode", "2025", "--bron", "esef", "--reden", "proef",
-    )  # fmt: skip
     shown, _, _ = _cli(runtime, capsys, "bevestiging", str(security_id))
 
     assert response.status_code == 200, response.text
     body = response.json()
-    assert body["source_rule"] == "esef-leidend-7"
+    assert body["source_rule"] == "bronvolgorde-d2"
     by_year = {check["end"][:4]: check for check in body["checks"]}
     assert by_year["2024"]["outcome"] == "fout"
     assert "CostOfSales" in by_year["2024"]["paths"][0]
     assert by_year["2024"]["reason"]
     assert (by_year["2024"]["outcome"], by_year["2025"]["outcome"]) == ("fout", "geslaagd")
+    # Besluit D2: de foute controle is een melding; de ESEF-waarde telt.
     for concept in ("netto_omzet", "brutomarge"):
-        blocked = _row(body, concept, "2024")
-        assert not blocked["required"] and blocked["blocked"]
-        assert (blocked["usable"], blocked["attention"]) == (False, None)
-    cash = _row(body, "operationele_kasstroom", "2024")  # alleen de bedoelde blokkades
+        checked = _row(body, concept, "2024")
+        assert (checked["usable"], checked["attention"]) == (True, None)
+        assert "filingtoets" in (checked["notice"] or "")
+    cash = _row(body, "operationele_kasstroom", "2024")
     pretax = _row(body, "resultaat_voor_belasting", "2025")
     revenue = _row(body, "netto_omzet", "2025")
     assert (cash["status"], cash["usable"], cash["attention"]) == ("leidend", True, None)
-    assert (pretax["status"], pretax["usable"], pretax["choice_needed"]) == ("leidend", True, False)
-    assert (revenue["status"], revenue["usable"]) == ("leidend", True)
-    assert [r.status_code for r in refusals] == [422, 422]
-    assert "leidend" in refusals[0].json()["detail"]
-    assert "geblokkeerd" in refusals[1].json()["detail"]
-    assert status == 1
-    assert _choices(test_database_url) == 0
+    for row in (pretax, revenue):  # ESEF telt; een afwijkend EODHD is een melding
+        assert (row["values"][0]["source"], row["usable"]) == ("esef", True)
     assert shown == 0  # de CLI geeft een uitkomst, geen exception
-    assert (_row(body, "netto_omzet", "2024")["automatic"], pretax["automatic"]) == (False, True)
     assert calls == []
 
 
@@ -177,7 +155,7 @@ def test_een_latere_filing_met_hetzelfde_periode_einde_telt_automatisch(
 ) -> None:
     """Resultaat: per periode-einde telt de selectie van `reports()`, de laatst geregistreerde
     filing. Na filing 25 (omzet 100) en filing 26 (101) over hetzelfde periode-einde telt 101
-    automatisch; een afwijkende actieve documentwaarde geeft een conflict."""
+    automatisch; een correctie op ESEF neemt haar plaats in, met melding (besluit D2)."""
     security_id, register = _setup(runtime)
     revised = xbrl(
         fact("Revenue", "101", _Y2025),
@@ -217,8 +195,12 @@ def test_een_latere_filing_met_hetzelfde_periode_einde_telt_automatisch(
     assert revenue.value == Decimal(101)
     assert ("esef", Decimal(101)) in [(s.source, s.value) for s in revenue.sources]
     assert recorded.status_code == 201, recorded.text
-    assert (disputed["status"], disputed["usable"]) == ("conflict", False)
-    assert not [v for v in after.values if _is_revenue_2025(v)]
+    assert (disputed["status"], disputed["usable"]) == ("conflict", True)
+    assert disputed["values"][0]["source"] == "document"
+    assert "correctie op ESEF 99 EUR telt" in (disputed["notice"] or "")
+    (corrected,) = [v for v in after.values if _is_revenue_2025(v)]
+    assert corrected.value == Decimal(99)
+    assert [s.source for s in corrected.sources] == ["document"]
 
 
 def _is_revenue_2025(value: SnapshotValue) -> bool:
@@ -267,7 +249,7 @@ def test_snapshot_id_volgt_inhoud_en_controle_en_een_oud_snapshot_blijft_gelijk(
     assert newer.rule is not None
     assert [c.outcome for c in newer.rule.checks] == ["mislukt", "geslaagd"]
     assert stored.rule is not None
-    assert stored.rule.version == "esef-leidend-7"
+    assert stored.rule.version == "bronvolgorde-d2"
     # Een snapshot onder de vorige bronregel houdt zijn versie en inhoud.
     assert legacy.rule is not None
     assert legacy.rule.version == "esef-leidend-1"
@@ -279,7 +261,7 @@ def test_snapshot_id_volgt_inhoud_en_controle_en_een_oud_snapshot_blijft_gelijk(
         False,
     )
     assert [s.source for s in pretax.sources] == ["esef"]
-    (revenue,) = [v for v in stored.values if v.concept == "netto_omzet"]
+    (revenue,) = [v for v in stored.values if _is_revenue_2025(v)]
     assert [(s.source, s.value) for s in revenue.sources] == [("esef", Decimal(100))]
     statuses = {
         (c.concept, c.period.label): (c.status, c.reasons)
@@ -287,8 +269,7 @@ def test_snapshot_id_volgt_inhoud_en_controle_en_een_oud_snapshot_blijft_gelijk(
         if c.period is not None and c.concept in ("netto_omzet", "brutomarge")
     }
     assert statuses["netto_omzet", "2025"] == ("beschikbaar", ())
-    assert statuses["netto_omzet", "2024"][0] == "ongeldig"
-    assert "fout" in statuses["netto_omzet", "2024"][1][0]
+    assert statuses["netto_omzet", "2024"] == ("beschikbaar", ())
     # Een oud snapshot zonder bronregel: inhoud en uitkomst ongewijzigd, niets herberekend.
     assert old.rule is None
     assert (old.values, old.completeness) == (stored.values, stored.completeness)

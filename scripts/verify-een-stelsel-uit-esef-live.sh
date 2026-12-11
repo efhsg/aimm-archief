@@ -45,7 +45,7 @@ concepts = ("capex_totaal", "nettowinst_gewone_aandeelhouders")
 for year, values in expected.items():
     for concept, amount in zip(concepts, values, strict=True):
         row = rows.get((year, concept))
-        assert row and row["usable"] and row["automatic"] and row["values"], (name, year, concept, row)
+        assert row and row["usable"] and row["values"], (name, year, concept, row)
         value = row["values"][0]
         assert (value["source"], value["origin"], value["currency"], Decimal(value["value"])) == (
             "esef", filing, "EUR", amount
@@ -55,7 +55,7 @@ for year, values in expected.items():
 if name == "ASML":
     # Kortlopende contractverplichtingen 2025: EUR 16.006,3 mln uit filing 23718, tolerantie 0,5%.
     row = rows.get(("2025", "contractverplichtingen"))
-    assert row and row["usable"] and row["automatic"] and row["values"], row
+    assert row and row["usable"] and row["values"], row
     value = row["values"][0]
     assert (value["source"], value["origin"], value["currency"]) == ("esef", filing, "EUR"), value
     assert abs(Decimal(value["value"]) / Decimal(16006300000) - 1) <= Decimal("0.005"), value

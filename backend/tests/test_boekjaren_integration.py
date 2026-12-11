@@ -33,7 +33,6 @@ from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.contracts import (
     NORMALIZATION_VERSION,
     CalculationCurrency,
-    ChoiceInput,
     Confirmation,
     ImportResult,
     NormalizedFacts,
@@ -171,12 +170,12 @@ def test_bevestiging_na_import_zonder_netwerk_en_per_onderneming(
         ("esef", Decimal(1000)),
         ("eodhd", Decimal(1000)),
     }
-    # ESEF leidend: EODHD wijkt af en is informatief; alleen ESEF telt ook.
+    # Besluit D2: ESEF telt; het afwijkende EODHD staat in de melding.
     cash = found["liquide_middelen", date(2025, 12, 28)]
-    assert (cash.status, cash.automatic) == ("leidend", True)
+    assert (cash.status, cash.values[0].source) == ("conflict", "esef")
     assert cash.notice is not None
     profit = found["resultaat_voor_belasting", "2025"]
-    assert (profit.status, profit.automatic) == ("leidend", True)
+    assert profit.status == "leidend"
     assert found["netto_omzet", "2024"].status == "leidend"
     # Kwartalen worden niet opgeslagen: de EODHD-kwartaalwaarden koppelen niet.
     assert {(v.source, v.observation.period_kind) for v in view.result.uncoupled} == {
@@ -213,28 +212,6 @@ def _normalize_v5(
             for f in facts.financials
         ),
     )
-
-
-def _choose_cash_flow_with_old_section_currency(runtime: Runtime, security_id: UUID) -> UUID:
-    document = _upload(_client(runtime), security_id, b"Operationele kasstroom: 1250 GBP.")
-    concept = "operationele_kasstroom"
-    use_cases.record_observation(
-        runtime.securities,
-        runtime.evidence,
-        security_id,
-        ObservationInput(concept, "2024", "1250", "GBP", UUID(document), 1, "Jaarverslag"),
-        _NOW,
-        marktbegrip_lock=runtime.marktbegrip_lock,
-    )
-    choice = use_cases.record_choice(
-        runtime.securities,
-        runtime.evidence,
-        security_id,
-        ChoiceInput(concept, "2024", "eodhd", "Destijds met de sectievaluta"),
-        _NOW,
-    )
-    assert choice.currency == "GBP"
-    return choice.id
 
 
 def _record_missing_profit_before_tax(runtime: Runtime, security_id: UUID) -> None:
@@ -285,7 +262,6 @@ def test_snapshot_gebruikt_eodhd_jaareinde_en_hernormaliseert_opgeslagen_rijvalu
     )
     eodhd.answers["fundamentals"] = (200, json.dumps(payload).encode())
 
-    old_choice = None
     if with_esef:
         register = FakeRegister()
         _report_2024(register)
@@ -294,8 +270,6 @@ def test_snapshot_gebruikt_eodhd_jaareinde_en_hernormaliseert_opgeslagen_rijvalu
         legacy.setattr("aimm.evidence.api.NORMALIZATION_VERSION", NORMALIZATION_VERSION - 1)
         legacy.setattr("aimm.evidence.api.normalize", _normalize_v5)
         old = _import_fundamentals(runtime, eodhd, security_id)
-        if with_esef:
-            old_choice = _choose_cash_flow_with_old_section_currency(runtime, security_id)
     assert old.record is not None and old.record.normalization_version == NORMALIZATION_VERSION - 1
 
     snapshot = use_cases.make_snapshot(
@@ -311,9 +285,9 @@ def test_snapshot_gebruikt_eodhd_jaareinde_en_hernormaliseert_opgeslagen_rijvalu
     assert (row.value, row.currency) == (Decimal("26940200000"), "GBP")
     assert [source.source for source in row.sources] == ["eodhd"]
     if with_esef:
-        assert (revenue["2024"].value, revenue["2024"].currency) == (Decimal(900), "EUR")
-        assert [source.source for source in revenue["2024"].sources] == ["esef"]
-        assert all(v.choice_id != old_choice for v in snapshot.values)
+        # Besluit D2: de eerste geldige waarde telt; ESEF in EUR is dat niet bij rekenvaluta GBP.
+        assert (revenue["2024"].value, revenue["2024"].currency) == (Decimal("1000.00"), "GBP")
+        assert [source.source for source in revenue["2024"].sources] == ["eodhd"]
     assert any(
         c.concept == "resultaat_voor_belasting"
         and c.period is not None
@@ -362,19 +336,21 @@ def test_latere_esef_filing_neemt_voorrang_bij_bruikbare_omzet(
         _NOW,
         marktbegrip_lock=runtime.marktbegrip_lock,
     )
-    choice = use_cases.record_choice(
-        runtime.securities, runtime.evidence, security_id,
-        ChoiceInput(concept, "2025", "eodhd", "EODHD bij documentconflict"), _NOW,
-    )  # fmt: skip
 
     def revenue() -> list[SnapshotValue]:
         snapshot = use_cases.make_snapshot(
             runtime.securities, runtime.evidence, security_id, _NOW.date(), _NOW
         ).snapshot
-        return [v for v in snapshot.values if v.concept == concept and v.period == choice.target]
+        return [
+            v
+            for v in snapshot.values
+            if v.concept == concept and v.period is not None and v.period.label == "2025"
+        ]
 
+    # Besluit D2: het document gaat voor EODHD.
     (before,) = revenue()
-    assert before.choice_id == choice.id
+    assert before.value == observation.value
+    assert [s.source for s in before.sources] == ["document"]
     year = "2025-01-01T00:00:00/2026-01-01T00:00:00"
     filing = xbrl(
         fact("Revenue", "26940000000", year, unit=f"iso4217:{esef_currency}"),
@@ -385,25 +361,19 @@ def test_latere_esef_filing_neemt_voorrang_bij_bruikbare_omzet(
     _import_esef(runtime, register, security_id)
 
     view = use_cases.confirmation(runtime.securities, runtime.evidence, security_id, _NOW)
-    row = next(r for r in view.overview.rows if r.concept == concept and r.period == choice.target)
-    assert row.current is not None and row.current.choice == choice
+    row = next(
+        r
+        for r in view.overview.rows
+        if r.concept == concept and r.period is not None and r.period.label == "2025"
+    )
     if esef_currency == "USD":
-        assert not row.current.expired
         assert revenue() == [before]
         return
-    assert row.current.expired
-    assert (row.status, row.choice_needed) == ("conflict", True)
-    assert {v.value.source for v in row.values if v.choosable} == {"esef", "document"}
-    assert revenue() == []
-    use_cases.withdraw_observation(
-        runtime.securities,
-        runtime.evidence,
-        security_id,
-        observation.id,
-        "Verkeerde omzetregel",
-    )
+    # De latere ESEF-filing gaat voor het document; het verschil is een melding.
+    assert row.values[0].value.source == "esef"
+    assert "document wijkt af: 26700000000" in (row.notice or "")
     (after,) = revenue()
-    assert (after.value, after.choice_id) == (Decimal("26940000000"), None)
+    assert after.value == Decimal("26940000000")
     assert [(s.source, s.origin) for s in after.sources] == [("esef", "25")]
 
 

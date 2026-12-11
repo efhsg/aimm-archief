@@ -8,8 +8,8 @@ analyse op het snapshot bijkwam, blijft alles staan (AnalysesGewijzigdError met 
 lijst). Geen webrequest.
 
 Een document (`document_verwijderen`) verdwijnt met alles erop als niets blijvends het gebruikt;
-anders trekt het in. De bevestigde uitkomst toetst Application, de aantallen de databasefunctie
-onder de documentlock.
+anders trekt het in. De bevestigde uitkomst toetst Application, het aantal waarnemingen de
+databasefunctie onder de documentlock.
 """
 
 from dataclasses import dataclass
@@ -135,15 +135,12 @@ type Uitkomst = Literal["verwijderen", "intrekken"]
 
 @dataclass(frozen=True, slots=True)
 class Tegenhouder:
-    """Een keuze met `begrip` en `periode`, een snapshot met `peildatum`, een citaat met
-    `analysenummer` (leeg als de run niet gevonden is) of een notitie die het document citeert;
-    `id` is dat van de keuze, het snapshot, het citaat of de notitie. De frontend maakt er
-    tekst van."""
+    """Een snapshot met `peildatum`, een citaat met `analysenummer` (leeg als de run niet
+    gevonden is) of een notitie die het document citeert; `id` is dat van het snapshot, het
+    citaat of de notitie. De frontend maakt er tekst van."""
 
-    soort: Literal["keuze", "snapshot", "citaat", "notitie"]
+    soort: Literal["snapshot", "citaat", "notitie"]
     id: UUID
-    begrip: str | None = None
-    periode: str | None = None
     peildatum: date | None = None
     analysenummer: int | None = None
 
@@ -151,10 +148,9 @@ class Tegenhouder:
 @dataclass(frozen=True, slots=True)
 class Gevolgen:
     """Wat verwijderen nu doet: met tegenhouders intrekken, anders verwijderen met de
-    waarnemingen (ook ingetrokken) en de ingetrokken keuzes erop."""
+    waarnemingen (ook ingetrokken) erop."""
 
     waarnemingen: int
-    ingetrokken_keuzes: int
     tegenhouders: tuple[Tegenhouder, ...]
 
     @property
@@ -164,11 +160,11 @@ class Gevolgen:
 
 @dataclass(frozen=True, slots=True)
 class Bevestiging:
-    """Wat Erwin bevestigde: de uitkomst en, bij verwijderen, de aantallen die meegaan."""
+    """Wat Erwin bevestigde: de uitkomst en, bij verwijderen, het aantal waarnemingen dat
+    meegaat."""
 
     uitkomst: Uitkomst
     waarnemingen: int = 0
-    ingetrokken_keuzes: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,10 +193,10 @@ def document_verwijderen(  # noqa: PLR0913, PLR0917 — transacties en bestandso
 ) -> Ingetrokken | None:
     """Verwijder het document met alles erop in één transactie, of trek het in.
 
-    Onder de exclusieve documentlock: met een tegenhouder (keuze, snapshot of citaat) trekt
+    Onder de exclusieve documentlock: met een tegenhouder (snapshot, citaat of notitie) trekt
     het document in en blijft alles staan; herhalen wijzigt niets. Zonder tegenhouder alleen
-    als Erwin verwijderen bevestigde met minstens de actuele aantallen; anders, of na een
-    bevestiging om in te trekken, volgt GevolgenGewijzigdError zonder wijziging. Na de commit
+    als Erwin verwijderen bevestigde met minstens het actuele aantal waarnemingen; anders, of na
+    een bevestiging om in te trekken, volgt GevolgenGewijzigdError zonder wijziging. Na de commit
     ruimt Application het bestand op als geen document het nog gebruikt; mislukt dat, dan blijft
     alleen het bestand achter. Een onbekend aandeel of document, of een van een ander aandeel,
     geeft niet-gevonden en wijzigt niets.
@@ -220,11 +216,9 @@ def document_verwijderen(  # noqa: PLR0913, PLR0917 — transacties en bestandso
             return Ingetrokken(document, gevolgen.tegenhouders)
         if bevestiging is None or bevestiging.uitkomst != "verwijderen":
             raise GevolgenGewijzigdError(gevolgen)
-        # Alleen de databasefunctie toetst de aantallen, onder het documentslot: meer verlies
+        # Alleen de databasefunctie toetst het aantal, onder het documentslot: meer verlies
         # dan bevestigd geeft 409 met de actuele gevolgen.
-        removed = dossier.evidence.delete_document(
-            owner, document_id, bevestiging.waarnemingen, bevestiging.ingetrokken_keuzes
-        )
+        removed = dossier.evidence.delete_document(owner, document_id, bevestiging.waarnemingen)
         if removed is None:
             raise GevolgenGewijzigdError(
                 _gevolgen(
@@ -269,9 +263,7 @@ def documenten(
 
 def _gevolgen(dossier: Dossier, security_id: UUID, use: DocumentUse) -> Gevolgen:
     """De tegenhouders; een citaat krijgt het nummer van zijn analyse."""
-    tegenhouders = [
-        Tegenhouder(b.kind, b.id, b.begrip, b.periode, b.peildatum) for b in use.blockers
-    ]
+    tegenhouders = [Tegenhouder(b.kind, b.id, b.peildatum) for b in use.blockers]
     if use.citations:
         runs = dossier.equity_intelligence.citing_runs(use.citations)
         nummer = analysenummers(dossier.analytics.voor_effect(security_id))
@@ -280,4 +272,4 @@ def _gevolgen(dossier: Dossier, security_id: UUID, use: DocumentUse) -> Gevolgen
             tegenhouders.append(
                 Tegenhouder("citaat", citaat, analysenummer=nummer.get(run) if run else None)
             )
-    return Gevolgen(use.observations, use.withdrawn_choices, tuple(tegenhouders))
+    return Gevolgen(use.observations, tuple(tegenhouders))

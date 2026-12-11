@@ -164,7 +164,7 @@ nieuwe spec plaatst haar code volgens dit doelbeeld en noemt welke stap ze zet.
 - **Uitgelezen tekst is een herbouwbare index (B2).** Tekst en passages zijn afgeleid, met een versie.
   De laatste geslaagde ronde blijft bruikbaar tot een nieuwe ronde slaagt.
 - **Een positie is nooit identiteit (B3).** Een documentwaarde is dezelfde bij gelijk document, begrip,
-  periode, waarde en valuta; een keuze hangt aan het waarneming-ID. Een nieuwe waarde bewaart haar
+  periode, waarde en valuta; een snapshotbron hangt aan het waarneming-ID. Een nieuwe waarde bewaart haar
   letterlijke tekst; een link opent de passage waarin die tekst nu staat (bij een PDF de pagina). Zonder
   vindplaats meldt het scherm "citaat ontbreekt".
 - **Tekst in de analyse via het snapshot (B4, route A).** Wat een analyse uit tekst nodig heeft, wordt
@@ -178,7 +178,7 @@ Modules (B5). Ze importeren elkaar niet, behalve de contracten; Application stel
 | Documenttekst | Van bron naar tekst met tabelopbouw en versie; deterministisch, zonder model | `html_text.py`, `pdf_text`, de passages |
 | Documentextractie | Van tekst naar voorstellen met citaat; het model zit achter een poort | `figures.py`, `FigureReader` |
 | Normalisatie | Ruw naar genormaliseerd, catalogus en bevestigingsregels; zuiver | `normalization.py`, `catalog.py`, `completeness.py`, `market.py`, `actualiteit.py` |
-| Evidence | Opslaan: documenten, waarnemingen (append-only), keuzes, snapshots, citaten | adapter `postgres`, de facades |
+| Evidence | Opslaan: documenten, waarnemingen (append-only), snapshots, citaten | adapter `postgres`, de facades |
 
 Volgorde (B6): 1 dit doelbeeld; 2a gelijkheid en keuze; 2b vindplaats en controle; 3 voorbewerking en
 tabelopbouw, daarna opnieuw uitlezen; 4 tekstbegrippen. Het opsplitsen van Evidence (specs 07–11) is
@@ -202,8 +202,7 @@ snapshot of analyse.
 `use_cases.py` bepaalt wat samen slaagt of faalt,
 `http.py` en `cli.py` (`aimm seed`, `aimm openapi`, `aimm import eodhd`,
 `aimm identiteit zoek`, `aimm bevestiging`,
-`aimm waarneming vastleggen|intrekken`, `aimm keuze vastleggen|intrekken`,
-`aimm snapshot maken|toon`) zijn de
+`aimm waarneming vastleggen|intrekken`, `aimm snapshot maken|toon`) zijn de
 transportlagen. Het importcommando laadt de leverancierssleutel en maakt via
 `bootstrap.py` de EODHD-adapter aan. De API-dienst gebruikt dezelfde sleutel voor
 zoeken bij het aanmaken (`GET /api/v1/securities/search`) en expliciete importknoppen; zonder sleutel
@@ -255,7 +254,7 @@ Verwijderen (`delete_security`) wist identifiers, noteringen, het effect en zijn
 onderneming via de databasefunctie `securities.delete_security` (migratie 0019), en weigert als
 de onderneming nog een ander effect heeft. Evidence wist het dossier op dezelfde manier
 (`evidence.delete_dossier`); `aimm_app` krijgt op die functies alleen `EXECUTE`, zodat een losse
-waarneming, keuze of snapshot onverwijderbaar blijft. De twee functies slagen alleen samen:
+waarneming of snapshot onverwijderbaar blijft. De twee functies slagen alleen samen:
 `securities.delete_security` legt de gewiste scope vast in `securities.dossier_deletions`,
 `evidence.delete_dossier` laat Securities die alleen met precies die scope in dezelfde transactie
 verbruiken (`securities.consume_dossier_deletion`, niet uitvoerbaar voor `aimm_app`), en
@@ -339,35 +338,35 @@ waarvan de valuta gelijk moet zijn voor een bekende rekenvaluta. Kwartalen berek
 boekjaren (EODHD op de eigen jaarsleutel, bij ESEF hooguit 7 dagen verschil) en geeft per begrip en periode conflict, leidend, bevestigd of één bron; niets
 wordt gekozen of opgeslagen. Application kiest de notering per bron zoals bij de import en geeft
 die als `SourceListings` (alleen ID's) door; Evidence leest zelf de ESEF- en EODHD-waarden en
-leidt de bevestiging naast de keuzes op één plek af (`Evidence.confirmation`). Keuze,
-correctie en snapshot gebruiken dezelfde gelezen invoer; Application importeert de rekenkern
+leidt de bevestiging op één plek af (`Evidence.confirmation`): per combinatie telt de eerste
+geldige waarde in de bronvolgorde ESEF > SEC > document > EODHD (besluit D2), elk verschil
+is een melding. Correctie en snapshot gebruiken dezelfde gelezen invoer; Application importeert de rekenkern
 niet (import-linter-contract "Application gebruikt alleen de voordeur van Evidence").
 Handmatige waarnemingen met documentvindplaats (`evidence.manual_observations`, met
 intrekkingen in eigen tabellen, alleen toevoegen) zijn de derde bronsoort `document`.
 `Evidence.record_observation` toetst en legt vast onder een gedeelde rijvergrendeling op het
 document; de verwijzende sleutel naar `evidence.documents` heeft geen cascade.
 `verwijderen.document_verwijderen` is de enige plek die kiest tussen wissen en intrekken: met
-een tegenhouder (niet-ingetrokken keuze op een waarneming, snapshot met zo'n bron of citaat)
+een tegenhouder (snapshot met een bron op een waarneming van het document, of citaat)
 krijgt het document een rij in `evidence.document_withdrawals`; anders wist
-`evidence.delete_document` (migratie 0032, met bevestigd verlies 0033) het met waarnemingen en ingetrokken keuzes erop.
-Een keuze of snapshot met een documentbron vergrendelt het document gedeeld (trigger
+`evidence.delete_document` (migratie 0032, met bevestigd verlies 0033; zonder keuzes sinds 0050)
+het met de waarnemingen erop.
+Een snapshot met een documentbron vergrendelt het document gedeeld (trigger
 `document_source`), zodat een eerst vastgelegde tegenhouder het verwijderen tegenhoudt.
-Keuze en snapshot (F2.9): `Evidence.record_choice` is de enige plek waar gekozen wordt; de
-keuze (`evidence.choices`, intrekken in `evidence.choice_withdrawals`) bewaart de gekozen
-waarde zelf. `Evidence.make_snapshot` leest keuzes en bevestiging, bepaalt met de rekenkern
-(`current_choices`, `snapshot_values`, `check_completeness`) wat het opneemt en schrijft
-het snapshot (`evidence.snapshots`, als JSON met een vingerafdruk van de inhoud). Het
-normaliseert oudere EODHD-fundamentals eerst opnieuw uit de opgeslagen levering, zodat ieder
-bedrag de valuta van zijn eigen rij draagt.
-Alle drie zijn alleen toevoegen.
-Bevestiging in het dossier (F2.9): de HTTP-routes `GET /confirmation`, `POST /observations`,
-`POST /observations/{id}/withdrawal`, `POST /choices` en `POST /choices/{id}/withdrawal`
-onder `/api/v1/securities/{security_id}` roepen dezelfde use-cases aan als de CLI en
-vertalen een weigering naar `422`. `completeness.overview` (rekenkern) zet de bevestiging naast
-de vereiste combinaties van de catalogus, de ingetrokken waarnemingen en de keuzes; status,
-ontbrekend, vervallen en wat te kiezen is komen daaruit; `Evidence.confirmation` roept het aan.
-Een keuze met oorsprong, bronpad en getoonde waarde bindt in `Evidence.record_choice` aan
-precies die bronwaarde, uit de waarden die Evidence in dezelfde transactie zelf leest.
+Snapshot (besluit D2): er wordt niet gekozen. `Evidence.make_snapshot` leest de bevestiging,
+bepaalt met de rekenkern (`snapshot_values`, `check_completeness`) wat het opneemt: per
+combinatie de eerste geldige waarde in de bronvolgorde ESEF > SEC > document > EODHD, elk
+verschil als melding. Het schrijft het snapshot (`evidence.snapshots`, als JSON met een
+vingerafdruk van de inhoud). Het normaliseert oudere EODHD-fundamentals eerst opnieuw uit de
+opgeslagen levering, zodat ieder bedrag de valuta van zijn eigen rij draagt. Migratie 0050
+verwijdert `evidence.choices` en `evidence.choice_withdrawals`; oude snapshots met herkomst
+`keuze` blijven ongewijzigd.
+Bevestiging in het dossier (F2.9): de HTTP-routes `GET /confirmation`, `POST /observations`
+en `POST /observations/{id}/withdrawal` onder `/api/v1/securities/{security_id}` roepen
+dezelfde use-cases aan als de CLI en vertalen een weigering naar `422`.
+`completeness.overview` (rekenkern) zet de bevestiging naast de vereiste combinaties van de
+catalogus en de ingetrokken waarnemingen; status, melding en ontbrekend komen daaruit;
+`Evidence.confirmation` roept het aan.
 Snapshots in het dossier (F2.9): `POST /snapshots`, `GET /snapshots` en
 `GET /snapshots/{snapshot_id}` onder `/api/v1/securities/{security_id}` roepen de use-cases
 `make_snapshot`, `snapshots` en `snapshot` aan. HTTP vertaalt alleen: `201` of `200` naar
@@ -379,7 +378,7 @@ bij elk lezen de opgeslagen levering van elke geselecteerde filing opnieuw en ge
 jaarperiode en valuta de uitkomst van `Revenue − CostOfSales = GrossProfit` (`FilingCheck`);
 een fout in een controlefeit is een uitkomst, geen exception, en de importnormalisatie
 verandert niet. `Evidence._read` levert die controles naast de bronwaarden, zodat
-bevestiging, keuze, overzicht en snapshot dezelfde invoer gebruiken. `completeness.confirm`
+bevestiging, overzicht en snapshot dezelfde invoer gebruiken. `completeness.confirm`
 geeft met een ESEF-waarde `leidend` of `bevestigd`, met EODHD als informatieve melding,
 bij een herpresentatie de filing met het laatste periode-einde (`Evidence._read` levert
 het periode-einde per filing), en een controleblokkade voor omzet en brutomarge van de
@@ -389,7 +388,7 @@ afrondingsmarge optellen tot een getelde jaarwaarde van ESEF of een document (de
 bij een niet-negatief begrip is een kwartaal zonder waarde dan `afgeleid` met waarde nul, als
 de aanwezige kwartalen al sluiten (snapshotherkomst `afgeleid`, bronnen jaaranker en aanwezige
 kwartalen). `completeness.with_gross_debt` leidt daarna `bruto_schuld_zonder_leases` op een
-jaareinde zonder eigen waarde of keuze af als `bruto_schuld_totaal` min
+jaareinde zonder eigen waarde af als `bruto_schuld_totaal` min
 `leaseverplichtingen`, alleen als beide automatisch tellen met een EODHD-waarde uit dezelfde
 levering (status en herkomst `afgeleid`, met het verschil als waarde en beide bronwaarden);
 anders volgt een melding met reden. `bruto_schuld_totaal` heeft bron E: een figure-run vraagt

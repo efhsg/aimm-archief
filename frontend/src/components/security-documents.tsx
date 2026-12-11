@@ -641,7 +641,7 @@ function useReportSearch(securityId: string, onLocked: () => void, onProgress: (
 // ophalen, het periodenraster met de oorzaken van wat ontbreekt, de lezer van één document met
 // zijn acties en, ingeklapt, alle documenten met zoeken in de tekst. `open` opent bij het laden
 // de lezer van één document op een beginpositie, zoals de vindplaats van een waarneming in de
-// bevestiging. Houdt een keuze, snapshot of citaat Verwijderen tegen, dan trekt de API het
+// bevestiging. Houdt een snapshot of citaat Verwijderen tegen, dan trekt de API het
 // document in: het blijft staan en te lezen. Downloaden bewaart het document als bestand.
 export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked, onReport, activityRevision = "" }: {
   securityId: string; open?: { documentId: string; position: number; snapshotId?: string } | null; visit?: number;

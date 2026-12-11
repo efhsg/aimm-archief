@@ -101,7 +101,7 @@ export function SecurityDelete({ security, onLocked }: { security: Security; onL
               {failure && <p role="alert">Verwijderen mislukt: {failure}</p>}
             </>}>
             <strong>{security.name}</strong> wordt definitief verwijderd, met alle documenten,
-            notities, bedrijfsdata, boekjaren, waarnemingen, keuzes en snapshots. Dit kan niet
+            notities, bedrijfsdata, boekjaren, waarnemingen en snapshots. Dit kan niet
             ongedaan worden gemaakt.
           </ConfirmBlock>
         )}

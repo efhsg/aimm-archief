@@ -80,10 +80,9 @@ prestaties (A.3) en bij krappe liquiditeit 12–24 maanden per kwartaal (A.6). F
 bevestigt deze diepte.
 
 **Bron:** E = EODHD, D = document (jaarverslag, kwartaalbericht, presentatie),
-H = handmatig met bron en reden. "E→D" betekent: EODHD levert een waarde, maar
-mapping, definitie of betrouwbaarheid is nog niet tegen het document bevestigd. De
-bruikbaarheid volgt de bronregels in §5. Sinds besluit 8 (deel 4)
-geldt voor bedragen altijd E→D, ook waar hieronder E staat. "E ✓" betekent: voor
+H = handmatig met bron en reden. "E→D" betekent: EODHD levert een waarde en een cijferrun
+leest het document; het document gaat voor (besluit D2, deel 4). De bruikbaarheid volgt de
+bronregels in §5. Voor bedragen geldt altijd E→D, ook waar hieronder E staat. "E ✓" betekent: voor
 boekjaar 2025 aangesloten op het persbericht van Ahold.
 
 De [begrippencatalogus](../backend/src/aimm/evidence/catalog.py) bepaalt per begrip en
@@ -456,21 +455,14 @@ Securities-model mag na deze validatie worden vervangen
 9. **Kapitaalhandeling.** Dividend (ex-, registratie-, betaal- en
    aankondigingsdatum, onaangepast bedrag, valuta, soort) en splitsing (teller en
    noemer als decimalen, datum), elk met import.
-10. **Snapshot.** Onderneming, peildatum, de gekozen waarneming per begrip en
-    periode, de reden van de keuze bij een conflict, de uitkomst van de
-    volledigheidscontrole en het moment van publicatie. Vast na publicatie; een
-    nieuwe keuze geeft een nieuw snapshot (MVP). Sinds F2.9 slaat Evidence keuzes en
-    snapshots op. Een keuze (`evidence.choices`, intrekken in `evidence.choice_withdrawals`)
-    bewaart per onderneming begrip, periode uit de kalender, de gekozen waarde met eenheid,
-    valuta, bronsoort, oorsprong en bronpad, en de reden; een import verandert haar niet.
+10. **Snapshot.** Onderneming, peildatum, de getelde waarde per begrip en periode, de
+    uitkomst van de volledigheidscontrole en het moment van publicatie. Vast na publicatie.
     Een snapshot (`evidence.snapshots`) bewaart de opgenomen waarden zelf met herkomst
-    (bevestigd met alle bronwaarden, of de keuze met reden) en is alleen toevoegen.
-    Sinds ESEF leidend (bronregel `esef-leidend-1`) neemt een nieuw snapshot zonder keuze
-    elke automatisch bruikbare waarde op: een eenduidige ESEF-waarde (`leidend`, of
-    `bevestigd` met een gelijke tweede bron) zonder controleblokkade, of zonder ESEF twee
-    gelijke bronsoorten; sinds `esef-leidend-2` ook de getelde filing bij een
-    herpresentatie en een EODHD-jaarwaarde zonder andere bron. De herkomst is dan steeds `bevestigd`, met alleen de bronwaarden
-    die de opgenomen waarde dragen; een afwijkende EODHD-waarde niet. `document_confirmed`
+    (`bevestigd` met de bronwaarden die de waarde dragen, of `afgeleid`) en is alleen
+    toevoegen. Sinds besluit D2 kiest niemand: een nieuw snapshot neemt per combinatie de
+    waarde volgens de bronvolgorde op. Keuzes (`evidence.choices`) zijn met migratie 0050
+    verwijderd; een snapshot van daarvoor houdt zijn waarde met herkomst `keuze`, keuze-ID
+    en reden. `document_confirmed`
     is alleen waar als een actieve documentwaarde de waarde draagt. Het snapshot bewaart
     de bronregel en de uitkomst van de rekencontrole per filing en jaarperiode
     (`Revenue − CostOfSales = GrossProfit`, met bronpaden, verschil, tolerantie en reden)
@@ -487,7 +479,7 @@ Securities-model mag na deze validatie worden vervangen
 6. De variabele heet `EODHD_API_KEY`.
 7. Guidance wordt per publicatie een nieuwe Waarneming.
 8. **Bevestiging per EODHD-waarde** (besluit Erwin, 8 november 2026; afgebakend op
-   11 november na de strategische intake). Een EODHD-bedrag
+   11 november na de strategische intake; *vervangen door besluit D2*). Een EODHD-bedrag
    telt pas als voor dat begrip en die periode een aansluiting is vastgelegd:
    document, pagina of passage, en waarde. Bron E voor bedragen vervalt; zo'n begrip
    wordt E→D. Een aansluiting van één jaar ("E ✓") bewijst geen andere perioden.
@@ -580,6 +572,24 @@ Securities-model mag na deze validatie worden vervangen
    `esef-leidend-3`; een actuele keuze gaat altijd voor. Een bestaand snapshot behoudt zijn
    bronregel.
 
+   **Besluit D2: bronvolgorde zonder keuzes** (besluit Erwin, 11 december 2026; spec
+   [bronvolgorde zonder keuzes](../.ai/features/04-bronvolgorde-zonder-keuzes/spec.md);
+   bronregel `bronvolgorde-d2`). Per begrip en periode telt de eerste geldige waarde in de
+   vaste volgorde **ESEF > SEC > document > EODHD**; geldig is zoals de
+   volledigheidscontrole toetst (eenheid, valuta, teken, leveranciersnul). Een correctie
+   (handmatige waarneming die een waarde betwist) neemt de plaats in van de ESEF-, SEC- of
+   EODHD-waarde die zij betwist. Binnen één bron telt de filing of het document over de
+   laatste verslagperiode; de verslagperiode van een document is het laatste periode-einde
+   van zijn actieve cijfers. Een documentwaarde en een gestructureerde waarde over een
+   periode die hooguit 0,5% afwijken, bevestigen elkaar (`esef-leidend-7`). Elk ander
+   verschil met een andere bronwaarde, één bron bij een
+   kwartaal, een EODHD-bedrag zonder document en een mislukte filingtoets worden een
+   melding met bronnen en waarden; niets blokkeert en niets wacht op een keuze. Een
+   tekstbegrip telt het laatste document met een geldig citaat; een nieuwer bericht zonder
+   vooruitblik verandert dat niet. Dit vervangt besluit 8, de keuze en de controleblokkade
+   van besluit 9 en `esef-leidend-2`; bestaande snapshots blijven ongewijzigd. Goed genoeg:
+   een definitieverschil tussen bronnen verandert het kwaliteits- of prijsoordeel niet.
+
    **Historische grondslag:** vóór deze aanscherping telde ESEF pas bij twee gelijke
    bronsoorten en was ieder bronverschil een conflict. De betekenis van een tag blijft
    per begrip een mappingbesluit:
@@ -615,10 +625,9 @@ eigen lijst. Per snapshot:
 1. Vouw elk begrip uit tot de vereiste combinaties van begrip en periode of datum,
    met de periode-eis uit de catalogus en de boekjaren uit ESEF en EODHD.
    Voorbeeld: omzet over vijf boekjaren is vijf jaarperioden.
-2. Geef elke combinatie één status: **beschikbaar** (precies één geldige gekozen
+2. Geef elke combinatie één status: **beschikbaar** (precies één geldige opgenomen
    waarneming met de juiste eenheid en valuta), **ontbrekend** (geen waarneming),
-   **conflicterend** (meerdere geldige waarnemingen met verschillende waarden en
-   nog geen keuze), **ongeldig** (waarneming aanwezig maar eenheid, valuta of
+   **conflicterend** (meerdere opgenomen waarnemingen), **ongeldig** (waarneming aanwezig maar eenheid, valuta of
    periode klopt niet). Onbekend blijft onbekend: geen nul en geen benadering.
 3. Vat samen per begrip en per verplichting. Een snapshot is volledig zodra alle
    verplichte combinaties beschikbaar zijn. De controle toont ook
@@ -629,15 +638,10 @@ eigen lijst. Per snapshot:
    aan zonder ESEF of meer dan 7 dagen na het nieuwste ESEF-jaareinde, volgens
    [Boekjaren en verslagperioden](#boekjaren-en-verslagperioden). Een vereist boekjaar
    waarvoor beide bronnen ontbreken, blijft een tekort.
-5. Sinds ESEF leidend (`esef-leidend-1`) telt een opgenomen ESEF-waarde via haar eigen
-   bronregel, ook bij verwachte bron D of E→D; een gerapporteerde ESEF-nul is geen
-   leveranciersnul. Een combinatie zonder opgenomen waarde met een onopgelost conflict is
-   **conflicterend**; een ESEF-waarde die een mislukte of foute rekencontrole blokkeert,
-   zonder gelijke documentwaarde, is **ongeldig** met de controle als reden. Een gekozen
-   ESEF-waarde telt zonder document als geen controle in haar periode faalt; een gekozen
-   EODHD-waarde vraagt nog steeds een gelijke documentwaarde. Sinds `esef-leidend-2` telt
-   een automatisch opgenomen EODHD-jaarwaarde zonder andere bron via de bronregel, ook bij
-   verwachte bron E→D; een leveranciersnul blijft onbevestigd. Jaarsom, afgeleide nul en R3
+5. Sinds besluit D2 (deel 4) neemt het snapshot per combinatie de waarde volgens de
+   bronvolgorde op; een verschil of mislukte rekencontrole is een melding, geen status. Een
+   gerapporteerde ESEF-nul is geen leveranciersnul; een EODHD-nul zonder andere bron blijft
+   **ongeldig**. Jaarsom, afgeleide nul en R3
    (`esef-leidend-3` tot en met `-6`) zijn sinds kalender-weg vervallen: er zijn geen
    vereiste kwartalen meer. Het snapshot mag onvolledig blijven; een blokkade houdt nooit het hele
    snapshot tegen.

@@ -1,8 +1,8 @@
 """Bruto schuld zonder leases als afleiding uit één EODHD-levering: pure functies,
 synthetische bedragen; Meetbare acceptatie 2-5 van `.ai/features/bruto-schuld-grote-jaarverslagen`.
 
-Risico's: een afleiding die telt terwijl een bronwaarde niet telt, die een eigen waarde of
-keuze van het begrip overschrijft, die een documentwaarde of een andere levering mengt, die
+Risico's: een afleiding die telt terwijl een bronwaarde niet telt, die een eigen waarde van
+het begrip overschrijft, die een documentwaarde of een andere levering mengt, die
 jaareinden mengt of negatief is, en een snapshot dat de afgeleide waarde als nul of zonder
 haar bronwaarden bewaart.
 """
@@ -20,16 +20,13 @@ from aimm.application.bootstrap import VERPLICHTING
 from aimm.evidence.completeness import (
     check_completeness,
     confirm,
-    current_choices,
     overview,
     snapshot_observations,
-    snapshot_rulings,
     snapshot_values,
     with_gross_debt,
     with_notices,
 )
 from aimm.evidence.contracts import (
-    Choice,
     CompletenessInput,
     FinancialObservation,
     FiscalPeriod,
@@ -86,22 +83,19 @@ _AHOLD_PARTS = {("L1", date(2025, 12, 31)): (4_577 * _MLN, 1_852 * _MLN)}
 def _run(
     values: list[SourceValue],
     manual: Sequence[ManualObservation] = (),
-    choices: Sequence[Choice] = (),
     currency: str = "EUR",
     debt: Mapping[tuple[str, date], tuple[Decimal | None, ...]] = _AHOLD_PARTS,
 ) -> tuple[dict[tuple[str, date], OverviewRow], tuple[SnapshotValue, ...], dict[object, str]]:
     """Overzicht met afleiding, wat een nieuw snapshot opneemt en zijn volledigheid."""
-    current = current_choices(choices, manual, CALENDAR)
     confirmed = confirm(CALENDAR, values, manual, currency=currency)
-    result = with_gross_debt(confirmed, current, CALENDAR, debt=debt, currency=currency)
-    taken = snapshot_values(result.confirmations, current)
+    result = with_gross_debt(confirmed, CALENDAR, debt=debt, currency=currency)
+    taken = snapshot_values(result.confirmations)
     completeness = check_completeness(
         CompletenessInput(
             _COMPANY,
             PEILDATUM,
             tuple(p.period for p in CALENDAR),
-            snapshot_observations(taken, current),
-            snapshot_rulings(result.confirmations, current),
+            snapshot_observations(taken),
             currency=currency,
         ),
         VERPLICHTING,
@@ -110,8 +104,6 @@ def _run(
         CALENDAR,
         result,
         manual,
-        choices,
-        current,
         reference_date=PEILDATUM,
         currency=currency,
         obligations=VERPLICHTING,
@@ -152,19 +144,18 @@ def test_de_afgeleide_schuld_staat_in_de_rekenvaluta() -> None:
 
 
 @pytest.mark.parametrize(
-    ("values", "manual", "choices", "reason"),
+    ("values", "manual", "reason"),
     [
-        ([_eodhd(_TOTAL, 18_403)], [_document(_LEASES, 11_974)], [], "niet uit EODHD"),
-        ([_eodhd(_TOTAL, 10_000), _eodhd(_LEASES, 11_974)], [], [], "negatief"),
+        ([_eodhd(_TOTAL, 18_403)], [_document(_LEASES, 11_974)], "niet uit EODHD"),
+        ([_eodhd(_TOTAL, 10_000), _eodhd(_LEASES, 11_974)], [], "negatief"),
     ],
 )
 def test_ma3_tot_ma5_geen_afgeleide_waarde(
     values: list[SourceValue],
     manual: list[ManualObservation],
-    choices: list[Choice],
     reason: str | None,
 ) -> None:
-    rows, taken, _ = _run(values, manual, choices)
+    rows, taken, _ = _run(values, manual)
 
     assert not [v for v in taken if v.origin == "afgeleid"]
     debt = [r for (concept, _), r in rows.items() if concept == _DEBT]
@@ -249,12 +240,12 @@ def test_bruto_schuld_uit_de_10k_telt_naast_afwijkend_eodhd(
     )
     notice = sec_debt_notice(filings, _US.end, "USD")
     result = with_notices(
-        confirm((_US,), [*sec, eodhd], currency="USD", calculation_source="EODHD"),
+        confirm((_US,), [*sec, eodhd], currency="USD"),
         {} if notice is None else {(_TOTAL, _US.end): notice},
     )
 
     (found,) = [c for c in result.confirmations if c.concept == _TOTAL]
-    assert found.status == "leidend"
+    assert found.status == ("leidend" if expected is None else "conflict")
     if expected is None:
         assert not sec and found.values == (eodhd,)
         reason = (
@@ -264,6 +255,7 @@ def test_bruto_schuld_uit_de_10k_telt_naast_afwijkend_eodhd(
             "FinanceLeaseLiabilityNoncurrent ontbreekt"
         )
         assert found.notice == (
+            f"EODHD {80_111 * _MLN} USD telt zonder document; "
             f"10-K A26 geeft geen bruto schuld inclusief leases: {reason} op 2026-09-26; EODHD telt"
         )
         return
@@ -274,6 +266,4 @@ def test_bruto_schuld_uit_de_10k_telt_naast_afwijkend_eodhd(
     assert ("geen tag voor FinanceLease" in lead.source_path) is (
         "FinanceLeaseLiability" not in tags
     )
-    assert found.notice == (
-        f"EODHD wijkt af, informatief: boekjaar {80_111 * _MLN} USD; SEC {amount} USD telt"
-    )
+    assert found.notice == f"SEC {amount} USD telt; EODHD wijkt af: {80_111 * _MLN} USD"

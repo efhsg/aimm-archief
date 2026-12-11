@@ -39,7 +39,7 @@ Financiële waarden: begrip, periode,
 [valuta](../../project/aimm_canonical_validatie.md#besluit-valuta-erwin-4-december-2026) en herkomst exact; tussen bronnen mag een waarde 0,5%
 afwijken. Voor de aandelenstand op de peildatum geldt het
 [besluit over de EODHD-kwartaalstand](../../project/aimm_canonical_validatie.md#datatypes-en-precisie).
-Kies de eenvoudigste passende bron. Gestructureerde data gaat vóór documenten.
+Bij verschil beslist de bronvolgorde ESEF > SEC > document > EODHD (besluit D2); het verschil is een melding.
 
 ## Lus van PromptManager
 

@@ -2,7 +2,7 @@
 
 Risico's: een rij van het dossier die achterblijft, een rij of bestand van een ander aandeel
 dat verdwijnt of verandert, een half verwijderd dossier na een fout, een verwijdering tijdens
-een import, en een losse waarneming, keuze of snapshot die `aimm_app` toch kan wissen. Het
+een import, en een losse waarneming of snapshot die `aimm_app` toch kan wissen. Het
 verwijderen zelf draait als `aimm_app`; opzet en controles als eigenaar `aimm_test`.
 """
 
@@ -60,10 +60,6 @@ _OF_DOSSIER = {
     "evidence.figure_redeliveries": (
         "observation_id IN (SELECT id FROM evidence.manual_observations WHERE company_id = :c)"
     ),
-    "evidence.choices": "company_id = :c",
-    "evidence.choice_withdrawals": (
-        "choice_id IN (SELECT id FROM evidence.choices WHERE company_id = :c)"
-    ),
     "evidence.snapshots": "company_id = :c",
     "analytics.runs": "security_id = :s",
     "equity_intelligence.recommendations": f"run_id IN ({_RUNS})",
@@ -120,7 +116,7 @@ def _upload(client: TestClient, security_id: UUID, content: bytes) -> UUID:
 def _fill(client: TestClient, url: str, security: Security, unique: bytes) -> None:
     """Een volledig dossier: imports met koersen, dividenden en ESEF-waarnemingen, een
     boekjaar, een gedeeld document met herkomst, een uniek en ingetrokken document,
-    waarnemingen en keuzes (ook ingetrokken), een snapshot en een notitie. Leveringen en
+    waarnemingen (ook ingetrokken), een snapshot en een notitie. Leveringen en
     feiten komen rechtstreeks in de tabellen: het verwijderen kijkt alleen naar de rijen, niet
     naar hoe ze ontstonden."""
     shared = _upload(client, security.id, _SHARED)
@@ -129,7 +125,6 @@ def _fill(client: TestClient, url: str, security: Security, unique: bytes) -> No
     company = security.company_id
     eod, esef = uuid4(), uuid4()
     observation, withdrawn_observation = uuid4(), uuid4()
-    choice, withdrawn_choice = uuid4(), uuid4()
     _execute(
         url,
         """
@@ -178,16 +173,6 @@ def _fill(client: TestClient, url: str, security: Security, unique: bytes) -> No
         WHERE f.document_id = :shared;
         INSERT INTO evidence.observation_withdrawals (observation_id, reason)
         VALUES (:withdrawn_observation, 'tikfout');
-        INSERT INTO evidence.choices
-            (id, company_id, concept, period_kind, period_label, period_end, value, unit,
-             currency, source, origin, source_path, reason, recorded_at)
-        VALUES (:choice, :company, 'netto_omzet', 'boekjaar', '2025', '2025-12-28', 1000,
-                'bedrag', 'EUR', 'document', CAST(:observation AS text), 'positie 1', 'leidend',
-                :now),
-               (:withdrawn_choice, :company, 'netto_omzet', 'boekjaar', '2025', '2025-12-28',
-                1000, 'bedrag', 'EUR', 'esef', 'r1', 'ifrs-full_Revenue', 'eerst', :now);
-        INSERT INTO evidence.choice_withdrawals (choice_id, reason)
-        VALUES (:withdrawn_choice, 'toch het document');
         INSERT INTO evidence.snapshots
             (id, company_id, reference_date, catalog_version, outcome, fingerprint,
              snapshot_values, completeness, recorded_at)
@@ -233,8 +218,6 @@ def _fill(client: TestClient, url: str, security: Security, unique: bytes) -> No
         withdrawn_document=withdrawn_document,
         observation=observation,
         withdrawn_observation=withdrawn_observation,
-        choice=choice,
-        withdrawn_choice=withdrawn_choice,
         now=_NOW,
     )
 

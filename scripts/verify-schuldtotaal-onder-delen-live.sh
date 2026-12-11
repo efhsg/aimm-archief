@@ -57,7 +57,7 @@ for year, expected, original in zip((2024, 2025), (Decimal("4687600000"), Decima
                      "longTermDebt", "shortLongTermDebt", f"EODHD-totaal {original} EUR"):
             assert part in (row["notice"] or ""), row
     else:
-        assert row["status"] == "leidend" and row["automatic"] and row["notice"] is None, row
+        assert row["status"] == "leidend" and "telt zonder document" in (row["notice"] or ""), row
         (source,) = row["values"]
         assert source["source"] == "eodhd" and source["currency"] == "EUR", source
         amount = Decimal(source["value"])

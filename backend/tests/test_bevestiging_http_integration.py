@@ -1,7 +1,5 @@
-"""Bevestiging en keuze via HTTP (F2.9) tegen PostgreSQL: geen leveranciersrequest, een keuze
-legt alleen de getoonde waarde vast, en het overzicht verliest geen vereiste combinatie,
-leidt geen periode af en neemt bewijs van de hele onderneming mee.
-"""
+"""Gedeelde hulpmiddelen voor bevestiging via HTTP (F2.9) tegen PostgreSQL: geen
+leveranciersrequest en tellingen van waarnemingen."""
 
 import socket
 import urllib.request
@@ -12,7 +10,6 @@ from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from test_keuze_snapshot_integration import _import, _setup
 from test_waarneming_integration import _HEADERS, _client, _scalar
 
 from aimm.application.bootstrap import Runtime
@@ -52,13 +49,11 @@ def _base(security_id: UUID) -> str:
 
 
 def _counts(url: str) -> object:
-    """Waarnemingen, keuzes en hun intrekkingen."""
+    """Waarnemingen en hun intrekkingen."""
     return _scalar(
         url,
         "SELECT array[(SELECT count(*) FROM evidence.manual_observations), "
-        "(SELECT count(*) FROM evidence.observation_withdrawals), "
-        "(SELECT count(*) FROM evidence.choices), "
-        "(SELECT count(*) FROM evidence.choice_withdrawals)]",
+        "(SELECT count(*) FROM evidence.observation_withdrawals)]",
     )
 
 
@@ -79,33 +74,5 @@ def _row(body: dict[str, Any], concept: str, where: str) -> dict[str, Any]:
     )
 
 
-def _choice(value: dict[str, Any], concept: str, **fields: object) -> dict[str, object]:
-    """Een gebonden keuze voor precies deze bronwaarde uit het overzicht."""
-    return {
-        "concept": concept, "period": "2025", "source": value["source"], "reason": "proef",
-        "origin": value["origin"], "source_path": value["source_path"], "value": value["value"],
-    } | fields  # fmt: skip
-
-
 def _value(row: dict[str, Any], source: str, path: str = "") -> dict[str, Any]:
     return next(v for v in row["values"] if v["source"] == source and path in v["source_path"])
-
-
-def test_een_keuze_bindt_aan_de_getoonde_waarde(
-    runtime: Runtime,
-    client: TestClient,
-    capsys: pytest.CaptureFixture[str],
-    test_database_url: str,
-) -> None:
-    security_id, eodhd, _ = _setup(runtime, client, capsys)
-    base = _base(security_id)
-    # De fixture levert EODHD 1000 naast document 999; dezelfde verhouding als 100 en 99.
-    shown = _value(_row(_confirmation(client, security_id), "netto_omzet", "2025"), "eodhd")
-    _import(runtime, eodhd, security_id, "1000.00", revenue="1001.00")
-    before = _counts(test_database_url)
-
-    stale = client.post(f"{base}/choices", json=_choice(shown, "netto_omzet"), headers=_HEADERS)
-
-    assert shown["value"] == "1000.00"
-    assert stale.status_code == 422, stale.text
-    assert _counts(test_database_url) == before

@@ -4,15 +4,14 @@ schrijft het OpenAPI-schema naar stdout en `aimm begrippen` de begripsnamen
 `aimm import eodhd` importeert één EODHD-dataset en `aimm import esef` de gedeponeerde
 rapportages (de importpaden; de API gebruikt de leverancierssleutel alleen voor zoeken bij
 het aanmaken); `aimm identiteit zoek` zoekt de rapportage-identiteit zonder database en
-slaat niets op. `aimm bevestiging` toont per begrip en periode of ESEF, EODHD en documenten
-dezelfde waarde geven, met de ESEF-controles en wat automatisch telt (bronregel esef-leidend-4);
+slaat niets op. `aimm bevestiging` toont per begrip en periode de bronwaarden, de waarde die
+telt volgens de bronvolgorde (besluit D2), de meldingen en de ESEF-controles;
 `aimm waarneming vastleggen|intrekken` beheert handmatige waarnemingen met een
-documentvindplaats, `aimm keuze vastleggen|intrekken` de keuze per begrip en periode en
-`aimm snapshot maken|toon` de onveranderlijke snapshots. `aimm notities herbouw` leidt de
-zoektekst van alle notities opnieuw af, nodig na een wijziging van de extractor. Ze gebruiken
-alleen lokale gegevens. `aimm cijfers bijwerken` leest HTML met een oudere uitleesversie
-opnieuw uit en leest verouderde documenten opnieuw met de provider uit `load_ai_settings`, net
-als de API (scripts/release.sh start dit na een deploy)."""
+documentvindplaats en `aimm snapshot maken|toon` de onveranderlijke snapshots.
+`aimm notities herbouw` leidt de zoektekst van alle notities opnieuw af, nodig na een
+wijziging van de extractor. Ze gebruiken alleen lokale gegevens. `aimm cijfers bijwerken`
+leest HTML met een oudere uitleesversie opnieuw uit en leest verouderde documenten opnieuw met
+de provider uit `load_ai_settings`, net als de API (scripts/release.sh start dit na een deploy)."""
 
 import argparse
 import json
@@ -51,11 +50,8 @@ from aimm.evidence.contracts import (
     DATASETS,
     SOURCE_NAMES,
     SOURCE_RULE,
-    Choice,
-    ChoiceInput,
     CombinationKey,
     Confirmation,
-    CurrentChoice,
     Dataset,
     DisputableSource,
     DisputedValue,
@@ -63,7 +59,6 @@ from aimm.evidence.contracts import (
     IdentitySearch,
     ImportBusyError,
     ImportResult,
-    InvalidChoiceError,
     InvalidObservationError,
     InvalidSearchQueryError,
     InvalidSnapshotError,
@@ -142,7 +137,6 @@ def _parser() -> argparse.ArgumentParser:
     )
     confirm.add_argument("security_id", type=UUID, metavar="effect-id")
     _observation_parser(commands)
-    _choice_parser(commands)
     _snapshot_parser(commands)
     _analyse_parser(commands)
     advies = commands.add_parser("aanbeveling", help="leg agentadvies vast bij een analyse")
@@ -212,46 +206,12 @@ def _observation_parser(commands: argparse._SubParsersAction[argparse.ArgumentPa
     record.add_argument(
         "--corrigeert",
         type=_disputable,
-        metavar="esef|eodhd",
+        metavar="esef|sec|eodhd",
         help="betwist de waarde van deze bron voor hetzelfde begrip en dezelfde periode",
     )
     withdraw = actions.add_parser("intrekken", help="trek een waarneming in, met reden")
     withdraw.add_argument("security_id", type=UUID, metavar="effect-id")
     withdraw.add_argument("observation_id", type=UUID, metavar="waarneming-id")
-    withdraw.add_argument("--reden", required=True, metavar="tekst")
-
-
-def _choice_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    choice = commands.add_parser(
-        "keuze", help="kies per begrip en periode de waarde voor een snapshot (alleen lokaal)"
-    )
-    actions = choice.add_subparsers(dest="action", required=True)
-    record = actions.add_parser(
-        "vastleggen", help="kies een waarde uit de bevestiging; een nieuwe keuze vervangt de vorige"
-    )
-    record.add_argument("security_id", type=UUID, metavar="effect-id")
-    record.add_argument(
-        "--begrip", required=True, metavar="sleutel", help="begrip uit de catalogus"
-    )
-    record.add_argument(
-        "--periode",
-        required=True,
-        metavar="label",
-        help="label uit de kalender; bij een stand de periode waarvan het einde de datum is",
-    )
-    record.add_argument("--bron", required=True, type=_source, metavar="|".join(SOURCE_NAMES))
-    record.add_argument(
-        "--oorsprong",
-        metavar="id",
-        help=(
-            "filing-, leverings- of waarneming-ID, of het bronpad; nodig als de bron meer "
-            "waarden heeft"
-        ),
-    )
-    record.add_argument("--reden", required=True, metavar="tekst")
-    withdraw = actions.add_parser("intrekken", help="trek een keuze in, met reden")
-    withdraw.add_argument("security_id", type=UUID, metavar="effect-id")
-    withdraw.add_argument("choice_id", type=UUID, metavar="keuze-id")
     withdraw.add_argument("--reden", required=True, metavar="tekst")
 
 
@@ -274,7 +234,7 @@ def _snapshot_parser(commands: argparse._SubParsersAction[argparse.ArgumentParse
     )
     actions = snapshot.add_subparsers(dest="action", required=True)
     make = actions.add_parser(
-        "maken", help="neem de keuzes en bevestigde waarden op; dezelfde inhoud geeft het bestaande"
+        "maken", help="neem de getelde waarden op; dezelfde inhoud geeft het bestaande"
     )
     make.add_argument("security_id", type=UUID, metavar="effect-id")
     make.add_argument(
@@ -285,21 +245,14 @@ def _snapshot_parser(commands: argparse._SubParsersAction[argparse.ArgumentParse
     show.add_argument("snapshot_id", type=UUID, nargs="?", metavar="snapshot-id")
 
 
-def _source(value: str) -> SourceKind:
-    for source in SOURCE_NAMES:
-        if source == value:
-            return source
-    raise argparse.ArgumentTypeError(
-        f"onbekende bron {value!r}; verwacht {', '.join(SOURCE_NAMES)}"
-    )
-
-
 def _disputable(value: str) -> DisputableSource:
     if value == "esef":
         return "esef"
+    if value == "sec":
+        return "sec"
     if value == "eodhd":
         return "eodhd"
-    raise argparse.ArgumentTypeError(f"onbekende bron {value!r}; verwacht esef of eodhd")
+    raise argparse.ArgumentTypeError(f"onbekende bron {value!r}; verwacht esef, sec of eodhd")
 
 
 def _date(value: str) -> date:
@@ -354,8 +307,8 @@ def _run(  # noqa: PLR0911 — één handler per CLI-opdracht
         return _run_aanbeveling(runtime, args.run_id)
     if args.command == "waarneming":
         return _run_observation(runtime, args)
-    if args.command in {"keuze", "snapshot"}:
-        return _run_choice(runtime, args)
+    if args.command == "snapshot":
+        return _run_snapshot(runtime, args)
     if args.command == "notities":
         return rebuild_notes(runtime)
     if args.command == "cijfers":
@@ -718,14 +671,12 @@ def _where(period: ReportingPeriod | None, on_date: date | None) -> str:
 
 def _confirmation_line(item: Confirmation, row: OverviewRow | None) -> str:
     line = f"{item.concept} {_where(item.period, item.on_date)}: {item.status}"
-    if item.reason is not None:
-        return f"{line} — {item.reason}"
     if item.status == "afgeleid" and item.value is not None:
         return f"{line} — {item.value}"  # de formule staat in de melding
     if item.status == "afgeleid":
         return f"{line} — 0, niet gemeld: volgt uit het jaar en de andere kwartalen"
-    if row is not None and row.automatic:
-        return f"{line} — {SOURCE_NAMES[item.values[0].source]} telt automatisch, zonder keuze"
+    if item.values:
+        return f"{line} — {SOURCE_NAMES[item.values[0].source]} telt"
     return line
 
 
@@ -735,30 +686,17 @@ def _check_line(check: FilingCheck) -> str:
 
 
 def _rule_lines(item: Confirmation, row: OverviewRow | None) -> list[str]:
-    """Bronregel per combinatie: informatief verschil, controles, blokkade en toepassing."""
+    """Bronregel per combinatie: melding, controles en toepassing."""
     lines = [] if item.notice is None else [f"  {item.notice}"]
     lines += [f"  {_check_line(check)}" for check in item.checks]
     return lines + ([] if row is None else _row_lines(row))
 
 
 def _row_lines(row: OverviewRow) -> list[str]:
-    """Blokkade, opgeheven blokkade en toepassing, zoals Evidence ze voor de regel afleidt."""
-    lines = [] if row.blocked is None else [f"  blokkade: {row.blocked}"]
-    if row.block_lifted is not None:
-        lines.append(f"  blokkade opgeheven door een documentwaarde: {row.block_lifted}")
+    """De toepassing, zoals Evidence haar voor de regel afleidt."""
     applied = "telt in een nieuw snapshot" if row.usable else "telt niet"
     attention = "" if row.attention is None else f"; aandacht nodig: {row.attention}"
-    return [*lines, f"  toepassing: {applied}{attention}"]
-
-
-def _current_choice_line(current: CurrentChoice) -> str:
-    chosen = current.choice
-    if current.expired:
-        return f"  keuze {chosen.id} vervallen"
-    return (
-        f"  gekozen: {chosen.source} {chosen.value} {chosen.currency or chosen.unit} — "
-        f"keuze {chosen.id}: {chosen.reason}"
-    )
+    return [f"  toepassing: {applied}{attention}"]
 
 
 def _confirmation_summary(runtime: Runtime, security_id: UUID, now: datetime) -> str:
@@ -786,9 +724,7 @@ def _confirmation_summary(runtime: Runtime, security_id: UUID, now: datetime) ->
         lines += [f"  {_source_line(value)}" for value in item.values]
         shown.add(key)
         lines += _rule_lines(item, rows.get(key))
-        if key in view.choices:
-            lines.append(_current_choice_line(view.choices[key]))
-    # Zonder bronwaarde: ontbrekend, ook als de bron van een keuze weg is (ingetrokken).
+    # Zonder bronwaarde: ontbrekend.
     for row_key, row in rows.items():
         if row_key not in shown:
             lines.append(f"{row.concept} {_where(row.period, row.on_date)}: {row.status}")
@@ -797,9 +733,6 @@ def _confirmation_summary(runtime: Runtime, security_id: UUID, now: datetime) ->
             lines += [f"  {_source_line(value.value)}" for value in row.values]
             if row.notice is not None:
                 lines.append(f"  {row.notice}")
-            current = None if row_key[1] is None else view.choices.get((row_key[0], row_key[1]))
-            if current is not None:
-                lines.append(_current_choice_line(current))
             lines += _row_lines(row)
     if result.uncoupled:
         lines.append(f"Niet gekoppeld ({len(result.uncoupled)}):")
@@ -894,52 +827,18 @@ def _on_date(item: Confirmation | OverviewRow | SnapshotValue) -> date:
     return item.on_date
 
 
-def _run_choice(runtime: Runtime, args: argparse.Namespace) -> int:
-    """`keuze` en `snapshot`: alleen lokaal; een fout geeft exit 1 met de reden."""
-    now = datetime.now(UTC)
+def _run_snapshot(runtime: Runtime, args: argparse.Namespace) -> int:
+    """`snapshot`: alleen lokaal; een fout geeft exit 1 met de reden."""
     try:
-        if args.command == "snapshot":
-            print(_snapshot_command(runtime, args, now))
-        elif args.action == "vastleggen":
-            choice = use_cases.record_choice(
-                runtime.securities,
-                runtime.evidence,
-                args.security_id,
-                ChoiceInput(args.begrip, args.periode, args.bron, args.reden, args.oorsprong),
-                now,
-            )
-            print(f"Vastgelegd: {_choice_line(choice)}")
-        else:
-            choice = use_cases.withdraw_choice(
-                runtime.securities, runtime.evidence, args.security_id, args.choice_id, args.reden
-            )
-            print(
-                f"Ingetrokken: {_choice_line(choice)}; ingetrokken op {choice.withdrawn_at}, "
-                f"reden: {choice.withdrawal_reason}"
-            )
+        print(_snapshot_command(runtime, args, datetime.now(UTC)))
     except (
         SecurityNotFoundError,
         MissingProviderIdentifierError,
-        InvalidChoiceError,
         InvalidSnapshotError,
     ) as error:
         print(error, file=sys.stderr)
         return 1
     return 0
-
-
-def _choice_line(choice: Choice) -> str:
-    """ID, begrip, periode, gekozen waarde met vindplaats en reden."""
-    span = (
-        f"{choice.period_start} t/m {choice.period_end}"
-        if choice.period_start is not None
-        else f"op {choice.period_end}"
-    )
-    return (
-        f"keuze {choice.id}: {choice.concept} {choice.period_kind} {choice.period_label} "
-        f"({span}) {choice.source} {choice.value} {choice.currency or choice.unit} — "
-        f"{_ORIGIN[choice.source]} {choice.origin}, {choice.source_path}, reden: {choice.reason}"
-    )
 
 
 def _snapshot_command(runtime: Runtime, args: argparse.Namespace, now: datetime) -> str:
@@ -984,7 +883,8 @@ def _snapshot_summary(snapshot: Snapshot) -> str:
 
 
 def _snapshot_value_line(value: SnapshotValue) -> str:
-    """Combinatie, waarde en herkomst: de keuze met reden, of alle bevestigende bronwaarden."""
+    """Combinatie, waarde en herkomst: alle dragende bronwaarden; bij een snapshot van vóór
+    besluit D2 ook de keuze met reden."""
     where = f"{value.period.kind} {value.period.label}" if value.period else f"op {_on_date(value)}"
     sources = "; ".join(
         f"{s.source} {s.value} ({_ORIGIN[s.source]} {s.origin}, {s.source_path})"

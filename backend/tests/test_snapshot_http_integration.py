@@ -76,9 +76,9 @@ def _same_company(url: str, first: UUID, second: UUID) -> None:
         engine.dispose()
 
 
-def _choose_document(client: TestClient, security_id: UUID) -> None:
-    """Een documentwaarde voor resultaat_voor_belasting 2025 met meer cijfers dan een
-    JavaScript-getal draagt, gekozen met reden."""
+def _correct_esef(client: TestClient, security_id: UUID) -> None:
+    """Een correctie op ESEF voor resultaat_voor_belasting 2025 met meer cijfers dan een
+    JavaScript-getal draagt; zij neemt de plaats van ESEF in (besluit D2)."""
     confirmation = f"/api/v1/securities/{security_id}"
     document_id = _upload(client, security_id)
     observed = client.post(
@@ -91,23 +91,6 @@ def _choose_document(client: TestClient, security_id: UUID) -> None:
         headers=_HEADERS,
     )  # fmt: skip
     assert observed.status_code == 201, observed.text
-    rows = client.get(f"{confirmation}/confirmation", headers=_HEADERS).json()["rows"]
-    row = next(
-        r
-        for r in rows
-        if r["concept"] == "resultaat_voor_belasting" and r["period_label"] == "2025"
-    )
-    value = next(v for v in row["values"] if v["source"] == "document")
-    chosen = client.post(
-        f"{confirmation}/choices",
-        json={
-            "concept": "resultaat_voor_belasting", "period": "2025", "source": "document",
-            "reason": "Proef", "origin": value["origin"], "source_path": value["source_path"],
-            "value": value["value"],
-        },
-        headers=_HEADERS,
-    )  # fmt: skip
-    assert chosen.status_code == 201, chosen.text
 
 
 def _value(body: dict[str, Any], concept: str, label: str) -> dict[str, Any]:
@@ -131,7 +114,7 @@ def test_maken_lijst_en_detail_vertalen_zonder_netwerk_en_tussen_effecten(
 
     first = client.post(base, json={"reference_date": "2026-03-31"}, headers=_HEADERS)
     again = client.post(base, json={"reference_date": "2026-03-31"}, headers=_HEADERS)
-    _choose_document(client, security_id)
+    _correct_esef(client, security_id)
     before = _count(test_database_url)
     future = (datetime.now(UTC).date() + timedelta(days=1)).isoformat()
     refused = client.post(base, json={"reference_date": future}, headers=_HEADERS)
@@ -157,15 +140,15 @@ def test_maken_lijst_en_detail_vertalen_zonder_netwerk_en_tussen_effecten(
         "bevestigd", False, "100",
     )  # fmt: skip
     assert [s["source"] for s in revenue["sources"]] == ["esef"]  # geen extra documenteis
-    chosen = _value(body, "resultaat_voor_belasting", "2025")
-    assert (chosen["origin"], chosen["choice_reason"], chosen["value"]) == (
-        "keuze",
-        "Proef",
+    corrected = _value(body, "resultaat_voor_belasting", "2025")
+    assert (corrected["origin"], corrected["choice_reason"], corrected["value"]) == (
+        "bevestigd",
+        None,
         _EXACT,
     )
-    assert chosen["document_confirmed"] is True
-    assert [(s["source"], s["value"]) for s in chosen["sources"]] == [("document", _EXACT)]
-    assert body["source_rule"]["version"] == "esef-leidend-7"
+    assert corrected["document_confirmed"] is True
+    assert [(s["source"], s["value"]) for s in corrected["sources"]] == [("document", _EXACT)]
+    assert body["source_rule"]["version"] == "bronvolgorde-d2"
     assert [c["outcome"] for c in body["source_rule"]["checks"]] == ["fout", "geslaagd"]
     # Effect B van dezelfde onderneming leest hetzelfde snapshot.
     assert via_other.status_code == 200, via_other.text

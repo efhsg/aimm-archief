@@ -10,7 +10,6 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from test_bevestiging_http_integration import _choice, _value
 from test_evidence_integration import FakeEodhd, _security
 from test_evidence_normalization import fundamentals_payload
 from test_import_http_integration import _SECRET, client
@@ -188,7 +187,8 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
         for row in confirmed["rows"]
         if row["concept"] == "voorraden" and row["period_label"] == "2024"
     )
-    assert [value["source"] for value in row_2024["values"]] == ["eodhd"]
+    # Besluit D2: SEC gaat voor EODHD, ook als EODHD het jaar al levert.
+    assert [value["source"] for value in row_2024["values"]] == ["sec", "eodhd"]
 
     after = snapshot()
     assert after["outcome"] == "volledig"
@@ -235,14 +235,14 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
         )
     eodhd.answers["fundamentals"] = (200, _fundamentals(cik="798354", inventory=50, currency="USD"))
     assert http.post(f"{base}/imports/eodhd/fundamentals").status_code == 200
-    (inventory,) = _rows(http.get(f"{base}/confirmation").json())["voorraden"]["values"]
-    assert (inventory["source"], Decimal(inventory["value"])) == ("eodhd", Decimal(50))
+    # Besluit D2: de 10-K telt; de nieuwe EODHD-waarde staat ernaast, met melding.
+    inventory = _rows(http.get(f"{base}/confirmation").json())["voorraden"]
+    assert [(v["source"], Decimal(v["value"])) for v in inventory["values"]] == [
+        ("sec", Decimal(0)),
+        ("eodhd", Decimal(50)),
+    ]
+    assert "EODHD wijkt af: 50" in (inventory["notice"] or "")
     assert after == http.get(f"{base}/snapshots/{after['id']}").json()
-
-    automatic = http.post(
-        f"{base}/choices", json=_choice(_value(rows["leasebetalingen"], "sec"), "leasebetalingen")
-    )
-    assert automatic.status_code == 422 and "de SEC-waarde telt automatisch" in automatic.text
 
     for amount, expected in ((345_000_000, "bevestigd"), (340_000_000, "conflict")):
         document = http.post(
@@ -274,24 +274,15 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
             )
             assert withdrawn.status_code == 200, withdrawn.text
 
-    sec = _value(lease, "sec")
-    assert sec["choosable"] and Decimal(sec["value"]) == Decimal(345_000_000)
-    assert Decimal(_value(lease, "document")["value"]) == Decimal(340_000_000)
-    choices = f"{base}/choices"
-    choice = _choice(sec, "leasebetalingen")
-    stale = http.post(choices, json=choice | {"value": "340000000"})
-    assert stale.status_code == 422 and "De SEC-waarde" in stale.text
-    chosen = http.post(choices, json=choice)
-    assert chosen.status_code == 201, chosen.text
-    stored = _rows(http.get(f"{base}/confirmation").json())["leasebetalingen"]
-    assert stored["current_choice"] == chosen.json()
-    assert stored["current_choice"]["source_path"] == sec["source_path"]
-    assert not stored["usable"]
+    # Besluit D2: SEC gaat voor het document; het verschil is een melding.
+    assert lease["values"][0]["source"] == "sec"
+    assert Decimal(lease["values"][0]["value"]) == Decimal(345_000_000)
+    assert "document wijkt af: 340000000" in (lease["notice"] or "")
+    assert lease["usable"]
 
 
-@pytest.mark.parametrize("with_choice", [False, True], ids=["sec", "eerdere-documentkeuze"])
-def test_sec_aandelenstand_draagt_balansdatum_tot_in_historische_koers(  # noqa: PLR0915 — één keten
-    dossier: tuple[Runtime, FakeEodhd], monkeypatch: pytest.MonkeyPatch, with_choice: bool
+def test_sec_aandelenstand_draagt_balansdatum_tot_in_historische_koers(
+    dossier: tuple[Runtime, FakeEodhd], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     runtime, eodhd = dossier
     http = client(runtime)
@@ -312,39 +303,6 @@ def test_sec_aandelenstand_draagt_balansdatum_tot_in_historische_koers(  # noqa:
         assert http.post(f"{base}/imports/eodhd/{dataset}").json()["last_success"]
 
     concept = "aandelen_uitstaand"
-    choice_id = None
-    if with_choice:
-        chosen_amount = Decimal(24_514_000_000)
-        for index, amount in enumerate((chosen_amount, Decimal(24_500_000_000)), start=1):
-            document = http.post(
-                f"{base}/documents",
-                params={"filename": f"balans-{index}.txt", "source_type": "jaarverslag"},
-                content=f"Aandelen uitstaand op 25 januari 2026: {amount}.".encode(),
-                headers={"Content-Type": "text/plain"},
-            )
-            assert document.status_code == 201, document.text
-            observation = http.post(
-                f"{base}/observations",
-                json={
-                    "concept": concept,
-                    "period": "2025",
-                    "value": str(amount),
-                    "document_id": document.json()["id"],
-                    "position": 1,
-                    "reason": "Aandelenstand uit jaarverslag",
-                },
-            )
-            assert observation.status_code == 201, observation.text
-        (row,) = [
-            row
-            for row in http.get(f"{base}/confirmation").json()["rows"]
-            if row["concept"] == concept
-        ]
-        assert row["on_date"] == key
-        value = next(v for v in row["values"] if Decimal(v["value"]) == chosen_amount)
-        choice = http.post(f"{base}/choices", json=_choice(value, concept))
-        assert choice.status_code == 201, choice.text
-        choice_id = choice.json()["id"]
 
     def fetch(_request: ProviderRequest) -> ProviderResponse:
         balance = {"end": end, "filed": "2026-02-25"}
@@ -359,11 +317,6 @@ def test_sec_aandelenstand_draagt_balansdatum_tot_in_historische_koers(  # noqa:
     confirmation = http.get(f"{base}/confirmation").json()
     (shares,) = [row for row in confirmation["rows"] if row["concept"] == concept]
     assert (shares["on_date"], shares["period_label"], shares["usable"]) == (end, "2025", True)
-    if with_choice:
-        assert (shares["current_choice"]["id"], shares["current_choice"]["expired"]) == (
-            choice_id,
-            False,
-        )
 
     response = http.post(f"{base}/snapshots", json={"reference_date": _DATE})
     assert response.status_code == 201, response.text
@@ -374,15 +327,11 @@ def test_sec_aandelenstand_draagt_balansdatum_tot_in_historische_koers(  # noqa:
     (stand,) = [
         v for v in snapshot.values if v.concept == concept and v.on_date != snapshot.reference_date
     ]
-    assert (stand.on_date, stand.sources[0].source) == (
-        date.fromisoformat(end),
-        "document" if with_choice else "sec",
-    )
-    assert stand.choice_id == (UUID(choice_id) if choice_id is not None else None)
+    assert (stand.on_date, stand.sources[0].source) == (date.fromisoformat(end), "sec")
     assert year["einde"] == end
     values, close = year["waarden"], year["koers"]
     assert isinstance(values, dict) and isinstance(close, dict)
-    assert values[concept] == Decimal(24_514_000_000 if with_choice else 24_304_000_000)
+    assert values[concept] == Decimal(24_304_000_000)
     assert values["netto_omzet"] == Decimal(1000)
     assert (close["handelsdatum"], close["slotkoers"]) == ("2026-01-23", Decimal("187.67"))
 

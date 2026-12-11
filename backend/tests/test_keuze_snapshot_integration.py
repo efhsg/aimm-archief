@@ -1,11 +1,9 @@
-"""Keuze en snapshot (F2.9) tegen PostgreSQL, met de EODHD-fixture en zonder netwerk.
+"""Snapshot volgens besluit D2 (bronvolgorde zonder keuzes) tegen PostgreSQL, met de
+EODHD-fixture en zonder netwerk.
 
-Risico's: een ongeldige keuze die toch wordt opgeslagen, een keuze die door een herimport
-verandert of daarna zonder zichtbaar conflict blijft staan, een conflict dat niet te kiezen
-is, een vervallen keuze die uit de bevestiging verdwijnt of meetelt, een vervangen keuze die
-meetelt, een keuze op een gecorrigeerde kalenderperiode die meetelt, een snapshot dat
-verandert of dubbel ontstaat, een leespad dat een leverancier aanroept, en wijzig- of
-wisrechten voor `aimm_app`.
+Risico's: een lager geplaatste bron die telt terwijl een hogere er is, een verschil zonder
+melding, een snapshot dat verandert of dubbel ontstaat, een leespad dat een leverancier
+aanroept, en wijzig- of wisrechten voor `aimm_app`.
 """
 
 import json
@@ -42,7 +40,7 @@ from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.catalog import CATALOG_VERSION
-from aimm.evidence.contracts import Choice, OverviewRow, Snapshot
+from aimm.evidence.contracts import OverviewRow, Snapshot
 
 pytestmark = pytest.mark.integration
 
@@ -106,10 +104,10 @@ def _setup(
 ) -> tuple[UUID, FakeEodhd, dict[str, UUID]]:
     """EODHD (alles 1000.00) en documentwaarden voor boekjaar 2025:
 
-    - netto_omzet: document 990 (conflict, meer dan 0,5%);
-    - operationele_kasstroom: document 10 en 11 (conflict, twee documentwaarden);
+    - netto_omzet: document 990 (verschil meer dan 0,5%; het document telt);
+    - operationele_kasstroom: document 10 en 11 (verschil binnen de documenten);
     - liquide_middelen: document 1000 (bevestigd);
-    - capex_totaal: alleen EODHD (leidend, telt zonder keuze; esef-leidend-2).
+    - capex_totaal: alleen EODHD (telt, met melding).
     """
     eodhd = FakeEodhd()
     security_id = _security(runtime, AHOLD, ("eodhd", "VRZN.AS"))
@@ -136,42 +134,6 @@ def _setup(
     )
 
 
-def _choose(  # noqa: PLR0913 — de keuzevelden blijven expliciet
-    runtime: Runtime,
-    capsys: pytest.CaptureFixture[str],
-    security_id: UUID,
-    *extra: str,
-    concept: str = "netto_omzet",
-    source: str = "document",
-    reason: str = "jaarverslag p. 3",
-) -> tuple[int, str, str]:
-    return _cli(
-        runtime, capsys, "keuze", "vastleggen", str(security_id), "--begrip", concept,
-        "--periode", "2025", "--bron", source, "--reden", reason, *extra,
-    )  # fmt: skip
-
-
-def _choices(runtime: Runtime, security_id: UUID) -> tuple[Choice, ...]:
-    company_id = use_cases.get_security(runtime.securities, security_id).company_id
-    with runtime.evidence() as evidence:
-        return evidence.choices(company_id)
-
-
-def _chosen(
-    runtime: Runtime,
-    capsys: pytest.CaptureFixture[str],
-    security_id: UUID,
-    *extra: str,
-    **fields: str,
-) -> UUID:
-    """`keuze vastleggen` met exit 0; het ID van de nieuwe keuze."""
-    before = {c.id for c in _choices(runtime, security_id)}
-    status, _, err = _choose(runtime, capsys, security_id, *extra, **fields)
-    assert status == 0, err
-    (new,) = {c.id for c in _choices(runtime, security_id)} - before
-    return new
-
-
 def _rows(runtime: Runtime, security_id: UUID) -> dict[tuple[str, object], OverviewRow]:
     """Het overzicht van de bevestiging per (begrip, periodelabel of datum)."""
     view = use_cases.confirmation(runtime.securities, runtime.evidence, security_id, _NOW)
@@ -185,20 +147,14 @@ def _snapshots(runtime: Runtime, security_id: UUID) -> tuple[Snapshot, ...]:
     return use_cases.snapshots(runtime.securities, runtime.evidence, security_id)
 
 
-def _counts(url: str) -> object:
-    """Keuzes, intrekkingen van keuzes en snapshots."""
-    return _scalar(
-        url,
-        "SELECT array[(SELECT count(*) FROM evidence.choices), "
-        "(SELECT count(*) FROM evidence.choice_withdrawals), "
-        "(SELECT count(*) FROM evidence.snapshots)]",
-    )
+def _count(url: str) -> object:
+    return _scalar(url, "SELECT count(*) FROM evidence.snapshots")
 
 
 _STAND = date(2025, 12, 28)
 
 
-def test_snapshot_neemt_keuzes_en_bevestigd_op_en_blijft_onveranderd_na_herimport(  # noqa: PLR0915 — één keten
+def test_snapshot_neemt_de_bronvolgorde_op_en_blijft_onveranderd_na_herimport(
     runtime: Runtime,
     client: TestClient,
     capsys: pytest.CaptureFixture[str],
@@ -216,101 +172,64 @@ def test_snapshot_neemt_keuzes_en_bevestigd_op_en_blijft_onveranderd_na_herimpor
     monkeypatch.setattr(socket, "create_connection", blocked)
     monkeypatch.setattr(urllib.request, "urlopen", blocked)
     effect = str(security_id)
-    choice_id = _chosen(runtime, capsys, security_id)
-
+    rows = _rows(runtime, security_id)
     make = ("snapshot", "maken", effect, "--peildatum", _PEILDATUM)
     first = _cli(runtime, capsys, *make)
     [first_snapshot] = _snapshots(runtime, security_id)
     same = _cli(runtime, capsys, *make)
     after_same = _snapshots(runtime, security_id)
-    _chosen(
-        runtime, capsys, security_id, concept="operationele_kasstroom", source="eodhd",
-        reason="leverancier",
-    )  # fmt: skip
-    second = _cli(runtime, capsys, *make)
     _import(runtime, eodhd, security_id, "1234.00")
-    flow = _rows(runtime, security_id)["operationele_kasstroom", "2025"]
-    third = _cli(runtime, capsys, *make)
+    second = _cli(runtime, capsys, *make)
     listed = _snapshots(runtime, security_id)
     future = _cli(runtime, capsys, "snapshot", "maken", effect, "--peildatum", "2999-01-01")
 
-    assert (first[0], same[0], second[0], third[0]) == (0, 0, 0, 0), (first[2], second[2])
+    assert (first[0], same[0], second[0]) == (0, 0, 0), (first[2], second[2])
     assert after_same == (first_snapshot,)  # dezelfde inhoud: het bestaande snapshot
     assert (first_snapshot.reference_date, first_snapshot.catalog_version) == (
         date.fromisoformat(_PEILDATUM),
         CATALOG_VERSION,
     )
-    assert first_snapshot.outcome == "onvolledig"
     values = {
         (v.concept, v.period.label if v.period is not None else v.on_date): v
         for v in first_snapshot.values
     }
-    # Elke EODHD-jaarwaarde telt (esef-leidend-2); niet het conflict zonder keuze en niet
-    # de documentwaarde als enige bron. Daarbij de afgeleide bruto schuld zonder leases.
-    assert len(values) == 24
+    assert {v.origin for v in values.values()} <= {"bevestigd", "afgeleid"}
     debt = values["bruto_schuld_zonder_leases", _STAND]
     assert (debt.value, debt.origin) == (Decimal("0.00"), "afgeleid")
+    # Document gaat voor EODHD; het verschil is een melding.
     revenue = values["netto_omzet", "2025"]
-    assert (revenue.value, revenue.origin, revenue.choice_id) == (Decimal(990), "keuze", choice_id)
+    assert revenue.value == Decimal(990)
     assert [(s.source, s.origin) for s in revenue.sources] == [
         ("document", str(observations["omzet"]))
     ]
+    omzet = rows["netto_omzet", "2025"]
+    assert "EODHD wijkt af: 1000.00 EUR" in (omzet.notice or "")
+    # Twee documentwaarden: één telt, de andere staat in de melding.
+    kas = values["operationele_kasstroom", "2025"]
+    assert kas.value in {Decimal(10), Decimal(11)}
+    assert "document wijkt af" in (rows["operationele_kasstroom", "2025"].notice or "")
     cash = values["liquide_middelen", _STAND]
     assert (cash.value, cash.origin) == (Decimal("1000.00"), "bevestigd")
     assert {s.source for s in cash.sources} == {"eodhd", "document"}
-    assert ("document", str(observations["liquide"])) in {
-        (s.source, s.origin) for s in cash.sources
-    }
     capex = values["capex_totaal", "2025"]
-    assert (capex.value, capex.origin) == (Decimal("1000.00"), "bevestigd")
+    assert capex.value == Decimal("1000.00")
     [capex_source] = capex.sources
     assert capex_source.source == "eodhd"
     assert capex_source.source_path.endswith(".capitalExpenditures")
-    assert not {"operationele_kasstroom", "resultaat_voor_belasting"} & {k[0] for k in values}
-    gaps = {
-        c.status
-        for c in first_snapshot.completeness.combinations
-        if c.concept == "netto_omzet" and c.period is None and c.on_date is None
-    }
-    assert gaps == {"ontbrekend"}  # de kalender mist boekjaren
-    first_id, second_snapshot, third_snapshot = listed[0].id, listed[1], listed[2]
-    assert [
-        c.status
-        for c in second_snapshot.completeness.combinations
-        if c.concept == "operationele_kasstroom"
-        and c.period is not None
-        and c.period.label == "2025"
-    ] == ["ongeldig"]  # gekozen EODHD-waarde zonder gelijke documentwaarde
-    # Herimport: de keuze blijft, de bevestiging toont het conflict naast de keuze.
-    assert flow.status == "conflict"
-    assert [v.value.observation.value for v in flow.values if v.value.source == "eodhd"] == [
-        Decimal("1234.00")
-    ]
-    assert flow.current is not None
-    assert (flow.current.choice.value, flow.current.expired) == (Decimal("1000.00"), False)
-    assert len({first_id, second_snapshot.id, third_snapshot.id}) == 3
-    kas = next(v for v in third_snapshot.values if v.concept == "operationele_kasstroom")
-    assert (kas.value, kas.origin) == (Decimal("1000.00"), "keuze")
-    assert (second_snapshot.values, second_snapshot.completeness) != (
-        third_snapshot.values,
-        third_snapshot.completeness,
-    )
+    assert "telt zonder document" in (rows["capex_totaal", "2025"].notice or "")
+    # Herimport: een nieuw snapshot, het eerste blijft onveranderd.
+    first_id, second_snapshot = listed[0].id, listed[1]
+    assert first_id != second_snapshot.id
     assert use_cases.snapshot(runtime.securities, runtime.evidence, security_id, first_id) == (
         first_snapshot
     )
-    old_value = _scalar(
-        test_database_url,
-        "SELECT count(*) FROM evidence.financial_observations WHERE concept = "
-        "'operationele_kasstroom' AND value = 1000.00",
-    )
-    assert old_value == 1
     assert future[0] == 1  # peildatum in de toekomst
-    assert _counts(test_database_url) == [2, 0, 3]
+    assert _count(test_database_url) == 2
     assert calls == []
     assert len(eodhd.urls) == 2  # alleen de twee expliciete imports
 
 
-def test_als_aimm_app_kiezen_en_snapshot_maken_nooit_wijzigen_of_wissen(
+def test_als_aimm_app_snapshot_maken_nooit_wijzigen_of_wissen(
     runtime: Runtime,
     client: TestClient,
     capsys: pytest.CaptureFixture[str],
@@ -321,12 +240,6 @@ def test_als_aimm_app_kiezen_en_snapshot_maken_nooit_wijzigen_of_wissen(
     url = _app_url(test_database_url)
     app = Runtime(Settings(database_url=url, documents_dir=tmp_path / "docs"))
     try:
-        choice = _choose(app, capsys, security_id)
-        (chosen,) = _choices(runtime, security_id)
-        withdrawn = _cli(
-            app, capsys, "keuze", "intrekken", str(security_id), str(chosen.id),
-            "--reden", "proef",
-        )  # fmt: skip
         made = _cli(app, capsys, "snapshot", "maken", str(security_id))
     finally:
         app.dispose()
@@ -347,6 +260,6 @@ def test_als_aimm_app_kiezen_en_snapshot_maken_nooit_wijzigen_of_wissen(
     finally:
         engine.dispose()
 
-    assert (choice[0], withdrawn[0], made[0]) == (0, 0, 0), (choice[2], withdrawn[2], made[2])
+    assert made[0] == 0, made[2]
     assert len(refused) == 2
-    assert _counts(test_database_url) == [1, 1, 1]
+    assert _count(test_database_url) == 1
