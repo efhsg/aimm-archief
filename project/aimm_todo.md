@@ -1,6 +1,6 @@
 # AIMM — Todo
 
-**Datum:** 11 december 2026
+**Datum:** 12 december 2026
 
 **Status:** MVP afgerond: fase 1, 2, 3 en 6 geaccepteerd (fase 6 op 25 november). Sinds 22 november
 is het MVP de centrale vraag voor één aandeel ([besluit](evaluaties/mvp-versnellen.md)); fase 4
@@ -8,8 +8,8 @@ en 5, Micron, forecastevaluatie, export en "Opschonen" staan in [Na de MVP](aimm
 
 **Volgende feature:** 01 · Eén route naar een analyse. De [featureprioriteiten](#featureprioriteiten) geven de volgorde na de MVP.
 
-**Stand op `main` (11 december):** aimm-dev draait op `f5396eef` (bugfix
-opening-werkkapitaal-volgt-ratio, `artifacts/release-20261211T194556Z.log`). Migratie 0050, catalogusversie 26,
+**Stand op `main` (12 december):** aimm-dev draait op `d249e44b` (bugfix
+ketenproef-stopt-op-modelcitaat, `artifacts/release-20261211T225614Z.log`). Migratie 0050, catalogusversie 26,
 normalisatieversie 7, rekenversie 23, contractversie 3.0. Modules: Securities, Evidence,
 Equity Intelligence, Backups en Analytics. Analyses en rapport staan in de CLI (`aimm analyse`) en in
 tabblad Analyse van het dossier; een nieuwe analyse stelt de aanbeveling op als achtergrondbeurt
@@ -43,7 +43,8 @@ Gerangschikt op belang voor de fundamentele analyse van één aandeel; het featu
 - [ ] **Kansstrook zonder KOPEN-omslag.** Wijst het omslaggewicht alleen naar VERKOPEN, dan zegt de kansstrook nu ‘omslag nog niet gerekend’; toon ‘geen omslag naar KOPEN · VERKOPEN bij +x pp <scenario>’ (proef run 456: +19,2 pp Negatief).
 - [x] **Openingswerkkapitaal volgt de ratio.** Bij elke kwartaalopening is het openingswerkkapitaal ratio × openingsomzet; ASML opent in de proef op −€496,6 mln in plaats van €6.730,4 mln. Vóór de fix droegen alle vier de kwartaalopeningen op aimm-dev een kasstroom van 0,4–3,5% van de beurswaarde in jaar 1; bestaande analyses blijven ongewijzigd. Run 471, live op 11 december (`f5396eef`). [Rapport](../.ai/bugfix/.archive/opening-werkkapitaal-volgt-ratio/report.md)
 - [ ] **Kwartaalopening zonder werkkapitaalposten.** Na ‘Openingswerkkapitaal volgt de ratio’: laat de eis van vijf posten, de terugval op de jaarbalans en de lezersvraag voor werkkapitaalposten vervallen; kas en schuld volstaan voor een kwartaalopening. Wijzigt welke snapshots op een kwartaal openen.
-- [ ] **Analysescherm: oordeel eerst.** De kop toont het advies naast de modelzone, wat de koper in jaar 5 moet betalen, de positielimiet en de kans onder de eis; ‘Dichtst bij omslag’ volgt de rangorde van Aannames; de herkomst staat leesbaar en één keer. Speclus 466, 11 december. [Spec](../.ai/features/.archive/analysescherm-oordeel-eerst/spec.md) · [Design](../.ai/features/.archive/analysescherm-oordeel-eerst/design.md)
+- [x] **Analysescherm: oordeel eerst.** De kop toont het advies naast de modelzone, wat de koper in jaar 5 moet betalen, de positielimiet en de kans onder de eis; ‘Dichtst bij omslag’ volgt de rangorde van Aannames; de herkomst staat leesbaar en één keer. Run 472, geaccepteerd en live op 11 december (`00374fa3`); de review gaf zes bevindingen, daarna één herstelcommit zonder tweede review. De proef keurde af omdat het proefscript op een modelcitaat stopte, niet op het scherm. [Verslag](../.ai/features/.archive/analysescherm-oordeel-eerst/implementation/report.md) · [Spec](../.ai/features/.archive/analysescherm-oordeel-eerst/spec.md) · [Design](../.ai/features/.archive/analysescherm-oordeel-eerst/design.md)
+- [x] **Ketenproef stopt op modelcitaat.** Een live-proef keurt alleen af op uitkomsten die vastliggen; een ontbrekend tekstcitaat uit een modelbeurt wordt een melding in het log. Run 474, proef AKKOORD, live op 11 december (`d249e44b`). [Rapport](../.ai/bugfix/.archive/ketenproef-stopt-op-modelcitaat/report.md)
 - [x] **Eerste analyse wisselvallig.** De vormcontrole meldt nu alle vormfouten in één keer (run 454, 1544f3f3). [Spec](../.ai/features/.archive/eerste-analyse-alle-weigeringen/spec.md)
 - [ ] **EV/EBITDA-verkoop zonder minderheidsbelangen.** Alleen bij een aandeel zonder ESEF of SEC: EODHD zet `minorityInterest` structureel op nul en laat de NCI-velden leeg. De normale import haalt ESEF/SEC zelf op; run 454 faalde omdat het proefscript geen jaarverslag importeerde. Oplossing: het feit ‘EV/EBITDA niet beschikbaar’ in de invoer en een weigering die scenario’s en open verkoopvormen noemt. Afdwingen via een JSON-schema pas als dit terugkomt.
 - [ ] **04 · Bronvolgorde zonder keuzes.** Elk aandeel zonder keuzestap tot de analyse. Besluit D2 (Erwin, 11 december 2026): ESEF > SEC > document > EODHD, elk verschil als melding; de guidance-regel van run 462 vervalt. Specreview 293 volgt. [Spec](../.ai/features/.archive/04-bronvolgorde-zonder-keuzes/spec.md)
