@@ -1,17 +1,17 @@
 # Openingswerkkapitaal volgt de ratio
 
 **Status:** open
-**Methode met bron:** De mutatie in operationeel werkkapitaal is een investering; stand en verhouding tot de omzet
-gebruiken dezelfde posten op hetzelfde balansmoment, zodat de mutatie alleen de omzetgroei volgt (McKinsey
-*Valuation*, Koller e.a., H. 9; Aswath Damodaran, *Investment Valuation*, H. 10).
-**Doel:** Een analyse rekent in jaar 1 geen kasstroom die alleen ontstaat doordat het openingswerkkapitaal en de
-werkkapitaalratio verschillende posten of balansmomenten gebruiken. Dat geldt voor elk aandeel met kortlopende
-contractverplichtingen boven de schulden aan leveranciers en een kwartaalopening.
+**Methode met bron:** De investering in werkkapitaal is de werkkapitaalratio maal de omzetverandering: stand en
+verhouding gebruiken dezelfde posten op hetzelfde balansmoment, zodat de mutatie alleen de omzetgroei volgt (Aswath
+Damodaran, *Investment Valuation*, H. 10; McKinsey *Valuation*, Koller e.a., H. 9).
+**Doel:** Geen analyse rekent in jaar 1 een kasstroom die alleen ontstaat doordat het openingswerkkapitaal op het
+kwartaal staat en de werkkapitaalratio op het boekjaareinde. Dat geldt voor elk aandeel met een kwartaalopening.
 **Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes), [codestandaard](../../../.claude/rules/coding-standards.md)
 en [testing.md](../../../.claude/rules/testing.md); het bestaande mechanisme hergebruiken (`werkkapitaalratio * opening.omzet`
-in `analytics/basislijn.py`); geen UI-wijziging.
+in `analytics/basislijn.py`); eerst wat weg kan; geen UI-wijziging.
 **Vastgelegd:** 11 december 2026, uit de beoordeling van het analysescherm van ASML (analyse nr. 1, `2be2fcae`,
-snapshot 11 december 2026, rekenversie 22).
+snapshot 11 december 2026, rekenversie 22). Dezelfde dag verbreed van één uitzondering naar elke kwartaalopening
+(besluit Erwin).
 
 ## Symptoom
 
@@ -26,46 +26,50 @@ de beurswaarde). De runinvoer verklaart het verschil:
 
 De projectie zet het werkkapitaal in jaar 1 op ratio × omzet (`analytics/projection.py:62-63`): −1,258% × €44,2 mrd
 = −€0,56 mrd. Tegen de opening van €6,73 mrd is dat een kasinstroom van ongeveer €7,3 mrd in één jaar, zonder
-bedrijfseconomische oorzaak. Bescheiden tegenvaller, Basis en Positief dragen die sprong alle drie.
+bedrijfseconomische oorzaak. Bij ASML is de sprong gemeten; bij andere aandelen volgt hij uit de code.
 
 ## Oorzaak
 
-`_vul_opening_in` (`analytics/_run_input.py:501-507`) laat bij een kwartaalopening met extra aftrek het werkkapitaal
-de basislijn volgen, behalve als de schulden aan leveranciers uit de jaarbalans komen. Dan telt het de activa van het
-kwartaal op en trekt de contractpost van het boekjaareinde af. Die uitzondering komt uit
-[werkkapitaalpost uit de jaarbalans](../../features/.archive/werkkapitaalpost-uit-jaarbalans/spec.md), resultaat 1.
-De ratio blijft volledig op het boekjaareinde staan, dus stand en ratio lopen negen maanden en één definitie uiteen.
+De werkkapitaalratio rekent altijd met de balans van het laatste boekjaareinde (`analytics/basislijn.py:351-354`). Het
+openingswerkkapitaal is bij een kwartaalopening de stand van dat kwartaal (`basislijn.py:400-402`,
+`analytics/_run_input.py:497-546`). Stand en ratio lopen daardoor tot negen maanden uiteen: seizoen, groei binnen het
+jaar en een post uit een andere bron worden in jaar 1 een kasstroom. Alleen de kwartaalopening met extra aftrek voor
+contractverplichtingen volgt de ratio al, en daarop bestaat weer een uitzondering voor schulden aan leveranciers uit de
+jaarbalans (`_run_input.py:501-507`). Die uitzondering gaf ASML de sprong.
 
 ## Gewenst gedrag
 
-1. **Opening volgt de basislijn.** Bij een kwartaalopening met extra aftrek voor contractverplichtingen is
-   `opening.werkkapitaal` altijd `werkkapitaalratio * opening.omzet`, met het voorbehoud "contractverplichtingen alleen
-   per boekjaar". Dat geldt ook als de schulden aan leveranciers uit de jaarbalans komen. Een eigen waarde van de
-   agent wint zoals nu. *Erwin ziet bij ASML onder Openingswaarden een werkkapitaal van ongeveer −€0,50 mrd en een
-   kasrendement jaar 1 zonder de eenmalige vrijval.*
+1. **Eén regel voor elke kwartaalopening.** `opening.werkkapitaal` is bij een kwartaalopening altijd
+   `werkkapitaalratio * opening.omzet`, met of zonder contractpost en ongeacht waar de werkkapitaalposten vandaan
+   komen. De herkomst noemt die regel en het boekjaareinde van de ratio; met extra aftrek blijft het voorbehoud
+   "contractverplichtingen alleen per boekjaar". De takken voor de kwartaalstand en voor de jaarposten vervallen. Een
+   opening op het boekjaareinde en een eigen waarde van de agent blijven zoals nu. Een echte kwartaalstand die van de
+   ratio afwijkt telt niet meer mee; dat is de prijs van één definitie. *Erwin ziet bij ASML onder Openingswaarden
+   een werkkapitaal van ongeveer −€0,50 mrd en een kasrendement jaar 1 zonder de eenmalige vrijval.*
 2. **Rekenversie.** Verhoog `CALCULATION_VERSION` één stap.
 
 ## Acceptatie
 
 - `sh scripts/verify-kwartaalopening-uit-kwartaalbericht-live.sh --acceptatie` opent ASML op 30 september 2026 en logt
   de eerste analyse; `opening.werkkapitaal` is daar `werkkapitaalratio * opening.omzet` uit dezelfde runinvoer
-  (tolerantie 0,5%). Verwacht het script nog de contractregel met jaarposten, pas het dan aan.
-- `backend/tests/test_werkkapitaal_jaarbalans.py` en `backend/tests/test_basislijn.py`, per regel één normaal en één
-  faalgeval, door bestaande tests aan te passen: een kwartaalopening met schulden aan leveranciers uit de jaarbalans
-  en een contractpost boven die schulden geeft `werkkapitaalratio * opening.omzet` met het voorbehoud; dezelfde
-  opening zonder contractpost houdt de bestaande regel met de jaarpost in de herkomst.
-- Bij vlakke omzet is de werkkapitaalmutatie in jaar 1 nul, ook met schulden aan leveranciers uit de jaarbalans.
+  (tolerantie 0,5%). Verwacht het script nog een stand uit de posten, pas het dan aan.
+- `backend/tests/test_basislijn.py` en `backend/tests/test_werkkapitaal_jaarbalans.py`, door bestaande tests aan te
+  passen, per regel één normaal en één faalgeval: een kwartaalopening geeft `werkkapitaalratio * opening.omzet` met
+  en zonder contractpost, ook met schulden aan leveranciers uit de jaarbalans; een opening op het boekjaareinde houdt
+  de stand uit de posten. Een test die alleen een vervallen tak dekt, gaat weg.
+- Bij vlakke omzet is de werkkapitaalmutatie in jaar 1 nul bij elke kwartaalopening.
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
 
 ## Beschermde invarianten
 
 - Bestaande snapshots en analyses veranderen niet; alleen een nieuwe analyse rekent met de nieuwe opening.
-- Een opening zonder extra aftrek, en een opening op het boekjaareinde, houden exact hun werkkapitaal en herkomst.
-- Het snapshot opent bij ASML op het kwartaal, met kas en schuld van dat kwartaal.
+- Een opening op het boekjaareinde houdt exact haar werkkapitaal en herkomst.
+- Het snapshot opent op het kwartaal zoals nu, met kas en schuld van dat kwartaal.
 
 ## Buiten deze opdracht
 
-- Een opening zonder contractpost waarin één werkkapitaalpost uit de jaarbalans komt: daar blijft het verschil in
-  balansmoment bestaan, zoals de eerdere opdracht koos.
+- Opruimen wat de stand niet meer nodig heeft: de terugval van een werkkapitaalpost op de jaarbalans, de vraag aan de
+  lezer om die post in het kwartaalbericht en de eis van vijf posten voor een kwartaalopening. Dat wijzigt welke
+  snapshots op een kwartaal openen en is een eigen opdracht.
 - Een eigen werkkapitaalratio van de agent in een scenario (Negatief rekent hier met 5–8%).
-- Contractverplichtingen per kwartaal uit het kwartaalbericht.
+- Een ratio per kwartaal, of contractverplichtingen uit het kwartaalbericht.
