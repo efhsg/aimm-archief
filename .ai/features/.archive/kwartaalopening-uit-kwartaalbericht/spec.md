@@ -3,9 +3,9 @@
 **Doel** — Een analyse opent op het laatste afgesloten kwartaal. Openingsposten uit het kwartaalbericht in het dossier
 vullen de EODHD-balans aan, met citaat. Zo sluiten opening, aandelen, koers en TTM-omzet in tijd op elkaar aan.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
-Verzamelen vóór het snapshot ([documentketen](../../../ARCHITECTURE.md#documentketen)); de bestaande cijferrun met haar
-extra vraag ([automatisch nalezen](../.archive/automatisch-nalezen/spec.md)) en het bestaande kwartaallabel dat een
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en [testing.md](../../../../.claude/rules/testing.md).
+Verzamelen vóór het snapshot ([documentketen](../../../../ARCHITECTURE.md#documentketen)); de bestaande cijferrun met haar
+extra vraag ([automatisch nalezen](../automatisch-nalezen/spec.md)) en het bestaande kwartaallabel dat een
 document al mag dragen voor TTM-stromen (`record_observation`, `evidence/api.py:2652`).
 
 **Aanleiding.** ASML, analyse 11 december 2026: de opening valt op 31 december 2025, de aandelen op 30 september 2026
