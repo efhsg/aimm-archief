@@ -92,3 +92,17 @@ ASML-analyse, ook als een tekstbegrip geen citaat krijgt. Het log noemt dan `MEL
   run 472 (citaten voor guidance en kapitaalbeleid, geen voor hoofdrisicos) logt `MELDING ontbreekt` voor hoofdrisicos,
   gaat door met `met: guidance kapitaalbeleid zonder: hoofdrisicos`, en de oude `expect_regex` stopt op dezelfde
   uitvoer met exit 1. De live-proef zelf is niet gedraaid.
+
+### Herstelronde (R1-F1 en verify-backup)
+
+- **R1-F1.** `report_regex` gaf bij een ontbrekend patroon status 1; onder `set -eu` (zoals in
+  `scripts/verify-ahold-keten-live.sh`) stopte de proef daardoor toch. De helper geeft nu altijd status 0. De ketenproef
+  bepaalt met `grep -qE` op hetzelfde patroon of het begrip een citaat had. Bewijs: een losse proef onder `sh -eu`
+  met `report_regex` op een lege uitvoer logt `MELDING ontbreekt` en bereikt de volgende regel (exit 0).
+- **verify-backup (rood, staat los van deze bug).** De controle roept `report_regex` niet aan; deze bugfix verandert
+  haar pad niet. Ze faalt ook op `main`, om een reden die van de datum afhangt. `aimm snapshot maken` neemt vandaag als
+  peildatum, maar de slotkoersen van `scripts/eodhd-fake.mjs` eindigen op 2026-10-30. Na 7 dagen heeft het snapshot
+  daardoor geen slotkoers op de peildatum. Met `--peildatum 2026-10-30` faalt stap 12 meteen op het volgende punt:
+  `slotkoers: Wisselkoers ontbreekt` (`p0_weigering`, valuta van het snapshot). De nepleverancier levert geen
+  wisselkoers of rekenvaluta. Die deelwijziging heb ik teruggedraaid. Een groen verify-backup vraagt proefdata met een
+  vaste peildatum en een omrekening in het snapshot. Dat is een eigen bugfix buiten dit rapport.
