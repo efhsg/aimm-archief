@@ -133,11 +133,13 @@ def test_een_geldige_bron_in_de_rekenvaluta_telt_boven_esef_in_een_andere_valuta
     assert (omzet.value, omzet.currency) == (Decimal(110), "USD")
     assert [s.source for s in omzet.sources] == ["eodhd"]
     assert volledigheid["netto_omzet", "2024"].status == "beschikbaar"
-    # Alleen een EUR-bron: niets valt terug, de volledigheid meldt de valuta.
+    # Alleen een EUR-bron: niets valt terug; de volledigheid meldt bron, waarde en valuta.
     eur = [value("netto_omzet", "100")]
     assert rows(eur, currency="USD")["netto_omzet", "2024"].attention is None
     _, alleen_eur = snapshot_uit_bronnen(eur, currency="USD")
-    assert alleen_eur["netto_omzet", "2024"].reasons == ("valuta EUR, rekenvaluta USD",)
+    assert alleen_eur["netto_omzet", "2024"].reasons == (
+        "ESEF 100 EUR: valuta EUR, rekenvaluta USD",
+    )
 
 
 def test_ongelijke_valuta_of_ontbrekend_bewijs_geeft_rekenvaluta_onbekend() -> None:

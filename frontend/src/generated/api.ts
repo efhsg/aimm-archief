@@ -4096,7 +4096,7 @@ export interface components {
          *     als bronnen het jaaranker en de aanwezige EODHD-kwartalen, of bij
          *     `bruto_schuld_zonder_leases` het verschil `bruto_schuld_totaal` min `leaseverplichtingen`
          *     met hun EODHD-waarden als bronnen. `document_confirmed` zegt of een documentwaarde de
-         *     waarde draagt.
+         *     waarde draagt; `notice` is de melding van besluit D2 (elk verschil met bronnen en waarden).
          */
         SnapshotValueResponse: {
             /** Concept */
@@ -4126,6 +4126,8 @@ export interface components {
             choice_id: string | null;
             /** Choice Reason */
             choice_reason: string | null;
+            /** Notice */
+            notice?: string | null;
         };
         /**
          * SourceRule

@@ -1450,7 +1450,8 @@ class Confirmation:
     bronwaarden waaruit die nul volgt: het jaaranker en de aanwezige EODHD-kwartalen. Bij een
     afgeleide bruto schuld zonder leases (bruto-schuld-grote-jaarverslagen) is `value` het
     verschil en zijn `derived` de getelde bronwaarden van `bruto_schuld_totaal` en
-    `leaseverplichtingen`; `notice` noemt beide en de formule.
+    `leaseverplichtingen`; `notice` noemt beide en de formule. Zonder geldige bronwaarde noemt
+    `invalid` waarom en telt niets (besluit D2).
     """
 
     concept: str
@@ -1465,6 +1466,8 @@ class Confirmation:
     value: Decimal | None = None
     # De valuta van een afgeleide waarde: de rekenvaluta waarin haar bronnen tellen.
     currency: str | None = None
+    # Waarom niets telt: geen bronwaarde is geldig (per bronwaarde de reden); None telt.
+    invalid: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1753,7 +1756,8 @@ class SnapshotValue:
     Bij `bevestigd` staan alle bronwaarden in `sources`; bij `afgeleid` (esef-leidend-4) een
     nul met als bronnen het jaaranker en de aanwezige EODHD-kwartalen. `keuze` met keuze-ID
     en reden staat alleen in een snapshot van vóór besluit D2; dat blijft zo leesbaar.
-    `document_confirmed` zegt of een documentwaarde de waarde draagt.
+    `document_confirmed` zegt of een documentwaarde de waarde draagt. `notice` is de melding
+    uit de bevestiging (besluit D2): elk verschil met bronnen en waarden.
     """
 
     concept: str
@@ -1767,6 +1771,7 @@ class SnapshotValue:
     document_confirmed: bool
     choice_id: UUID | None = None
     choice_reason: str | None = None
+    notice: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

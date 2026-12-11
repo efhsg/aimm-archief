@@ -587,6 +587,7 @@ def _value_json(value: SnapshotValue) -> dict[str, object]:
         "document_confirmed": value.document_confirmed,
         "choice_id": None if value.choice_id is None else str(value.choice_id),
         "choice_reason": value.choice_reason,
+        **({"notice": value.notice} if value.notice is not None else {}),
     }
 
 
@@ -759,6 +760,7 @@ def _snapshot_value_from(value: Any) -> SnapshotValue:
         document_confirmed=bool(value["document_confirmed"]),
         choice_id=None if value["choice_id"] is None else UUID(value["choice_id"]),
         choice_reason=value["choice_reason"],
+        notice=value.get("notice"),
     )
 
 

@@ -201,7 +201,7 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
         for row in after["completeness"]
         if (row["period"] or {}).get("label") == "2024"
         and row["status"] == "ongeldig"
-        and "leveranciersnul zonder bevestiging" in row["reasons"]
+        and any("leveranciersnul zonder bevestiging" in reason for reason in row["reasons"])
     } >= rente
     assert not any(
         row["concept"] in rente and (row["period"] or {}).get("label") == "2024"
@@ -281,9 +281,13 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
     assert lease["usable"]
 
 
+@pytest.mark.parametrize("eodhd_jaarstand", [False, True], ids=["zonder-eodhd", "met-eodhd"])
 def test_sec_aandelenstand_draagt_balansdatum_tot_in_historische_koers(
-    dossier: tuple[Runtime, FakeEodhd], monkeypatch: pytest.MonkeyPatch
+    dossier: tuple[Runtime, FakeEodhd], monkeypatch: pytest.MonkeyPatch, eodhd_jaarstand: bool
 ) -> None:
+    """Zonder EODHD-jaarstand bepaalt de SEC-stand de balansdatum; met een afwijkende
+    EODHD-jaarstand telt SEC toch (besluit D2: SEC vóór EODHD), met het verschil als melding
+    in het snapshot."""
     runtime, eodhd = dossier
     http = client(runtime)
     security_id = _security(runtime)
@@ -292,7 +296,8 @@ def test_sec_aandelenstand_draagt_balansdatum_tot_in_historische_koers(
     payload = fundamentals_payload([key], ["2025-12-31"])
     payload["General"]["CIK"] = "1045810"
     payload["Financials"]["Balance_Sheet"]["yearly"][key]["totalAssets"] = 100_000
-    payload["outstandingShares"]["annual"] = {}
+    if not eodhd_jaarstand:
+        payload["outstandingShares"]["annual"] = {}
     eodhd.answers["fundamentals"] = (200, json.dumps(payload).encode())
     eodhd.answers["eod"] = (
         200,
@@ -316,7 +321,8 @@ def test_sec_aandelenstand_draagt_balansdatum_tot_in_historische_koers(
     assert http.post(f"{base}/imports/sec").json()["status"]["last_success"]
     confirmation = http.get(f"{base}/confirmation").json()
     (shares,) = [row for row in confirmation["rows"] if row["concept"] == concept]
-    assert (shares["on_date"], shares["period_label"], shares["usable"]) == (end, "2025", True)
+    if not eodhd_jaarstand:
+        assert (shares["on_date"], shares["period_label"], shares["usable"]) == (end, "2025", True)
 
     response = http.post(f"{base}/snapshots", json={"reference_date": _DATE})
     assert response.status_code == 201, response.text
@@ -327,6 +333,10 @@ def test_sec_aandelenstand_draagt_balansdatum_tot_in_historische_koers(
     (stand,) = [
         v for v in snapshot.values if v.concept == concept and v.on_date != snapshot.reference_date
     ]
+    if eodhd_jaarstand:
+        assert (stand.value, stand.sources[0].source) == (Decimal(24_304_000_000), "sec")
+        assert "EODHD wijkt af: 881000000" in (stand.notice or "")
+        return
     assert (stand.on_date, stand.sources[0].source) == (date.fromisoformat(end), "sec")
     assert year["einde"] == end
     values, close = year["waarden"], year["koers"]

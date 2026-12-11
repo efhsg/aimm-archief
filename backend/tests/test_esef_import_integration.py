@@ -243,6 +243,13 @@ def _oudere_asml_levering(
         "CurrentContractLiabilities", "16006300000", "2025-12-29T00:00:00"
     )
     body["facts"]["contract"]["dimensions"]["entity"] = f"scheme:{LEI}"
+    # Balanstotaal en jaarresultaat geven de rekenvaluta EUR: zonder telt geen bedrag (D2).
+    for name, concept, value, period in (
+        ("balans", "Assets", "48000000000", "2025-12-29T00:00:00"),
+        ("resultaat", "ProfitLoss", "9600000000", "2024-12-30T00:00:00/2025-12-29T00:00:00"),
+    ):
+        body["facts"][name] = fact(concept, value, period)
+        body["facts"][name]["dimensions"]["entity"] = f"scheme:{LEI}"
     fake = FakeRegister()
     fake.add(register_filing("25", "2025-12-28"), json.dumps(body).encode())
     ids = _security(runtime)

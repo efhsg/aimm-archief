@@ -201,7 +201,8 @@ if modus == "snapshot":
     for v in snapshot["values"]:
         if v["unit"] == "tekst":
             for s in v["sources"]:
-                print("TEKST", v["concept"], s["source_path"], "· CITAAT",
+                print("TEKST", v["concept"], "document", s.get("document_id") or "-",
+                      s["source_path"], "· CITAAT",
                       " ".join((s.get("quote") or "").split())[:200], flush=True)
         if v["concept"] == "slotkoers":
             print("SLOTKOERS", v["sources"][0]["on_date"], v["value"], v["currency"], flush=True)
@@ -304,6 +305,8 @@ must dc run --rm -T api aimm import esef "$security_id"
 begin "ESEF-jaarverslag 2025 via de URL-route als jaarverslag lezen (tekstbegrippen)"
 must proef lees "$security_id" "$jaarverslag" jaarverslag
 expect_regex '^RUN [0-9a-f-]{36} gereed '
+jaarverslag_id=$(sed -n 's/^DOCUMENT \([0-9a-f-]\{36\}\)$/\1/p' "$out" | head -n 1)
+[ -n "$jaarverslag_id" ] || fail "geen document-ID van het jaarverslag 2025"
 for begrip in guidance kapitaalbeleid hoofdrisicos; do
     expect "TEKSTVRAAG $begrip"
     expect_regex "^BEVESTIGING-TEKST $begrip leidend citaten [1-9][0-9]* positie [0-9]+ · CITAAT .+"
@@ -390,8 +393,10 @@ expect_regex '^SLOTKOERS (2026-(1[0-2])-[0-9]{2}|202[7-9]-[0-9]{2}-[0-9]{2}) [0-
 # (documentketen 4a); guidance uit het jaarverslag telt ook naast het nieuwere kwartaalbericht
 # zonder vooruitblik (besluit D2).
 for begrip in guidance kapitaalbeleid hoofdrisicos; do
-    expect_regex "^TEKST $begrip .+ · CITAAT .+"
+    expect_regex "^TEKST $begrip document [0-9a-f-]{36} .+ · CITAAT .+"
 done
+# Guidance telt met een citaat uit het jaarverslag 2025, niet uit het kwartaalbericht.
+expect_regex "^TEKST guidance document $jaarverslag_id .+ · CITAAT .+"
 expect_regex '^GUIDANCE beschikbaar -$'
 # Belastinglast en afschrijvingen 2025 met de bron die telt en de melding (alleen gelogd).
 for begrip in belastinglast afschrijvingen_amortisatie; do

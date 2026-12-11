@@ -102,6 +102,7 @@ from aimm.evidence.completeness import (
     eodhd_period_links,
     eodhd_value_links,
     in_calculation_currency,
+    invalid_rulings,
     is_stock,
     is_text,
     open_requirements,
@@ -1657,18 +1658,20 @@ def _check_observation(observation: ObservationInput) -> _CheckedValue:  # noqa:
     return _CheckedValue(concept.key, unit, value, currency, reason)
 
 
-def _disputed(
+def _disputed(  # noqa: PLR0913, PLR0917 — de bevestigingsinvoer plus de betwiste combinatie
     calendar: tuple[FiscalPeriod, ...],
     values: Iterable[SourceValue],
     concept: str,
     period: FiscalPeriod,
     source: DisputableSource,
+    filing_ends: Mapping[str, date],
 ) -> DisputedValue:
-    """De waarde van `source` voor dit begrip en deze periode of datum in de bevestiging."""
+    """De waarde van `source` voor dit begrip en deze periode of datum die in de bevestiging
+    telt (besluit D2): bij meer waarden van die bron de filing over de laatste verslagperiode."""
     target = period.end if is_stock(concept) else period.period
     found = [
         value
-        for item in confirm(calendar, values).confirmations
+        for item in confirm(calendar, values, filing_ends=filing_ends).confirmations
         if item.concept == concept and (item.on_date or item.period) == target
         for value in item.values
         if value.source == source
@@ -1677,12 +1680,6 @@ def _disputed(
     if not found:
         raise InvalidObservationError(
             f"Geen {source}-waarde voor {where} in de bevestiging; er is niets te corrigeren"
-        )
-    if len({value.observation.value for value in found}) > 1:
-        shown = ", ".join(str(value.observation.value) for value in found)
-        raise InvalidObservationError(
-            f"Meer dan één verschillende {source}-waarde voor {where} ({shown}); "
-            "kies eerst welke je corrigeert"
         )
     first = found[0]
     return DisputedValue(
@@ -2557,7 +2554,7 @@ class Evidence:
         checked = _check_observation(observation)
         if checked.concept in MARKET_KEYS:
             return self._record_market(company_id, security_id, observation, checked, now, listings)
-        _, _, calendar, values = self._fiscal_inputs(
+        esef, _, calendar, values = self._fiscal_inputs(
             listings if listings is not None else self._listings_for(security_id),
             with_values=observation.corrects is not None,
         )
@@ -2605,6 +2602,7 @@ class Evidence:
                 checked.concept,
                 period,
                 observation.corrects,
+                {} if esef is None else _filing_ends(esef),
             )
         )
         return self._store.add_observation(
@@ -3070,6 +3068,7 @@ class Evidence:
             filing_ends,
             currency=calculation.currency,
             reference_date=day,
+            document_ends=self._report_ends(manual),
         )
         confirmation = with_notices(
             confirmation, self._sec_debt_notices(listings, calendar, eodhd_years)
@@ -3086,6 +3085,17 @@ class Evidence:
             esef_contracts,
             self._model_scope_reason(listings),
         )
+
+    def _report_ends(self, manual: Iterable[ManualObservation]) -> dict[UUID, date]:
+        """Per document het laatste periode-einde waarvoor een zoekrun het vond
+        (`document_periods`): de verslagperiode, ook als alleen een vergelijkend cijfer over
+        een eerder jaar is vastgelegd (besluit D2)."""
+        return {
+            document_id: max(p.end for p in periods)
+            for security_id in {o.document_security_id for o in manual}
+            for document_id, periods in self.document_periods(security_id).items()
+            if periods
+        }
 
     def _annual_only(self, manual: tuple[ManualObservation, ...]) -> tuple[ManualObservation, ...]:
         """Zonder de actieve citaten van `ANNUAL_REPORT_ONLY` uit een document dat nu geen
@@ -3344,15 +3354,20 @@ class Evidence:
         for year in calendar:
             end = links.get(year.period)
             currency = None if end is None else eodhd_years[end]
-            # Selecteer de SEC-posten op de oorspronkelijke EODHD-sleutel; ESEF gaat voor.
+            # Selecteer de SEC-posten op de oorspronkelijke EODHD-sleutel; ESEF gaat voor. Een
+            # SEC-aandelenstand telt ook naast een EODHD-jaarstand (besluit D2: SEC vóór EODHD);
+            # alleen zonder EODHD-jaarstand bepaalt haar datum het einde van het boekjaar.
             facts = [
                 fact
                 for fact in sec_financials(filings, year, end, currency)
-                if (fact.concept != "aandelen_uitstaand" or year.period not in years_with_shares)
-                and (fact.period_start, fact.provider_key, fact.concept) not in esef
+                if (fact.period_start, fact.provider_key, fact.concept) not in esef
             ]
             balance_date = next(
-                (fact.provider_key for fact in facts if fact.concept == "aandelen_uitstaand"),
+                (
+                    fact.provider_key
+                    for fact in facts
+                    if fact.concept == "aandelen_uitstaand" and year.period not in years_with_shares
+                ),
                 year.end,
             )
             if snapshot_splits is not None:
@@ -3492,6 +3507,7 @@ class Evidence:
             if end < reference_date
         )
         missing += self._contract_rulings(state, fundamentals)
+        missing += invalid_rulings(confirmations)
         completeness = check_completeness(
             CompletenessInput(
                 company_id,

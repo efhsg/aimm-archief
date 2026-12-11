@@ -1204,7 +1204,7 @@ function parseSnapshotValue(value: unknown): SnapshotValueInfo {
     value: text(item.value), unit: pick(["bedrag", "aantal", "bedrag_per_aandeel", "fractie", "verhouding", "tekst"] as const, item.unit), currency: nullableText(item.currency),
     origin: pick(["bevestigd", "keuze", "afgeleid"] as const, item.origin), sources: list(item.sources, parseSnapshotSource),
     document_confirmed: item.document_confirmed, choice_id: nullableText(item.choice_id),
-    choice_reason: nullableText(item.choice_reason),
+    choice_reason: nullableText(item.choice_reason), notice: nullableText(item.notice ?? null),
   };
 }
 

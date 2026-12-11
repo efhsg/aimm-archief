@@ -16,10 +16,11 @@ zijn einde.
 Besluit D2 (bronvolgorde zonder keuzes): de eerste geldige waarde telt in de vaste volgorde
 ESEF > SEC > document > EODHD. Een correctie neemt de plaats in van de bron die zij betwist.
 Binnen één bron telt de filing of het document over de laatste verslagperiode. Elk verschil
-met een lager geplaatste bron, één bron bij een kwartaal, een EODHD-bedrag zonder document
-en een mislukte filingtoets worden een melding met bronnen en waarden; niets wacht op een
-keuze. `snapshot_values` neemt elke combinatie op; `snapshot_observations` maakt daar de
-invoer voor de controle van.
+met een andere bron of binnen één bron, één bron bij een kwartaal, een EODHD-bedrag zonder
+document en een mislukte filingtoets worden een melding met bronnen en waarden; niets wacht
+op een keuze. Een ongeldige waarde telt nooit, ook niet als terugval. `snapshot_values` neemt
+elke combinatie met een geldige waarde op, met haar melding; `snapshot_observations` maakt
+daar de invoer voor de controle van.
 
 `with_gross_debt` (bruto-schuld-grote-jaarverslagen) leidt `bruto_schuld_zonder_leases` op
 een jaareinde zonder eigen waarde af: de getelde `bruto_schuld_totaal` min de
@@ -509,6 +510,7 @@ def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
     *,
     currency: str | None = None,
     reference_date: date | None = None,
+    document_ends: Mapping[UUID, date] | None = None,
 ) -> ConfirmationResult:
     """Per begrip en periode of datum de bronwaarden, de getelde vooraan (besluit D2).
 
@@ -526,7 +528,9 @@ def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
     `checks` zijn de rekencontroles van de geselecteerde filings, gekoppeld op begin en
     einde, en `filing_ends` het periode-einde per filing-ID (`ReportReference.period_end`),
     voor een herpresentatie. De verslagperiode van een document is het laatste periode-einde
-    van zijn actieve cijfers: bij een verschil binnen de documenten telt het nieuwste document.
+    uit `document_ends` (de perioden waarvoor een zoekrun het vond) en van zijn actieve
+    waarnemingen, ook citaten: bij een verschil binnen de documenten telt het document over de
+    laatste verslagperiode, ook voor een vergelijkend cijfer over een eerder jaar.
 
     Een tekstbegrip (documentketen 4a) koppelt aan de peildatum `reference_date`: elke
     documentwaarde met een verslagperiode die uiterlijk dan eindigt; een latere of zonder
@@ -540,7 +544,7 @@ def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
     checks = tuple(checks)
     values = tuple(values)
     manual = tuple(o for o in manual if o.withdrawn_at is None and o.concept in _CONCEPTS)
-    ends = dict(filing_ends or {}) | _document_ends(manual)
+    ends = dict(filing_ends or {}) | _document_ends(manual, document_ends or {})
     links, shares = eodhd_value_links(calendar, values)
     periods = {(p.kind, p.start, p.end): p.period for p in calendar}
     period_ends = {p.end for p in calendar}
@@ -585,14 +589,17 @@ def confirm(  # noqa: PLR0913 — bronnen, controles en de rekenvaluta
     return ConfirmationResult(tuple(confirmations), tuple(sorted(uncoupled, key=_value_order)))
 
 
-def _document_ends(manual: Iterable[ManualObservation]) -> dict[str, date]:
-    """Per waarneming-ID de verslagperiode van haar document: het laatste periode-einde van
-    de actieve cijfers op dat document."""
-    latest: dict[UUID, date] = {}
+def _document_ends(
+    manual: Iterable[ManualObservation], known: Mapping[UUID, date]
+) -> dict[str, date]:
+    """Per waarneming-ID de verslagperiode van haar document: het laatste periode-einde uit
+    `known` en van de actieve waarnemingen op dat document (een citaat draagt de
+    verslagperiode van zijn document)."""
+    manual = tuple(manual)
+    latest = dict(known)
     for o in manual:
-        if not is_text(o.concept):
-            latest[o.document_id] = max(latest.get(o.document_id, o.period_end), o.period_end)
-    return {str(o.id): latest[o.document_id] for o in manual if o.document_id in latest}
+        latest[o.document_id] = max(latest.get(o.document_id, o.period_end), o.period_end)
+    return {str(o.id): latest[o.document_id] for o in manual}
 
 
 def _in_currency(  # noqa: PLR0913, PLR0917 — de invoer van `_confirmation` plus de valuta
@@ -726,16 +733,36 @@ def _near(value: SourceValue, reference: tuple[Decimal, str, str | None]) -> boo
     )
 
 
-def _rank(value: SourceValue, ends: Mapping[str, date]) -> tuple[int, bool, int, str, str]:
-    """De plaats in de bronvolgorde (besluit D2): een correctie staat op de plaats van de bron
-    die zij betwist (en daarvoor); binnen een bron de filing of het document over de laatste
-    verslagperiode eerst."""
+def _rank(
+    value: SourceValue, ends: Mapping[str, date], active: Collection[str] = ()
+) -> tuple[int, bool, int, str, str]:
+    """De plaats in de bronvolgorde (besluit D2): een actieve correctie (`active`) staat op de
+    plaats van de bron die zij betwist (en daarvoor); binnen een bron de filing of het
+    document over de laatste verslagperiode eerst."""
     disputed = value.disputed
     place = _SOURCE_ORDER[value.source]
-    if disputed is not None:
+    corrects = disputed is not None and value.origin in active
+    if disputed is not None and corrects:
         place = min(place, _SOURCE_ORDER[disputed.source])
     end = ends.get(value.origin, date.min)
-    return (place, disputed is None, -end.toordinal(), value.origin, value.observation.source_path)
+    return (place, not corrects, -end.toordinal(), value.origin, value.observation.source_path)
+
+
+def _active_corrections(values: Iterable[SourceValue], ends: Mapping[str, date]) -> set[str]:
+    """De correcties die hun bron vervangen: de betwiste waarde is nog de waarde die van die
+    bron telt. Herpresenteert een nieuwere filing van die bron het cijfer, of ontbreekt de
+    bron, dan telt de correctie als gewone documentwaarde (resultaat 4)."""
+    values = tuple(values)
+    counted: dict[str, SourceValue] = {}
+    for v in sorted((v for v in values if v.disputed is None), key=lambda v: _rank(v, ends)):
+        counted.setdefault(v.source, v)
+    return {
+        v.origin
+        for v in values
+        if v.disputed is not None
+        and (found := counted.get(v.disputed.source)) is not None
+        and found.observation.value == v.disputed.value
+    }
 
 
 def _value_problems(
@@ -779,8 +806,16 @@ def _confirmation(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     document en een mislukte filingtoets van een getelde filing."""
     if is_text(concept) and isinstance(target, date):
         return _text_confirmation(concept, target, values)
-    ranked = sorted(values, key=lambda v: _rank(v, ends))
-    lead = next((v for v in ranked if not _value_problems(concept, target, v, currency)), ranked[0])
+    active = _active_corrections(values, ends)
+    ranked = sorted(values, key=lambda v: _rank(v, ends, active))
+    problems = {id(v): _value_problems(concept, target, v, currency) for v in ranked}
+    lead = next((v for v in ranked if not problems[id(v)]), ranked[0])
+    # Zonder geldige waarde telt niets, ook niet als terugval (resultaat 1).
+    invalid = (
+        "; ".join(f"{_label(v)} {_show(v)}: {', '.join(problems[id(v)])}" for v in ranked)
+        if problems[id(lead)]
+        else None
+    )
     values = [lead, *(v for v in ranked if v is not lead)]
     esef = [v for v in ranked if v.source == "esef"]
     counted = _counted(esef, lead, ends)
@@ -794,12 +829,15 @@ def _confirmation(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     if differing:
         shown = "; ".join(f"{_label(v)} wijkt af: {_show(v)}" for v in differing)
         notices.append(f"{_label(lead)} {_show(lead)} telt; {shown}")
+    within = _within_source(values, lead, differing)
+    if within:
+        notices.append(within)
     blocking = [c for c in relevant if c.blocks and c.report_id in counted]
     if blocking:
         failed = "; ".join(c.describe() for c in blocking)
         notices.append(f"filingtoets: {failed}; {_label(lead)} {_show(lead)} telt")
     status: ConfirmationStatus
-    if differing:
+    if differing or within:
         status = "conflict"
     elif len({v.source for v in values}) > 1:
         status = "bevestigd"
@@ -819,7 +857,28 @@ def _confirmation(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         notice="; ".join(notices) or None,
         checks=relevant,
         counted=counted,
+        invalid=invalid,
     )
+
+
+def _within_source(
+    values: list[SourceValue], lead: SourceValue, differing: list[SourceValue]
+) -> str | None:
+    """Een verschil binnen één bron die niet telt, ook als elke waarde apart de getelde waarde
+    binnen 0,5% bevestigt (resultaat 1). ESEF meldt een herpresentatie apart; een bron waarvan
+    elke afwijkende waarde al als verschil met de getelde waarde staat, ook niet."""
+    groups: dict[str, list[SourceValue]] = {}
+    for v in values:
+        if v.source != "esef" or v.disputed is not None:
+            groups.setdefault(_label(v), []).append(v)
+    found = [
+        f"{label} verschilt onderling: " + ", ".join(_show(v) for v in group)
+        for label, group in groups.items()
+        if lead not in group
+        and len({_key(v) for v in group}) > 1
+        and not all(v in differing for v in group)
+    ]
+    return "; ".join(found) or None
 
 
 def _text_confirmation(concept: str, on_date: date, values: list[SourceValue]) -> Confirmation:
@@ -887,9 +946,19 @@ def _target(item: Confirmation | SnapshotValue) -> ReportingPeriod | date:
 
 
 def snapshot_values(confirmations: Iterable[Confirmation]) -> tuple[SnapshotValue, ...]:
-    """Wat een snapshot opneemt: per combinatie de waarde die vooraan staat (besluit D2)."""
-    values = [_confirmed_value(c) for c in confirmations]
+    """Wat een snapshot opneemt: per combinatie met een geldige waarde de waarde die vooraan
+    staat (besluit D2); zonder geldige waarde niets."""
+    values = [_confirmed_value(c) for c in confirmations if c.invalid is None]
     return tuple(sorted(values, key=lambda v: _combination_order((v.concept, _target(v)))))
+
+
+def invalid_rulings(confirmations: Iterable[Confirmation]) -> tuple[Ruling, ...]:
+    """De combinaties zonder geldige bronwaarde: `ongeldig`, met per bronwaarde de reden."""
+    return tuple(
+        Ruling(c.concept, _target(c), "ongeldig", c.invalid)
+        for c in confirmations
+        if c.invalid is not None
+    )
 
 
 def snapshot_observations(values: Iterable[SnapshotValue]) -> tuple[Observation, ...]:
@@ -1684,6 +1753,7 @@ def _confirmed_value(confirmation: Confirmation) -> SnapshotValue:
             origin="afgeleid",
             sources=confirmation.derived,
             document_confirmed=False,
+            notice=confirmation.notice,
         )
     lead = confirmation.values[0]  # de getelde ESEF-waarde staat vooraan
     carrying = [
@@ -1704,6 +1774,7 @@ def _confirmed_value(confirmation: Confirmation) -> SnapshotValue:
         origin="bevestigd",
         sources=tuple(_snapshot_source(v) for v in carrying),
         document_confirmed=any(v.source == "document" for v in carrying),
+        notice=confirmation.notice,
     )
 
 

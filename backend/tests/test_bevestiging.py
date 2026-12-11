@@ -221,7 +221,10 @@ def test_een_documentwaarde_binnen_een_half_procent_bevestigt_de_bronwaarde(
     bronvolgorde (ESEF vóór document, document vóór EODHD); op 0,6% telt die waarde met het
     verschil als melding."""
     result = confirm(
-        CALENDAR, [bron("netto_omzet", "100")], [document("netto_omzet", documentwaarde)]
+        CALENDAR,
+        [bron("netto_omzet", "100")],
+        [document("netto_omzet", documentwaarde)],
+        currency="EUR",
     )
 
     (item,) = result.confirmations
@@ -277,7 +280,7 @@ def test_een_stand_op_een_datum_vergelijkt_exact() -> None:
     stand = YEAR.end
     manual = [document("liquide_middelen", "996", span=(None, stand))]
 
-    result = confirm(CALENDAR, [eodhd("liquide_middelen", "1000")], manual)
+    result = confirm(CALENDAR, [eodhd("liquide_middelen", "1000")], manual, currency="EUR")
 
     (item,) = result.confirmations
     assert (item.on_date, item.status) == (stand, "conflict")

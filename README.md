@@ -611,12 +611,13 @@ docker compose run --rm api aimm waarneming intrekken <effect-id> <waarneming-id
   getal, zonder schaalfactor. Bij een bedrag is de valuta verplicht (drie hoofdletters), bij
   een aantal verboden. `--corrigeert` bewaart de betwiste waarde van die bron voor hetzelfde
   begrip en dezelfde periode uit de actuele bevestiging, met haar vindplaats; de correctie
-  telt daarna op de plaats van die bron in de bronvolgorde. Geweigerd, met de reden en exit 1: een onbekend begrip of een
+  telt daarna op de plaats van die bron in de bronvolgorde, tot een nieuwere filing van die
+  bron het cijfer herpresenteert. Geweigerd, met de reden en exit 1: een onbekend begrip of een
   andere eenheid, geen getal, een negatieve waarde bij een niet-negatief begrip, een
   ontbrekende, ongeldige of verboden valuta, een label buiten de kalender, een document van
   een ander effect of een ingetrokken document, een positie onder 1 of boven het aantal
-  pagina's of passages, een lege reden, en een correctie zonder (of met meer dan één
-  verschillende) waarde van die bron.
+  pagina's of passages, een lege reden, en een correctie zonder waarde van die bron. Heeft die
+  bron meer waarden, dan corrigeert de waarneming de waarde die telt.
 - `waarneming intrekken` legt reden en moment vast; de waarneming blijft bewaard en telt
   niet meer mee in de bevestiging. Een waarneming van een andere onderneming of een al
   ingetrokken waarneming geeft exit 1.
@@ -639,7 +640,9 @@ docker compose run --rm api aimm snapshot maken <effect-id> [--peildatum 2026-03
 docker compose run --rm api aimm snapshot toon <effect-id> [<snapshot-id>]
 ```
 
-- `snapshot maken` neemt per combinatie de getelde waarde. Daarna volgt de
+- `snapshot maken` neemt per combinatie de getelde waarde, met haar melding. Een ongeldige
+  waarde (zoals een negatieve omzet) telt nooit, ook niet als terugval: zonder geldige waarde
+  is de combinatie `ongeldig`, met per bronwaarde de reden. Daarna volgt de
   [volledigheidscontrole](project/aimm_canonical_validatie.md#5-volledigheidscontrole-f27)
   op de peildatum (standaard vandaag, niet later), met de actuele kalender. Een analyse
   weigert alleen op een ontbrekende of ongeldige nodige waarde. `document_confirmed` is

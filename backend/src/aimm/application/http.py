@@ -698,8 +698,8 @@ class DocumentSourceRequest(BaseModel):
 
 
 # --- Bevestiging in het dossier (F2.9) ---------------------------------------------------
-# Waarden gaan als decimale tekst over de grens; status, ontbrekend, vervallen en wat te
-# kiezen is komen uit Evidence. Deze modellen vertalen alleen.
+# Waarden gaan als decimale tekst over de grens; status, melding en ontbrekend komen
+# uit Evidence. Deze modellen vertalen alleen.
 
 
 class FigureCellResponse(BaseModel):
@@ -1001,7 +1001,7 @@ class SnapshotValueResponse(BaseModel):
     als bronnen het jaaranker en de aanwezige EODHD-kwartalen, of bij
     `bruto_schuld_zonder_leases` het verschil `bruto_schuld_totaal` min `leaseverplichtingen`
     met hun EODHD-waarden als bronnen. `document_confirmed` zegt of een documentwaarde de
-    waarde draagt."""
+    waarde draagt; `notice` is de melding van besluit D2 (elk verschil met bronnen en waarden)."""
 
     concept: str
     period: ReportingPeriod | None
@@ -1014,6 +1014,7 @@ class SnapshotValueResponse(BaseModel):
     document_confirmed: bool
     choice_id: UUID | None
     choice_reason: str | None
+    notice: str | None = None
 
 
 class SnapshotCurrencyResponse(BaseModel):

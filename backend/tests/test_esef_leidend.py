@@ -19,6 +19,7 @@ from aimm.application.bootstrap import VERPLICHTING
 from aimm.evidence.completeness import (
     check_completeness,
     confirm,
+    invalid_rulings,
     overview,
     snapshot_observations,
     snapshot_values,
@@ -231,6 +232,7 @@ def snapshot(  # noqa: PLR0913 — de invoer blijft expliciet
             PEILDATUM,
             tuple(p.period for p in calendar),
             snapshot_observations(taken),
+            invalid_rulings(confirmations),
             currency=currency,
         ),
         VERPLICHTING,

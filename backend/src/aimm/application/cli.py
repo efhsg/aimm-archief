@@ -893,7 +893,8 @@ def _snapshot_value_line(value: SnapshotValue) -> str:
     head = f"{value.concept} {where}: {value.value} {value.currency or value.unit}"
     if value.origin == "keuze":
         return f"{head} — keuze {value.choice_id}: {value.choice_reason} ({sources})"
-    return f"{head} — {value.origin}: {sources}"
+    line = f"{head} — {value.origin}: {sources}"
+    return line if value.notice is None else f"{line} · melding: {value.notice}"
 
 
 def _analyse_regels(run: analysis_read.Analyse) -> list[str]:

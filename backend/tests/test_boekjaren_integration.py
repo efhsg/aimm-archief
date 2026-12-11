@@ -367,7 +367,9 @@ def test_latere_esef_filing_neemt_voorrang_bij_bruikbare_omzet(
         if r.concept == concept and r.period is not None and r.period.label == "2025"
     )
     if esef_currency == "USD":
-        assert revenue() == [before]
+        (after,) = revenue()
+        assert (after.value, after.sources) == (before.value, before.sources)
+        assert "valuta USD, rekenvaluta EUR" in (after.notice or "")
         return
     # De latere ESEF-filing gaat voor het document; het verschil is een melding.
     assert row.values[0].value.source == "esef"

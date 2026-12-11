@@ -12871,6 +12871,17 @@
               }
             ],
             "title": "Choice Reason"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice"
           }
         },
         "type": "object",
@@ -12888,7 +12899,7 @@
           "choice_reason"
         ],
         "title": "SnapshotValueResponse",
-        "description": "Eén opgenomen waarde, met herkomst zoals opgeslagen: bij `bevestigd` de dragende\nbronwaarden met vindplaats, bij `keuze` ook keuze-ID en reden. Bij `afgeleid` een nul met\nals bronnen het jaaranker en de aanwezige EODHD-kwartalen, of bij\n`bruto_schuld_zonder_leases` het verschil `bruto_schuld_totaal` min `leaseverplichtingen`\nmet hun EODHD-waarden als bronnen. `document_confirmed` zegt of een documentwaarde de\nwaarde draagt."
+        "description": "Eén opgenomen waarde, met herkomst zoals opgeslagen: bij `bevestigd` de dragende\nbronwaarden met vindplaats, bij `keuze` ook keuze-ID en reden. Bij `afgeleid` een nul met\nals bronnen het jaaranker en de aanwezige EODHD-kwartalen, of bij\n`bruto_schuld_zonder_leases` het verschil `bruto_schuld_totaal` min `leaseverplichtingen`\nmet hun EODHD-waarden als bronnen. `document_confirmed` zegt of een documentwaarde de\nwaarde draagt; `notice` is de melding van besluit D2 (elk verschil met bronnen en waarden)."
       },
       "SourceRule": {
         "properties": {
