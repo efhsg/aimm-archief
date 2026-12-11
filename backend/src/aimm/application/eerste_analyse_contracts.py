@@ -9,6 +9,8 @@ from uuid import UUID
 # De horizon die de belegger bij de eerste analyse kiest, in jaren (spec 36).
 Horizon = Literal[1, 2, 3, 5]
 HERSTARTREDEN = "Eerste analyse onderbroken door een herstart van de API. Kies Opnieuw opstellen."
+# De uitkomst van een herziening die volgens Analytics de invoer van haar vertrekpunt houdt.
+GEEN_WIJZIGING = "Geen aanname gewijzigd"
 
 
 @dataclass(frozen=True, slots=True)

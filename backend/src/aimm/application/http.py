@@ -3488,6 +3488,8 @@ def _health_router(runtime: Runtime) -> APIRouter:
 class FirstAnalysisRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     horizon: Horizon = 5
+    # Een getoonde analyse als vertrekpunt: de opdracht herziet haar aannames, met haar horizon.
+    vertrekpunt_id: UUID | None = None
 
     @field_validator("horizon", mode="before")
     @classmethod
@@ -3498,8 +3500,12 @@ class FirstAnalysisRequest(BaseModel):
         return waarde
 
 
-def _eerste_analyse_achtergrond(runtime: Runtime, opdracht: EersteAnalyseOpdracht) -> None:
-    aanbeveling = eerste_analyse.uitvoer(runtime.dossier, opdracht, runtime.adviesschrijver)
+def _eerste_analyse_achtergrond(
+    runtime: Runtime, opdracht: EersteAnalyseOpdracht, vertrekpunt_id: UUID | None
+) -> None:
+    aanbeveling = eerste_analyse.uitvoer(
+        runtime.dossier, opdracht, runtime.adviesschrijver, vertrekpunt_id
+    )
     if aanbeveling is not None:
         _aanbeveling_achtergrond(runtime, opdracht.effect_id, aanbeveling)
 
@@ -3523,13 +3529,16 @@ def _eerste_analyse_router(runtime: Runtime, access: _Access) -> APIRouter:
         background_tasks: BackgroundTasks,
         body: FirstAnalysisRequest | None = None,
     ) -> EersteAnalyseStart:
-        """Start de eerste analyse met de gekozen horizon; zonder keuze 5 jaar."""
+        """Start de eerste analyse met de gekozen horizon; zonder keuze 5 jaar. Met een
+        `vertrekpunt_id` herziet dezelfde opdracht de aannames van die analyse."""
+        vertrekpunt_id = None if body is None else body.vertrekpunt_id
         try:
             opdracht, peildatum = eerste_analyse.start_met_peildatum(
                 runtime.dossier,
                 security_id,
                 runtime.adviesschrijver.provider,
                 5 if body is None else body.horizon,
+                vertrekpunt_id,
             )
         except SecurityNotFoundError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
@@ -3539,6 +3548,7 @@ def _eerste_analyse_router(runtime: Runtime, access: _Access) -> APIRouter:
             _eerste_analyse_achtergrond,
             runtime,
             opdracht,
+            vertrekpunt_id,
         )
         return EersteAnalyseStart(**asdict(opdracht), peildatum=peildatum)
 

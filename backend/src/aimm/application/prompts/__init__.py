@@ -9,10 +9,11 @@ from functools import cache
 from importlib.resources import files
 from typing import Literal
 
-type Promptnaam = Literal["aanname", "herstel", "advies"]
+type Promptnaam = Literal["aanname", "herzien", "herstel", "advies"]
 
 NAMEN: dict[Promptnaam, str] = {
     "aanname": "Aannamebeurt",
+    "herzien": "Herzieningsbeurt",
     "herstel": "Herstelbeurt",
     "advies": "Adviesbeurt",
 }

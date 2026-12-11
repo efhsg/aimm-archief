@@ -59,6 +59,7 @@ stappen='
 marktaanvulling nee 05-marktgegevens-aanvullen,21-marktgegevens-bij-importeren -
 marktbegrippen ja 01-catalogus-met-geldigheid,48-een-bron-voor-begrippen -
 eersteanalyse   ja 02-eerste-analyse-opstellen,23-gerichte-herstelbeurt,24-analyse-altijd-bruikbaar,25-aanbeveling-na-eerste-analyse,26-eerste-analyse-voor-het-rapport,28-basislijn-uit-historie,29-advies-als-beoordeling,30-kasstroom-zonder-kasbasis,31-analyse-pagina-overzicht,32-voorbehouden-kort,33-opening-op-de-peildatum,35-voortgang-eerste-analyse,36-uitgangspunten-per-analyse,08-ketenproef-koud-na-afwijking,rentelast-boven-modelrente,rapport-na-het-advies,53-normen-per-analyse,56-eindfase-naast-verkoop,57-laatste-twaalf-maanden,ttm-zonder-periodestart,ttm-zonder-documentbewijs,overige-nietkas-zonder-documentbewijs,ev-brug-en-multiples-op-opening,rentevoeten-en-nettoschuld,peildatum-uitkeringsrendement-en-index,aanbeveling-op-doel,34-prompts-snoeien marktbegrippen
+aannamesherzien nee aannames-herzien                                                       marktbegrippen
 kasbrug         ja  kasbrug-kruistoets                                                     -
 actualiteit     ja  documenten-actueel                                                    -
 aanbeveling     ja  aanbeveling-opdracht,aanbeveling-tekstregel,56-eindfase-naast-verkoop,aanbeveling-op-doel                             actualiteit
@@ -109,6 +110,8 @@ selectie=$(printf '%s\n' "$stappen" |
             s = id[i]
             # Deze alternatieve eerste analyse begint uitsluitend op de kale basis.
             if (s == "marktaanvulling" && modus != "acceptatie") continue
+            # De herziening begint met een eigen eerste analyse op een Ahold zonder analyse.
+            if (s == "aannamesherzien" && modus != "acceptatie") continue
             # GOOGL vraagt het SEC-contactadres van de acceptatieomgeving.
             if (s == "googl" && modus != "acceptatie") continue
             if (modus == "run" || (modus == "keep" && keep[s] == "ja") ||
@@ -581,6 +584,98 @@ print("AI-LOGIN VOOR MARKTAANVULLING BESCHIKBAAR; EODHD AFGESLOTEN")
     mkdir -p "$root/artifacts/acceptatie"
     cp "$out" "$root/artifacts/acceptatie/marktaanvulling-waarden.log"
     say "MARKTAANVULLING GETOETST: $origin/aandelen/$security_id#analyse"
+}
+
+stap_aannamesherzien() {
+    begin "Ahold: eerste analyse en daarna de aannames laten herzien op hetzelfde snapshot (echt model)"
+    CLAUDE_CODE_OAUTH_TOKEN=$claude_token
+    AIMM_AI_PROVIDER=claude
+    export CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
+    must dc up -d --wait --no-deps --force-recreate api
+    must dc exec -T api python -c '
+import json, os, sys, time, urllib.request
+
+base = "http://127.0.0.1:8000/api/v1/securities/" + sys.argv[1]
+def request(path, data=None):
+    headers = {"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]}
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(base + path, headers=headers,
+        data=None if data is None else json.dumps(data).encode())
+    with urllib.request.urlopen(req, timeout=180) as answer:
+        return json.load(answer)
+
+def wacht(start, naam):
+    # Dezelfde opdracht en voortgang als in de browser; een beurt duurt doorgaans 10-20 minuten.
+    einde = time.monotonic() + 3600
+    while time.monotonic() < einde:
+        opdracht = request("/eerste-analyse")["opdracht"]
+        if opdracht["id"] == start["id"] and opdracht["status"] != "bezig":
+            print(naam, opdracht["status"], opdracht["reden"], "run", opdracht["run_id"],
+                  "model", opdracht["model"], flush=True)
+            return opdracht
+        time.sleep(15)
+    sys.exit(naam + " duurde langer dan een uur")
+
+def zone(run):
+    return json.dumps(run["modelzone"], ensure_ascii=False, default=str)
+
+assert not request("/analyses"), "Ahold heeft al een analyse"
+eerste = wacht(request("/eerste-analyse", {"horizon": 5}), "EERSTE ANALYSE")
+assert eerste["status"] == "gereed" and eerste["run_id"], eerste
+# Herstelbeurten van de eerste analyse; een bewaarde tussenrun staat dan ook in de lijst.
+herstel = [s for s in request("/eerste-analyse")["stappen"]
+           if s["opdracht_id"] == eerste["id"] and s["soort"] == "bijstellen"]
+print("EERSTE ANALYSE HERSTELBEURTEN", len(herstel), "analyses", len(request("/analyses")),
+      flush=True)
+# GET /analyses/{id} draagt de id in samenvatting.id.
+vertrekpunt_id = eerste["run_id"]
+vertrekpunt = request("/analyses/" + vertrekpunt_id)
+assert vertrekpunt["samenvatting"]["id"] == vertrekpunt_id, vertrekpunt["samenvatting"]
+print("VERTREKPUNT", vertrekpunt_id, "snapshot", vertrekpunt["snapshot_id"], flush=True)
+print("MODELZONE OUD", zone(vertrekpunt), flush=True)
+
+start = request("/eerste-analyse", {"horizon": 5, "vertrekpunt_id": vertrekpunt_id})
+assert start["snapshot_id"] == vertrekpunt["snapshot_id"], "niet hetzelfde snapshot"
+herzien = wacht(start, "HERZIENING")
+assert herzien["status"] == "gereed", herzien
+if herzien["reden"] == "Geen aanname gewijzigd":
+    # De analyse die de opdracht als uitkomst meldt; een tussenrun van de eerste analyse
+    # mag bestaan, maar het tabblad toont standaard het vertrekpunt.
+    assert herzien["run_id"] == vertrekpunt_id, herzien
+    analyses = [r["id"] for r in request("/analyses")]
+    assert analyses[0] == vertrekpunt_id, analyses
+    print("MODELZONE NIEUW", zone(vertrekpunt), "(geen nieuwe analyse)")
+    print("UITKOMST Geen aanname gewijzigd; de getoonde analyse blijft", vertrekpunt_id)
+else:
+    nieuw_id = herzien["run_id"]
+    nieuw = request("/analyses/" + nieuw_id)
+    assert nieuw["samenvatting"]["id"] == nieuw_id, nieuw["samenvatting"]
+    assert nieuw["ouder_id"] == vertrekpunt_id, nieuw["ouder_id"]
+    print("MODELZONE NIEUW", zone(nieuw), flush=True)
+    print("UITKOMST NIEUWE ANALYSE", nieuw_id, "herbeoordeling van", vertrekpunt_id,
+          "met", len(nieuw["invoerverschillen"]), "gewijzigde aannames")
+    for verschil in nieuw["invoerverschillen"]:
+        oud, nieuwe = verschil["oud"] or {}, verschil["nieuw"] or {}
+        print("WIJZIGING", verschil["pad"],
+              "| oud", json.dumps(oud.get("waarde"), ensure_ascii=False, default=str),
+              "| nieuw", json.dumps(nieuwe.get("waarde"), ensure_ascii=False, default=str),
+              "| feit", nieuwe.get("reden") or "GEEN REDEN")
+    print("NIEUWE-ANALYSE", nieuw_id)
+print("AANNAMES HERZIEN GETOETST")
+' "$security_id"
+    expect "AANNAMES HERZIEN GETOETST"
+    mkdir -p "$root/artifacts/acceptatie"
+    cp "$out" "$root/artifacts/acceptatie/aannames-herzien.log"
+    vertrekpunt=$(awk '/^VERTREKPUNT / {print $2}' "$out")
+    run_url "Vertrekpunt" "$security_id" "$vertrekpunt"
+    nieuw=$(awk '/^NIEUWE-ANALYSE / {print $2}' "$out")
+    if [ -n "$nieuw" ]; then
+        run_url "Herziene analyse" "$security_id" "$nieuw"
+        say "AANNAMES HERZIEN: nieuwe analyse $origin/aandelen/$security_id#analyse/$nieuw"
+    else
+        say "AANNAMES HERZIEN: geen aanname gewijzigd $origin/aandelen/$security_id#analyse/$vertrekpunt"
+    fi
 }
 
 stap_eersteanalyse() {

@@ -124,6 +124,10 @@ def _heeft(waarden: Document, pad: str) -> bool:
     return True
 
 
+class IdentiekeVariantError(ValueError):
+    """De variant heeft dezelfde invoer als haar ouder; er is niets op te slaan."""
+
+
 def _valideer_variant(
     ouder: Run, snapshot_id: UUID, aannames: Document, normen: Document, gevuld: list[str]
 ) -> None:
@@ -134,7 +138,7 @@ def _valideer_variant(
         and (ouder.calculation_version, ouder.contractversie)
         == (CALCULATION_VERSION, CONTRACTVERSIE)
     ):
-        raise ValueError(
+        raise IdentiekeVariantError(
             "Een variant vereist een nieuw aannamebestand, snapshot, normen of rekenversie"
         )
     oud, oude_redenen = ontvouw(ouder.aannames)

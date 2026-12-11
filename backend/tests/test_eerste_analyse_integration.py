@@ -30,7 +30,7 @@ from test_security_identity import AHOLD, ASML
 from test_waarneming_integration import _HEADERS, _app_url, _calendar, _client, _security, _upload
 
 from aimm.analytics.run_contracts import Document
-from aimm.analytics.runs import json_tekst
+from aimm.analytics.runs import json_tekst, lees_document
 from aimm.application import eerste_analyse
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.aanbeveling_prompt import SCHEMA as ADVIES_SCHEMA
@@ -38,6 +38,7 @@ from aimm.application.adapters.eerste_analyses import PostgresEersteAnalyses
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht
+from aimm.application.prompts import prompt
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.api import is_market_concept
 from aimm.evidence.contracts import (
@@ -546,3 +547,74 @@ def test_herstart_na_twee_eigen_tussenruns_laat_herpoging_toe(
         assert {run.id for run in runs} <= {run.id for run in bewaard}
         assert dossier.analytics.herhaal(UUID(afgerond["run_id"])) == ()
     nieuw.dispose()
+
+
+def test_aannames_herzien_vanaf_de_getoonde_analyse(
+    app_runtime: Runtime, test_database_url: str
+) -> None:
+    """Aannames herzien: de vraag draagt het vertrekpunt; een vaste lezer die het letterlijk
+    overneemt laat de analyse staan, één gewijzigde aanname met reden geeft een variant."""
+    effect, _ = voorbereid(app_runtime, test_database_url)
+    pad = f"/api/v1/securities/{effect}/eerste-analyse"
+    marge = "scenarios[basis].jaren[1].ebitmarge"
+    feit = "Q3 2026, p. 4: brutomarge 0,4 procentpunt hoger door lagere inkoopprijzen."
+
+    class Lezer(Schrijver):
+        """Leest het vertrekpunt uit de vraag; de tweede herziening wijzigt één marge."""
+
+        def read_json(self, schema: dict[str, object], text: str) -> HeadlessReading:
+            if schema == ADVIES_SCHEMA or not self.vragen:
+                return super().read_json(schema, text)
+            self.vragen.append(text)
+            data = lees_document(text.rsplit("\n", 1)[1])["vertrekpunt"]
+            if len(self.vragen) == 3:
+                scenario = next(
+                    cast(Document, s["waarde"])
+                    for s in cast(list[Document], cast(Document, data)["scenarios"])
+                    if cast(Document, s["waarde"])["rol"] == "basis"
+                )
+                jaar = cast(list[Document], scenario["jaren"])[0]
+                oud = cast(Document, jaar["ebitmarge"])["waarde"]
+                nieuw = Decimal(str(oud)) + Decimal("0.004")
+                jaar["ebitmarge"] = {"waarde": str(nieuw), "reden": feit}
+            return HeadlessReading({"aannames_json": json_tekst(data)}, "test-cli", "testmodel")
+
+    schrijver = Lezer()
+    app_runtime.adviesschrijver = schrijver
+    client = _client(app_runtime)
+    assert client.post(pad, headers=_HEADERS).status_code == 202
+    eerste = client.get(pad, headers=_HEADERS).json()["opdracht"]
+    assert eerste["status"] == "gereed", eerste
+    vertrekpunt = eerste["run_id"]
+    assert "vertrekpunt" not in json.loads(schrijver.vragen[0].rsplit("\n", 1)[1])
+    # Zonder vertrekpunt blijft de eerste analyse geweigerd bij een bestaande analyse.
+    assert client.post(pad, headers=_HEADERS).status_code == 422
+
+    # Resultaat 3: dezelfde invoer laat de getoonde analyse staan, zonder nieuwe run.
+    herzien = {"vertrekpunt_id": vertrekpunt}
+    assert client.post(pad, headers=_HEADERS, json=herzien).status_code == 202
+    tweede = client.get(pad, headers=_HEADERS).json()["opdracht"]
+    assert (tweede["status"], tweede["reden"], tweede["run_id"]) == (
+        "gereed",
+        "Geen aanname gewijzigd",
+        vertrekpunt,
+    ), tweede
+    vraag = lees_document(schrijver.vragen[1].rsplit("\n", 1)[1])
+    # De aannames van het vertrekpunt met hun redenen, en het doel van de herziening.
+    assert cast(Document, vraag["vertrekpunt"])["methode"] == invoer()["methode"]
+    assert prompt("herzien").tekst in schrijver.vragen[1]
+    assert prompt("herzien").tekst not in schrijver.vragen[0]
+    with app_runtime.dossier() as dossier:
+        assert [str(r.id) for r in dossier.analytics.voor_effect(effect)] == [vertrekpunt]
+
+    # Eén gewijzigde aanname met reden: een variant met precies die invoerwijziging.
+    assert client.post(pad, headers=_HEADERS, json=herzien).status_code == 202
+    derde = client.get(pad, headers=_HEADERS).json()["opdracht"]
+    assert derde["status"] == "gereed" and derde["reden"] is None, derde["reden"]
+    assert derde["run_id"] != vertrekpunt
+    detail = client.get(
+        f"/api/v1/securities/{effect}/analyses/{derde['run_id']}", headers=_HEADERS
+    ).json()
+    assert detail["ouder_id"] == vertrekpunt
+    (verschil,) = detail["invoerverschillen"]
+    assert verschil["pad"] == marge and verschil["nieuw"]["reden"] == feit, verschil
