@@ -1,0 +1,77 @@
+# Ketenproef stopt op een tekstcitaat dat van het model afhangt
+
+**Status:** open
+**Methode met bron:** Een proef die bij dezelfde invoer wisselend slaagt, verliest haar waarde als bewijs; houd haar
+oordeel bij wat vastligt en maak het wisselende deel zichtbaar zonder dat het de proef laat falen (Martin Fowler,
+*Eradicating Non-Determinism in Tests*, 2011; Google Testing Blog, *Flaky Tests at Google and How We Mitigate Them*, 2016).
+**Doel:** Een live-ketenproef keurt alleen af op uitkomsten die bij dezelfde invoer vastliggen. Een uitkomst die van een
+modelbeurt afhangt en die het product niet nodig heeft, meldt de proef in het log; de proef gaat dan door. Dat geldt
+voor elke live-proef en elk aandeel.
+**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes) ("geen knellende poorten") en
+[testing.md](../../../.claude/rules/testing.md). De bestaande helpers in `scripts/verify-lib.sh` worden gebruikt. Er
+verandert niets aan de productcode, de lezer of de UI.
+**Vastgelegd:** 11 december 2026, uit de acceptatieproef van Loop-run 472 (`analysescherm-oordeel-eerst`).
+
+## Symptoom
+
+De acceptatieproef van run 472 gebruikte `scripts/verify-kwartaalopening-uit-kwartaalbericht-live.sh`. Die proef stopte
+in stap 4, waar het ESEF-jaarverslag 2025 van ASML werd gelezen. Uit het log (regels 371-410, 11 december 2026,
+20:24-20:25 UTC; de worktree is na de release opgeruimd):
+
+| Deel | kapitaalbeleid | guidance | hoofdrisicos |
+|---|---|---|---|
+| 1 | 1 | 2 | 0 |
+| 2-4 | 0 | 0 | 0 |
+| 5 | 3 | 0 | 0 |
+
+De regel `^BEVESTIGING-TEKST hoofdrisicos leidend citaten [1-9]...` faalde. Daardoor kwam er geen ASML-analyse en
+keurde de Acceptatietest een feature af die alleen het analysescherm wijzigt. Ruim een half uur eerder haalde dezelfde
+proef stap 4 wel, in run 471 (acceptatie-item 8443, AKKOORD). Document, delen en vraag waren gelijk; alleen de
+modelbeurt verschilde.
+
+## Oorzaak
+
+- De proef eist een citaat per tekstbegrip met `expect_regex`, dat bij een ontbrekend citaat de proef laat stoppen.
+  Dat gebeurt twee keer: na het lezen (`verify-kwartaalopening-uit-kwartaalbericht-live.sh:320-323`) en in het
+  snapshot (`:405-410`).
+- Of de lezer een citaat vindt, hangt af van één modelbeurt per deel van het document. Het risicohoofdstuk staat in
+  één deel, dus één gemiste beurt geeft nul citaten.
+- Het product heeft die citaten niet nodig. `guidance`, `kapitaalbeleid` en `hoofdrisicos` zijn niet vereist in de
+  leesbehoefte (`backend/src/aimm/analytics/leesbehoefte.py:88-90`): ze zijn anker voor de aannamebeurt en de rekenkern
+  leest ze niet. Zonder citaat gaat de analyse gewoon door. Alleen de proef maakt er een poort van.
+- `scripts/verify-lib.sh` kent alleen stoppende controles (`expect`, `expect_regex`, `expect_not`). Een melding die de
+  proef laat doorgaan, bestaat niet.
+
+## Gewenst gedrag
+
+1. **Melding voor een modeluitkomst.** `scripts/verify-lib.sh` krijgt naast `expect_regex` de helper `report_regex`.
+   Ontbreekt het patroon, dan logt hij `MELDING ontbreekt: <patroon>` en gaat de proef door. Het commentaar bij de
+   helper legt de regel vast: een live-proef stopt alleen op uitkomsten die bij dezelfde invoer vastliggen.
+2. **Tekstcitaten.** Ontbreekt bij het lezen van het jaarverslag een citaat, dan worden de citaatcontrole en de
+   snapshotcontroles van dat begrip meldingen via `report_regex`. Met citaat blijft `TEKST <begrip>` hard, voor guidance
+   ook de jaarverslagbron naast het nieuwere kwartaalbericht en `GUIDANCE beschikbaar` (D2).
+3. **Eerlijke uitkomst.** De slotregel noemt welke tekstbegrippen een citaat hebben en welke als melding ontbreken.
+   *Erwin ziet in het log van een geslaagde proef per tekstbegrip het citaat of de melding dat het ontbreekt, en de
+   analyse staat onder ASML → Analyses.*
+
+## Acceptatie
+
+`sh scripts/verify-kwartaalopening-uit-kwartaalbericht-live.sh --acceptatie` loopt tot het einde en maakt de eerste
+ASML-analyse, ook als een tekstbegrip geen citaat krijgt. Het log noemt dan `MELDING ontbreekt` voor dat begrip.
+
+- `sh -n` slaagt voor `scripts/verify-lib.sh` en het gewijzigde script.
+- Elke andere controle in het script blijft een `expect` of `expect_regex` en stopt de proef zoals nu.
+
+## Beschermde invarianten
+
+- De productcode, de lezer, de leesbehoefte en de bestaande snapshots veranderen niet.
+- Vaste uitkomsten blijven de proef stoppen: import, opening, werkkapitaal, slotkoers, bronvolgorde en het maken van
+  de analyse.
+- De andere live-proeven veranderen niet; de nieuwe helper is alleen beschikbaar.
+
+## Buiten deze opdracht
+
+- De lezer stabieler maken, bijvoorbeeld met een eigen tekstbeurt. Dat gebeurt pas als een analyse laat zien dat een
+  ontbrekend anker het oordeel over kwaliteit of prijs schaadt.
+- De PromptManager-lus kon na deze afkeuring op verzoek van de eigenaar geen nieuwe proef starten. Dat staat in het
+  PromptManager-bugfixrapport `nieuwe-acceptatieproef-door-eigenaar`.
