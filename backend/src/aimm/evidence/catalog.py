@@ -566,8 +566,9 @@ CATALOG: tuple[Concept, ...] = (
         "hoofdrisicos",
         "Hoofdrisico's",
         "De eigen samenvatting van de hoofdrisico's door de onderneming (EU: principal risks; "
-        "VS: de samenvatting van Item 1A, anders de koppen), alleen uit het jaarverslag, als "
-        "letterlijk citaat",
+        "VS: de samenvatting van Item 1A; zonder samenvatting de koppen van de risicofactoren, "
+        "zoals een overzicht van de risk factors), alleen uit het jaarverslag, als letterlijk "
+        "citaat",
         "tekst",
         _CURRENT,
         "D",

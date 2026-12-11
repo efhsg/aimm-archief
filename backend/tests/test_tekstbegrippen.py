@@ -20,6 +20,7 @@ from test_waarneming_integration import _HEADERS, _client, _documents, _security
 
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
+from aimm.evidence.catalog import CATALOG
 from aimm.evidence.completeness import confirm, document_value, snapshot_values
 from aimm.evidence.contracts import (
     Document,
@@ -44,6 +45,21 @@ def test_citaat_telt_alleen_als_het_letterlijk_in_zijn_passage_staat() -> None:
         is None
     )
     assert check_quote("We expect 2026 sales of EUR 44 billion.", passage) is not None
+
+
+def test_hoofdrisicos_zonder_samenvatting_komen_uit_de_koppen_van_de_risicofactoren() -> None:
+    # Acceptatie ASML 2025: geen 'principal risks', wel een overzicht met de koppen van de
+    # risicofactoren. De vraag noemt die koppen; een kop telt letterlijk, een parafrase niet.
+    (definitie,) = [c.definition for c in CATALOG if c.key == "hoofdrisicos"]
+    assert "koppen van de risicofactoren" in definitie
+    overzicht = (
+        "Overview of risk factors Risk type | Risk factor | We face intense competition | "
+        "The semiconductor industry can be cyclical, and we may be adversely affected by any "
+        "downturn | A high percentage of net sales is derived from a few customers"
+    )
+    kop = "The semiconductor industry can be cyclical, and we may be adversely affected by any"
+    assert check_quote(kop + " downturn", overzicht) is None
+    assert check_quote("Competition and cyclicality are our main risks.", overzicht) is not None
 
 
 def _citaat(document: str, einde: date, kind: str = "boekjaar") -> ManualObservation:
