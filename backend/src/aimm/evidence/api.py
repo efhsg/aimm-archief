@@ -3284,6 +3284,7 @@ class Evidence:
             currency=calculation.currency,
             calculation_source=calculation.source,
             reference_date=day,
+            report_end=self._report_end(company_id, manual, day),
         )
         confirmation = with_notices(
             confirmation, self._sec_debt_notices(listings, calendar, eodhd_years)
@@ -3312,6 +3313,31 @@ class Evidence:
             esef_contracts,
             self._model_scope_reason(listings),
         )
+
+    def _report_end(
+        self, company_id: UUID, manual: tuple[ManualObservation, ...], day: date
+    ) -> date | None:
+        """Het einde van de laatste verslagperiode (`_report_period`), uiterlijk `day`, van een
+        actief jaarverslag of kwartaalbericht van een effect met guidance; None zonder."""
+        ends: list[date] = []
+        for security_id in {
+            o.document_security_id
+            for o in manual
+            if o.concept == "guidance" and o.withdrawn_at is None
+        }:
+            calendar = self._reading_calendar(security_id, day)
+            for document in self.documents(security_id):
+                if document.withdrawn_at is None and document.source_type in FIGURE_SOURCE_TYPES:
+                    period = self._report_period(
+                        company_id,
+                        document,
+                        calendar,
+                        (),
+                        partial(self._store.passages, document.id),
+                    )
+                    if period is not None and period.end <= day:
+                        ends.append(period.end)
+        return max(ends, default=None)
 
     def _annual_only(self, manual: tuple[ManualObservation, ...]) -> tuple[ManualObservation, ...]:
         """Zonder de actieve citaten van `ANNUAL_REPORT_ONLY` uit een document dat nu geen
@@ -4780,14 +4806,7 @@ class Evidence:
         preciezste waarde als elke andere binnen haar eigen afrondingsafstand ervan ligt
         (`most_precise`; bij een som opgeteld over de cellen); anders wijzen ze elkaar af."""
         wanted = {(q.concept, q.period): q for q in request.questions}
-        years = self.fiscal_years(document.security_id)
-        calendar = {p.label: p for p in years}
-        # Een gevraagd kwartaal (kwartaalopening) staat niet in de kalender van boekjaren.
-        for p in periods_until(years, now.date()):
-            if p.kind == "kwartaal":
-                calendar.setdefault(
-                    p.label, FiscalPeriod(p.kind, p.label, p.start, p.end, "document")
-                )
+        calendar = {p.label: p for p in self._reading_calendar(document.security_id, now.date())}
         # Een begrip buiten de leesbehoefte krijgt geen waarde en geen afwijzing: het is
         # nooit gevraagd, ook niet als het model het toch levert. Een mislukt deel heeft geen
         # begrip (`merge_readings`) en blijft zichtbaar.
@@ -4936,7 +4955,7 @@ class Evidence:
             found.setdefault(quote.concept, {})[quote.position, squash(quote.text)] = None
         if not found:
             return [], rejections
-        period = self._report_period(company_id, document, calendar, numbers, request.pages)
+        period = self._report_period(company_id, document, calendar, numbers, lambda: request.pages)
         if period is None:
             for concept in found:
                 rejections.append(
@@ -4977,13 +4996,25 @@ class Evidence:
             )
         return observations, rejections
 
+    def _reading_calendar(self, security_id: UUID, day: date) -> tuple[FiscalPeriod, ...]:
+        """De boekjaren plus elk kwartaal tot `day`: een gevraagd kwartaal (kwartaalopening)
+        staat niet in de kalender van boekjaren."""
+        years = self.fiscal_years(security_id)
+        labels = {p.label for p in years}
+        quarters = tuple(
+            FiscalPeriod(p.kind, p.label, p.start, p.end, "document")
+            for p in periods_until(years, day)
+            if p.kind == "kwartaal" and p.label not in labels
+        )
+        return (*years, *quarters)
+
     def _report_period(
         self,
         company_id: UUID,
         document: Document,
         calendar: tuple[FiscalPeriod, ...],
         numbers: Sequence[ManualObservation],
-        pages: Sequence[str],
+        pages: Callable[[], Sequence[str]],
     ) -> FiscalPeriod | None:
         """De verslagperiode van een jaarverslag (boekjaar) of kwartaalbericht (kwartaal): de
         laatste periode van die soort waarvoor een zoekrun het document vond of waarvan het een
@@ -5005,7 +5036,7 @@ class Evidence:
         known = [p for p in periods if p.end in ends]
         if not known:
             added = document.added_at.date()
-            printed = {d for page in pages for d in column_dates(page) if d <= added}
+            printed = {d for page in pages() for d in column_dates(page) if d <= added}
             known = [
                 p for p in periods if any(abs((p.end - d).days) <= EODHD_KEY_DAYS for d in printed)
             ]
