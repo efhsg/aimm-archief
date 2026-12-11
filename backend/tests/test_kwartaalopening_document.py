@@ -29,8 +29,15 @@ from test_waarneming_integration import _HEADERS, _client, _documents, _record, 
 
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
+from aimm.evidence.api import _period_mismatch
 from aimm.evidence.completeness import opening_gaps, opening_values
-from aimm.evidence.contracts import FigureProposal, ManualObservation, SourceValue
+from aimm.evidence.contracts import (
+    FigureProposal,
+    FigureQuestion,
+    FiscalPeriod,
+    ManualObservation,
+    SourceValue,
+)
 from aimm.evidence.figures import column_dates
 
 __all__ = ("reader", "runtime")
@@ -121,6 +128,41 @@ def test_een_nul_in_het_document_vult_de_opening_aan() -> None:
 )
 def test_kolomkop_noemt_haar_balansdatum(kop: str, datums: tuple[date, ...]) -> None:
     assert column_dates(kop) == datums
+
+
+# De balanspassage van de ASML Financial Statements US GAAP Q3 2026 (EX-99.3) zoals de extractie
+# haar levert: de kolomkoppen staan gesplitst ("Dec 31, Sep 27," ... "2025 2026").
+ASML_BALANS = (
+    "Dec 31, Sep 27, (Unaudited, €, in millions) 2025 2026 Assets Cash and cash equivalents "
+    "12,916.0 8,030.9 Short-term investments 405.9 4,704.2 Accounts receivable, net 3,023.0 "
+    "9,252.8 Inventories, net 11,429.3 11,907.3 Total current assets 30,616.1 37,025.9 "
+    "Dec 31, Sep 27, (Unaudited, €, in millions) 2025 2026 Liabilities and shareholders' "
+    "equity Current liabilities 24,263.9 24,904.3 Total current liabilities 24,263.9 24,904.3"
+)
+
+
+@pytest.mark.parametrize(
+    ("kop", "getoond", "reden"),
+    [
+        ("Sep 27, 2026", "8,030.9", None),
+        ("Dec 31, 2025", "12,916.0", "geen balansdatum binnen 31 dagen van 2026-09-30"),
+    ],
+)
+def test_asml_balanskolom_van_27_september_telt_voor_2026_q3(
+    kop: str, getoond: str, reden: str | None
+) -> None:
+    """De kolom van 27 september staat binnen 31 dagen van 30 september, ook al staat de kop in
+    de echte passage gesplitst; de vergelijkende kolom van 31 december 2025 telt niet."""
+    vraag = FigureQuestion("liquide_middelen", "", "", "2026-Q3", None, KWARTAAL, 31)
+    periode = FiscalPeriod("kwartaal", "2026-Q3", date(2026, 7, 1), KWARTAAL, "document")
+    voorstel = FigureProposal(
+        "liquide_middelen", "2026-Q3", 1, "Cash and cash equivalents", kop, getoond,
+        1_000_000, "EUR",
+    )  # fmt: skip
+    # Elk woord van de kop staat op de pagina, zoals `check_figure` de kolomkop toetst.
+    assert all(woord in ASML_BALANS for woord in kop.split())
+    afwijking = _period_mismatch(vraag, periode, voorstel)
+    assert afwijking is None if reden is None else reden in (afwijking or "")
 
 
 @pytest.mark.integration

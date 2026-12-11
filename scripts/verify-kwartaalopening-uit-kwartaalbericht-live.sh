@@ -124,7 +124,16 @@ if modus == "lees":
             for q in request.questions:
                 if q.period.endswith("-Q3") or q.end.isoformat() == KWARTAAL:
                     print("VRAAG", q.concept, q.period, "einde", q.end, "begin", q.start, flush=True)
-            return runtime.figure_reader.read(request)
+            reading = runtime.figure_reader.read(request)
+            # Per gestelde Q3-vraag wat de lezer teruggaf, zodat een afwijking haar oorzaak toont.
+            for q in request.questions:
+                if q.period.endswith("-Q3") or q.end.isoformat() == KWARTAAL:
+                    eigen = [p for p in reading.proposals if (p.concept, p.period) == (q.concept, q.period)]
+                    print("LEZER", q.concept, q.period, "voorstellen", len(eigen),
+                          "· other_company", reading.other_company, "· reden", reading.reason,
+                          "· kolommen", [p.column for p in eigen] or "-",
+                          "· passages", len(request.pages), flush=True)
+            return reading
 
     run = use_cases.start_figure_run(runtime.evidence, security_id, document_id,
                                      runtime.figure_reader.provider, now())
