@@ -31,9 +31,9 @@ Acceptatietest eigenaar (bij een bugfix onder Acceptatie) met
 haar map bij haar stappen in de stappentabel van dat script.
 
 Een spec gebruikt bestaande mechanismen in plaats van een tweede route en geeft een verwacht
-getal een vindplaats en tolerantie; een eigen narekening is nooit een eis. Een nieuwe spec gaat vóór
-de commit op `main` één keer door specreview 293 (modus Rapport), in een andere context dan de
-auteur; alleen Hoog en Midden houden haar tegen.
+getal een vindplaats en tolerantie; een eigen narekening is nooit een eis. Een nieuwe spec gaat
+één keer door de specreviewlus (specreview 293, `/start-loop spec <map>`), nooit door een losse
+review; de lus commit en pusht de spec zelf. Alleen Hoog en Midden houden haar tegen.
 
 Financiële waarden: begrip, periode,
 [valuta](../../project/aimm_canonical_validatie.md#besluit-valuta-erwin-4-december-2026) en herkomst exact; tussen bronnen mag een waarde 0,5%

@@ -14,7 +14,8 @@ De aanroep van Erwin is de opdracht om te starten.
 
 - `soort`: `implementation` (spec), `bugfix` (bugfixrapport) of `spec` (specreview).
   Zonder soort: `.ai/bugfix/<map>/report.md` maakt `bugfix`, `.ai/features/<map>/spec.md`
-  maakt `implementation`. Een specreview start alleen als Erwin erom vraagt.
+  maakt `implementation`. Een nieuwe spec gaat altijd eerst door `spec`; die start een agent
+  zelf ([workflow.md](../rules/workflow.md#ontwikkelcyclus)).
 - `map`: de naam onder `.ai/features/` of `.ai/bugfix/`, of het volledige pad.
 - Optioneel `workflow_id`, `budget` (bugfix of spec) en `supervisor_provider` (`codex` of
   `claude`, alleen implementation).
