@@ -118,3 +118,16 @@ ASML-analyse, ook als een tekstbegrip geen citaat krijgt. Het log noemt dan `MEL
   het rapport laat de andere proeven ongewijzigd. Wat volgens mij het kleinst is: een eigen bugfixrapport
   "verify-backup hangt van de datum af", dat de peildatum van het backupsnapshot vastzet op de laatste nepkoers en de
   nepfundamentals een rapportagevaluta geeft. Deze bugfix laat `verify-backup` ongemoeid.
+
+### Herstelronde 3 (verify-backup, oorzaak bijgesteld)
+
+- Ik heb geen code gewijzigd; deze ronde stelt alleen de oorzaak bij. Op 25 november 2026 slaagde `verify-backup`
+  wel (`artifacts/verify-backup-20261125T122254Z.log` in de hoofdmap, "ALLE CONTROLES GESLAAGD"). Het snapshot had
+  toen al 0 waarden en dus geen slotkoers. De datum is daarom niet de oorzaak. Sinds Loop-run 434 (`aed557d6`,
+  10 december 2026) toetst `use_cases.maak_run` (`backend/src/aimm/application/use_cases.py:1955`) voor elke run de
+  slotkoers (`slotkoersweigering`), ook voor `aimm analyse run`. De proefdata van `verify-backup` hebben geen
+  slotkoers op de peildatum en geen rekenvaluta. Een vaste peildatum alleen helpt niet (zie de vorige ronde).
+- **Conflict.** Het gaat om een regressie op `main` uit run 434. Deze bugfix raakt haar pad niet. Het kleinste herstel
+  is een eigen bugfixrapport. Dat geeft `verify-backup` proefdata die een run toelaat: een slotkoers op de peildatum
+  en een rekenvaluta uit de nepfundamentals. Zo'n herstel raakt de nepleverancier die `verify-f2.6` deelt, en dat
+  past niet bij de invarianten van dit rapport.
