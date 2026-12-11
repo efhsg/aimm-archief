@@ -50,7 +50,7 @@ from uuid import UUID
 
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
-from aimm.application.config import load_settings
+from aimm.application.config import load_ai_settings, load_settings
 
 KWARTAAL = "2026-09-30"
 modus, args = sys.argv[1], sys.argv[2:]
@@ -99,7 +99,7 @@ if modus == "exhibit":
 
 security_id = UUID(args[0])
 base = "/" + args[0]
-runtime = Runtime(load_settings())
+runtime = Runtime(load_settings(), ai=load_ai_settings())
 now = lambda: datetime.now(UTC)
 
 if modus == "lees":
