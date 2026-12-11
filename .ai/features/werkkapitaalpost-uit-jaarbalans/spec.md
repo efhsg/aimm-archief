@@ -22,7 +22,9 @@ Aandelen (30 september 2026) en koers (10 december 2026) zijn wel actueel.
 
 1. **Terugval per werkkapitaalpost.** Ontbreekt na EODHD en kwartaalbericht nog een van voorraden, handelsvorderingen of
    schulden aan leveranciers, terwijl kas en bruto schuld er per kwartaal wel zijn, dan neemt de opening die post van
-   het laatste boekjaareinde, met de waarde die een opening op dat boekjaareinde nu zou gebruiken. De opening blijft op
+   het laatste boekjaareinde, met de waarde die een opening op dat boekjaareinde nu zou gebruiken. Valt schulden aan
+   leveranciers terug, dan komt ook de aftrek voor kortlopende contractverplichtingen (`CONTRACTREGEL`) van dat
+   boekjaareinde: het werkkapitaal volgt dan niet de basislijn. De opening blijft op
    de kwartaalsleutel, en de TTM-omzet volgt die sleutel zoals nu. Ontbreken kas of schuld, of heeft het boekjaareinde de
    post niet, dan opent de analyse op het boekjaareinde zoals nu. *Een nieuw snapshot en een nieuwe analyse van ASML
    openen op 30 september 2026, met de TTM-omzet en kas en schuld van dat kwartaal.*
