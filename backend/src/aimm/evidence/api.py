@@ -3493,6 +3493,7 @@ class Evidence:
                 reference_date,
                 opening,
                 calculation.currency,
+                year_values=values,
             )
             if opening:
                 extra_on_date.add("kortlopende_beleggingen")

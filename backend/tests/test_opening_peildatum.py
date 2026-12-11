@@ -1020,3 +1020,68 @@ def test_ttm_omzet_een_jaar_eerder_telt_niet_in_de_analyse() -> None:
     vorig = replace(huidig, on_date=date(2025, 9, 30), value=D(400000000000))
     env.snapshot = replace(env.snapshot, values=(*env.snapshot.values, vorig))
     assert snapshot_invoer(env.dossier, env.snapshot) == zonder
+
+
+def _jaaromzet(jaar: FiscalPeriod, bedrag: str, valuta: str = "USD") -> SnapshotValue:
+    return SnapshotValue(
+        "netto_omzet", jaar.period, None, D(bedrag), "bedrag", valuta, "bevestigd",
+        (SnapshotSource("esef", "F1", "ifrs-full:Revenue", D(bedrag)),), False,
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("telt", "ttm", "vorige"),
+    [
+        ("484", D("533.5"), D(473)),  # 10% boven EODHD (440): factor 1,1 op beide TTM's
+        ("441", D(485), D(430)),  # binnen 0,5%: de som van de kwartalen, zonder melding
+        ("0", None, None),  # jaarwaarde nul
+        ("-440", None, None),  # verschillende tekens van de jaarwaarden
+    ],
+)
+def test_ttm_op_de_grondslag_van_het_boekjaar(
+    telt: str, ttm: Decimal | None, vorige: Decimal | None
+) -> None:
+    """ttm-op-grondslag-boekjaar: de TTM-omzet (110 + 3 x 125) en die een jaar eerder volgen
+    de ESEF-jaarwaarde 2025 naast de EODHD-jaarwaarde 440; zonder grond ontbreekt de TTM."""
+    jaren, bronnen = _vorige_ttm_levering("400")
+    gevonden, ontbrekend = ttm_values(
+        jaren, bronnen, P, (_KWARTAALKAS,), "USD", year_values=(_jaaromzet(jaren[1], telt),)
+    )
+    omzet = {v.on_date: v for v in gevonden if v.concept == "netto_omzet"}
+    if ttm is None:
+        assert omzet == {}
+        reden = next(r.reason for r in ontbrekend if r.concept == "netto_omzet")
+        assert "zijn nul of verschillen in teken" in reden
+        return
+    assert {d: v.value for d, v in omzet.items()} == {P: ttm, date(2025, 9, 30): vorige}
+    assert omzet[P].sources[0].value == D(485)
+    melding = omzet[P].notice
+    if telt == "441":
+        assert melding is None
+    else:
+        assert melding is not None and all(t in melding for t in ("ESEF", "484", "440", "1.1000"))
+
+
+def test_ttm_zonder_grond_bij_een_kwartaalsom_tegen_beide_jaarwaarden() -> None:
+    """Een te herschalen TTM-kwartaalsom met een teken tegengesteld aan beide jaarwaarden:
+    bedrijfsresultaat -110 per kwartaal in 2025 (jaar -440), 125 in 2026, dus TTM 265."""
+    jaren, bronnen = _vorige_ttm_levering("400")
+    ebit = tuple(
+        replace(
+            b,
+            observation=replace(
+                b.observation,
+                concept="bedrijfsresultaat_ifrs",
+                value=-b.observation.value
+                if b.observation.provider_key.year == 2025
+                else b.observation.value,
+            ),
+        )
+        for b in bronnen
+        if b.observation.concept == "netto_omzet"
+    )
+    jaar = replace(_jaaromzet(jaren[1], "-484"), concept="bedrijfsresultaat_ifrs")
+    gevonden, ontbrekend = ttm_values(jaren, ebit, P, (_KWARTAALKAS,), "USD", year_values=(jaar,))
+    assert "bedrijfsresultaat_ifrs" not in {v.concept for v in gevonden}
+    reden = next(r.reason for r in ontbrekend if r.concept == "bedrijfsresultaat_ifrs")
+    assert "kwartaalsom heeft een ander teken" in reden

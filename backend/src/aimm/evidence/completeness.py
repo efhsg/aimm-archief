@@ -1577,7 +1577,8 @@ def _ttm_quarters(
     year: FiscalPeriod,
     key: date,
     currency: str | None,
-) -> list[FinancialObservation] | str:
+) -> tuple[list[FinancialObservation], FinancialObservation] | str:
+    """De vier TTM-kwartalen en de EODHD-jaarwaarde waartegen de jaarsomtoets ze bewees."""
     quarters = sorted(
         (r for r in rows if r.period_kind == "kwartaal" and r.provider_key <= key),
         key=lambda r: r.provider_key,
@@ -1594,8 +1595,8 @@ def _ttm_quarters(
     ttm = _quarter_chain(quarters, begin, key, prior=prior)
     if isinstance(ttm, str):
         return ttm
-    fiscal = _ttm_year_check(rows, quarters, ttm, year, currency)
-    return fiscal if isinstance(fiscal, str) else ttm
+    annual = _ttm_year_check(rows, quarters, ttm, year, currency)
+    return annual if isinstance(annual, str) else (ttm, annual)
 
 
 def _ttm_year_check(
@@ -1604,7 +1605,7 @@ def _ttm_year_check(
     ttm: list[FinancialObservation],
     year: FiscalPeriod,
     currency: str | None,
-) -> list[FinancialObservation] | str:
+) -> FinancialObservation | str:
     yearly = [r for r in rows if r.period_kind == "boekjaar"]
     links = eodhd_period_links((year,), {("boekjaar", r.provider_key) for r in yearly})
     if not links:
@@ -1624,19 +1625,24 @@ def _ttm_year_check(
     reference = annual[0].value
     if abs(total - reference) > abs(reference) * Decimal("0.005"):
         return f"kwartaalsom wijkt meer dan 0,5% af van boekjaar {year.label} in dezelfde levering"
-    return fiscal
+    return annual[0]
 
 
-def ttm_values(
+def ttm_values(  # noqa: PLR0913 — de invoer blijft expliciet
     calendar: Iterable[FiscalPeriod],
     values: Iterable[SourceValue],
     reference_date: date,
     opening: tuple[SnapshotValue, ...],
     currency: str | None,
+    *,
+    year_values: Iterable[SnapshotValue] = (),
 ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
     """Vier EODHD-kwartalen per stroom op de peildatum; de jaarsomtoets bewijst de kwartalen.
-    Bij de omzet ook dezelfde vier kwartalen een jaar eerder, als die de toetsen doorstaan."""
+    Bij de omzet ook dezelfde vier kwartalen een jaar eerder, als die de toetsen doorstaan.
+    De grondslagtoets (ttm-op-grondslag-boekjaar) zet elke TTM op de grondslag van de
+    boekjaarwaarde die in `year_values` telt (`_ttm_basis`)."""
     calendar = tuple(calendar)
+    year_values = tuple(year_values)
     # De nieuwste EODHD-bron: een werkkapitaalpost uit de jaarbalans draagt het boekjaareinde.
     dated = [
         (s.on_date, s) for v in opening for s in v.sources if s.source == "eodhd" and s.on_date
@@ -1653,12 +1659,13 @@ def ttm_values(
     missing: list[Ruling] = []
     with localcontext(Context(prec=34)):
         for concept in TTM_CONCEPTS:
-            quarters = _ttm_quarters([r for r in rows if r.concept == concept], year, key, currency)
-            if isinstance(quarters, str):
+            checked = _ttm_quarters([r for r in rows if r.concept == concept], year, key, currency)
+            if isinstance(checked, str):
                 missing.append(
-                    Ruling(concept, reference_date, "ontbrekend", f"TTM ontbreekt: {quarters}.")
+                    Ruling(concept, reference_date, "ontbrekend", f"TTM ontbreekt: {checked}.")
                 )
                 continue
+            quarters, annual = checked
             total = sum((r.value for r in quarters), Decimal(0))
             if not total:
                 missing.append(
@@ -1670,10 +1677,68 @@ def ttm_values(
                     )
                 )
                 continue
-            found.append(_ttm_value(concept, reference_date, quarters, balance.origin, currency))
+            basis = _ttm_basis(concept, year, annual, year_values, total)
+            if isinstance(basis, str):
+                missing.append(
+                    Ruling(concept, reference_date, "ontbrekend", f"TTM ontbreekt: {basis}.")
+                )
+                continue
+            value = _ttm_value(concept, reference_date, quarters, balance.origin, currency)
+            found.append(_rebased(value, basis))
             if concept == PRIOR_TTM_CONCEPT:
-                found.extend(_prior_ttm(calendar, rows, quarters, balance.origin, currency))
+                prior = _prior_ttm(calendar, rows, quarters, balance.origin, currency)
+                found.extend(_rebased(v, basis) for v in prior)
     return tuple(found), tuple(missing)
+
+
+def _ttm_basis(
+    concept: str,
+    year: FiscalPeriod,
+    annual: FinancialObservation,
+    year_values: tuple[SnapshotValue, ...],
+    total: Decimal,
+) -> tuple[Decimal, str] | str | None:
+    """De grondslagtoets: de EODHD-jaarwaarde van het toetsjaar naast de snapshotwaarde die
+    voor dat boekjaar telt (besluit D2). Factor en melding als die meer dan 0,5% afwijkt; None
+    zonder boekjaarwaarde, als EODHD zelf telt of binnen 0,5%; een reden als herschalen geen
+    grond heeft."""
+    items = [
+        v
+        for v in year_values
+        if v.concept == concept and v.period == year.period and v.unit == "bedrag" and v.sources
+    ]
+    if len(items) != 1 or items[0].sources[0].source == "eodhd":
+        return None
+    counted, reference = items[0], annual.value
+    name = SOURCE_NAMES[counted.sources[0].source]
+    if counted.currency != annual.currency:
+        return (
+            f"de jaarwaarde {year.label} uit {name} staat in {counted.currency}, "
+            f"de EODHD-jaarwaarde in {annual.currency}"
+        )
+    if counted.value * reference <= 0:
+        return (
+            f"de jaarwaarden {year.label} van {name} ({counted.value}) en EODHD ({reference}) "
+            "zijn nul of verschillen in teken"
+        )
+    if abs(counted.value - reference) <= abs(counted.value) * Decimal("0.005"):
+        return None
+    if (total > 0) != (reference > 0):
+        return f"de kwartaalsom heeft een ander teken dan de jaarwaarden {year.label}"
+    factor = counted.value / reference
+    return factor, (
+        f"Herschaald naar de grondslag van boekjaar {year.label}: {name} telt "
+        f"{counted.value}, EODHD-jaarwaarde {reference}, factor {factor:.4f}."
+    )
+
+
+def _rebased(value: SnapshotValue, basis: tuple[Decimal, str] | None) -> SnapshotValue:
+    """De TTM-waarde maal de factor van de grondslagtoets, met haar melding; de bron houdt
+    de som van de kwartalen."""
+    if basis is None:
+        return value
+    factor, notice = basis
+    return replace(value, value=value.value * factor, notice=notice)
 
 
 def _ttm_value(
@@ -1717,9 +1782,10 @@ def _prior_ttm(
     if not years:
         return ()
     key = max(earlier)
-    quarters = _ttm_quarters(own, max(years, key=lambda p: p.end), key, currency)
-    if isinstance(quarters, str) or not sum((r.value for r in quarters), Decimal(0)):
+    checked = _ttm_quarters(own, max(years, key=lambda p: p.end), key, currency)
+    if isinstance(checked, str) or not sum((r.value for r in checked[0]), Decimal(0)):
         return ()
+    quarters = checked[0]
     return (_ttm_value(PRIOR_TTM_CONCEPT, key, quarters, origin, currency),)
 
 

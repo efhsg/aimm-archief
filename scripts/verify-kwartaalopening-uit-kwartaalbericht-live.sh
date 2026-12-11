@@ -22,13 +22,16 @@
 #    2025, ook naast het nieuwere kwartaalbericht zonder vooruitblik (GUIDANCE, besluit D2). Een
 #    tekstbegrip zonder citaat uit stap 1b is een melding (MELDING ontbreekt), geen afwijking. Het
 #    log noemt belastinglast en afschrijvingen 2025 met de bron die telt en de melding bij een
-#    verschil (BRON). Zonder documentwaarde logt de
+#    verschil (BRON), en per TTM-begrip de waarde, de EODHD-kwartaalsom, de jaarwaarde 2025 die
+#    telt, de EODHD-jaarwaarde en de melding, getoetst op de grondslag van het boekjaar (TTM,
+#    ttm-op-grondslag-boekjaar, 0,5%). Zonder documentwaarde logt de
 #    proef de BRONBEPERKING en opent het snapshot toch op 2026-09-30 (werkkapitaalpost-uit-
 #    jaarbalans): kas 8.030,9 mln van de EODHD-kwartaalbalans en schulden aan leveranciers
 #    3.521,8 mln per 2025-12-31 uit de jaarbalans (elk 0,5%), met TTM-omzet.
 # 4. Start een eerste analyse op dat snapshot (route van `eersteanalyse` in de Ahold-keten,
 #    echt model) en logt de opening, de herkomst van het werkkapitaal en de link; het
-#    werkkapitaal is werkkapitaalratio * opening.omzet uit dezelfde runinvoer (0,5%).
+#    werkkapitaal is werkkapitaalratio * opening.omzet uit dezelfde runinvoer (0,5%), en
+#    EV/EBITDA bij P0 is EV / (TTM-EBIT + TTM-afschrijvingen) uit dezelfde runinvoer (0,5%).
 # Met --acceptatie blijft de omgeving draaien voor de eigenaar: ASML → Analyses.
 #
 # Gebruik:
@@ -235,13 +238,42 @@ if modus == "snapshot":
         if c["concept"] == "guidance":
             print("GUIDANCE", c["status"], "; ".join(c.get("reasons") or []) or "-", flush=True)
     # Besluit D2: per begrip de bron die telt (de eerste waarde) en de melding bij een verschil.
-    for row in call(base + "/confirmation")["rows"]:
+    rows = call(base + "/confirmation")["rows"]
+    for row in rows:
         if row["concept"] in ("belastinglast", "afschrijvingen_amortisatie") and (
             row["period_label"] == "2025" and row["period"] is not None and row["values"]
         ):
             telt = row["values"][0]
             print("BRON", row["concept"], "2025", telt["value"], telt["currency"], "bron",
                   telt["source"], "· MELDING", row["notice"] or "-", flush=True)
+    # ttm-op-grondslag-boekjaar: per TTM-begrip de waarde, de EODHD-kwartaalsom, de jaarwaarde
+    # 2025 die telt en de EODHD-jaarwaarde, de melding en de toets volgens regel 1 (0,5%).
+    for begrip in ("netto_omzet", "bedrijfsresultaat_ifrs", "afschrijvingen_amortisatie",
+                   "capex_totaal", "aandelengebaseerde_beloning"):
+        ttm = [v for v in snapshot["values"] if v["concept"] == begrip and v["on_date"] == dag
+               and v["period"] is None and v["sources"][0]["source"] == "eodhd"]
+        if len(ttm) != 1:
+            redenen = [r for c in snapshot["completeness"] if c["concept"] == begrip
+                       and c["on_date"] == dag for r in c.get("reasons") or []]
+            print("TTM", begrip, "ontbreekt", "; ".join(redenen) or "-", flush=True)
+            continue
+        jaar = next((r for r in rows if r["concept"] == begrip and r["period"] is not None
+                     and r["period_label"] == "2025" and r["values"]), None)
+        telt = jaar["values"][0] if jaar else None
+        eodhd = next((v for v in jaar["values"] if v["source"] == "eodhd"), None) if jaar else None
+        waarde, som = float(ttm[0]["value"]), float(ttm[0]["sources"][0]["value"])
+        melding = ttm[0].get("notice")
+        if telt is None or eodhd is None or telt["source"] == "eodhd":
+            verwacht = som
+        else:
+            factor = float(telt["value"]) / float(eodhd["value"])
+            verwacht = som if abs(factor - 1) <= 0.005 else som * factor
+        goed = abs(waarde - verwacht) <= abs(verwacht) * 0.005 and (melding is None) == (
+            verwacht == som)
+        print("TTM", begrip, waarde, "kwartaalsom", som,
+              "telt", telt and telt["value"], telt and telt["source"],
+              "eodhd", eodhd and eodhd["value"], "· MELDING", melding or "-",
+              "ok" if goed else f"afwijking: verwacht {verwacht}", flush=True)
     runtime.dispose()
     sys.exit()
 
@@ -281,6 +313,29 @@ if modus == "analyse":
         afwijking = abs(float(werkkapitaal) - verwacht) / abs(verwacht)
         print("WERKKAPITAAL-RATIO", ratio, "x", omzet, "=", verwacht,
               "ok" if afwijking <= 0.005 else f"afwijking {afwijking:.4f}", flush=True)
+    # ttm-op-grondslag-boekjaar: EV/EBITDA bij P0 is EV / (TTM-EBIT + TTM-afschrijvingen) uit
+    # dezelfde runinvoer; EV = P0 x aandelen + bruto schuld - kas - beleggingen + belangen.
+    ev = (run.uitvoer.get("historie") or {}).get("bij_p0", {}).get("ev_ebitda") or {}
+    p0 = opgelost["waarden"].get("p0")
+    bij_p0 = opgelost["aanvullend"].get("ev_bij_p0") or {}
+    rijen = opgelost["aanvullend"].get("historie") or []
+    grondslag = {**(rijen[-1]["waarden"] if rijen else {}), **(bij_p0.get("waarden") or {})}
+    if bij_p0.get("aandelen") is not None:
+        grondslag["aandelen_uitstaand"] = bij_p0["aandelen"]
+    posten = ("aandelen_uitstaand", "bruto_schuld_totaal", "liquide_middelen",
+              "kortlopende_beleggingen", "minderheidsbelangen", "bedrijfsresultaat_ifrs",
+              "afschrijvingen_amortisatie")
+    if ev.get("waarde") is not None and p0 is not None and all(p in grondslag for p in posten):
+        a, schuld, kas, beleg, belang, ebit, afschr = (float(grondslag[p]) for p in posten)
+        waarde = float(p0) * a + schuld - kas - beleg + belang
+        verwacht = waarde / (ebit + afschr)
+        print("EV-EBITDA-P0", ev["waarde"], "periode", ev.get("periode"), "· EV", waarde,
+              "TTM-EBIT", ebit, "TTM-afschrijvingen", afschr, "verwacht", verwacht,
+              "ok" if abs(float(ev["waarde"]) - verwacht) <= verwacht * 0.005
+              else "afwijking", flush=True)
+    else:
+        print("EV-EBITDA-P0", ev.get("waarde"), "periode", ev.get("periode"),
+              "· redenen", ev.get("redenen") or "-", flush=True)
     runtime.dispose()
 PYTHON
 proef() { dc exec -T api python - "$@" <"$scratch/proef.py"; }
@@ -435,6 +490,11 @@ esac
 for begrip in belastinglast afschrijvingen_amortisatie; do
     expect_regex "^BRON $begrip 2025 -?[0-9.]+ EUR bron (esef|sec|document|eodhd) · MELDING .+"
 done
+# ttm-op-grondslag-boekjaar: elke TTM-stroom op de grondslag van boekjaar 2025 (regel 1).
+for begrip in netto_omzet bedrijfsresultaat_ifrs afschrijvingen_amortisatie capex_totaal aandelengebaseerde_beloning; do
+    expect_regex "^TTM $begrip (ontbreekt .+|-?[0-9.e+-]+ kwartaalsom .* ok)$"
+done
+if grep -qE '^TTM [a-z_]+ .*afwijking' "$out"; then fail "een TTM-waarde volgt regel 1 niet"; fi
 uitkomst="$uitkomst; tekstbegrippen met citaat:${met_citaat:- geen}; als melding zonder citaat:${zonder_citaat:- geen}; belastinglast en afschrijvingen 2025 tellen volgens de bronvolgorde, met elk verschil als melding"
 snapshot_id=$(sed -n 's/^SNAPSHOT \([0-9a-f-]\{36\}\) .*/\1/p' "$out")
 [ -n "$snapshot_id" ] || fail "geen snapshot-ID"
@@ -449,6 +509,10 @@ expect "RUN-OPENING 2026-09-30 kwartaal"
 expect_regex '^WERKKAPITAAL -?[0-9].* REGEL werkkapitaalratio \* opening\.omzet'
 expect_regex '^WERKKAPITAAL-RATIO .* ok$'
 uitkomst="$uitkomst; het openingswerkkapitaal is werkkapitaalratio maal openingsomzet"
+# EV/EBITDA bij P0 op de TTM van de grondslag van het boekjaar (0,5%).
+expect_regex '^EV-EBITDA-P0 .* ok$'
+ev_ebitda=$(sed -n 's/^EV-EBITDA-P0 \([0-9.]*\) .*/\1/p' "$out")
+uitkomst="$uitkomst; EV/EBITDA bij P0 is $ev_ebitda op TTM-stromen met de grondslag van het boekjaar"
 
 begin "Token nergens in log of containerlogs"
 dc logs --no-color api db >"$out" 2>&1 || fail_without_logs "containerlogs niet leesbaar"

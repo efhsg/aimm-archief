@@ -76,3 +76,33 @@ Het snapshot noemt de herschaling bij de herkomst van de aangepaste TTM-waarden.
 - Of de afschrijvingen uit het document (1.432,8, de kasstroompost) financieringsamortisatie bevatten.
 - IFRS-tussentijdse cijfers uit halfjaar- of kwartaalberichten als TTM-bron.
 - De keuze van de verkoopmultiple door de agent; die ziet alleen de gecorrigeerde multiple bij P0.
+
+## Reparatie
+
+**Oorzaak.** `ttm_values` kende alleen de EODHD-levering: `_ttm_year_check` legt de kwartalen naast de
+EODHD-jaarwaarde uit dezelfde levering en geen stap legt die jaarwaarde naast de boekjaarwaarde die volgens de
+bronvolgorde telt. Bij ASML staan kwartalen en EODHD-jaar beide in US GAAP, dus de TTM bleef US GAAP.
+
+**Wijziging.**
+- `evidence/completeness.py`: `_ttm_year_check` geeft de bewezen EODHD-jaarrij terug en `_ttm_quarters` levert
+  die naast de vier kwartalen. `ttm_values` krijgt `year_values` (de snapshotwaarden, zoals `opening_values`) en
+  toetst per begrip in `TTM_CONCEPTS` met `_ttm_basis`: zonder eenduidige boekjaarwaarde of als EODHD telt (eerste
+  bron), of binnen 0,5% van de waarde die telt, blijft de som zonder melding. Anders wordt de TTM
+  `som × (telt / EODHD-jaar)` met een `notice` die de bron, beide jaarwaarden en de factor noemt; de
+  EODHD-bron houdt de kwartaalsom. Andere valuta, een jaarwaarde nul of verschillende tekens van de jaarwaarden,
+  of een kwartaalsom met een teken tegengesteld aan beide, geeft een `Ruling` "ontbrekend" met de reden. De
+  TTM-omzet een jaar eerder krijgt dezelfde factor. Bij een ontbrekende TTM-EBIT of -afschrijving rekent
+  `_ev_bij_p0` al volledig op het laatste boekjaar; daar is niets veranderd.
+- `evidence/api.py`: de snapshotbouw geeft `year_values=values` door.
+- `scripts/verify-kwartaalopening-uit-kwartaalbericht-live.sh`: het log noemt per TTM-begrip waarde,
+  kwartaalsom, jaarwaarde 2025 die telt, EODHD-jaarwaarde en melding met de toets volgens regel 1 (`TTM … ok`),
+  en EV/EBITDA bij P0 naast EV / (TTM-EBIT + TTM-afschrijvingen) uit dezelfde runinvoer (`EV-EBITDA-P0 … ok`).
+
+**Bewijs.** `backend/tests/test_opening_peildatum.py`:
+`test_ttm_op_de_grondslag_van_het_boekjaar` (ESEF 484 tegen EODHD 440: TTM 485 → 533,5 en een jaar eerder
+430 → 473 met melding; ESEF 441: 485 zonder melding; nul en tegengesteld teken: ontbrekend) en
+`test_ttm_zonder_grond_bij_een_kwartaalsom_tegen_beide_jaarwaarden`. Zonder de wijziging falen beide (geen
+`year_values`, geen herschaling). Uitgevoerd: `sh scripts/check.sh` (exit 0, LAAG 1 GESLAAGD) en de
+integratietests van `test_opening_peildatum`, `test_kwartaalopening_document`, `test_eerste_analyse_integration`,
+`test_esef_leidend_integration`, `test_snapshot_http_integration`, `test_evidence_integration` en
+`test_nieuwe_analyse_integration` (24 passed). De live-proef is niet gedraaid.
