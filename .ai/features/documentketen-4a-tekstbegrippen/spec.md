@@ -20,7 +20,8 @@ leesbehoefte, de controle weigert alles zonder getal, en één bron telt niet zo
 1. **Drie begrippen, eenheid tekst, bron D, op de peildatum, niet verplicht.** `guidance`: de laatste vooruitblik van
    de onderneming, met doelen voor de middellange termijn. `kapitaalbeleid` (vervangt `dividend_inkoopbeleid`):
    uitkeringsbeleid, lopend inkoopprogramma, norm voor kas of schuld. `hoofdrisicos`: de eigen samenvatting van de
-   onderneming (EU: principal risks; VS: samenvatting van Item 1A, anders de koppen), alleen uit het jaarverslag.
+   onderneming (EU: principal risks; VS: samenvatting van Item 1A; zonder samenvatting de koppen van de
+   risicofactoren), alleen uit het jaarverslag.
 2. **De cijferrun leest ze.** Per tekstbegrip levert de lezer een of meer letterlijke citaten, elk met zijn passage.
    Elk citaat staat letterlijk in zijn passage (witruimte genormaliseerd) of wordt met reden geweigerd.
 3. **Eén citaat telt.** Een tekstbegrip met een geldig citaat telt zonder keuze. Bij twee documenten telt dat met de
