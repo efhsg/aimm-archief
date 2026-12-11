@@ -74,6 +74,7 @@ from aimm.evidence.contracts import (
     ManualObservation,
     Obligation,
     Observation,
+    ObservationSource,
     OpenPeriod,
     OverviewRow,
     OverviewStatus,
@@ -1511,12 +1512,14 @@ _QUARTER_BALANCE = "Financials.Balance_Sheet.quarterly."
 Q4_MARGE = timedelta(days=31)
 
 
-def opening_values(
+def opening_values(  # noqa: PLR0913 — de invoer blijft expliciet
     calendar: Iterable[FiscalPeriod],
     values: Iterable[SourceValue],
     reference_date: date,
     balance_keys: Iterable[date] = (),
     currency: str | None = None,
+    *,
+    manual: Iterable[ManualObservation] = (),
 ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
     """De openingsdatum (spec 33): de nieuwste EODHD-kwartaalsleutel meer dan 31 dagen na het
     laatste boekjaareinde en uiterlijk op de peildatum; een eerdere sleutel (de Q4-sleutel
@@ -1524,15 +1527,71 @@ def opening_values(
     van `_eodhd_links` blijft ongewijzigd. Zijn de vijf
     `OPENING_CONCEPTS` daar alle geldig (dezelfde regels als de volledigheidscontrole), dan
     staan ze op de peildatum, met de kwartaaldatum in de bron en als één bron (`bevestigd`,
-    alleen EODHD), zoals de aandelenstand. Anders geen waarden en per begrip een uitspraak
-    `ontbrekend` met de oorzaak: de analyse opent dan op het boekjaareinde. Zonder boekjaar vóór
-    de peildatum, of met de peildatum op een boekjaareinde, niets.
+    alleen EODHD), zoals de aandelenstand. Levert die balans één tot vier geldige posten, dan
+    vult een actieve documentwaarde (`manual`) een ontbrekende post aan als haar stand hooguit
+    `Q4_MARGE` van de kwartaalsleutel ligt (kwartaalopening-uit-kwartaalbericht): bron
+    `document`, met de kwartaalsleutel als datum, zodat de vijf posten één datum delen.
+    Anders geen waarden en per begrip een uitspraak `ontbrekend` met de oorzaak: de analyse
+    opent dan op het boekjaareinde. Zonder boekjaar vóór de peildatum, of met de peildatum op
+    een boekjaareinde, niets.
 
     `balance_keys` zijn de kwartaalsleutels van de balans in de levering, ook van rijen zonder
     genormaliseerde post: een nieuwere rij met alleen `totalAssets` telt dus als laatste balans."""
+    balance = _opening_balance(calendar, values, reference_date, balance_keys, currency)
+    if balance is None:
+        return (), ()
+    if isinstance(balance, str):
+        return (), tuple(Ruling(c, reference_date, "ontbrekend", balance) for c in OPENING_CONCEPTS)
+    key, found, invalid = balance
+    if len(invalid) < len(OPENING_CONCEPTS):
+        for concept in tuple(invalid):
+            document = _opening_document(manual, concept, key, reference_date, currency)
+            if document is not None:
+                found[concept] = document
+                del invalid[concept]
+    if not invalid:
+        return tuple(
+            found[c] for c in (*OPENING_CONCEPTS, "kortlopende_beleggingen") if c in found
+        ), ()
+    shown = "; ".join(invalid.values())
+    reason = f"de EODHD-kwartaalbalans van {key} is niet bruikbaar ({shown})"
+    return (), tuple(Ruling(c, reference_date, "ontbrekend", reason) for c in OPENING_CONCEPTS)
+
+
+def opening_gaps(
+    calendar: Iterable[FiscalPeriod],
+    values: Iterable[SourceValue],
+    reference_date: date,
+    balance_keys: Iterable[date] = (),
+    currency: str | None = None,
+) -> tuple[date, tuple[str, ...]] | None:
+    """De kwartaalsleutel van de openingsbalans en haar ontbrekende of ongeldige posten, als
+    die balans één tot vier geldige `OPENING_CONCEPTS` levert; anders None
+    (kwartaalopening-uit-kwartaalbericht): alleen die posten vraagt de cijferrun aan een
+    kwartaalbericht."""
+    balance = _opening_balance(calendar, values, reference_date, balance_keys, currency)
+    if balance is None or isinstance(balance, str):
+        return None
+    key, _, invalid = balance
+    if not invalid or len(invalid) == len(OPENING_CONCEPTS):
+        return None
+    return key, tuple(invalid)
+
+
+def _opening_balance(
+    calendar: Iterable[FiscalPeriod],
+    values: Iterable[SourceValue],
+    reference_date: date,
+    balance_keys: Iterable[date],
+    currency: str | None,
+) -> tuple[date, dict[str, SnapshotValue], dict[str, str]] | str | None:
+    """De nieuwste toegestane EODHD-kwartaalbalans: haar sleutel, de geldige posten als
+    snapshotwaarde en per ontbrekende of ongeldige verplichte post de oorzaak. Een reden als
+    er geen balans is; None zonder boekjaar vóór de peildatum of met de peildatum op een
+    boekjaareinde."""
     ends = [p.end for p in calendar if p.kind == "boekjaar" and p.end <= reference_date]
     if not ends or max(ends) == reference_date:
-        return (), ()
+        return None
     year_end = max(ends)
 
     # Eerst de nieuwste sleutel van de hele kwartaalbalans, dan pas de vijf posten daarop: een
@@ -1550,10 +1609,7 @@ def opening_values(
     ]
     keys = {v.observation.provider_key for v in rows} | {k for k in balance_keys if allowed(k)}
     if not keys:
-        reason = (
-            f"geen EODHD-kwartaalbalans later dan 31 dagen na {year_end} tot en met de peildatum"
-        )
-        return (), tuple(Ruling(c, reference_date, "ontbrekend", reason) for c in OPENING_CONCEPTS)
+        return f"geen EODHD-kwartaalbalans later dan 31 dagen na {year_end} tot en met de peildatum"
     key = max(keys)
     at = {
         v.observation.concept: v
@@ -1561,8 +1617,8 @@ def opening_values(
         if v.observation.provider_key == key
         and v.observation.concept in (*OPENING_CONCEPTS, "kortlopende_beleggingen")
     }
-    found: list[SnapshotValue] = []
-    invalid: list[str] = []
+    found: dict[str, SnapshotValue] = {}
+    invalid: dict[str, str] = {}
     for concept in (*OPENING_CONCEPTS, "kortlopende_beleggingen"):
         value = at.get(concept)
         optional = concept == "kortlopende_beleggingen"
@@ -1570,38 +1626,77 @@ def opening_values(
             continue
         if value is None:
             if not optional:
-                invalid.append(f"{concept} ontbreekt")
+                invalid[concept] = f"{concept} ontbreekt"
             continue
         row = value.observation
         problem = _opening_value_problem(row, reference_date, currency)
         if problem is not None:
             if not optional:
-                invalid.append(f"{concept}: {problem}")
+                invalid[concept] = f"{concept}: {problem}"
             continue
-        found.append(
-            SnapshotValue(
-                concept,
-                None,
-                reference_date,
-                row.value,
-                row.unit,
-                row.currency,
-                "bevestigd",
-                (SnapshotSource("eodhd", value.origin, row.source_path, row.value, key),),
-                document_confirmed=False,
-            )
+        found[concept] = SnapshotValue(
+            concept,
+            None,
+            reference_date,
+            row.value,
+            row.unit,
+            row.currency,
+            "bevestigd",
+            (SnapshotSource("eodhd", value.origin, row.source_path, row.value, key),),
+            document_confirmed=False,
         )
-    if not invalid:
-        return tuple(found), ()
-    reason = f"de EODHD-kwartaalbalans van {key} is niet bruikbaar ({'; '.join(invalid)})"
-    return (), tuple(Ruling(c, reference_date, "ontbrekend", reason) for c in OPENING_CONCEPTS)
+    return key, found, invalid
+
+
+def _opening_document(
+    manual: Iterable[ManualObservation],
+    concept: str,
+    key: date,
+    reference_date: date,
+    currency: str | None,
+) -> SnapshotValue | None:
+    """De documentwaarde van een ontbrekende openingspost: een actieve stand van `concept`
+    hooguit `Q4_MARGE` van de kwartaalsleutel, geldig zoals een EODHD-post; de dichtstbijzijnde,
+    bij gelijke afstand de laatst vastgelegde. None zonder zo'n waarde."""
+    candidates = sorted(
+        (
+            o
+            for o in manual
+            if o.concept == concept
+            and o.withdrawn_at is None
+            and o.period_start is None
+            and abs(o.period_end - key) <= Q4_MARGE
+        ),
+        key=lambda o: (abs(o.period_end - key), -o.recorded_at.timestamp()),
+    )
+    for observation in candidates:
+        row = document_value(observation).observation
+        if _opening_value_problem(row, reference_date, currency, "document") is not None:
+            continue
+        return SnapshotValue(
+            concept,
+            None,
+            reference_date,
+            row.value,
+            row.unit,
+            row.currency,
+            "bevestigd",
+            (SnapshotSource("document", str(observation.id), row.source_path, row.value, key),),
+            document_confirmed=True,
+        )
+    return None
 
 
 def _opening_value_problem(
-    row: FinancialObservation, reference_date: date, currency: str | None
+    row: FinancialObservation,
+    reference_date: date,
+    currency: str | None,
+    source: ObservationSource = "leverancier",
 ) -> str | None:
+    """De eerste reden waarom een openingspost niet telt; een documentwaarde (ook een nul met
+    citaat) is geen onbevestigde leveranciersnul."""
     observation = Observation(
-        row.concept, row.value, row.unit, row.currency, "leverancier", True, on_date=reference_date
+        row.concept, row.value, row.unit, row.currency, source, True, on_date=reference_date
     )
     return next(
         iter(_problems(_CONCEPTS[row.concept], reference_date, observation, currency)), None
@@ -1690,9 +1785,9 @@ def ttm_values(
     currency: str | None,
 ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
     """Vier EODHD-kwartalen per stroom op de peildatum; de jaarsomtoets bewijst de kwartalen."""
-    if not opening:
+    balance = next((s for v in opening for s in v.sources if s.source == "eodhd"), None)
+    if balance is None:
         return (), ()
-    balance = opening[0].sources[0]
     key = balance.on_date
     if key is None:
         return (), ()
@@ -1895,6 +1990,9 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
         for gap in missing:
             gaps.setdefault(gap, []).append(concept.key)
     retired: dict[CombinationKey, tuple[list[ManualObservation], list[Choice]]] = {}
+    # Een stand per kwartaaleinde (kwartaalopening) koppelt niet aan een boekjaar; hij staat
+    # met zijn documentwaarde en citaat op een eigen regel.
+    quarter = _quarter_stocks(manual, found)
     for observation in manual:
         key = (observation.concept, _observation_target(observation))
         if observation.concept not in _CONCEPTS:
@@ -1932,11 +2030,14 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
             (
                 key
                 for key in keys
-                if key[0] in _CONCEPTS and key != ("aandelen_uitstaand", reference_date)
+                if key[0] in _CONCEPTS
+                and key != ("aandelen_uitstaand", reference_date)
+                and key not in quarter
             ),
             key=_combination_order,
         )
     ]
+    rows.extend(_quarter_row(key, quarter[key]) for key in sorted(quarter, key=_combination_order))
     rows.extend(
         _retired_row(key, stored, selections, current.get(key))
         for key, (stored, selections) in retired.items()
@@ -1945,6 +2046,49 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
         tuple(rows),
         tuple(CalendarGap(reason, tuple(keys)) for reason, keys in gaps.items()),
         checks,
+    )
+
+
+def _quarter_stocks(
+    manual: Iterable[ManualObservation], coupled: Collection[CombinationKey]
+) -> dict[CombinationKey, list[ManualObservation]]:
+    """De documentstanden per kwartaaleinde die niet aan een boekjaar koppelen."""
+    found: dict[CombinationKey, list[ManualObservation]] = {}
+    for observation in manual:
+        key = (observation.concept, _observation_target(observation))
+        if (
+            observation.period_kind == "kwartaal"
+            and observation.period_start is None
+            and observation.concept in _CONCEPTS
+            and key not in coupled
+        ):
+            found.setdefault(key, []).append(observation)
+    return found
+
+
+def _quarter_row(key: CombinationKey, stored: list[ManualObservation]) -> OverviewRow:
+    """Een documentstand per kwartaaleinde: telt alleen als openingspost (`opening_values`),
+    dus geen keuze en geen eigen bruikbare combinatie."""
+    concept, target = key
+    active = tuple(
+        OverviewValue(document_value(o), o, choosable=False)
+        for o in stored
+        if o.withdrawn_at is None
+    )
+    return OverviewRow(
+        concept=concept,
+        required=False,
+        unit=stored[0].unit,
+        period=None,
+        on_date=target if isinstance(target, date) else None,
+        calendar_label=stored[0].period_label,
+        status="één bron" if active else "ontbrekend",
+        reason=None,
+        values=active,
+        withdrawn=tuple(o for o in stored if o.withdrawn_at is not None),
+        current=None,
+        history=(),
+        choice_needed=False,
     )
 
 

@@ -14,10 +14,13 @@ precies drie cijfers, dan is het een duizendtalscheiding, anders een decimaaltek
 andere vorm wordt afgewezen.
 """
 
+import calendar as months
+import itertools
 import re
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from datetime import date
 from decimal import Decimal
 
 from aimm.evidence.contracts import (
@@ -369,14 +372,44 @@ def _line_with(
         label_at = head.search(raw)
         if label_at is None:
             continue
+        tail = raw[label_at.end() :]
         matches = [
             number
-            for cell in boundary.split(raw[label_at.end() :])
+            for cell in boundary.split(tail)
             if (number := shown_number(cell)) is not None and _signed(cell) == wanted
-        ]
+        ] or _single_spaced(tail, wanted)
         if matches:
             return normalize(raw), matches[0], len(matches)
     return None
+
+
+# Een lege cel in een tekstregel: een streep in plaats van een getal.
+_EMPTY_CELL = frozenset({"\u2014", "\u2013", "-"})
+_GROUP_HEAD = re.compile("\\(?[-\u2212\u2013]?\\d{1,3}")
+_GROUP_TAIL = re.compile(r"\d{3}(?:[.,]\d+)?\)?")
+
+
+def _single_spaced(tail: str, wanted: str) -> list[ShownNumber]:
+    """Cellen die de extractie met één spatie scheidt (een HTML-passage zonder tabel): de
+    reeks getallen direct na het label, tot het eerste woord, telt als cellen. Kan één spatie
+    ook een duizendtalscheiding zijn (`1 234`), dan bindt de regel niet."""
+    if " " in wanted:
+        return []
+    run: list[str] = []
+    for token in tail.split():
+        if shown_number(token) is None and token not in _EMPTY_CELL:
+            break
+        run.append(token)
+    if any(
+        _GROUP_HEAD.fullmatch(left) and _GROUP_TAIL.fullmatch(right)
+        for left, right in itertools.pairwise(run)
+    ):
+        return []
+    return [
+        number
+        for token in run
+        if (number := shown_number(token)) is not None and _signed(token) == wanted
+    ]
 
 
 def _row(page: str, label: str, shown: str) -> int:
@@ -445,3 +478,69 @@ def _currency_on_page(currency: str, text: str) -> bool:
         symbol in text if symbol in "€£$" else _word(symbol, text)
         for symbol in CURRENCY_SYMBOLS.get(currency, ())
     ) or any(_word(name, text, ignore_case=True) for name in CURRENCY_NAMES.get(currency, ()))
+
+
+# Maandnamen in kolomkoppen, Engels en Nederlands, op hun eerste drie letters.
+_MONTHS = {
+    name: number
+    for number, names in enumerate(
+        (
+            ("jan",),
+            ("feb",),
+            ("mar", "mrt", "maa"),
+            ("apr",),
+            ("may", "mei"),
+            ("jun",),
+            ("jul",),
+            ("aug",),
+            ("sep",),
+            ("oct", "okt"),
+            ("nov",),
+            ("dec",),
+        ),
+        1,
+    )
+    for name in names
+}
+_DAY_MONTH_YEAR = re.compile(r"\b(\d{1,2})\.?\s+([A-Za-z]{3,})\.?,?\s+(\d{4})\b")
+_MONTH_DAY_YEAR = re.compile(r"\b([A-Za-z]{3,})\.?\s+(\d{1,2}),?\s+(\d{4})\b")
+_ISO_DAY = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+# Een numerieke datum (`30/09/2026`, `30-09-2026`, `30.09.2026`); dag of maand volgt uit het
+# getal boven 12, anders is ze dubbelzinnig.
+_NUMERIC_DAY = re.compile(r"(?<![\d./-])(\d{1,2})([./-])(\d{1,2})\2(\d{4})\b")
+_MONTH_YEAR = re.compile(r"\b([A-Za-z]{3,})\.?\s+(\d{4})\b")
+
+
+def column_dates(column: str) -> tuple[date, ...]:
+    """De balansdatums die een kolomkop noemt: dag, maand en jaar (`Sep 27, 2026`,
+    `27 september 2026`, `2026-09-27`, `30/09/2026`), of maand en jaar als het einde van die
+    maand. Een numerieke datum met dag en maand allebei 12 of lager is dubbelzinnig en telt
+    niet. Leeg als de kop geen datum noemt, zoals `Q3 2026`."""
+    found: list[date] = []
+
+    def add(year: str, month: int | None, day: int | None) -> None:
+        if month is None:
+            return
+        last = months.monthrange(int(year), month)[1]
+        if day is None or 1 <= day <= last:
+            found.append(date(int(year), month, last if day is None else day))
+
+    def month(name: str) -> int | None:
+        return _MONTHS.get(name[:3].lower())
+
+    for d, m, y in _DAY_MONTH_YEAR.findall(column):
+        add(y, month(m), int(d))
+    for m, d, y in _MONTH_DAY_YEAR.findall(column):
+        add(y, month(m), int(d))
+    for y, m, d in _ISO_DAY.findall(column):
+        add(y, int(m) if 1 <= int(m) <= 12 else None, int(d))
+    for first, _, second, y in _NUMERIC_DAY.findall(column):
+        a, b = int(first), int(second)
+        if a > 12 >= b:
+            add(y, b, a)
+        elif b > 12 >= a:
+            add(y, a, b)
+    if not found:
+        for m, y in _MONTH_YEAR.findall(column):
+            add(y, month(m), None)
+    return tuple(found)

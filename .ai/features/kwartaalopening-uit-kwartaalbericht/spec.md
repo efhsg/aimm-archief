@@ -13,7 +13,8 @@ en de koers op 10 december 2026. De EODHD-kwartaalbalans van 30 september 2026 m
 juni). De opening neemt de vijf posten alleen samen (`evidence/completeness.py:1596`): ‘de EODHD-kwartaalbalans van
 2026-09-30 is niet bruikbaar (schulden_aan_leveranciers ontbreekt)’. Zonder kwartaalopening is er ook geen TTM-omzet
 (`op_kwartaalopening`, `analytics/basislijn.py:162`), hoewel EODHD de kwartaalomzet 2026 levert. Het dossier bevat de
-ASML Financial Statements US GAAP Q3 2026 met de volledige balans per 27 september 2026 (passage 5). EODHD geeft voor dat
+ASML Financial Statements US GAAP Q3 2026 met de balans per 27 september 2026 (passage 5). De leesbare tekst daarvan
+noemt kas, maar schulden aan leveranciers alleen samengevat in ‘Current liabilities’. EODHD geeft voor dat
 kwartaal kas €8,03 mrd tegen €12,92 mrd in de huidige opening.
 
 ## Resultaat
@@ -24,8 +25,9 @@ kwartaal kas €8,03 mrd tegen €12,92 mrd in de huidige opening.
    *Na toevoegen of opnieuw lezen staan de gevonden posten met documentwaarde en citaat in Bevestiging.*
 2. **Opening aanvullen.** Voor die ontbrekende posten telt de documentwaarde met bron `document` als het kwartaaleinde
    hooguit 31 dagen van de EODHD-balansdatum ligt (zoals `Q4_MARGE`). Met alle vijf posten opent de analyse op de
-   EODHD-balansdatum. TTM volgt die datum en levering. *Een nieuw snapshot van ASML opent op 30 september 2026, en
-   de analyse toont de TTM-omzet en kas, schuld en werkkapitaal van dat kwartaal.*
+   EODHD-balansdatum. TTM volgt die datum en levering. *Noemt het kwartaalbericht de ontbrekende posten, dan opent een
+   nieuw snapshot op het kwartaaleinde en toont de analyse de TTM-omzet en kas, schuld en werkkapitaal van dat kwartaal.
+   Het ASML-bericht Q3 2026 noemt geen schulden aan leveranciers; dat snapshot blijft op 31 december 2025 openen.*
 
 ## Buiten deze opdracht
 
@@ -42,12 +44,15 @@ ontbrekend kwartaalbericht, de kasbrug.
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
 - De eigen [ASML-proef](#acceptatietest-eigenaar) importeert EODHD-fundamentals. Levert EODHD `accountsPayable` per
   2026-09-30, dan stopt de proef en logt de bronafwijking. Anders voegt ze via de URL-route de ASML Financial Statements
-  US GAAP Q3 2026 (EX-99.3) toe en maakt een snapshot. Het log meldt de vraag van de cijferrun naar schulden aan
-  leveranciers per kwartaaleinde, de documentwaarde met citaat, de opening op 2026-09-30 en een TTM-omzet.
+  US GAAP Q3 2026 (EX-99.3) toe en laat de cijferrun het lezen. Het log meldt de vraag van de cijferrun naar schulden aan
+  leveranciers per kwartaaleinde en per vraag het antwoord van de lezer (aantal voorstellen en reden). Vindt de lezer
+  geen documentwaarde, dan maakt de proef een snapshot dat op 2025-12-31 blijft openen en logt ze de bronbeperking.
+  Vindt ze er wel een, dan meldt het log de documentwaarde met citaat, de opening op 2026-09-30 en een TTM-omzet.
 
 ## Beoordeelbare acceptatie
 
-Bij ASML ziet Erwin opening en aandelen per kwartaaleinde, met de latere koers.
+Bij ASML ziet Erwin in het log dat de cijferrun de ontbrekende post per kwartaaleinde vroeg en wat het kwartaalbericht
+daarop gaf.
 
 ## Beschermde invarianten
 
@@ -56,5 +61,6 @@ Bij ASML ziet Erwin opening en aandelen per kwartaaleinde, met de latere koers.
 
 ## Acceptatietest eigenaar
 
-`sh scripts/verify-kwartaalopening-uit-kwartaalbericht-live.sh --acceptatie`. Bij succes opent Erwin het ASML-snapshot uit het
-log en ziet de opening op 30 september 2026 met schulden aan leveranciers uit het kwartaalbericht en citaat.
+`sh scripts/verify-kwartaalopening-uit-kwartaalbericht-live.sh --acceptatie`. Bij succes ziet Erwin in het log de vraag
+naar schulden aan leveranciers per 30 september 2026 en het antwoord van de lezer. Het ASML-snapshot uit het log opent op
+31 december 2025 zolang het kwartaalbericht die post niet noemt.

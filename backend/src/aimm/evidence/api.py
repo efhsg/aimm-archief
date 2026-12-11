@@ -89,6 +89,7 @@ from aimm.evidence.catalog import CATALOG, CATALOG_VERSION, MARKET_CONCEPTS, MAR
 from aimm.evidence.completeness import (
     EODHD_KEY_DAYS,
     OPENING_CONCEPTS,
+    Q4_MARGE,
     UNKNOWN_CURRENCY,
     check_completeness,
     choosable,
@@ -99,6 +100,7 @@ from aimm.evidence.completeness import (
     in_calculation_currency,
     is_stock,
     open_requirements,
+    opening_gaps,
     opening_values,
     overview,
     row_waits,
@@ -264,6 +266,7 @@ from aimm.evidence.contracts import (
 from aimm.evidence.figures import (
     FIGURE_READ_VERSION,
     check_cells,
+    column_dates,
     figure_parts,
     merge_readings,
     most_precise,
@@ -1290,6 +1293,25 @@ def _append_eodhd_years(years: list[FiscalPeriod], year_ends: Iterable[date]) ->
             label = str(int(previous.label) + 1)
         years.append(FiscalPeriod("boekjaar", label, start, end, f"EODHD: {end}"))
         labels.add(label)
+
+
+def _period_mismatch(
+    question: FigureQuestion, period: FiscalPeriod | None, proposal: FigureProposal
+) -> str | None:
+    """Waarom een voorstel niet bij de gevraagde periode hoort; None als het past. Met
+    `margin_days` noemt elke kolomkop een balansdatum binnen die marge van het einde, zodat
+    een vergelijkende kolom (zoals het vorige boekjaareinde) nooit het kwartaal draagt."""
+    if period is None or period.end != question.end or question.start not in (None, period.start):
+        return "de periode staat niet meer zo in ESEF"
+    if question.margin_days and not all(
+        any(abs((d - question.end).days) <= question.margin_days for d in column_dates(c.column))
+        for c in proposal.cells
+    ):
+        return (
+            f"de kolomkop noemt geen balansdatum binnen {question.margin_days} dagen "
+            f"van {question.end}"
+        )
+    return None
 
 
 def _with_current_fiscal_dates[T: (ManualObservation, Choice)](
@@ -2630,7 +2652,8 @@ class Evidence:
         """Leg een handmatige waarneming vast in de transactie van de aanroeper.
 
         Het label moet in de actuele kalender van de onderneming staan. Voor het staven van
-        een TTM-stroom is ook een afgesloten kwartaal toegestaan. De waarneming krijgt
+        een TTM-stroom of een openingspost (kwartaalopening) is ook een afgesloten kwartaal
+        toegestaan. De waarneming krijgt
         soort, begin (alleen bij een stroom) en einde van die periode. Het document hoort
         bij het effect en is niet ingetrokken; het blijft gedeeld vergrendeld tot de commit,
         zodat een gelijktijdige verwijdering de verwijzing ziet. Bij een correctie komt de
@@ -2649,7 +2672,11 @@ class Evidence:
             with_values=observation.corrects is not None,
         )
         period = next((p for p in calendar if p.label == observation.period), None)
-        if period is None and checked.concept in TTM_CONCEPTS and observation.corrects is None:
+        if (
+            period is None
+            and checked.concept in (*TTM_CONCEPTS, *OPENING_CONCEPTS)
+            and observation.corrects is None
+        ):
             period = next(
                 (
                     FiscalPeriod("kwartaal", p.label, p.start, p.end, "document")
@@ -3713,7 +3740,9 @@ class Evidence:
                 reference_date,
                 self._balance_keys(state.values),
                 calculation.currency,
+                manual=state.manual,
             )
+            opening = self._with_availability(opening, listings)
             ttm, ttm_missing = ttm_values(
                 state.calendar,
                 state.values,
@@ -4470,6 +4499,14 @@ class Evidence:
                 dates.setdefault(
                     (row.concept, row.calendar_label or ""), (row.period.start, row.period.end)
                 )
+        # Kwartaalopening: de ontbrekende posten van een deels geldige EODHD-kwartaalbalans,
+        # per kwartaaleinde, aan een kwartaalbericht van dat kwartaal.
+        opening = {
+            (c, q.label): (None, q.end)
+            for c, q in self._opening_questions(inputs, now.date(), document)
+            if (c, q.label) not in dates
+        }
+        dates.update(opening)
         by_label = {p.label: p for p in state.calendar}
         for concept, label in extra:
             found_period = by_label.get(label)
@@ -4478,7 +4515,13 @@ class Evidence:
                 dates.setdefault((concept, label), (start, found_period.end))
         questions = tuple(
             FigureQuestion(
-                concept, _question_definition(concept), _CONCEPTS[concept].sign, label, start, end
+                concept,
+                _question_definition(concept),
+                _CONCEPTS[concept].sign,
+                label,
+                start,
+                end,
+                Q4_MARGE.days if (concept, label) in opening else 0,
             )
             for (concept, label), (start, end) in dates.items()
         )
@@ -4491,6 +4534,40 @@ class Evidence:
             company_name,
             extra=asked,
         )
+
+    def _opening_questions(
+        self, inputs: _Inputs, day: date, document: Document
+    ) -> tuple[tuple[str, ReportPeriod], ...]:
+        """De ontbrekende openingsposten (`opening_gaps`) met het afgesloten kwartaal dat
+        hooguit `Q4_MARGE` van de EODHD-balansdatum eindigt, het dichtstbijzijnde; alleen bij
+        een kwartaalbericht dat bij dat kwartaal hoort. Alleen een zoekrun sluit een
+        kwartaalbericht uit (`document_periods`): een eerder gelezen jaarstand, zoals de
+        vergelijkende kolom van het boekjaareinde, doet dat niet. Leeg als de balans volledig
+        of zonder geldige post is. Alleen lokaal."""
+        if document.source_type != "kwartaalbericht":
+            return ()
+        gaps = opening_gaps(
+            inputs.calendar,
+            inputs.values,
+            day,
+            self._balance_keys(inputs.values),
+            inputs.calculation.currency,
+        )
+        if gaps is None:
+            return ()
+        key, concepts = gaps
+        quarters = sorted(
+            (
+                p
+                for p in periods_until(inputs.calendar, day)
+                if p.kind == "kwartaal" and p.end <= day and abs(p.end - key) <= Q4_MARGE
+            ),
+            key=lambda p: abs(p.end - key),
+        )
+        known = self.document_periods(document.security_id).get(document.id)
+        if not quarters or (known and quarters[0].end not in {p.end for p in known}):
+            return ()
+        return tuple((c, quarters[0]) for c in concepts if c in self._gelezen)
 
     def record_figure_run(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         self,
@@ -4625,7 +4702,14 @@ class Evidence:
         preciezste waarde als elke andere binnen haar eigen afrondingsafstand ervan ligt
         (`most_precise`; bij een som opgeteld over de cellen); anders wijzen ze elkaar af."""
         wanted = {(q.concept, q.period): q for q in request.questions}
-        calendar = {p.label: p for p in self.fiscal_years(document.security_id)}
+        years = self.fiscal_years(document.security_id)
+        calendar = {p.label: p for p in years}
+        # Een gevraagd kwartaal (kwartaalopening) staat niet in de kalender van boekjaren.
+        for p in periods_until(years, now.date()):
+            if p.kind == "kwartaal":
+                calendar.setdefault(
+                    p.label, FiscalPeriod(p.kind, p.label, p.start, p.end, "document")
+                )
         # Een begrip buiten de leesbehoefte krijgt geen waarde en geen afwijzing: het is
         # nooit gevraagd, ook niet als het model het toch levert. Een mislukt deel heeft geen
         # begrip (`merge_readings`) en blijft zichtbaar.
@@ -4650,12 +4734,9 @@ class Evidence:
             if question is None:
                 reject(proposal, "begrip of periode is niet gevraagd")
                 continue
-            if (
-                period is None
-                or period.end != question.end
-                or question.start not in (None, period.start)
-            ):
-                reject(proposal, "de periode staat niet meer zo in ESEF")
+            mismatch = _period_mismatch(question, period, proposal)
+            if mismatch is not None or period is None:
+                reject(proposal, mismatch or "de periode staat niet meer zo in ESEF")
                 continue
             concept = _CONCEPTS[proposal.concept]
             html = document.media_type == "text/html"

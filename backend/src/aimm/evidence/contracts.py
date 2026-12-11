@@ -743,7 +743,9 @@ class FigureRun:
 @dataclass(frozen=True, slots=True)
 class FigureQuestion:
     """Eén gevraagde combinatie: het begrip met catalogusomschrijving en teken, en de
-    periode met label, begin (None bij een stand) en einde."""
+    periode met label, begin (None bij een stand) en einde. `margin_days` (alleen bij een
+    openingspost per kwartaaleinde) laat een balanskolom toe die zoveel dagen van het einde
+    ligt; 0 eist het einde zelf."""
 
     concept: str
     definition: str
@@ -751,6 +753,7 @@ class FigureQuestion:
     period: str
     start: date | None
     end: date
+    margin_days: int = 0
 
 
 @dataclass(frozen=True, slots=True)

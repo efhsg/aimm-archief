@@ -79,7 +79,10 @@ Rules:
   for a number of shares.
 - A quarter comes only from a column for that quarter alone, never from a year-to-date or
   cumulative column. A year comes from a column for the full year.
-- The period must match the start and end dates of the requested period.
+- The period must match the start and end dates of the requested period. A balance question
+  with "end_margin_days" also takes the balance column dated at most that many days before or
+  after "end" (a quarter that closes on another day), never a column of another balance date
+  such as the prior year-end comparative.
 - Follow the sign convention in the definition of the concept.
 - A definition may name another concept in backticks, with that concept's definition in
   parentheses. The definition of the requested concept decides: a line that it assigns to
@@ -107,6 +110,7 @@ def prompt(request: FigureRequest) -> str:
                 "start": None if q.start is None else q.start.isoformat(),
                 "end": q.end.isoformat(),
             }
+            | ({"end_margin_days": q.margin_days} if q.margin_days else {})
             for q in request.questions
         ],
         units: [{unit: n, "text": text} for n, text in enumerate(request.pages, request.first)],
