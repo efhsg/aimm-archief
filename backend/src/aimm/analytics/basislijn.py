@@ -38,6 +38,10 @@ CONTRACTREGEL = (
 )
 OVERLAP = "overlap onbekend, correctie is een ondergrens"
 ALLEEN_PER_BOEKJAAR = "contractverplichtingen alleen per boekjaar"
+RATIO_ONBRUIKBAAR = (
+    "werkkapitaalratio onbruikbaar (jaarpost ontbreekt of omzet niet positief); "
+    "stand uit de posten van het kwartaal"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -424,10 +428,7 @@ def basislijn(  # noqa: PLR0915 — de regels volgen de invoervelden van één b
         else:
             voeg_toe("opening.werkkapitaal", stand, opening_werkkapitaal)
             if opening_werkkapitaal is not None:
-                cast(Document, resultaat["opening.werkkapitaal"])["voorbehoud"] = (
-                    "werkkapitaalratio onbruikbaar (jaarpost ontbreekt of omzet niet positief); "
-                    "stand uit de posten van het kwartaal"
-                )
+                cast(Document, resultaat["opening.werkkapitaal"])["voorbehoud"] = RATIO_ONBRUIKBAAR
         voeg_toe("werkkapitaalratio", f"({regel}) / netto_omzet", werkkapitaal, omzet)
         voorbehoud = OVERLAP if contract is not None else snapshot.contract_melding
         if voorbehoud is not None:

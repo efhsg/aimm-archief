@@ -108,3 +108,29 @@ leveranciers uit de jaarbalans de stand min de aftrek. Alleen als hij niets zett
 - Lokaal: ruff, mypy en lint-imports slagen. `pytest -m "not integration"` geeft 700 passed. Het
   live-script is op syntax gecontroleerd (`sh -n`), niet gedraaid. De integratietests zijn niet gedraaid;
   geen ervan controleert het werkkapitaal.
+
+### Herstel R1-F2
+
+**Geschonden regel.** Bij een onbruikbare ratio blijft de opening de stand uit de kwartaalposten, "met die reden in
+de herkomst". De terugval kwam uit de basislijn. Daardoor verdween de herkomst van de stand: balansdatums,
+vindplaatsen, het voorbehoud voor jaarposten en de datum van de contractpost. Alleen de reden bleef over.
+
+**Wijziging.**
+- `_vul_opening_in` laat een kwartaalopening alleen aan de basislijn over als de ratio bruikbaar is: de
+  basislijn van het snapshot heeft een `werkkapitaalratio` met waarde.
+- Anders vult `_vul_opening_in` zelf de stand, langs de bestaande route met bronnen per balansmoment.
+  Met extra aftrek trekt de stand de contractpost af, en die post houdt de datum van het boekjaareinde.
+- Het voorbehoud komt uit `_standvoorbehoud` en noemt drie dingen: eerst de terugval (`RATIO_ONBRUIKBAAR`,
+  nu een constante in `basislijn.py`), dan de posten uit de jaarbalans, en met contractregel "contractverplichtingen
+  alleen per boekjaar".
+- Zonder terugval blijft het voorbehoud bij operationele leases en bij een opening op het boekjaareinde
+  letterlijk zoals het was.
+
+**Bewijs.**
+- `test_werkkapitaal_jaarbalans.py::test_contractaftrek_met_leveranciers_uit_de_jaarbalans` heeft een nieuw
+  geval: de Ahold-proef met leveranciers uit de jaarbalans en een contractpost, zonder voorraden op het
+  boekjaareinde.
+- De test eist de stand min de contractpost, de `CONTRACTREGEL` in de verwijzing, het volledige voorbehoud en
+  bronnen op kwartaal en boekjaareinde, met de contracttag per boekjaareinde.
+- Op de vorige versie faalt het geval met `KeyError: 'verwijzing'`.
+- Lokaal slagen ruff, mypy en lint-imports. `pytest -m "not integration"` geeft 700 passed.

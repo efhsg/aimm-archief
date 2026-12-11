@@ -22,7 +22,7 @@ from test_opening_peildatum import (
     kwartaalsnapshot,
 )
 
-from aimm.analytics.basislijn import ALLEEN_PER_BOEKJAAR
+from aimm.analytics.basislijn import ALLEEN_PER_BOEKJAAR, CONTRACTREGEL, RATIO_ONBRUIKBAAR
 from aimm.analytics.contracts import Stand
 from aimm.analytics.run_contracts import Document, SnapshotGetal
 from aimm.analytics.runs import los_op
@@ -151,6 +151,30 @@ def test_contractaftrek_met_leveranciers_uit_de_jaarbalans() -> None:
     _volgt_de_ratio(invoer.opening, opgelost)
     herkomst = cast(Document, cast(Document, opgelost["herkomst"])["opening.werkkapitaal"])
     assert ALLEEN_PER_BOEKJAAR in str(herkomst["voorbehoud"])
+
+    # Ontbreekt een jaarpost, dan is de ratio onbruikbaar: de stand met de contractaftrek,
+    # met balansdatums, vindplaatsen en de reden van de terugval.
+    zonder_jaarpost = replace(
+        snapshot,
+        waarden=tuple(
+            v
+            for v in snapshot.waarden
+            if not (v.begrip == "voorraden" and v.datum == EINDE and v.handelsdatum is None)
+        ),
+    )
+    invoer, opgelost = los_op(_zonder_opening(aannames()), zonder_jaarpost, PROFIEL)
+    assert invoer.opening.werkkapitaal == (
+        AHOLD_Q3["voorraden"] + AHOLD_Q3["handelsvorderingen"] - CONTRACT
+    )
+    herkomst = cast(Document, cast(Document, opgelost["herkomst"])["opening.werkkapitaal"])
+    assert cast(Document, herkomst["verwijzing"])["regel"] == CONTRACTREGEL
+    assert herkomst["voorbehoud"] == (
+        f"{RATIO_ONBRUIKBAAR}; schulden aan leveranciers per {EINDE:%d-%m-%Y} uit de jaarbalans; "
+        f"geen kwartaalwaarde bij EODHD of in het kwartaalbericht; {ALLEEN_PER_BOEKJAAR}"
+    )
+    datums = {(b["vindplaats"], b["datum"]) for b in cast(list[Document], herkomst["bronnen"])}
+    assert (CONTRACTTAG, EINDE.isoformat()) in datums
+    assert KWARTAAL.isoformat() in {d for _, d in datums}
 
     # Leveranciers van het kwartaal: dezelfde regel.
     gewoon = replace(bron, waarden=(*bron.waarden, _contractpost()))
