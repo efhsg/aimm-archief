@@ -9,7 +9,9 @@ opening die negen maanden achterloopt op aandelen en koers.
 **Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
 Bouwt op [kwartaalopening uit het kwartaalbericht](../.archive/kwartaalopening-uit-kwartaalbericht/spec.md):
 `opening_values` en `_opening_balance` (`evidence/completeness.py`), `openingsdatum` (`analytics/basislijn.py:64`) en de
-herkomst van het werkkapitaal (`analytics/_run_input.py:489`), die de bestaande Provenance met `reden` al toont.
+herkomst van het werkkapitaal (`analytics/_run_input.py:489`). De Provenance in Openingswaarden toont een `voorbehoud`
+altijd, zoals bij de omzet; een `reden` verbergt de pagina als het werkkapitaal de basislijn volgt
+(`application/analysis_read.py:689`).
 
 **Aanleiding.** ASML, proef van run 450: EODHD levert per 30 september 2026 vier van de vijf openingsposten, maar geen
 schulden aan leveranciers. Het kwartaalbericht Q3 2026 noemt die post ook niet; ASML publiceert haar alleen per jaar. De
