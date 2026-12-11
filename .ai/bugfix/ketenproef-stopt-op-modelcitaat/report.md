@@ -131,3 +131,16 @@ ASML-analyse, ook als een tekstbegrip geen citaat krijgt. Het log noemt dan `MEL
   is een eigen bugfixrapport. Dat geeft `verify-backup` proefdata die een run toelaat: een slotkoers op de peildatum
   en een rekenvaluta uit de nepfundamentals. Zo'n herstel raakt de nepleverancier die `verify-f2.6` deelt, en dat
   past niet bij de invarianten van dit rapport.
+
+### Herstelronde 4 (verify-backup, opdracht van de eigenaar)
+
+- **Wijziging.** In `scripts/verify-backup.sh` maakt stap 12 het snapshot nu met
+  `aimm snapshot maken "$eodhd_id" --peildatum 2026-10-30`. Dat is de laatste slotkoers van `scripts/eodhd-fake.mjs`,
+  zodat het snapshot een slotkoers op de peildatum heeft. Nepdata en productcode zijn ongewijzigd.
+- **Bewijs.** Ik heb `sh scripts/verify-backup.sh` gedraaid (exit 1,
+  `artifacts/verify-backup-20261211T221219Z.log`). De melding "geen slotkoers op de peildatum" is weg. Stap 12 faalt
+  nu op `slotkoers: Wisselkoers ontbreekt` (`p0_weigering`): `koers_in_rekenvaluta` geeft `rekenvaluta onbekend`,
+  omdat de nepfundamentals geen financiële staten hebben waaruit een rekenvaluta volgt.
+- **Conflict.** Zonder een wijziging aan de nepdata (een rapportagevaluta in de fundamentals van
+  `scripts/eodhd-fake.mjs`) of aan de productcode wordt `verify-backup` niet groen. Beide sluit de opdracht uit. Het
+  kleinste vervolg is een rapportagevaluta in de nepfundamentals; die raakt ook `verify-f2.6`.
