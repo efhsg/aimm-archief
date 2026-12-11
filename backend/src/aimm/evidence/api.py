@@ -4936,7 +4936,7 @@ class Evidence:
             found.setdefault(quote.concept, {})[quote.position, squash(quote.text)] = None
         if not found:
             return [], rejections
-        period = self._report_period(company_id, document, calendar, numbers)
+        period = self._report_period(company_id, document, calendar, numbers, request.pages)
         if period is None:
             for concept in found:
                 rejections.append(
@@ -4983,11 +4983,14 @@ class Evidence:
         document: Document,
         calendar: tuple[FiscalPeriod, ...],
         numbers: Sequence[ManualObservation],
+        pages: Sequence[str],
     ) -> FiscalPeriod | None:
         """De verslagperiode van een jaarverslag (boekjaar) of kwartaalbericht (kwartaal): de
         laatste periode van die soort waarvoor een zoekrun het document vond of waarvan het een
         cijfer draagt (actief, of uit deze run); anders de laatste periode van die soort die
-        eindigt vóór het document werd toegevoegd. None zonder zo'n periode."""
+        eindigt binnen `EODHD_KEY_DAYS` van een datum in de tekst van het document zelf, op of
+        vóór de dag dat het werd toegevoegd. None zonder zo'n periode: de toevoegdatum zegt
+        niet over welke periode een document gaat."""
         kind = "boekjaar" if document.source_type == "jaarverslag" else "kwartaal"
         periods = [p for p in calendar if p.kind == kind]
         searched = self.document_periods(document.security_id).get(document.id, ())
@@ -5000,10 +5003,13 @@ class Evidence:
             o.period_end for o in (*carried, *numbers) if not is_text(o.concept)
         }
         known = [p for p in periods if p.end in ends]
-        added = document.added_at.date()
-        return max(
-            known or [p for p in periods if p.end <= added], key=lambda p: p.end, default=None
-        )
+        if not known:
+            added = document.added_at.date()
+            printed = {d for page in pages for d in column_dates(page) if d <= added}
+            known = [
+                p for p in periods if any(abs((p.end - d).days) <= EODHD_KEY_DAYS for d in printed)
+            ]
+        return max(known, key=lambda p: p.end, default=None)
 
     # --- Rapporten zoeken (rapporten-zoeken) ------------------------------------------------
 

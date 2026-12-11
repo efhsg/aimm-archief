@@ -21,7 +21,14 @@ from test_waarneming_integration import _HEADERS, _client, _documents, _security
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.evidence.completeness import confirm, document_value, snapshot_values
-from aimm.evidence.contracts import FigureQuote, FigureReading, ManualObservation, OverviewRow
+from aimm.evidence.contracts import (
+    Document,
+    FigureQuote,
+    FigureReading,
+    FiscalPeriod,
+    ManualObservation,
+    OverviewRow,
+)
 from aimm.evidence.figures import check_quote
 
 __all__ = ("reader", "runtime")
@@ -76,14 +83,14 @@ def test_het_document_met_de_laatste_verslagperiode_telt_zonder_keuze() -> None:
 
 
 _JAARVERSLAG = (
-    b"Annual report 2025, synthetisch.\n\n"
+    b"Annual report for the year ended 31 December 2025, synthetisch.\n\n"
     b"Outlook. We target sales of EUR 44-60 billion in 2030.\n\n"
     b"For 2026 we expect sales of around EUR 40 billion.\n\n"
     b"Capital return. We intend to pay a growing dividend and run a buyback of EUR 12 billion.\n\n"
     b"Principal risks: geopolitics, supply chain and export controls.\n"
 )
 _KWARTAALBERICHT = (
-    b"Quarterly report Q3 2026, synthetisch.\n\n"
+    b"Quarterly report for the quarter ended September 30, 2026, synthetisch.\n\n"
     b"Outlook. We now expect 2026 sales between EUR 43 billion and EUR 45 billion.\n\n"
     b"Risks remain: export controls.\n"
 )
@@ -192,8 +199,32 @@ def test_cijferrun_leest_tekstbegrippen_en_het_snapshot_neemt_het_nieuwste_docum
     }
     assert {"guidance", "kapitaalbeleid", "hoofdrisicos"} <= beschikbaar
 
+    _periode_uit_de_tekst_van_het_document(runtime, effect, kwartaalbericht)
     _broncontrole_zonder_citaten(runtime, effect, jaarverslag, regels)
     _hoofdrisicos_na_brontypewijziging(runtime, effect, jaarverslag)
+
+
+def _periode_uit_de_tekst_van_het_document(
+    runtime: Runtime, effect: UUID, kwartaalbericht: UUID
+) -> None:
+    # R1-F1: zonder zoekrun en cijfer komt de verslagperiode uit de datums in het document,
+    # niet uit de toevoegdatum. Q3 en Q4, beide toegevoegd na 31 december, krijgen elk hun
+    # eigen kwartaal; een datum na de toevoegdatum of geen datum geeft geen periode.
+    q3 = FiscalPeriod("kwartaal", "Q3 2026", date(2026, 7, 1), date(2026, 9, 30), "document")
+    q4 = FiscalPeriod("kwartaal", "Q4 2026", date(2026, 10, 1), date(2026, 12, 31), "document")
+    with runtime.securities() as securities:
+        bedrijf = securities.get_security(effect).company_id
+    with runtime.evidence() as evidence:
+        (document,) = [d for d in evidence.documents(effect) if d.id == kwartaalbericht]
+        later = replace(document, added_at=datetime(2027, 1, 20, tzinfo=UTC))
+
+        def periode(tekst: str, toegevoegd: Document = later) -> FiscalPeriod | None:
+            return evidence._report_period(bedrijf, toegevoegd, (q3, q4), (), (tekst,))
+
+        assert periode("Quarter ended September 30, 2026.") == q3
+        assert periode("Results for the quarter ended 31 December 2026.") == q4
+        assert periode("Results for the quarter ended 31 December 2026.", document) is None
+        assert periode("Outlook for the coming year.") is None
 
 
 def _broncontrole_zonder_citaten(
