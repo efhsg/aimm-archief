@@ -26,7 +26,8 @@
 #    jaarbalans): kas 8.030,9 mln van de EODHD-kwartaalbalans en schulden aan leveranciers
 #    3.521,8 mln per 2025-12-31 uit de jaarbalans (elk 0,5%), met TTM-omzet.
 # 4. Start een eerste analyse op dat snapshot (route van `eersteanalyse` in de Ahold-keten,
-#    echt model) en logt de opening, de herkomst van het werkkapitaal en de link.
+#    echt model) en logt de opening, de herkomst van het werkkapitaal en de link; het
+#    werkkapitaal is werkkapitaalratio * opening.omzet uit dezelfde runinvoer (0,5%).
 # Met --acceptatie blijft de omgeving draaien voor de eigenaar: ASML → Analyses.
 #
 # Gebruik:
@@ -268,8 +269,17 @@ if modus == "analyse":
     start = opgelost["openingsdatum"]
     print("RUN-OPENING", start["datum"], start["soort"], flush=True)
     herkomst = opgelost["herkomst"].get("opening.werkkapitaal") or {}
-    print("WERKKAPITAAL", opgelost["waarden"]["opening"].get("werkkapitaal"),
+    werkkapitaal = opgelost["waarden"]["opening"].get("werkkapitaal")
+    print("WERKKAPITAAL", werkkapitaal, "· REGEL", herkomst.get("regel") or "-",
           "· VOORBEHOUD", herkomst.get("voorbehoud") or "-", flush=True)
+    # Een kwartaalopening volgt werkkapitaalratio * opening.omzet uit dezelfde runinvoer.
+    ratio = opgelost["basislijn"]["werkkapitaalratio"].get("waarde")
+    omzet = opgelost["waarden"]["opening"].get("omzet")
+    if None not in (werkkapitaal, ratio, omzet):
+        verwacht = float(ratio) * float(omzet)
+        afwijking = abs(float(werkkapitaal) - verwacht) / abs(verwacht)
+        print("WERKKAPITAAL-RATIO", ratio, "x", omzet, "=", verwacht,
+              "ok" if afwijking <= 0.005 else f"afwijking {afwijking:.4f}", flush=True)
     runtime.dispose()
 PYTHON
 proef() { dc exec -T api python - "$@" <"$scratch/proef.py"; }
@@ -412,12 +422,10 @@ analyse_id=$(sed -n 's/^ANALYSE \([0-9a-f-]\{36\}\)$/\1/p' "$out")
 [ -n "$analyse_id" ] || fail "geen analyse-ID"
 say "Analyse: $origin/aandelen/$security_id#analyse/$analyse_id"
 expect "RUN-OPENING 2026-09-30 kwartaal"
-# Het werkkapitaal is gevuld (een getal, geen None).
-expect_regex '^WERKKAPITAAL -?[0-9]'
-# Met een documentwaarde of na een bronwijziging valt geen post terug op de jaarbalans.
-if [ -z "$gevonden" ] && [ -z "$bronwijziging" ]; then
-    expect_regex '^WERKKAPITAAL .* VOORBEHOUD schulden aan leveranciers per 31-12-2025 uit de jaarbalans'
-fi
+# Het werkkapitaal is werkkapitaalratio * opening.omzet uit dezelfde runinvoer (0,5%).
+expect_regex '^WERKKAPITAAL -?[0-9].* REGEL werkkapitaalratio \* opening\.omzet'
+expect_regex '^WERKKAPITAAL-RATIO .* ok$'
+uitkomst="$uitkomst; het openingswerkkapitaal is werkkapitaalratio maal openingsomzet"
 
 begin "Token nergens in log of containerlogs"
 dc logs --no-color api db >"$out" 2>&1 || fail_without_logs "containerlogs niet leesbaar"

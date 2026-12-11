@@ -471,9 +471,8 @@ def _vul_opening_in(
     `OPENINGSVERWIJZING`) uit de openingsdatum; een eigen waarde van de agent wint, en bij
     operationele leases blijft de schuld open. Geeft het openingsveld van de run (datum,
     soort en de posten die AIMM vulde). Met extra aftrek voor de contractpost op het
-    boekjaareinde telt die post mee; bij een kwartaalopening volgt het werkkapitaal dan de
-    basislijn, tenzij de schulden aan leveranciers daar zelf van het boekjaareinde komen
-    (werkkapitaalpost-uit-jaarbalans): dan telt de contractregel met de jaarposten."""
+    boekjaareinde telt die post mee. Een kwartaalopening laat het werkkapitaal aan de
+    basislijn: werkkapitaalratio * opening.omzet, of de stand bij een onbruikbare ratio."""
     dag = None if start.datum is None else start.datum.isoformat()
     gevuld: list[Json] = []
     contract = contractpost(snapshot)
@@ -498,12 +497,11 @@ def _vul_opening_in(
     posten = [start.posten.get(b) for b in OPENINGSPOSTEN[2:]]
     regel = WERKKAPITAALREGEL
     jaarposten = start.uit_jaarbalans()
-    if extra and werkkapitaal is not None:
-        # De aftrek rekent met de leveranciers op het boekjaareinde; een kwartaalopening
-        # gebruikt haar alleen als de opening die post ook van dat boekjaareinde neemt.
-        jaarleveranciers = "schulden_aan_leveranciers" in jaarposten
-        telt = start.soort == "boekjaareinde" or jaarleveranciers
-        werkkapitaal = werkkapitaal - extra if telt else None
+    if start.soort == "kwartaal" and not _operationeel(waarden):
+        # Een kwartaalopening volgt de werkkapitaalratio; de basislijn vult haar.
+        werkkapitaal = None
+    elif extra and werkkapitaal is not None:
+        werkkapitaal -= extra
         posten.append(contract)
         regel = CONTRACTREGEL
     if leeg("werkkapitaal") and werkkapitaal is not None:
@@ -514,8 +512,6 @@ def _vul_opening_in(
             moment = dag
             if post is not None and post.handelsdatum not in (None, start.datum):
                 moment = str(post.handelsdatum)
-            elif post is not None and post is contract and start.soort == "kwartaal":
-                moment = str(post.datum)  # de contractpost staat op het boekjaareinde
             for bron in cast(list[Document], post.herkomst.get("bronnen") or [] if post else []):
                 sleutel = (bron.get("bron"), bron.get("oorsprong"), moment)
                 bronnen.setdefault(sleutel, []).append(str(bron.get("vindplaats")))

@@ -199,7 +199,7 @@ def test_q4_sleutel_na_een_boekjaareinde_op_28_december_is_geen_kwartaalopening(
     assert opgelost["openingsdatum"] == {
         "datum": q1.isoformat(),
         "soort": "kwartaal",
-        "posten": ["opening.cash", "opening.bruto_schuld", "opening.werkkapitaal"],
+        "posten": ["opening.cash", "opening.bruto_schuld"],
     }
 
 
@@ -279,11 +279,15 @@ def test_opening_vult_weggelaten_posten_en_agentwaarde_wint() -> None:
     invoer, opgelost = los_op(data, kwartaalsnapshot(), PROFIEL)
     assert invoer.opening.cash == D(3559000000)
     assert invoer.opening.bruto_schuld == D(19747000000)
-    assert invoer.opening.werkkapitaal == D(-1049000000)  # 4,935 + 2,659 - 8,643 mrd
+    # Het werkkapitaal volgt de jaarratio op de openingsomzet, niet de kwartaalstand.
+    with localcontext(Context(prec=34)):
+        assert invoer.opening.werkkapitaal == D(-1457) / D(92352) * invoer.opening.omzet
+    herkomst = cast(Document, cast(Document, opgelost["herkomst"])["opening.werkkapitaal"])
+    assert herkomst["regel"] == "werkkapitaalratio * opening.omzet"
     assert opgelost["openingsdatum"] == {
         "datum": KWARTAAL.isoformat(),
         "soort": "kwartaal",
-        "posten": ["opening.cash", "opening.bruto_schuld", "opening.werkkapitaal"],
+        "posten": ["opening.cash", "opening.bruto_schuld"],
     }
     assert not any("kwartaalopening" in v.tekst for v in invoer.beslissende_lacunes)
     basis = cast(Document, opgelost["basislijn"])
@@ -376,8 +380,14 @@ def test_nieuwe_analyse_verwijst_naar_de_nieuwe_openingsdatum(leases: str) -> No
     opening = cast(Document, variant["opening"])
     assert opening["cash"] == opening["werkkapitaal"] == naar_opening
     invoer, opgelost = los_op(variant, nieuw, ouder)
-    assert (invoer.opening.cash, invoer.opening.werkkapitaal) == (D(3559000000), D(-1049000000))
-    posten = ["opening.cash", "opening.bruto_schuld", "opening.werkkapitaal"]
+    assert invoer.opening.cash == D(3559000000)
+    posten = ["opening.cash", "opening.bruto_schuld"]
+    if leases == "operationeel":  # zonder basislijn blijft de kwartaalstand
+        assert invoer.opening.werkkapitaal == D(-1049000000)
+        posten.append("opening.werkkapitaal")
+    else:
+        basis = cast(Document, cast(Document, opgelost["basislijn"])["opening.werkkapitaal"])
+        assert invoer.opening.werkkapitaal == basis["waarde"]
     if leases == "operationeel":  # de schuld blijft de verwijzing van de ouder
         assert opening["bruto_schuld"] == {
             "snapshot": "bruto_schuld_totaal",

@@ -525,16 +525,27 @@ def test_melding_zonder_kortlopend_bedrag_wordt_voorbehoud_bij_de_ratio() -> Non
     assert met["opening.werkkapitaal"] == zonder["opening.werkkapitaal"]
 
 
-def test_kwartaalopening_volgt_de_jaarverhouding_op_de_openingsomzet() -> None:
-    basis = basislijn(_jaar(ASML, 16006300000, kwartaal=True))
+@pytest.mark.parametrize("contract", [16006300000, None])
+def test_kwartaalopening_volgt_de_jaarverhouding_op_de_openingsomzet(contract: int | None) -> None:
+    basis = basislijn(_jaar(ASML, contract, kwartaal=True))
     opening = cast(Document, basis["opening.werkkapitaal"])
     ratio = cast(Document, basis["werkkapitaalratio"])["waarde"]
 
     assert opening["regel"] == "werkkapitaalratio * opening.omzet"
-    assert opening["voorbehoud"] == ALLEEN_PER_BOEKJAAR
+    assert str(EINDE) in str(opening["voorbehoud"])
+    assert (ALLEEN_PER_BOEKJAAR in str(opening["voorbehoud"])) == (contract is not None)
     with localcontext() as context:
         context.prec = 34
         assert opening["waarde"] == cast(Decimal, ratio) * (D(32667300000) * D("1.1"))
+
+
+def test_kwartaalopening_met_onbruikbare_ratio_houdt_de_stand() -> None:
+    zonder_omzet = {**ASML, "netto_omzet": 0}
+    opening = cast(Document, basislijn(_jaar(zonder_omzet, kwartaal=True))["opening.werkkapitaal"])
+    jaareinde = cast(Document, basislijn(_jaar(zonder_omzet))["opening.werkkapitaal"])
+
+    assert (opening["regel"], opening["waarde"]) == (WERKKAPITAALREGEL, jaareinde["waarde"])
+    assert "onbruikbaar" in str(opening["voorbehoud"])
 
 
 @pytest.mark.parametrize("kwartaal", [False, True])
