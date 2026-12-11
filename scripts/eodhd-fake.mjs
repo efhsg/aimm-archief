@@ -30,7 +30,12 @@ const answers = {
     splits: [{ date: "2019-06-03", split: "3.000000/2.000000" }],
     fundamentals: { General: { Code: "VRZN", Exchange: "AS", Name: "Verzonnen Voorbeeld N.V.", CurrencyCode: "EUR",
         ISIN: "NL000VRZN004", PrimaryTicker: "VRZN.AS" },
-      Highlights: { PercentInstitutions: 41.230000000000004 } },
+      Highlights: { PercentInstitutions: 41.230000000000004 },
+      // Eén boekjaar met balanstotaal en jaarresultaat in EUR: daaruit volgt de rekenvaluta.
+      Financials: {
+        Balance_Sheet: { yearly: { "2025-12-31": { date: "2025-12-31", currency_symbol: "EUR", totalAssets: "1250000000.00" } } },
+        Income_Statement: { yearly: { "2025-12-31": { date: "2025-12-31", currency_symbol: "EUR", netIncome: "84000000.00" } } },
+      } },
   },
 };
 answers.changed = { ...answers.normal, eod: [...eod,

@@ -102,7 +102,7 @@ must dc run --rm -T -e EODHD_API_KEY -e EODHD_BASE_URL api sh -c \
     sh "$security_id"
 expect_requests 4
 sql_is "SELECT string_agg(dataset || ':' || outcome || ':' || http_status || ':' || request_count || ':' || fact_count, ' ' ORDER BY dataset) FROM evidence.imports" \
-    "div:published:200:1:2 eod:published:200:1:3 fundamentals:published:200:1:0 splits:published:200:1:1"
+    "div:published:200:1:2 eod:published:200:1:3 fundamentals:published:200:1:1 splits:published:200:1:1"
 sql_is "SELECT string_agg(i.dataset || ' ' || i.endpoint || ' ' || coalesce(i.endpoint_version, '-') || ' ' || i.parameters::text, ' | ' ORDER BY i.dataset) FROM evidence.imports i" \
     'div div/{code} - {"fmt": "json", "from": "2016-01-01"} | eod eod/{code} - {"to": "'"$(date -u +%F)"'", "fmt": "json", "from": "'"$(($(date -u +%Y) - 5))-$(date -u +%m-%d)"'"} | fundamentals v1.1/fundamentals/{code} v1.1 {"fmt": "json"} | splits splits/{code} - {"fmt": "json"}'
 sql_is "SELECT count(*) FROM evidence.deliveries d JOIN evidence.imports i ON i.delivery_id = d.id WHERE d.content_hash ~ '^[0-9a-f]{64}\$' AND d.provider_code = 'VRZN.AS'" 4
