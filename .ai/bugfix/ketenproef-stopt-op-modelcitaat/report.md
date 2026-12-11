@@ -144,3 +144,20 @@ ASML-analyse, ook als een tekstbegrip geen citaat krijgt. Het log noemt dan `MEL
 - **Conflict.** Zonder een wijziging aan de nepdata (een rapportagevaluta in de fundamentals van
   `scripts/eodhd-fake.mjs`) of aan de productcode wordt `verify-backup` niet groen. Beide sluit de opdracht uit. Het
   kleinste vervolg is een rapportagevaluta in de nepfundamentals; die raakt ook `verify-f2.6`.
+
+### Herstelronde 5 (verify-backup groen, opdracht van de eigenaar)
+
+- **Oorzaak.** Een vaste peildatum alleen was niet genoeg: het snapshot had geen rekenvaluta. `verify-backup`
+  importeerde alleen `eod`, en de nepfundamentals hadden geen boekjaar met balanstotaal en jaarresultaat
+  (`eodhd_year_currencies`). Sinds run 434 weigert elke run dan met "Wisselkoers ontbreekt".
+- **Wijziging.**
+  - `scripts/eodhd-fake.mjs`: de fundamentals krijgen `Financials` met één boekjaar, 2025-12-31, met `totalAssets`
+    en `netIncome` in EUR (`currency_symbol`).
+  - `scripts/verify-backup.sh`: `eodhd_import` neemt de dataset als argument. Stap 12 importeert `eod` en
+    `fundamentals` en maakt het snapshot op `--peildatum 2026-10-30` (uit ronde 4).
+  - `scripts/verify-f2.6.sh`: de import van de fundamentals telt nu 1 feit in plaats van 0, een gevolg van de nieuwe
+    nepdata.
+  - De productcode is ongewijzigd.
+- **Bewijs.** `sh scripts/verify-backup.sh` gaf exit 0 ("ALLE CONTROLES GESLAAGD"). `sh scripts/verify-f2.6.sh` gaf
+  eerst exit 1 op de feitentelling (`fundamentals:published:200:1:1`). Na de aangepaste verwachting gaf ze exit 0
+  ("F2.6 VERIFICATIE GESLAAGD", `artifacts/verify-f2.6-20261211T222122Z.log`).
