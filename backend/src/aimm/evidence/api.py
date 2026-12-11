@@ -89,6 +89,7 @@ from aimm.evidence.catalog import CATALOG, CATALOG_VERSION, MARKET_CONCEPTS, MAR
 from aimm.evidence.completeness import (
     EODHD_KEY_DAYS,
     OPENING_CONCEPTS,
+    Q4_MARGE,
     UNKNOWN_CURRENCY,
     check_completeness,
     choosable,
@@ -99,6 +100,7 @@ from aimm.evidence.completeness import (
     in_calculation_currency,
     is_stock,
     open_requirements,
+    opening_gaps,
     opening_values,
     overview,
     row_waits,
@@ -2630,7 +2632,8 @@ class Evidence:
         """Leg een handmatige waarneming vast in de transactie van de aanroeper.
 
         Het label moet in de actuele kalender van de onderneming staan. Voor het staven van
-        een TTM-stroom is ook een afgesloten kwartaal toegestaan. De waarneming krijgt
+        een TTM-stroom of een openingspost (kwartaalopening) is ook een afgesloten kwartaal
+        toegestaan. De waarneming krijgt
         soort, begin (alleen bij een stroom) en einde van die periode. Het document hoort
         bij het effect en is niet ingetrokken; het blijft gedeeld vergrendeld tot de commit,
         zodat een gelijktijdige verwijdering de verwijzing ziet. Bij een correctie komt de
@@ -2649,7 +2652,11 @@ class Evidence:
             with_values=observation.corrects is not None,
         )
         period = next((p for p in calendar if p.label == observation.period), None)
-        if period is None and checked.concept in TTM_CONCEPTS and observation.corrects is None:
+        if (
+            period is None
+            and checked.concept in (*TTM_CONCEPTS, *OPENING_CONCEPTS)
+            and observation.corrects is None
+        ):
             period = next(
                 (
                     FiscalPeriod("kwartaal", p.label, p.start, p.end, "document")
@@ -3713,7 +3720,9 @@ class Evidence:
                 reference_date,
                 self._balance_keys(state.values),
                 calculation.currency,
+                manual=state.manual,
             )
+            opening = self._with_availability(opening, listings)
             ttm, ttm_missing = ttm_values(
                 state.calendar,
                 state.values,
@@ -4470,6 +4479,10 @@ class Evidence:
                 dates.setdefault(
                     (row.concept, row.calendar_label or ""), (row.period.start, row.period.end)
                 )
+        # Kwartaalopening: de ontbrekende posten van een deels geldige EODHD-kwartaalbalans,
+        # per kwartaaleinde, aan een kwartaalbericht van dat kwartaal.
+        opening = self._opening_questions(inputs, now.date(), document, ends)
+        dates.update({(c, q.label): (None, q.end) for c, q in opening if (c, q.label) not in dates})
         by_label = {p.label: p for p in state.calendar}
         for concept, label in extra:
             found_period = by_label.get(label)
@@ -4491,6 +4504,39 @@ class Evidence:
             company_name,
             extra=asked,
         )
+
+    def _opening_questions(
+        self, inputs: _Inputs, day: date, document: Document, ends: Mapping[UUID, set[date]]
+    ) -> tuple[tuple[str, ReportPeriod], ...]:
+        """De ontbrekende openingsposten (`opening_gaps`) met het afgesloten kwartaal dat
+        hooguit `Q4_MARGE` van de EODHD-balansdatum eindigt, het dichtstbijzijnde; alleen bij
+        een kwartaalbericht dat bij dat kwartaal hoort (zoals `source_check_target`; zonder
+        bekende periode sluit niets het uit). Leeg als de balans volledig of zonder geldige
+        post is. Alleen lokaal."""
+        if document.source_type != "kwartaalbericht":
+            return ()
+        gaps = opening_gaps(
+            inputs.calendar,
+            inputs.values,
+            day,
+            self._balance_keys(inputs.values),
+            inputs.calculation.currency,
+        )
+        if gaps is None:
+            return ()
+        key, concepts = gaps
+        quarters = sorted(
+            (
+                p
+                for p in periods_until(inputs.calendar, day)
+                if p.kind == "kwartaal" and p.end <= day and abs(p.end - key) <= Q4_MARGE
+            ),
+            key=lambda p: abs(p.end - key),
+        )
+        known = ends.get(document.id)
+        if not quarters or (known is not None and quarters[0].end not in known):
+            return ()
+        return tuple((c, quarters[0]) for c in concepts if c in self._gelezen)
 
     def record_figure_run(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         self,
@@ -4625,7 +4671,14 @@ class Evidence:
         preciezste waarde als elke andere binnen haar eigen afrondingsafstand ervan ligt
         (`most_precise`; bij een som opgeteld over de cellen); anders wijzen ze elkaar af."""
         wanted = {(q.concept, q.period): q for q in request.questions}
-        calendar = {p.label: p for p in self.fiscal_years(document.security_id)}
+        years = self.fiscal_years(document.security_id)
+        calendar = {p.label: p for p in years}
+        # Een gevraagd kwartaal (kwartaalopening) staat niet in de kalender van boekjaren.
+        for p in periods_until(years, now.date()):
+            if p.kind == "kwartaal":
+                calendar.setdefault(
+                    p.label, FiscalPeriod(p.kind, p.label, p.start, p.end, "document")
+                )
         # Een begrip buiten de leesbehoefte krijgt geen waarde en geen afwijzing: het is
         # nooit gevraagd, ook niet als het model het toch levert. Een mislukt deel heeft geen
         # begrip (`merge_readings`) en blijft zichtbaar.

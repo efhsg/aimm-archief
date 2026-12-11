@@ -1,0 +1,221 @@
+#!/bin/sh
+# Live-proef van kwartaalopening-uit-kwartaalbericht, alleen op aanvraag of bij de acceptatie,
+# met de code van deze werkboom; nooit aimm-dev. Eén betaalde EODHD-request (fundamentals);
+# Claude leest met CLAUDE_CODE_OAUTH_TOKEN uit de omgeving (het token gaat alleen naar de api).
+#
+# 1. Maakt ASML aan (EODHD ASML.AS) en importeert de EODHD-fundamentals. Levert EODHD
+#    `accountsPayable` per 2026-09-30, dan stopt de proef met de bronafwijking.
+# 2. Voegt via de URL-route de ASML Financial Statements US GAAP Q3 2026 (EX-99.3 bij de 6-K
+#    van 14 oktober 2026, sec.gov) toe en laat de cijferrun het als kwartaalbericht lezen. Het
+#    log noemt de vraag naar schulden aan leveranciers per kwartaaleinde en de documentwaarde
+#    met citaat in Bevestiging.
+# 3. Maakt een snapshot op vandaag: het log noemt de opening op 2026-09-30 (schulden aan
+#    leveranciers uit het document) en de TTM-omzet.
+# Met --acceptatie blijft de omgeving draaien voor de eigenaar: ASML → Analyses.
+#
+# Gebruik:
+#   EODHD_API_KEY=… CLAUDE_CODE_OAUTH_TOKEN=… [AIMM_CONTACT=…]
+#       sh scripts/verify-kwartaalopening-uit-kwartaalbericht-live.sh [--acceptatie]
+set -u
+acceptatie=
+case $#:${1:-} in
+    0:) ;;
+    1:--acceptatie) acceptatie=1 ;;
+    *) echo 'Gebruik: sh scripts/verify-kwartaalopening-uit-kwartaalbericht-live.sh [--acceptatie]' >&2; exit 2 ;;
+esac
+live_key=${EODHD_API_KEY:-}
+live_token=${CLAUDE_CODE_OAUTH_TOKEN:-}
+if [ -z "$live_key" ] || [ -z "$live_token" ]; then
+    echo "Geweigerd: EODHD_API_KEY of CLAUDE_CODE_OAUTH_TOKEN ontbreekt; er is niets gestart." >&2
+    exit 2
+fi
+verify_name=verify-kwartaalopening-uit-kwartaalbericht-live
+. "$(dirname "$0")/verify-live-lib.sh"
+EODHD_API_KEY=$live_key
+CLAUDE_CODE_OAUTH_TOKEN=$live_token
+AIMM_AI_PROVIDER=claude
+export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
+unset AIMM_CLAUDE_MODEL AIMM_CODEX_VERSION AIMM_CLAUDE_VERSION AIMM_CODEX_VOLUME AIMM_CODEX_EXTERNAL
+
+body='{"company_name":"ASML Holding N.V.","name":"ASML","isin":"NL0010273215","share_class":"Gewoon","listings":[{"exchange":"XAMS","symbol":"ASML","currency":"EUR","quote_unit":"1","provider_identifiers":[{"provider":"eodhd","code":"ASML.AS","valid_from":"2020-01-01"}]}]}'
+# De 6-K van 14 oktober 2026 met de kwartaalstukken over Q3 2026.
+filing=https://www.sec.gov/Archives/edgar/data/937966/000162828026065813
+
+scratch=$(mktemp -d "$root/artifacts/.$verify_name-XXXXXX")
+cat >"$scratch/proef.py" <<'PYTHON'
+import json, os, re, sys, time, urllib.request
+from datetime import UTC, datetime
+from uuid import UUID
+
+from aimm.application import use_cases
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+
+KWARTAAL = "2026-09-30"
+modus, args = sys.argv[1], sys.argv[2:]
+root = "http://127.0.0.1:8000/api/v1/securities"
+headers = {"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]}
+
+def call(path, data=None):
+    request = urllib.request.Request(root + path, headers=headers
+        | ({} if data is None else {"Content-Type": "application/json"}),
+        data=None if data is None else json.dumps(data).encode())
+    with urllib.request.urlopen(request, timeout=300) as answer:
+        return json.load(answer)
+
+if modus == "effect":
+    print("EFFECT", call("", json.loads(args[0]))["id"], flush=True)
+    sys.exit()
+
+if modus == "exhibit":
+    # De EX-99.3 uit de index van de filing, met het contactadres van de api als User-Agent.
+    agent = {"User-Agent": "AIMM " + os.environ["AIMM_CONTACT"]}
+    with urllib.request.urlopen(urllib.request.Request(args[0] + "/index.json", headers=agent),
+                                timeout=60) as answer:
+        names = [i["name"] for i in json.load(answer)["directory"]["item"]]
+    found = [n for n in names if re.search(r"ex-?99[._-]?3\D", n.lower()) and n.endswith(".htm")]
+    if len(found) != 1:
+        raise SystemExit("geen eenduidige EX-99.3 in de filing: " + ", ".join(names))
+    print("EXHIBIT", args[0] + "/" + found[0], flush=True)
+    sys.exit()
+
+security_id = UUID(args[0])
+base = "/" + args[0]
+runtime = Runtime(load_settings())
+now = lambda: datetime.now(UTC)
+
+if modus == "lees":
+    # Toegevoegd als presentatie (geen automatische run), dan als kwartaalbericht door de
+    # gewone cijferrun gelezen; de lezer van de api logt de vraag.
+    document = call(base + "/documents/url", {"url": args[1], "source_type": "presentatie"})
+    document_id = UUID(document["id"])
+    print("DOCUMENT", document_id, flush=True)
+    for _ in range(240):
+        gelezen = next(d for d in call(base + "/documents") if d["id"] == str(document_id))
+        status = (gelezen.get("extraction") or {}).get("status")
+        if status not in (None, "bezig"):
+            break
+        time.sleep(5)
+    print("EXTRACTIE", status, flush=True)
+    assert status == "gereed", status
+    use_cases.set_document_source(runtime.evidence, security_id, document_id, "kwartaalbericht", None)
+
+    class Lezer:
+        provider = runtime.figure_reader.provider
+        def read(self, request):
+            for q in request.questions:
+                if q.period.endswith("-Q3") or q.end.isoformat() == KWARTAAL:
+                    print("VRAAG", q.concept, q.period, "einde", q.end, "begin", q.start, flush=True)
+            return runtime.figure_reader.read(request)
+
+    run = use_cases.start_figure_run(runtime.evidence, security_id, document_id,
+                                     runtime.figure_reader.provider, now())
+    klaar = use_cases.run_figure_run(runtime.securities, runtime.evidence, Lezer(), security_id,
+        document_id, run.id, now, recovery=runtime.figure_run_recovery)
+    assert klaar is not None, "run ingehaald"
+    print("RUN", klaar.id, klaar.status, klaar.accepted, klaar.rejected, klaar.reason, flush=True)
+    for r in klaar.rejections:
+        print("AFGEWEZEN", r.concept, r.period, r.position, r.reason, flush=True)
+    view = use_cases.confirmation(runtime.securities, runtime.evidence, security_id, now())
+    for row in view.overview.rows:
+        for v in row.values:
+            o = v.observation
+            if o is not None and o.document_id == document_id and o.period_kind == "kwartaal":
+                citaat = " ".join((o.quote or "").split())
+                print("BEVESTIGING", row.concept, o.period_label, o.period_end, o.value, o.currency,
+                      "positie", o.position, "· CITAAT", citaat, flush=True)
+    runtime.dispose()
+    sys.exit()
+
+if modus == "snapshot":
+    dag = now().date().isoformat()
+    made = call(base + "/snapshots", {"reference_date": dag})
+    snapshot = call(base + "/snapshots/" + made["id"])
+    print("SNAPSHOT", snapshot["id"], "peildatum", dag, flush=True)
+    for v in snapshot["values"]:
+        if v["on_date"] != dag or v["period"] is not None:
+            continue
+        datums = {s["on_date"] for s in v["sources"]}
+        if datums != {KWARTAAL}:
+            continue
+        for s in v["sources"]:
+            citaat = " ".join((s.get("quote") or "").split())
+            print("OPENING", KWARTAAL, v["concept"], v["value"], v["currency"], "bron", s["source"],
+                  s["source_path"], "· CITAAT " + citaat if s["source"] == "document" else "",
+                  flush=True)
+    runtime.dispose()
+PYTHON
+proef() { dc exec -T api python - "$@" <"$scratch/proef.py"; }
+
+source_commit start
+
+begin "Project, images, database en API (EODHD en Claude)"
+live_project
+must dc build db api
+[ -z "$acceptatie" ] || must dc build web
+must dc up -d --wait db
+must dc run --rm -T migrate
+must dc up -d --wait api
+
+begin "De api krijgt een niet-lege AIMM_CONTACT"
+if ! dc exec -T api sh -c 'test -n "${AIMM_CONTACT:-}"' >/dev/null 2>&1; then
+    failure="AFWIJKING in stap $step: AIMM_CONTACT ontbreekt"
+    say "$failure"
+    exit 2
+fi
+say "AIMM_CONTACT is gezet"
+
+begin "ASML aanmaken en EODHD-fundamentals importeren (één betaalde request)"
+must proef effect "$body"
+security_id=$(sed -n 's/^EFFECT \([0-9a-f-]\{36\}\)$/\1/p' "$out")
+[ -n "$security_id" ] || fail "geen effect-ID"
+must dc run --rm -T -e EODHD_API_KEY api aimm import eodhd "$security_id" --dataset fundamentals
+
+begin "EODHD-kwartaalbalans 2026-09-30: accountsPayable hoort te ontbreken"
+must dc exec -T db sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "$1"' sh "
+    SELECT 'BALANS 2026-09-30 accountsPayable=' || coalesce(payload #>> '{Financials,Balance_Sheet,quarterly,2026-09-30,accountsPayable}', 'null')
+        || ' cash=' || coalesce(payload #>> '{Financials,Balance_Sheet,quarterly,2026-09-30,cash}', 'null')
+    FROM evidence.deliveries
+    WHERE provider = 'eodhd' AND provider_code = 'ASML.AS' AND dataset = 'fundamentals'
+    ORDER BY fetched_at DESC LIMIT 1"
+expect "BALANS 2026-09-30"
+if ! grep -qE 'accountsPayable=(null|NA|N/A|None)? ' "$out"; then
+    fail "BRONAFWIJKING: EODHD levert accountsPayable per 2026-09-30; de proef stopt"
+fi
+
+begin "EX-99.3 (Financial Statements US GAAP Q3 2026) in de 6-K van 14 oktober 2026"
+must proef exhibit "$filing"
+exhibit=$(sed -n 's/^EXHIBIT \(https:[^ ]*\)$/\1/p' "$out")
+[ -n "$exhibit" ] || fail "geen EX-99.3-URL"
+
+begin "Via de URL-route toevoegen en als kwartaalbericht lezen (cijferrun)"
+must proef lees "$security_id" "$exhibit"
+expect_regex '^RUN [0-9a-f-]{36} gereed '
+expect_regex '^VRAAG schulden_aan_leveranciers [0-9]{4}-Q3 einde 2026-09-30 begin None$'
+expect_regex '^BEVESTIGING schulden_aan_leveranciers [0-9]{4}-Q3 2026-09-30 [0-9.]+ EUR .*CITAAT .+'
+
+begin "Nieuw snapshot: opening op 2026-09-30 en TTM-omzet"
+must proef snapshot "$security_id"
+expect_regex '^OPENING 2026-09-30 schulden_aan_leveranciers [0-9.]+ EUR bron document .*CITAAT .+'
+expect_regex '^OPENING 2026-09-30 netto_omzet [0-9.]+ EUR bron eodhd '
+for begrip in liquide_middelen bruto_schuld_totaal voorraden handelsvorderingen; do
+    expect_regex "^OPENING 2026-09-30 $begrip [0-9.-]+ EUR bron "
+done
+snapshot_id=$(sed -n 's/^SNAPSHOT \([0-9a-f-]\{36\}\) .*/\1/p' "$out")
+
+begin "Token nergens in log of containerlogs"
+dc logs --no-color api db >"$out" 2>&1 || fail_without_logs "containerlogs niet leesbaar"
+grep -qF -- "$CLAUDE_CODE_OAUTH_TOKEN" "$out" && fail_without_logs "het token staat in een containerlog"
+grep -qF -- "$CLAUDE_CODE_OAUTH_TOKEN" "$log" && fail_without_logs "het token staat in het verify-log"
+say "Token niet gevonden"
+
+if [ -n "$acceptatie" ]; then
+    must dc up -d --wait web
+fi
+source_commit end
+say "VERIFICATIE GESLAAGD: ASML opent op 2026-09-30 met schulden aan leveranciers uit het kwartaalbericht en TTM-omzet"
+if [ -n "$acceptatie" ]; then
+    say "Snapshot $snapshot_id: $origin/aandelen/$security_id#analyses"
+    say "Bevestiging: $origin/aandelen/$security_id#bevestiging"
+    keep_project
+fi
