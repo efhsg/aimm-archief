@@ -253,8 +253,9 @@ expect_regex() { grep -qE -- "$1" "$out" || fail "verwacht in uitvoer (regex): $
 
 # Een live-proef stopt alleen op uitkomsten die bij dezelfde invoer vastliggen. Een uitkomst die
 # van een modelbeurt afhangt en die het product niet nodig heeft, is een melding: ontbreekt het
-# patroon, dan logt report_regex `MELDING ontbreekt: <patroon>`, geeft status 1 en gaat de proef door.
-report_regex() { grep -qE -- "$1" "$out" && return 0; say "MELDING ontbreekt: $1"; return 1; }
+# patroon, dan logt report_regex `MELDING ontbreekt: <patroon>` en gaat de proef door (status 0,
+# ook onder set -e).
+report_regex() { grep -qE -- "$1" "$out" || say "MELDING ontbreekt: $1"; }
 
 expect_not() { if grep -qF -- "$1" "$out"; then fail "onverwacht in uitvoer: $1"; fi; }
 

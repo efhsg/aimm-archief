@@ -447,7 +447,9 @@ eodhd_import
 read_data
 expect "DATASET eod current prijzen 3 "
 eodhd_reference=$reading
-must dc exec -T api aimm snapshot maken "$eodhd_id"
+# Peildatum op de laatste slotkoers van de nepleverancier: een snapshot op vandaag heeft
+# daarna geen slotkoers binnen zeven dagen.
+must dc exec -T api aimm snapshot maken "$eodhd_id" --peildatum 2026-10-30
 snapshot_id=$(sed -n 's/^Snapshot \([0-9a-f-]\{36\}\) .*/\1/p' "$out")
 [ -n "$snapshot_id" ] || fail "geen snapshot-ID voor Analytics"
 must analyse_aannames run --effect "$eodhd_id" --snapshot "$snapshot_id"

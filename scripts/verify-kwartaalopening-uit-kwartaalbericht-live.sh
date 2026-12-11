@@ -324,7 +324,9 @@ met_citaat=
 zonder_citaat=
 for begrip in guidance kapitaalbeleid hoofdrisicos; do
     expect "TEKSTVRAAG $begrip"
-    if report_regex "^BEVESTIGING-TEKST $begrip leidend citaten [1-9][0-9]* positie [0-9]+ · CITAAT .+"; then
+    citaat="^BEVESTIGING-TEKST $begrip leidend citaten [1-9][0-9]* positie [0-9]+ · CITAAT .+"
+    report_regex "$citaat"
+    if grep -qE -- "$citaat" "$out"; then
         met_citaat="$met_citaat $begrip"
     else
         zonder_citaat="$zonder_citaat $begrip"
