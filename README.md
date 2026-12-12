@@ -287,6 +287,24 @@ Log: `artifacts/release-<UTC>.log`, plus het deploylog. `sh scripts/verify-relea
 toetst `release.sh` en `--require-backup` in een wegwerpproject en een wegwerpclone
 (log `artifacts/verify-release-<UTC>.log`).
 
+## Toegang vanaf een ander apparaat
+
+Op telefoon, tablet of een andere computer in het tailnet open je AIMM via HTTPS, met
+de sleutel. De ingang is `tailscale serve` op de host; AIMM zelf kent geen
+Tailscale-naam. Op de laptop blijft `http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>` werken zoals
+nu.
+
+1. Zet in `.env` de private origin, alleen `https` en zonder pad, bijvoorbeeld
+   `AIMM_PRIVATE_ORIGIN=https://<machine>.<tailnet>.ts.net:8444`.
+2. Herstart `api`: `docker compose up -d api`.
+3. Zet de ingang op de host:
+   `tailscale serve --bg --https=<poort> http://127.0.0.1:<AIMM_WEB_PORT>`.
+
+Ontgrendelen via de private origin zet de sessiecookie met `Secure`. Lokaal vertrouwen
+(`AIMM_LOCAL_TRUST`) geldt alleen voor een request dat `web` rechtstreeks bereikt: komt
+het met `X-Forwarded-For` binnen, zoals via `tailscale serve`, dan vraagt de API de
+sleutel of cookie.
+
 ## Database vanaf de host
 
 `db` publiceert PostgreSQL alleen op `127.0.0.1:<AIMM_DB_PORT>` (main: 18504), zodat
@@ -354,7 +372,8 @@ op een lege database tot de head en een tweede migratie zonder wijziging,
 databaserollen, alleen `web` en `db` gepubliceerd en beide uitsluitend op 127.0.0.1,
 `web` zonder sleutel of database-URL, seed twee keer zonder tweede effect of
 overschreven naam, toegang via de proxy van `web` (zonder sleutel 401, vreemde Origin
-403, sleutel en cookie 200), persistentie na `down`/`up` en geen geheimen in logs.
+403, sleutel en cookie 200; met een private origin `Secure` alleen daarvandaan en via
+een ingang de sleutel nodig), persistentie na `down`/`up` en geen geheimen in logs.
 Lockfiles, de seedtransactie en de toegangsregels zelf toetsen `check.sh` en de
 integratiesuite. HTTP-verzoeken gaan via servicenamen in het stacknetwerk, vanuit een
 wegwerpcontainer van de web-image, zodat het script ook in de runner werkt. Sleutel en
@@ -1422,6 +1441,7 @@ beschrijft elke variabele.
 | `AIMM_DB_TEST_PASSWORD` | Rol `aimm_test` van de testdatabase; alleen voor `test` |
 | `AIMM_DB_TEST_AS_APP` | `1` alleen buiten main (worktree, verify): `aimm_test` mag omschakelen naar `aimm_app`, bij een nieuw volume; geweigerd voor `aimm-dev`; zie [Opbouw](#opbouw), Databaserollen |
 | `AIMM_API_KEY` | Single-user sleutel (minimaal 64 tekens); alleen voor `api` (en `e2e`, dat als gebruiker ontgrendelt), nooit voor `web` |
+| `AIMM_PRIVATE_ORIGIN` | Optioneel: tweede, `https`-origin voor andere apparaten via een ingang; leeg of afwezig is geen. Alleen in `.env`, wijzigen vraagt `docker compose up -d api`. Zie [Toegang vanaf een ander apparaat](#toegang-vanaf-een-ander-apparaat) |
 | `AIMM_SESSION_DAYS` | Optioneel: geldigheid van de sessiecookie in dagen (standaard 30) |
 | `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING` of `ERROR` voor de API |
 | `AIMM_API_URL` | Interne API-URL voor de rewrite; build-argument van `web` (wijzigen vraagt een nieuwe `web`-build) |
@@ -1448,7 +1468,7 @@ daarna met de nieuwe sleutel. Vergrendelen wist alleen de cookie in deze browser
 | Import: `… geldige eodhd-identifiers; verwacht precies één` | Het effect heeft geen of meerdere op vandaag geldige `eodhd`-identifiers |
 | Import: `Er loopt al een import` | Wacht tot de andere import klaar is; een afgebroken import geeft de lock vrij |
 | Pagina toont het ontgrendelscherm | Sleutel uit `.env` invullen; na rotatie of 30 dagen opnieuw nodig |
-| Ontgrendelen of opslaan geeft "Origin niet toegestaan" (403) | Open de pagina via `http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>`, niet via `127.0.0.1` |
+| Ontgrendelen of opslaan geeft "Origin niet toegestaan" (403) | Open de pagina via `http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>`, niet via `127.0.0.1`; op een ander apparaat via precies `AIMM_PRIVATE_ORIGIN` (en herstart `api` na een wijziging) |
 | Pagina toont "Er zijn nog geen aandelen" | Seed nog niet uitgevoerd |
 | Pagina toont "De API is niet bereikbaar" | `docker compose ps api` en `docker compose logs api`; de rewrite bereikt `api` niet |
 | Pagina of API geeft 503 | Readinesscommando hierboven; `docker compose ps db`; migratie uitgevoerd? |

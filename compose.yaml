@@ -73,6 +73,9 @@ services:
       AIMM_API_KEY: ${AIMM_API_KEY:?ontbreekt in .env; draai sh docker/setup-env.sh}
       # Wijzigende browserrequests moeten van deze origin komen (ook de cookiehost).
       AIMM_WEB_ORIGIN: http://${AIMM_HOSTNAME:?}:${AIMM_WEB_PORT:?}
+      # Optioneel: een https-origin voor andere apparaten via een ingang op de host
+      # (README: Toegang vanaf een ander apparaat); leeg is geen.
+      AIMM_PRIVATE_ORIGIN: ${AIMM_PRIVATE_ORIGIN:-}
       AIMM_SESSION_DAYS: ${AIMM_SESSION_DAYS:-30}
       AIMM_LOCAL_TRUST: ${AIMM_LOCAL_TRUST:-}
       # Cijfers uit documenten (ai-providers): de provider (codex of claude, standaard
