@@ -9,10 +9,11 @@ Twee dingen gaan voor, bij elke agent, loop en AI-run in AIMM:
 1. **Soepel en licht.** Alleen structurele oplossingen. Geen zware contracten, poorten of
    rigide regels: de agents laten Erwins doelen slagen met eigen inzicht. Los een probleem op
    in doel en intentie; een regel alleen als dat de enige oplossing is.
-2. **Prime directive.** Toets elk feature- of bugfixvoorstel: is de oplossing permanent,
-   generiek en robuust, en niet groter dan nodig? Generiek is elk EU- en VS-aandeel; een
-   concreet aandeel is proefgeval. Robuust is een vaste regel in de data, geen hint die een
-   model moet oppikken.
+2. **Prime directive.** De maatstaf is een betrouwbaar kwaliteits- en prijsoordeel, niet
+   volledigheid. Toets elk voorstel: is het permanent (geen handwerk per run), generiek (elk EU-
+   en VS-aandeel; een concreet aandeel is proefgeval), robuust (een vaste regel in de data die
+   afwijking meldt en niets stil overschrijft) en niet groter dan nodig? Stop zodra extra werk
+   geen oordeel meer verandert.
 
 AIMM doet vijf onafhankelijke stappen, elk los uit te voeren op wat de vorige opsloeg:
 gegevens uit publieke bronnen **halen**, **normaliseren**, lokaal **opslaan**, **analyseren** en
