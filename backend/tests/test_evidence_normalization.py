@@ -60,6 +60,12 @@ def test_split_ratio_is_decimal_numerator_and_denominator() -> None:
     assert normalize("splits", "[]", "EUR").count == 0
 
 
+def test_empty_dividend_list_is_no_dividend() -> None:
+    assert normalize("div", "[]", "EUR").count == 0
+    with pytest.raises(InvalidDeliveryError, match="JSON-lijst"):
+        normalize("div", "{}", "EUR")
+
+
 @pytest.mark.parametrize(
     ("dataset", "payload", "message"),
     [("eod", '[{"date":"2024-01-02","close":NaN}]', "getal"), ("fundamentals", "[]", "General")],
