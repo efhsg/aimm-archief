@@ -228,6 +228,7 @@ class Runtime:
         self.marktbronnen = MarktBronnen(
             self.securities,
             self.evidence,
+            self.normalization,
             self.document_storage,
             self.document_file_lock,
             self.web_source,
@@ -269,16 +270,28 @@ class Runtime:
 
     @contextmanager
     def evidence(self) -> Iterator[Evidence]:
-        """Eén sessie en één transactie, zoals `securities`."""
+        """Eén sessie en één transactie, zoals `securities`; zonder ruwe leveringen."""
         with self._sessions.begin() as session:
-            yield Evidence(
-                PostgresEvidenceStore(session),
-                self._documents,
-                _evidence_listings(session),
-                VERPLICHTING,
-                GELEZEN,
-                payloads=PostgresDeliveryPayloads(session),
-            )
+            yield self._evidence(session)
+
+    @contextmanager
+    def normalization(self) -> Iterator[Evidence]:
+        """Als `evidence`, voor de normalisatiestap (import en hernormaliseren): alleen die
+        leest de ruwe leveringen (bugfix trage-leesrequests)."""
+        with self._sessions.begin() as session:
+            yield self._evidence(session, PostgresDeliveryPayloads(session))
+
+    def _evidence(
+        self, session: Session, payloads: PostgresDeliveryPayloads | None = None
+    ) -> Evidence:
+        return Evidence(
+            PostgresEvidenceStore(session),
+            self._documents,
+            _evidence_listings(session),
+            VERPLICHTING,
+            GELEZEN,
+            payloads=payloads,
+        )
 
     @contextmanager
     def equity_intelligence(self) -> Iterator[EquityIntelligence]:
@@ -298,14 +311,7 @@ class Runtime:
         with self._sessions.begin() as session:
             yield Dossier(
                 Securities(PostgresSecuritiesStore(session)),
-                Evidence(
-                    PostgresEvidenceStore(session),
-                    self._documents,
-                    _evidence_listings(session),
-                    VERPLICHTING,
-                    GELEZEN,
-                    payloads=PostgresDeliveryPayloads(session),
-                ),
+                self._evidence(session),
                 EquityIntelligence(PostgresEquityIntelligenceStore(session)),
                 Runs(PostgresRunStore(session)),
                 PostgresOpdrachten(session),

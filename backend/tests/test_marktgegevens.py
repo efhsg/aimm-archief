@@ -117,6 +117,7 @@ class MarktOmgeving(Omgeving):
         self.bronnen = marktgegevens.MarktBronnen(
             self.securities,
             self.evidence_context,
+            self.evidence_context,
             MagicMock(),
             lambda _: nullcontext(),
             MagicMock(),

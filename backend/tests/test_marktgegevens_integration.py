@@ -66,7 +66,7 @@ def importeer(runtime: Runtime, effect: UUID, omzet: str, currency: str = "EUR")
     )
     result = use_cases.import_eodhd(
         runtime.securities,
-        runtime.evidence,
+        runtime.normalization,
         runtime.import_lock,
         EodhdClient(
             "synthetisch", "http://eodhd.test/api", lambda _: (200, json.dumps(payload).encode())
@@ -161,7 +161,7 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
         ).id
         use_cases.import_eodhd(
             runtime.securities,
-            runtime.evidence,
+            runtime.normalization,
             runtime.import_lock,
             EodhdClient(
                 "synthetisch",
@@ -202,7 +202,9 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
                 },
             )
             assert observed.status_code == 201, observed.text
-    oud = use_cases.make_snapshot(runtime.securities, runtime.evidence, effect, day, NOW).snapshot
+    oud = use_cases.make_snapshot(
+        runtime.securities, runtime.normalization, effect, day, NOW
+    ).snapshot
     importeer(runtime, effect, "92352000000", currency)
     web = FakeWeb()
     for begrip, waarde in WAARDEN.items():
@@ -254,7 +256,7 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
     with runtime.dossier() as dossier:
         assert len(dossier.evidence.snapshots(oud.company_id)) == 1
     nieuw_snapshot = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, effect, day, datetime.now(UTC)
+        runtime.securities, runtime.normalization, effect, day, datetime.now(UTC)
     ).snapshot
     urls_voor, zoekvragen_voor = list(web.calls), list(zoeker.vragen)
     assert client.post(path, headers=_HEADERS).status_code == 202
@@ -619,7 +621,7 @@ def test_overlappende_eur_imports_behouden_eerste_erp(  # noqa: PLR0915 — echt
         next(
             v
             for v in use_cases.make_snapshot(
-                runtime.securities, runtime.evidence, effect, NOW.date(), NOW
+                runtime.securities, runtime.normalization, effect, NOW.date(), NOW
             ).snapshot.values
             if v.concept == "erp"
         )
@@ -705,7 +707,7 @@ def test_post_en_import_delen_eur_lock(  # noqa: PLR0915 — beide volgordes met
     for effect in (first, second):
         assert marktgegevens.stand(runtime.dossier, effect).begrippen == 4
         snapshot = use_cases.make_snapshot(
-            runtime.securities, runtime.evidence, effect, NOW.date(), NOW
+            runtime.securities, runtime.normalization, effect, NOW.date(), NOW
         ).snapshot
         erp = next(v for v in snapshot.values if v.concept == "erp")
         assert erp.value == Decimal("0.0463")
@@ -733,7 +735,7 @@ def test_vrijdagkoers_bruikbaar_voor_zaterdagsnapshot(runtime: Runtime) -> None:
     ).id
     imported = use_cases.import_eodhd(
         runtime.securities,
-        runtime.evidence,
+        runtime.normalization,
         runtime.import_lock,
         EodhdClient(
             "synthetisch",
@@ -755,7 +757,7 @@ def test_vrijdagkoers_bruikbaar_voor_zaterdagsnapshot(runtime: Runtime) -> None:
         assert warm is not None and warm[1].trade_date == friday
         assert evidence.snapshot_close(listing, friday + timedelta(days=8)) is None
     snapshot = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, effect, saturday, NOW + timedelta(days=1)
+        runtime.securities, runtime.normalization, effect, saturday, NOW + timedelta(days=1)
     ).snapshot
     price = next(v for v in snapshot.values if v.concept == "slotkoers")
     assert warm is not None

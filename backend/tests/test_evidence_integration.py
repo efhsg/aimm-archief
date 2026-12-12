@@ -86,7 +86,7 @@ def _import(
 ) -> ImportResult:
     return use_cases.import_eodhd(
         runtime.securities,
-        runtime.evidence,
+        runtime.normalization,
         runtime.import_lock,
         EodhdClient("synthetische-sleutel", "http://eodhd.test/api", fake),
         security_id=security_id,
@@ -325,8 +325,11 @@ def test_releasestap_slaat_afleiding_van_bestaande_leveringen_verliesvrij_op(
             # Zoals vóór deze reparatie: geen afleiding bij de levering.
             connection.execute(text("DELETE FROM evidence.delivery_extracts"))
 
-        counts = use_cases.renormalize_stored(runtime.evidence, runtime.import_lock)
-        again = use_cases.renormalize_stored(runtime.evidence, runtime.import_lock)
+        # Het leespad krijgt geen lezer van ruwe leveringen; alleen de normalisatiestap.
+        with pytest.raises(RuntimeError), runtime.evidence() as evidence:
+            evidence.renormalize_stored()
+        counts = use_cases.renormalize_stored(runtime.normalization, runtime.import_lock)
+        again = use_cases.renormalize_stored(runtime.normalization, runtime.import_lock)
 
         with Session(engine) as session:
             store = PostgresEvidenceStore(session)
@@ -369,7 +372,7 @@ def test_versie_5_hernormaliseert_pencedividend_en_behoudt_het_koersbereik(
     for dataset in _KOERS_EN_DIVIDEND:
         _import(runtime, fake, security_id, dataset)
     oud = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, security_id, date(2026, 11, 2), _NOW
+        runtime.securities, runtime.normalization, security_id, date(2026, 11, 2), _NOW
     ).snapshot
     monkeypatch.undo()
     listing = use_cases.get_security(runtime.securities, security_id).listings[0].id

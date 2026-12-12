@@ -858,7 +858,9 @@ def test_ttm_van_eodhd_tot_bewaard_snapshot_en_run(
     assert exitstatus == 0, fout
     peil = date(2026, 11, 2)
     nu = datetime(2026, 11, 3, 12, tzinfo=UTC)
-    bron = use_cases.make_snapshot(runtime.securities, runtime.evidence, effect, peil, nu).snapshot
+    bron = use_cases.make_snapshot(
+        runtime.securities, runtime.normalization, effect, peil, nu
+    ).snapshot
     data = aannames()
     data["p0"] = {"snapshot": "slotkoers", "datum": str(peil)}
     opening = cast(Document, data["opening"])

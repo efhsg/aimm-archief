@@ -457,7 +457,7 @@ def renormalize_deliveries(runtime: Runtime) -> int:
     """`aimm leveringen hernormaliseren`: één transactie, nooit een leveranciersrequest."""
     try:
         fundamentals, reports, extracts = use_cases.renormalize_stored(
-            runtime.evidence, runtime.import_lock
+            runtime.normalization, runtime.import_lock
         )
     except ImportBusyError:
         print("Er loopt al een import; probeer het later opnieuw", file=sys.stderr)
@@ -500,7 +500,7 @@ def _import(
         if provider is None:
             result = use_cases.renormalize_eodhd(
                 runtime.securities,
-                runtime.evidence,
+                runtime.normalization,
                 runtime.import_lock,
                 security_id=security_id,
                 dataset=dataset,
@@ -509,7 +509,7 @@ def _import(
         else:
             result = use_cases.import_eodhd(
                 runtime.securities,
-                runtime.evidence,
+                runtime.normalization,
                 runtime.import_lock,
                 provider,
                 security_id=security_id,
@@ -560,7 +560,7 @@ def _import_reports(runtime: Runtime, security_id: UUID, force: bool, report_id:
     try:
         outcomes = use_cases.import_reports(
             runtime.securities,
-            runtime.evidence,
+            runtime.normalization,
             runtime.import_lock,
             runtime.reporting,
             security_id=security_id,
@@ -881,7 +881,7 @@ def _snapshot_command(runtime: Runtime, args: argparse.Namespace, now: datetime)
     if args.action == "maken":
         use_cases.import_before_snapshot(
             runtime.securities,
-            runtime.evidence,
+            runtime.normalization,
             runtime.import_lock,
             runtime.importer,
             runtime.sec_company_facts.fetch,
@@ -891,7 +891,7 @@ def _snapshot_command(runtime: Runtime, args: argparse.Namespace, now: datetime)
         # Vastgelegd na de imports, zodat geen import nieuwer lijkt dan het snapshot.
         made = use_cases.make_snapshot(
             runtime.securities,
-            runtime.evidence,
+            runtime.normalization,
             args.security_id,
             args.peildatum,
             datetime.now(UTC),

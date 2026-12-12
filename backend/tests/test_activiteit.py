@@ -80,7 +80,7 @@ def test_eodhd_herimport_behoudt_eerdere_stand(runtime: Runtime) -> None:
         ).encode()
         reimport = use_cases.import_eodhd(
             runtime.securities,
-            runtime.evidence,
+            runtime.normalization,
             runtime.import_lock,
             EodhdClient("synthetisch", "http://eodhd.test/api", lambda _: (200, payload)),
             security_id=effect,
@@ -96,7 +96,7 @@ def test_eodhd_herimport_behoudt_eerdere_stand(runtime: Runtime) -> None:
 
         storing = use_cases.import_eodhd(
             runtime.securities,
-            runtime.evidence,
+            runtime.normalization,
             runtime.import_lock,
             EodhdClient("synthetisch", "http://eodhd.test/api", lambda _: (500, b"storing")),
             security_id=effect,

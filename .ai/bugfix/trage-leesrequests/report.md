@@ -162,3 +162,37 @@ geven ze nul verschilregels; het `confirmation`-antwoord bevat 30 SEC-waarden.
 queries per aandeel en blijft daarmee lineair in het aantal aandelen. Een SEC-afleiding is nog
 ongeveer even groot als haar 10-K-feiten. Zes gelijktijdige requests wachten nog op elkaar in het ene
 proces, nu op Python-rekenwerk zonder parsen van ruwe leveringen.
+
+### Herstelronde: R1-F1 en de rode integratietests
+
+**Oorzaak R1-F1.** `Runtime.evidence()` en `Runtime.dossier()` gaven elke aanroeper een Evidence met
+de lezer van ruwe leveringen (`payloads=PostgresDeliveryPayloads`). Een leesroute kon dus nog via
+`Evidence._payload` een ruwe levering openen; de interface sloot dat niet uit.
+
+**Wijziging.** `Runtime.evidence()` en `Runtime.dossier()` geven nu een Evidence zonder die lezer.
+Alleen de nieuwe `Runtime.normalization()` sluit hem aan (`application/bootstrap.py`). De aanroepers
+van de normalisatiestap gebruiken die ingang: `import_eodhd`, `import_exchange_rate` (via het nieuwe
+veld `MarktBronnen.normalisatie`), `import_sec_facts`, `import_reports`, `renormalize_eodhd`,
+`import_before_snapshot`, `renormalize_stored` en `make_snapshot` in `http.py`, `cli.py` en
+`marktgegevens.py`. `make_snapshot` hoort erbij omdat het vóór het vastleggen een oudere versie
+opnieuw normaliseert (`Evidence.renormalize`, `_renormalize_reports`); het is een schrijfactie, geen
+leesroute. Een leesroute die toch een ruwe levering zou openen, faalt nu met "Ruwe leveringen niet
+aangesloten". De tests en `scripts/aanbeveling-live-proef.py` volgen dezelfde verdeling.
+
+**Rode integratietests.**
+- `test_delete_removes_the_whole_dossier_and_leaves_the_other_untouched`: de nieuwe tabel
+  `evidence.delivery_extracts` stond niet in de lijst met dossiertabellen. Die staat er nu, met een rij
+  in de proefdata. Verwijderen neemt haar al mee via `ON DELETE CASCADE` op `evidence.deliveries`
+  (migratie 0051); de test bevestigt dat.
+- `test_bevestiging_leest_diageo_2022_in_gbp_zonder_opslag`: de test verwachtte dat `confirmation` een
+  levering onder een oudere normalisatieversie bij elk request opnieuw uit de ruwe levering
+  normaliseert. Dat is precies wat punt 1 verbiedt. De test draait nu eerst de releasestap
+  (`renormalize_stored`) en controleert daarna ongewijzigd: 2022 in GBP met hetzelfde bronpad en
+  dezelfde levering, de GET schrijft niets en er is geen extra leveranciersrequest.
+
+**Bewijs.** `test_releasestap_slaat_afleiding_van_bestaande_leveringen_verliesvrij_op` controleert nu
+eerst dat `runtime.evidence()` geen ruwe levering kan lezen (`RuntimeError`). Zonder deze herstelronde
+slaagt die aanroep en faalt de test. Lokaal: `sh scripts/check.sh main` exit 0 ("LAAG 1 GESLAAGD") en
+`docker compose run --build --rm test` exit 0 (130 geslaagd). `grep -rn delivery_payload
+backend/src/aimm` vindt alleen de adapter, de opslaginterface van de normalisatie en `Evidence._payload`.
+R1-F2 (normalisatieversie) is in deze ronde niet gewijzigd; dat besluit ligt bij de eigenaar.

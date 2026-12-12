@@ -45,6 +45,9 @@ _OF_DOSSIER = {
     "evidence.price_observations": "listing_id = ANY (:l)",
     "evidence.capital_actions": "listing_id = ANY (:l)",
     "evidence.financial_observations": "listing_id = ANY (:l)",
+    "evidence.delivery_extracts": (
+        "delivery_id IN (SELECT id FROM evidence.deliveries WHERE listing_id = ANY (:l))"
+    ),
     "evidence.documents": "security_id = :s",
     "evidence.document_extractions": f"document_id IN ({_DOCS})",
     "evidence.document_passages": f"document_id IN ({_DOCS})",
@@ -152,6 +155,8 @@ def _fill(client: TestClient, url: str, security: Security, unique: bytes) -> No
              provider_key, value, unit, currency, source_path, period_start, report_id)
         VALUES (:esef, 1, 1, :listing, 'netto_omzet', 'boekjaar', '2025-12-28', 1000, 'bedrag',
                 'EUR', 'ifrs-full_Revenue', '2024-12-30', 'r1');
+        INSERT INTO evidence.delivery_extracts (delivery_id, normalization_version, extract)
+        VALUES (:esef, 1, '{}');
         INSERT INTO evidence.document_origins (document_id, requested_url, final_url, fetched_at)
         VALUES (:shared, 'https://example.org/jv', 'https://example.org/jv', :now);
         INSERT INTO evidence.document_withdrawals (document_id) VALUES (:withdrawn_document);

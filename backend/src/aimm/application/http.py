@@ -1928,7 +1928,7 @@ def _company_data_router(runtime: Runtime, access: _Access) -> APIRouter:  # noq
         try:
             result = use_cases.import_eodhd(
                 runtime.securities,
-                runtime.evidence,
+                runtime.normalization,
                 runtime.import_lock,
                 runtime.importer,
                 security_id=security_id,
@@ -1954,7 +1954,7 @@ def _company_data_router(runtime: Runtime, access: _Access) -> APIRouter:  # noq
         try:
             result = use_cases.import_sec_facts(
                 runtime.securities,
-                runtime.evidence,
+                runtime.normalization,
                 runtime.import_lock,
                 runtime.sec_company_facts.fetch,
                 security_id=security_id,
@@ -1981,7 +1981,7 @@ def _company_data_router(runtime: Runtime, access: _Access) -> APIRouter:  # noq
         try:
             outcomes = use_cases.import_reports(
                 runtime.securities,
-                runtime.evidence,
+                runtime.normalization,
                 runtime.import_lock,
                 runtime.reporting,
                 security_id=security_id,
@@ -2817,7 +2817,7 @@ def _snapshot_router(runtime: Runtime, access: _Access) -> APIRouter:
             # Eerst de verouderde bedrijfsdata, elk in een eigen transactie.
             use_cases.import_before_snapshot(
                 runtime.securities,
-                runtime.evidence,
+                runtime.normalization,
                 runtime.import_lock,
                 runtime.importer,
                 runtime.sec_company_facts.fetch,
@@ -2827,7 +2827,7 @@ def _snapshot_router(runtime: Runtime, access: _Access) -> APIRouter:
             # Vastgelegd na de imports, zodat geen import nieuwer lijkt dan het snapshot.
             made = use_cases.make_snapshot(
                 runtime.securities,
-                runtime.evidence,
+                runtime.normalization,
                 security_id,
                 body.reference_date,
                 datetime.now(UTC),

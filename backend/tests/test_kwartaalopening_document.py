@@ -296,7 +296,7 @@ def test_cijferrun_vraagt_ontbrekende_posten_en_snapshot_opent_op_het_kwartaal(
     assert regels["liquide_middelen"].values[0].value.observation.value == D(56334000000)
 
     snapshot = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, effect, now.date(), now
+        runtime.securities, runtime.normalization, effect, now.date(), now
     ).snapshot
     opening = {
         v.concept: v

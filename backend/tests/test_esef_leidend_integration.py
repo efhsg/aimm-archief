@@ -75,7 +75,7 @@ def _filing(cost_2024: str, cost_period: str = _Y2024, *extra: dict[str, Any]) -
 
 def _import_esef(runtime: Runtime, register: FakeRegister, security_id: UUID) -> None:
     outcomes = use_cases.import_reports(
-        runtime.securities, runtime.evidence, runtime.import_lock,
+        runtime.securities, runtime.normalization, runtime.import_lock,
         EsefSource(register, "http://gleif.test/api/v1", "http://filings.test"),
         security_id=security_id, force=True, report_id=None, now=_NOW,
     )  # fmt: skip
@@ -88,7 +88,7 @@ def _setup(runtime: Runtime) -> tuple[UUID, FakeRegister]:
     eodhd = FakeEodhd()
     eodhd.answers["fundamentals"] = (200, _fundamentals(revenue="101.00"))
     use_cases.import_eodhd(
-        runtime.securities, runtime.evidence, runtime.import_lock,
+        runtime.securities, runtime.normalization, runtime.import_lock,
         EodhdClient("synthetische-sleutel", "http://eodhd.test/api", eodhd),
         security_id=security_id, dataset="fundamentals", force=True, now=_NOW,
     )  # fmt: skip
@@ -172,7 +172,7 @@ def test_een_latere_filing_met_hetzelfde_periode_einde_telt_automatisch(
 
     row = _row(client.get(f"{base}/confirmation", headers=_HEADERS).json(), "netto_omzet", "2025")
     before = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, security_id, peildatum, _NOW
+        runtime.securities, runtime.normalization, security_id, peildatum, _NOW
     ).snapshot
     document_id = _upload(client, security_id)
     observation = {
@@ -184,7 +184,7 @@ def test_een_latere_filing_met_hetzelfde_periode_einde_telt_automatisch(
         client.get(f"{base}/confirmation", headers=_HEADERS).json(), "netto_omzet", "2025"
     )
     after = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, security_id, peildatum, _NOW
+        runtime.securities, runtime.normalization, security_id, peildatum, _NOW
     ).snapshot
 
     esef = [(v["origin"], Decimal(v["value"])) for v in row["values"] if v["source"] == "esef"]
@@ -217,7 +217,7 @@ def test_snapshot_id_volgt_inhoud_en_controle_en_een_oud_snapshot_blijft_gelijk(
 
     def snapshot() -> tuple[UUID, bool]:
         made = use_cases.make_snapshot(
-            runtime.securities, runtime.evidence, security_id, peildatum, _NOW
+            runtime.securities, runtime.normalization, security_id, peildatum, _NOW
         )
         return made.snapshot.id, made.created
 

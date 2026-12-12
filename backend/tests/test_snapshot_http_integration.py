@@ -191,7 +191,7 @@ def test_snapshot_vult_peildatum_uit_opgeslagen_notering_aan(  # noqa: PLR0913
     for dataset in ("eod", "fundamentals"):
         imported = use_cases.import_eodhd(
             runtime.securities,
-            runtime.evidence,
+            runtime.normalization,
             runtime.import_lock,
             source,
             security_id=security_id,
@@ -202,7 +202,7 @@ def test_snapshot_vult_peildatum_uit_opgeslagen_notering_aan(  # noqa: PLR0913
         assert imported.record is not None and imported.record.outcome == "published"
     calls = _block_network(monkeypatch)
     snapshot = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, security_id, day, now
+        runtime.securities, runtime.normalization, security_id, day, now
     ).snapshot
     response = client.get(f"{_base(security_id)}/{snapshot.id}", headers=_HEADERS)
     assert response.status_code == 200, response.text
@@ -248,7 +248,7 @@ def _import(
     source = EodhdClient("synthetische-sleutel", "http://eodhd.test/api", fake)
     imported = use_cases.import_eodhd(
         runtime.securities,
-        runtime.evidence,
+        runtime.normalization,
         runtime.import_lock,
         source,
         security_id=security_id,

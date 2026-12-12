@@ -87,7 +87,7 @@ def _import(
     eodhd.answers["fundamentals"] = (200, _fundamentals(cash_flow, **fields))
     imported = use_cases.import_eodhd(
         runtime.securities,
-        runtime.evidence,
+        runtime.normalization,
         runtime.import_lock,
         EodhdClient("synthetische-sleutel", "http://eodhd.test/api", eodhd),
         security_id=security_id,

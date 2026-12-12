@@ -105,7 +105,7 @@ def _filing() -> bytes:
 def _import_fundamentals(runtime: Runtime, eodhd: FakeEodhd, security: UUID) -> ImportResult:
     return use_cases.import_eodhd(
         runtime.securities,
-        runtime.evidence,
+        runtime.normalization,
         runtime.import_lock,
         EodhdClient("synthetische-sleutel", "http://eodhd.test/api", eodhd),
         security_id=security,
@@ -118,7 +118,7 @@ def _import_fundamentals(runtime: Runtime, eodhd: FakeEodhd, security: UUID) -> 
 def _import_esef(runtime: Runtime, register: FakeRegister, security: UUID) -> None:
     outcomes = use_cases.import_reports(
         runtime.securities,
-        runtime.evidence,
+        runtime.normalization,
         runtime.import_lock,
         EsefSource(register, "http://gleif.test/api/v1", "http://filings.test"),
         security_id=security,
@@ -227,7 +227,7 @@ def _record_missing_profit_before_tax(runtime: Runtime, security_id: UUID) -> No
         marktbegrip_lock=runtime.marktbegrip_lock,
     )
     updated = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, security_id, _NOW.date(), _NOW
+        runtime.securities, runtime.normalization, security_id, _NOW.date(), _NOW
     ).snapshot
     assert recorded.period_end == date(2025, 12, 31)
     assert any(
@@ -273,7 +273,7 @@ def test_snapshot_gebruikt_eodhd_jaareinde_en_hernormaliseert_opgeslagen_rijvalu
     assert old.record is not None and old.record.normalization_version == NORMALIZATION_VERSION - 1
 
     snapshot = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, security_id, _NOW.date(), _NOW
+        runtime.securities, runtime.normalization, security_id, _NOW.date(), _NOW
     ).snapshot
 
     assert snapshot.currency is not None
@@ -339,7 +339,7 @@ def test_latere_esef_filing_neemt_voorrang_bij_bruikbare_omzet(
 
     def revenue() -> list[SnapshotValue]:
         snapshot = use_cases.make_snapshot(
-            runtime.securities, runtime.evidence, security_id, _NOW.date(), _NOW
+            runtime.securities, runtime.normalization, security_id, _NOW.date(), _NOW
         ).snapshot
         return [
             v
@@ -399,6 +399,8 @@ def test_bevestiging_leest_diageo_2022_in_gbp_zonder_opslag(
         legacy.setattr("aimm.evidence.api.NORMALIZATION_VERSION", NORMALIZATION_VERSION - 1)
         legacy.setattr("aimm.evidence.api.normalize", _normalize_v5)
         old = _import_fundamentals(runtime, eodhd, security_id)
+    # De release normaliseert de oudere versie opnieuw vóór de API start, zonder request.
+    use_cases.renormalize_stored(runtime.normalization, runtime.import_lock)
     counts = (
         "SELECT ARRAY[(SELECT count(*) FROM evidence.imports), "
         "(SELECT count(*) FROM evidence.financial_observations)]"

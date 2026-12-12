@@ -105,7 +105,7 @@ def _esef(
     register = FakeRegister()
     register.add(register_filing(filing[0], "2025-12-28", filing[1]), xbrl(*items).encode())
     outcomes = use_cases.import_reports(
-        runtime.securities, runtime.evidence, runtime.import_lock,
+        runtime.securities, runtime.normalization, runtime.import_lock,
         EsefSource(register, "http://gleif.test/api/v1", "http://filings.test"),
         security_id=security_id, force=True, report_id=None, now=_NOW,
     )  # fmt: skip
