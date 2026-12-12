@@ -1245,20 +1245,6 @@ dd {
   stroke: var(--text-2);
 }
 
-/* Koers en Dividend onder het hoofdblok: naast elkaar (2 : 1), smal onder elkaar. */
-.market {
-  display: grid;
-  gap: var(--s5);
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-}
-
-@media (min-width: 640px) {
-  .market {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  }
-}
-
 .price-last {
   display: flex;
   flex-wrap: wrap;
@@ -1284,7 +1270,7 @@ dd {
 
 .price-path {
   fill: none;
-  stroke: var(--text);
+  stroke: var(--brand);
   stroke-width: 2;
   stroke-linejoin: round;
 }
@@ -1303,34 +1289,435 @@ dd {
   font-size: var(--fs-1);
 }
 
-/* Dividend: per jaar het jaar, een balk naar verhouding en het bedrag; het laatste jaar donker. */
-.dividend-rows {
+/* Overzicht rond kwaliteit en prijs: beslisstrook over de volle breedte, daaronder rijen
+   met twee kaarten (58 : 42) en gelijke hoogte; onder 820 px één kolom. */
+.overview.overview-insight {
+  gap: var(--s4);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.overview-row {
+  display: grid;
+  gap: var(--s4);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+}
+
+@media (min-width: 820px) {
+  .overview-row {
+    grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
+  }
+}
+
+.overview-row > .card,
+.overview-bottom > * {
   margin: 0;
-  padding: var(--s4) var(--s5);
+}
+
+.decision-strip {
+  margin: 0;
+}
+
+.strip-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.strip-field {
+  padding: var(--s3) var(--s4);
+  border-bottom: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.strip-field.strip-wide {
+  grid-column: 1 / -1;
+}
+
+@media (min-width: 820px) {
+  .strip-fields {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .strip-field {
+    grid-column: span 2;
+  }
+  .strip-field:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+}
+
+@media (min-width: 1080px) {
+  .strip-fields {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .strip-field,
+  .strip-field:nth-child(n + 4),
+  .strip-field.strip-wide {
+    grid-column: auto;
+    border-bottom: 0;
+  }
+  .strip-field + .strip-field {
+    border-left: 1px solid var(--border-subtle);
+  }
+}
+
+.strip-label,
+.strip-line {
+  margin: 0;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.strip-value {
+  margin: var(--s1) 0;
+  font-size: var(--fs-5);
+}
+
+.overview-alert {
+  margin: 0;
+  padding: var(--s3) var(--s4);
+  border-top: 1px solid var(--border-subtle);
+  background: var(--warn-bg);
+}
+
+.strip-actions {
+  padding: var(--s3) var(--s4);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.choice {
+  display: inline-flex;
+  gap: var(--s1);
+}
+
+.choice .btn-sm[aria-pressed="true"] {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--on-brand);
+}
+
+.missing {
+  color: var(--text-2);
+}
+
+.price-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--s2) var(--s4);
+}
+
+.price-head p {
+  margin: 0 0 var(--s2);
+}
+
+.price-chart {
+  min-width: 0;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+.price-chart svg {
+  display: block;
+}
+
+.price-area {
+  fill: var(--muted);
+  opacity: 0.6;
+}
+
+.price-cursor {
+  stroke: var(--text-2);
+  stroke-dasharray: 2 3;
+}
+
+.limit-buy,
+.limit-hold {
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.limit-hold {
+  stroke-dasharray: 6 4;
+}
+
+.analysis-dot {
+  fill: var(--surface);
+  stroke: var(--text);
+  stroke-width: 2;
+}
+
+.price-readout {
+  margin: var(--s2) 0;
+  min-height: 1.5em;
+}
+
+.legend-line {
+  display: inline-block;
+  width: 18px;
+  border-top: 2px solid var(--text);
+}
+
+.legend-hold,
+.legend-ref {
+  border-top-style: dashed;
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--text);
+  border-radius: 50%;
+}
+
+.band-note {
+  border-top: 0;
+  border-radius: 0;
+}
+
+.bands {
+  margin: 0;
+  padding: 0 var(--s4) var(--s3);
   list-style: none;
 }
 
-.dividend-rows > li {
+.band-row > summary {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 9em) minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--s3);
-  min-height: 29px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
 }
 
-.dividend-track {
-  display: block;
-  height: 8px;
+.band-name {
+  display: grid;
 }
 
-.dividend-bar {
-  display: block;
-  height: 100%;
+.band-track {
+  position: relative;
+  height: 18px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.band-range,
+.band-median,
+.band-now,
+.band-point {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.band-range {
+  height: 10px;
   border-radius: 2px;
+  background: var(--border);
+}
+
+.band-median {
+  width: 2px;
+  height: 14px;
+  margin-left: -1px;
+  background: var(--text-2);
+}
+
+.band-now,
+.band-point {
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.band-point {
   background: var(--border-strong);
 }
 
-.dividend-bar.dividend-last {
+.band-detail {
+  display: grid;
+  gap: var(--s1);
+  margin: var(--s2) 0;
+}
+
+.band-detail > div {
+  display: grid;
+  grid-template-columns: minmax(0, 11em) minmax(0, 1fr);
+  gap: var(--s2);
+}
+
+.band-detail dd {
+  margin: 0;
+}
+
+.table-box > .table.development {
+  min-width: 0;
+}
+
+.development :is(th, td) {
+  vertical-align: middle;
+}
+
+.development th .muted {
+  font-weight: 400;
+}
+
+.minibars {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  width: 100%;
+  min-width: 56px;
+  max-width: 120px;
+  height: 22px;
+  margin-bottom: var(--s1);
+}
+
+.minibar-slot {
+  position: relative;
+  flex: 1 1 0;
+}
+
+.minibar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--border-strong);
+}
+
+.minibar.minibar-last {
+  background: var(--text);
+}
+
+.minibar-zero {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--text-2);
+}
+
+.quality-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.quality-cell {
+  padding: var(--s3) var(--s4);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.quality-cell:nth-child(odd) {
+  border-right: 1px solid var(--border-subtle);
+}
+
+.quality-cell p {
+  margin: 0 0 var(--s1);
+}
+
+.quality-value {
+  font-size: var(--fs-5);
+}
+
+.thesis-head {
+  font-size: var(--fs-4);
+}
+
+.thesis-key {
+  margin: var(--s3) 0;
+  padding-left: var(--s3);
+  border-left: 2px solid var(--border);
+}
+
+.thesis-key p {
+  margin: 0 0 var(--s1);
+}
+
+.thesis-line {
+  display: block;
+}
+
+.hbars {
+  display: grid;
+  gap: var(--s2);
+}
+
+.hbar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 10em) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+}
+
+.hbar-track {
+  position: relative;
+  height: 14px;
+}
+
+.hbar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--text);
+}
+
+.hbar.hbar-neg {
+  background: var(--border-strong);
+}
+
+.hbar-zero,
+.hbar-ref {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  border-left: 1px solid var(--text-2);
+}
+
+.hbar-ref {
+  border-left: 2px dashed var(--text);
+}
+
+.hbar-note {
+  grid-column: 1 / -1;
+  font-size: var(--fs-1);
+}
+
+.since {
+  margin: 0;
+  list-style: none;
+}
+
+.since > li + li {
+  margin-top: var(--s3);
+}
+
+.since p {
+  margin: 0 0 var(--s1);
+}
+
+.since-row {
+  display: grid;
+  grid-template-columns: 7em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.since-track {
+  height: 10px;
+}
+
+.since-bar {
+  display: block;
+  height: 100%;
+}
+
+.since-old {
+  background: var(--border);
+}
+
+.since-new {
   background: var(--text);
 }
 
@@ -1641,10 +2028,6 @@ fieldset.plain {
 .setup-task .setup-progress {
   grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
   margin-bottom: 0;
-}
-
-.overview-setup .market > :only-child {
-  grid-column: 1 / -1;
 }
 
 /* Kandidaten in drie kolommen: lange namen en de LEI breken, zodat de tabel op 375 px past. */
@@ -4173,4 +4556,61 @@ button.assume-share-part[aria-pressed="true"] {
 
 .prompt-text p {
   white-space: pre-line;
+}
+
+/* Overzicht: de reden van een ontbrekende uitkomst staat zichtbaar naast het streepje, ook op
+   telefoon; de tekst mag afbreken. */
+.missing-reason {
+  display: block;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: var(--fs-1);
+  overflow-wrap: anywhere;
+}
+
+.scenario-reason {
+  margin-top: var(--s1);
+}
+
+/* Sinds de vorige analyse: nummer en datum per analyse, waarde met label conditioneel. */
+.since-row {
+  grid-template-columns: max-content minmax(2em, 1fr) auto;
+}
+
+.since-value {
+  text-align: right;
+}
+
+.since-same {
+  padding-top: 0;
+}
+
+/* Financiële ontwikkeling op een telefoon: kengetal, laatste waarde, volledige mutatie en
+   verloop staan samen in het tabelvak, zonder horizontaal scrollen; de mutatie breekt zo nodig
+   af tussen getal en eenheid. */
+@media (max-width: 480px) {
+  .card > .table-box .table.development :is(th, td) {
+    padding-left: var(--s1);
+    padding-right: var(--s1);
+  }
+
+  .card > .table-box .table.development :is(th, td):first-child {
+    padding-left: var(--s2);
+  }
+
+  .card > .table-box .table.development :is(th, td):last-child {
+    padding-right: var(--s2);
+  }
+
+  .table.development {
+    font-size: var(--fs-2);
+  }
+
+  .table.development .num.mutation {
+    white-space: normal;
+  }
+
+  .development .minibars {
+    min-width: 40px;
+  }
 }

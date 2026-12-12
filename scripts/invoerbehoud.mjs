@@ -453,6 +453,19 @@ async function listingChoice(page) {
   let microsoftDividendExpired = false;
   let microsoftSplitFailed = false;
   let microsoftSnapshot = null;
+  const firstAnalysisStarts = [];
+  // De eerste analyse van Microsoft vanuit Overzicht: null, "bezig" of "gereed".
+  let microsoftFirst = null;
+  const microsoftRun = "abababab-abab-4bab-8bab-abababababab";
+  const firstOrder = (id, state) => ({ effect_id: id, snapshot_id: microsoftSnapshot?.id ?? id,
+    id: "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd", gestart: now, status: state, reden: null, provider: "test",
+    cli_versie: null, model: null, run_id: state === "gereed" ? microsoftRun : null, horizon: 5 });
+  const usableValue = (waarde) => ({ status: "bruikbaar", waarde, redenen: [] });
+  const firstSummary = () => ({ id: microsoftRun, nummer: 1, tijdstip: now, snapshot_id: microsoftSnapshot?.id,
+    snapshot_peildatum: today, snapshot_vastgelegd: now, rekenversie: 24, modelzone: usableValue("AANHOUDEN"),
+    koersdatum: today, p0: "1205.4", valuta: "USD", q: "0.10", houdgrens: "0.05", verkoopmethode: "economisch",
+    koopgrens: usableValue("1000"), irr: usableValue("0.08"), q_bij_p0: "q niet gehaald", ouder_nummer: null,
+    gewijzigde_aannames: [], uitkomst: null, keuze: null });
   let dossier = security(securityId, company);
   let choiceRound = 0;
   const notice = "Meer dan één kandidaat heeft beide controles; kies zelf.";
@@ -535,7 +548,7 @@ async function listingChoice(page) {
     const ownImports = id === asmlId ? asmlImports : id === microsoftId ? microsoftImports : imports;
     const firstImport = id === securityId && current.isin === matches[0].isin && choiceRound === 0;
     if (path === `${path0}/activiteit`) {
-      const failed = firstImport && splitFailed && !published.has("splits");
+      const failed = (firstImport && splitFailed && !published.has("splits")) || (id === microsoftId && microsoftSnapshot !== null);
       return route.fulfill({ json: { ...idleActivity, taken: [{
         soort: "Bedrijfsdata importeren", status: failed ? "mislukt" : ownImports.length > 0 ? "klaar" : "nog niet gestart",
         gestart: ownImports.length > 0 ? now : null, geeindigd: null, reden: failed ? splitError : null, datasets: [],
@@ -577,21 +590,43 @@ async function listingChoice(page) {
     if (path === `${path0}/company-data`) {
       return route.fulfill({ json: { datasets: datasets.map((part) => status(part, id)), import_available: true } });
     }
-    if (path === `${path0}/listings/${id}/market-summary`) {
-      if (firstImport && published.has("div") && !published.has("fundamentals")) await releaseDividendSummary.promise;
+    if (path === `${path0}/overzicht`) {
       if (firstImport && published.has("fundamentals") && !published.has("esef")) {
         if (!retryMarketSummary) {
-          return route.fulfill({ status: 503, headers: { "X-Request-ID": "fixture" }, json: { detail: "Koers en dividend tijdelijk niet beschikbaar." } });
+          return route.fulfill({ status: 503, headers: { "X-Request-ID": "fixture" }, json: { detail: "Overzicht tijdelijk niet beschikbaar." } });
         }
         await releaseMarketRetry.promise;
       }
-      const price = firstImport && published.has("eod") ? { trade_date: today, close: "1205.4", currency: "USD" } : null;
-      const dividend = firstImport && published.has("div");
+      const close = firstImport && published.has("eod") ? "1205.4" : null;
+      // Het snapshot van Microsoft draagt geen actuele waardering (geen slotkoers van de eigen
+      // notering): Overzicht levert dan geen snapshot, de eerste analyse wel (zoals Analyse).
       return route.fulfill({ json: {
-        prices: { last: price, closes: price ? [price] : [], status: status("eod", id) },
-        dividends: { latest: dividend ? { ex_date: today, amount: retryMarketSummary ? "2.75" : "2.50", currency: "USD" } : null,
-          years: [], status: status("div", id) },
+        slot: close && { notering_id: id, datum: today, koers: close, valuta: "USD" },
+        koersen: close ? [{ datum: today, koers: close }] : [],
+        koersverandering: close ? { 5: { waarde: "0", status: "bruikbaar", redenen: [], van: today } } : {},
+        snapshot: null, jaren: [], cyclus: null, gemiddelden: null, waardering: null, waarderingsbasis: null, analyses: [],
       } });
+    }
+    if (path === `${path0}/eerste-analyse` && method === "GET") {
+      const order = id === microsoftId && microsoftFirst ? firstOrder(id, microsoftFirst) : null;
+      return route.fulfill({ json: { snapshot_id: id === microsoftId ? microsoftSnapshot?.id ?? null : null, peildatum: today,
+        opdracht: order, opdracht_peildatum: order ? today : null, stappen: [], verwacht: null } });
+    }
+    if (path === `${path0}/eerste-analyse`) {
+      firstAnalysisStarts.push(id);
+      microsoftFirst = "bezig";
+      return route.fulfill({ status: 202, json: { ...firstOrder(id, "bezig"), peildatum: today } });
+    }
+    if (id === microsoftId && microsoftFirst === "gereed" && path === `${path0}/analyses`) {
+      return route.fulfill({ json: [firstSummary()] });
+    }
+    if (id === microsoftId && microsoftFirst === "gereed" && path === `${path0}/analyses/${microsoftRun}`) {
+      const summary = firstSummary();
+      return route.fulfill({ json: { samenvatting: summary, h: 5, n: 5, eigenvermogenskosten: "0.09", omgekeerde_toets: {},
+        multiples: {}, houdgrens: usableValue("0.05"), houdprijs: usableValue("1300"), modelzone: summary.modelzone,
+        zonevergelijking: null, scenarios: [], invoerverschillen: [], effect: [], aanbevelingen: [], beslissingen: [],
+        stress: {}, gevoeligheden: [], beslissende_lacunes: [], volgmoment: null, opgeslagen_koopgrens: summary.koopgrens,
+        aannames: null } });
     }
     if (path === `${path0}/confirmation`) {
       await firstEstablishment.promise;
@@ -677,7 +712,7 @@ async function listingChoice(page) {
     if (path === `${path0}/snapshots/${microsoftSnapshot?.id}` && id === microsoftId) {
       return route.fulfill({ json: microsoftSnapshot });
     }
-    if (["notes", "documents", "report-searches/open-periods", "snapshots"].some((part) => path === `${path0}/${part}`)) {
+    if (["notes", "documents", "report-searches/open-periods", "snapshots", "analyses"].some((part) => path === `${path0}/${part}`)) {
       return route.fulfill({ json: [] });
     }
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
@@ -792,12 +827,10 @@ async function listingChoice(page) {
   const todo = main.getByRole("region", { name: "Te doen" });
   const identityPoint = todo.getByRole("listitem").filter({ hasText: "Rapportage-identiteit" });
   const price = main.getByRole("region", { name: "Koers", exact: true });
-  const dividend = main.getByRole("region", { name: "Dividend", exact: true });
-  const coverage = main.getByRole("region", { name: "Dekking van de gegevens" });
   const activityCard = main.getByRole("region", { name: "Activiteit", exact: true });
   const activityButton = activityCard.getByRole("button", { name: /^Activiteit/ });
-  const waitForMarketRead = () => page.waitForRequest((request) =>
-    new URL(request.url()).pathname === `/api/v1/securities/${securityId}/listings/${securityId}/market-summary`, timeout);
+  const waitForOverviewRead = () => page.waitForRequest((request) =>
+    new URL(request.url()).pathname === `/api/v1/securities/${securityId}/overzicht`, timeout);
   const top = (card) => card.evaluate((element) => element.getBoundingClientRect().top);
   const noHorizontalScroll = () => expect.poll(() =>
     page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), timeout).toBe(true);
@@ -811,8 +844,10 @@ async function listingChoice(page) {
     await expect(setup.getByText("AIMM legt de LEI vast, jij kiest of AIMM gaat verder zonder ESEF.")).toBeVisible();
     await expect(setup.getByText("Start vanzelf na stap 1 · EODHD voor VBF XFRA en het ESEF-register.")).toBeVisible();
     const overview = main.getByRole("region", { name: "Overzicht", exact: true });
-    await expect(overview.getByRole("region").and(overview.locator("section.card"))).toHaveCount(4);
-    await expect(overview.getByRole("region", { name: "Laatste notitie" })).toBeVisible();
+    await expect(overview.getByRole("region").and(overview.locator("section.card"))).toHaveCount(3);
+    for (const removed of ["Laatste notitie", "Dekking van de gegevens", "Dividend"]) {
+      await expect(overview.getByRole("region", { name: removed, exact: true })).toHaveCount(0);
+    }
     await expect(todo.getByRole("link", { name: "Naar Documenten" })).toBeVisible(timeout);
     expect(await top(setup)).toBeLessThan(await top(todo));
     await noHorizontalScroll();
@@ -833,58 +868,29 @@ async function listingChoice(page) {
     releaseFirstImport.resolve();
     await expect(price.getByRole("img", { name: /^Koerslijn/ })).toBeVisible(timeout);
     await expect(progress.getByRole("listitem").filter({ hasText: "Koersen" })).toContainText("klaar");
-    await expect(dividend).toHaveCount(0);
-    await expect(coverage).toHaveCount(0);
-    const dividendRead = waitForMarketRead();
     releaseDividend.resolve();
-    await dividendRead;
-    await expect(price.getByRole("img", { name: /^Koerslijn/ })).toBeVisible(timeout);
-    await expect(dividend).toHaveCount(0);
     releaseDividendSummary.resolve();
-    const lastDividend = dividend.getByText(/^Laatste dividend:/);
-    await expect(lastDividend).toContainText("2,50", timeout);
     await expect(progress.getByRole("listitem").filter({ hasText: "Splitsingen" })).toContainText("mislukt", timeout);
-    await expect(coverage).toHaveCount(0);
     releaseFundamentals.resolve();
-    await expect(coverage.getByRole("table")).toBeVisible(timeout);
     await expect(progress.getByRole("listitem").filter({ hasText: "ESEF" })).toContainText("bezig", timeout);
+    // Een mislukte herlezing laat de koers staan, met Opnieuw proberen in de kaart.
     const priceError = price.getByRole("alert");
-    const dividendError = dividend.getByRole("alert");
-    await expect(priceError.getByRole("button", { name: "Opnieuw proberen" })).toBeVisible(timeout);
-    const retry = dividendError.getByRole("button", { name: "Opnieuw proberen" });
+    const retry = priceError.getByRole("button", { name: "Opnieuw proberen" });
     await expect(retry).toBeVisible(timeout);
     await expect(price.getByRole("img", { name: /^Koerslijn/ })).toBeVisible();
-    await expect(lastDividend).toContainText("2,50");
     retryMarketSummary = true;
-    const retryRead = waitForMarketRead();
+    const retryRead = waitForOverviewRead();
     await retry.click();
     await retryRead;
     await expect(price.getByRole("img", { name: /^Koerslijn/ })).toBeVisible();
-    await expect(lastDividend).toContainText("2,50");
     releaseMarketRetry.resolve();
-    await expect(lastDividend).toContainText("2,75", timeout);
-    await expect(priceError).toHaveCount(0);
-    await expect(dividendError).toHaveCount(0);
+    await expect(priceError).toHaveCount(0, timeout);
     await noHorizontalScroll();
 
-    await expect(coverage.getByText("1 van 5 bruikbaar")).toBeVisible();
-    releaseEsef.resolve();
-    // Nadat de import klaar is, wacht Inrichten op het antwoord van Bevestiging.
-    await expect(setup.getByText("Inrichten laden…", { exact: true })).toBeVisible(timeout);
-    await expect(coverage.getByRole("table")).toBeVisible();
-    await expect(coverage.getByText("1 van 5 bruikbaar")).toBeVisible();
-    releaseCoverageRead.resolve();
-    const coverageError = coverage.getByRole("alert");
-    await expect(coverageError).toContainText("De database is tijdelijk niet beschikbaar.", timeout);
-    await expect(coverage.getByRole("table")).toBeVisible();
-    await expect(coverage.getByText("1 van 5 bruikbaar")).toBeVisible();
     coverageUnavailable = false;
-    await coverageError.getByRole("button", { name: "Opnieuw proberen" }).click();
-    await expect(setup.getByText("Inrichten laden…", { exact: true })).toBeVisible(timeout);
-    await expect(coverage.getByText("1 van 5 bruikbaar")).toBeVisible();
+    releaseEsef.resolve();
+    releaseCoverageRead.resolve();
     releaseCoverageRetry.resolve();
-    await expect(coverage.getByText("2 van 5 bruikbaar")).toBeVisible(timeout);
-    await expect(coverageError).toHaveCount(0);
   } finally {
     releaseIdentity.resolve();
     releaseFirstImport.resolve();
@@ -909,8 +915,7 @@ async function listingChoice(page) {
   await expect(step(2)).toContainText("klaar", timeout);
   await expect(activityButton).toHaveAttribute("aria-expanded", "false");
   await expect(todo.getByRole("link", { name: "Naar Documenten" })).toBeVisible(timeout);
-  expect(await top(todo)).toBeLessThan(await top(coverage));
-  expect(await top(coverage)).toBeLessThan(await top(activityCard));
+  expect(await top(todo)).toBeLessThan(await top(activityCard));
   const europeanDossier = structuredClone(dossier);
   expect(establishments).toEqual(["NL0000000016"]);
   expect(saves).toEqual(["XFRA"]);
@@ -1079,14 +1084,39 @@ async function listingChoice(page) {
     microsoftSnapshot = { id: microsoftId, reference_date: today, catalog_version: 1, outcome: "onvolledig",
       deviations: 0, recorded_at: now, values: [], source_rule: null, calculation_currency: null, completeness: [] };
     await secondPage.goto(`${base}/aandelen/${microsoftId}`);
-    await expect(secondPage.getByRole("table", { name: "Kerncijfers" })).toBeVisible(timeout);
+    // Overzicht kent geen snapshot voor de actuele waardering: geen kerncijfers, wel de route.
+    await expect(secondPage.getByRole("region", { name: "Financiële ontwikkeling" })
+      .getByText("Nog geen snapshot met boekjaren.")).toBeVisible(timeout);
+    await expect(secondPage.getByRole("table", { name: "Kerncijfers" })).toHaveCount(0);
     await expect(microsoftSetup).toHaveCount(0);
-    await expect(secondPage.getByText("Nog geen dividenden geïmporteerd.")).toBeVisible(timeout);
     await expect(refresh).toBeVisible(timeout);
-    await expect(secondPage.getByRole("region", { name: "Dekking van de gegevens" })).toBeVisible();
+    // Vóór de eerste analyse: Eerste analyse opstellen volgt de stand van Analyse, ook zonder
+    // snapshot voor de actuele waardering in Overzicht; openen start niets.
+    await expect(secondPage.getByRole("button", { name: "Eerste analyse opstellen" })).toBeVisible(timeout);
+    expect(firstAnalysisStarts).toEqual([]);
+    for (const removed of ["Laatste notitie", "Dekking van de gegevens", "Dividend"]) {
+      await expect(secondPage.getByRole("region", { name: removed, exact: true })).toHaveCount(0);
+    }
     const microsoftActivity = secondPage.getByRole("region", { name: "Activiteit", exact: true });
-    await microsoftActivity.getByRole("button", { name: /^Activiteit/ }).click();
+    // Naar Activiteit op een ander tabblad opent Activiteit in Overzicht.
+    await secondPage.getByRole("navigation", { name: "Onderdelen van het dossier" }).getByRole("link", { name: /^Notities/ }).click();
+    await secondPage.getByRole("main").getByRole("link", { name: "Naar Activiteit" }).click();
+    await expect(secondPage).toHaveURL(/#overzicht\/activiteit$/);
+    await expect(microsoftActivity).toBeInViewport(timeout);
+    // De link opent Activiteit uitgeklapt.
+    await expect(microsoftActivity.getByRole("button", { name: /^Activiteit/ })).toHaveAttribute("aria-expanded", "true");
     await expect(microsoftActivity.getByText("Bedrijfsdata importeren", { exact: true })).toBeVisible();
+    // Eén klik op Eerste analyse opstellen in Overzicht start precies één opdracht; na bezig
+    // toont Overzicht de opgeslagen analyse zonder een tweede start.
+    await secondPage.getByRole("button", { name: "Eerste analyse opstellen" }).click();
+    await expect(secondPage.getByText("Leest alleen het snapshot; er worden geen bronnen opgehaald.")).toBeVisible(timeout);
+    expect(firstAnalysisStarts).toEqual([microsoftId]);
+    microsoftFirst = "gereed";
+    const decision = secondPage.getByRole("region", { name: "Beslissing" });
+    await expect(decision).toContainText("Analyse", { timeout: 20000 });
+    await expect(decision.getByRole("link", { name: "Naar Analyse" })).toHaveAttribute("href", `#analyse/${microsoftRun}`);
+    expect(firstAnalysisStarts).toEqual([microsoftId]);
+    console.log("GESLAAGD eerste analyse vanuit Overzicht: openen start niets, één klik één opdracht, bezig naar opgeslagen analyse");
   } finally {
     releaseAsml.resolve();
     await secondPage.close();

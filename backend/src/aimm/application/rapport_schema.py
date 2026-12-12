@@ -1616,6 +1616,12 @@ def _volgmoment(ctx: _Context, *, kort: bool = False) -> str:
     return kop + "\n" + tekst
 
 
+def volgmoment(invoer: Rapportinvoer) -> str:
+    """Het volgmoment van het rapport (periode, uiterlijke datum en drempel), ook buiten de
+    PDF; leest alleen de run en de boekjaarkalender."""
+    return _volgmoment(_context(invoer))
+
+
 def _controlepunten(ctx: _Context) -> Data:
     """De volgtabel van p. 2 uit de opgeslagen run: de voorwaardelijke modeldrempels K(q) en
     K(houdgrens) bij elke slotkoers en elke zoneomslag van een gevoeligheid (p. 1) bij een

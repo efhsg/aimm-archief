@@ -287,6 +287,15 @@ class PriceSummary:
 
 
 @dataclass(frozen=True, slots=True)
+class SplitDelivery:
+    """De splitsingen uit de laatste geslaagde splitsingsimport van een notering; ze zijn
+    bewezen tot en met `known_until`, de lokale datum waarop die levering is opgehaald."""
+
+    known_until: date
+    actions: tuple[CapitalAction, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class DividendYear:
     """Som van de dividenden per aandeel in één kalenderjaar van de ex-datum en één valuta.
 

@@ -6,7 +6,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
 from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated, Any, BinaryIO, Literal
@@ -54,6 +54,7 @@ from aimm.application import (
     eerste_analyse,
     marktgegevens,
     nieuwe_analyse,
+    overzicht,
     rapport,
     use_cases,
     verwijderen,
@@ -1675,6 +1676,15 @@ def _securities_router(runtime: Runtime, access: _Access) -> APIRouter:
         except SecurityNotFoundError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
 
+    @router.get("/{security_id}/overzicht", responses={404: {"description": "Onbekend"}})
+    def get_overzicht(security_id: UUID) -> overzicht.Overzicht:
+        """Actuele feiten en analysegrenzen voor Overzicht; alleen lokale gegevens, zonder
+        import, webrequest, LLM of run."""
+        try:
+            return overzicht.overzicht(runtime.dossier, security_id, datetime.now(UTC))
+        except SecurityNotFoundError:
+            raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
+
     @router.get("/{security_id}", responses={404: {"description": "Onbekend"}})
     def get_security(security_id: UUID) -> SecurityResponse:
         try:
@@ -3132,9 +3142,11 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: P
     @router.get("/{run_id}")
     def get_analysis(security_id: UUID, run_id: UUID) -> analysis_read.Analyse:
         try:
-            return analysis_read.analyse(runtime.dossier, run_id, effect_id=security_id)
+            gelezen = analysis_read.analyse(runtime.dossier, run_id, effect_id=security_id)
+            moment = rapport.volgmoment_van(runtime.dossier, security_id, run_id)
         except SecurityNotFoundError, analysis_read.AnalysisNotFoundError:
             raise HTTPException(status_code=404, detail="Analyse niet gevonden") from None
+        return replace(gelezen, volgmoment=moment)
 
     @router.delete("/{run_id}", status_code=204, response_model=None, responses=_DELETE_RESPONSES)
     def delete_analysis(security_id: UUID, run_id: UUID, analyses: Bevestigd = None) -> Response:

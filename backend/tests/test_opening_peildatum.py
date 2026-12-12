@@ -32,6 +32,8 @@ from test_waarneming_integration import (
     runtime,
 )
 
+from aimm.analytics.overzicht import jaarbasis, multiples_op_koers, ttm_grondslag
+from aimm.analytics.rapportinvoer import kasbasis
 from aimm.analytics.run_contracts import Document, Json, Run, SnapshotGetal, SnapshotInvoer
 from aimm.analytics.run_output import bereken_run
 from aimm.analytics.runs import lees_document, los_op
@@ -1139,3 +1141,24 @@ def test_ttm_volgt_de_nieuwste_bruikbare_kwartaalbalans(nieuwste: str) -> None:
     assert omzet.sources[0].on_date == sleutel
     factor = D("0.8") if nieuwste == "zonder_kas" else D(1)
     assert omzet.value == _STROMEN["netto_omzet"][2] * factor
+
+
+@pytest.mark.parametrize("geval", ["ttm", "afschrijvingen"])
+def test_overzicht_waardeert_op_dezelfde_ttm_grondslag_als_de_run(geval: str) -> None:
+    """Overzicht (spec 05): EV/EBIT en EV/EBITDA bij de slotkoers volgen de TTM-grondslag van
+    de multiples bij P0 zodra de kwartalen aansluiten; anders het laatste boekjaar."""
+    bron = _ttm_snapshot(Omgeving(), geval)
+    grond = ttm_grondslag(bron)
+    actueel = jaarbasis(bron.historie[-1], kasbasis(bron))
+    waarden = {**actueel.waarden, **(grond[0] if grond else {})}
+    if geval == "afschrijvingen":
+        assert grond is None
+        return
+    assert grond is not None and grond[1] == {"kind": "ttm", "end": str(KWARTAAL)}
+    waarden["aandelen_uitstaand"] = D(12368000000)
+    maten = multiples_op_koers(D("284.55"), replace(actueel, waarden=waarden))
+    # Dezelfde 18,379 als de run (test_ttm_van_levering_tot_opgeslagen_analyse).
+    assert maten["ev_ebitda"].waarde == pytest.approx(D("18.379"), abs=D(".001"))
+    assert maten["ev_ebit"].waarde == pytest.approx(
+        maten["ev_ebitda"].waarde * (D(156976) + D(27995)) / D(156976)
+    )

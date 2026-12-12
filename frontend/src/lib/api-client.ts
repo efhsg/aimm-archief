@@ -16,7 +16,6 @@ export type DecisionProfile = components["schemas"]["Beslisprofiel"];
 type DecisionProfileInput = components["schemas"]["BeslisprofielRequest"];
 export type CreateSecurityRequest = components["schemas"]["CreateSecurityRequest"];
 export type DatasetStatus = components["schemas"]["DatasetStatus"];
-export type MarketSummary = components["schemas"]["MarketSummary"];
 export type DocumentInfo = components["schemas"]["DocumentResponse"];
 export type DocumentListItem = components["schemas"]["DocumentListItemResponse"];
 export type DeleteConsequences = components["schemas"]["VerwijdergevolgenResponse"];
@@ -639,33 +638,17 @@ export async function getCompanyData(securityId: string, signal: AbortSignal): P
 }
 
 // Koers en dividend van één notering (redesign D); alleen lokale gegevens, zonder leverancier.
-export async function getMarketSummary(securityId: string, listingId: string, signal: AbortSignal): Promise<MarketSummary> {
-  const body = record(await requestJson(
-    `${securityPath(securityId)}/listings/${encodeURIComponent(listingId)}/market-summary`, signal));
-  const prices = record(body.prices);
-  const dividends = record(body.dividends);
-  const last = prices.last === null ? null : record(prices.last);
-  const latest = dividends.latest === null ? null : record(dividends.latest);
-  return {
-    prices: {
-      status: parseDatasetStatus(prices.status),
-      last: last && { trade_date: text(last.trade_date), close: text(last.close), currency: text(last.currency) },
-      closes: list(prices.closes, (item) => {
-        const point = record(item);
-        return { trade_date: text(point.trade_date), close: text(point.close) };
-      }),
-    },
-    dividends: {
-      status: parseDatasetStatus(dividends.status),
-      years: list(dividends.years, (item) => {
-        const year = record(item);
-        if (typeof year.year !== "number") throw unexpected();
-        return { year: year.year, currency: nullableText(year.currency), amount: nullableText(year.amount) };
-      }),
-      latest: latest && { ex_date: text(latest.ex_date), amount: nullableText(latest.amount),
-        currency: nullableText(latest.currency) },
-    },
-  };
+export type Overview = components["schemas"]["Overzicht"];
+export type OverviewPoint = components["schemas"]["Analysepunt"];
+
+// Overzicht: actuele feiten en analysegrenzen; alleen lezen, zonder import of run.
+export async function getOverview(securityId: string, signal: AbortSignal): Promise<Overview> {
+  const body = record(await requestJson(`${securityPath(securityId)}/overzicht`, signal));
+  if (!Array.isArray(body.jaren) || !Array.isArray(body.analyses)) throw unexpected();
+  for (const item of body.analyses) record(record(item).signaal);
+  if (body.slot !== null) record(body.slot);
+  if (body.snapshot !== null) record(body.snapshot);
+  return body as Overview;
 }
 
 const MEDIA_TYPES: readonly DocumentInfo["media_type"][] = ["application/pdf", "text/html", "text/plain"];

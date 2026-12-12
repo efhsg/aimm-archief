@@ -87,6 +87,7 @@ kasblokken      nee rapport-kasblokken                                          
 tekstruimte nee 27-rapport-zonder-placeholders,rapport-tekstruimte,rapport-bronnenlijst,rapport-herkomsten,rapport-kasblokken,rapport-lacunes,rapport-voorpagina,aanbeveling-opdracht r2advies,kasblokken
 voorpagina nee rapport-voorpagina,voorpagina-opmaak,aanbeveling-opdracht,volgmoment-model,56-eindfase-naast-verkoop r2rapport
 advies ja 19-beslissen,aanbeveling-opdracht ouderrun,marge
+overzicht nee 05-overzicht-kwaliteit-prijs ouderrun,marge,advies
 googl           nee ttm-zonder-documentbewijs                                             -
 usd             ja  18-analysescherm,analysescherm-ruwe-weergave,06-modelzone-geblokkeerd  -
 usdadvies ja 19-beslissen,aanbeveling-opdracht usd
@@ -4796,6 +4797,203 @@ must proefadvies "$run_id" "Aanhouden op basis van het margepad." "EBIT-marge 3,
     "De Basis-marge loopt op naar 4,0%; een structurele marge onder 3,4% ontkracht de these."
 must proefadvies "$variant_id" "Aanhouden ondanks een lager margepad." "EBIT-marge 3,4% in elk Basisjaar" \
     "De variant houdt rekening met vier jaar prijsinvesteringen; een blijvend lagere marge ontkracht de these."
+}
+
+# Overzicht (spec 05-overzicht-kwaliteit-prijs). Ahold krijgt na de twee analyses een nieuwer
+# toegelaten snapshot met 3% hogere omzet in het nieuwste boekjaar (proefkopie via de
+# opslagroute van Evidence); de browser vergelijkt op 1280 en 375 px met GET …/analyses/{id}.
+# Het tweede dossier krijgt synthetische slotkoersen en jaarcijfers 2021-2025 (nep-EODHD via de
+# gewone import en normalisatie, geen netwerk) en een toegelaten snapshot, zonder run: openen
+# start niets en het dossier blijft voor de eigenaar vóór de eerste analyse.
+overzicht_klaar='
+import sys
+from dataclasses import replace
+from datetime import UTC, datetime
+from decimal import Decimal
+from uuid import UUID, uuid4
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.evidence.adapters.postgres import PostgresEvidenceStore
+
+settings = load_settings()
+runtime = Runtime(settings)
+effect = UUID(sys.argv[1])
+try:
+    with runtime.dossier() as dossier:
+        company = dossier.securities.get_security(effect).company_id
+        bron = max(dossier.evidence.snapshots(company), key=lambda s: s.recorded_at)
+    jaar = max(v.period.label for v in bron.values if v.concept == "netto_omzet"
+               and v.period is not None and v.period.kind == "boekjaar")
+    nieuw = (Decimal("1.03") * next(v.value for v in bron.values if v.concept == "netto_omzet"
+             and v.period is not None and v.period.label == jaar)).quantize(Decimal(1))
+    waarden = tuple(replace(v, value=nieuw) if v.concept == "netto_omzet" and v.period is not None
+                    and v.period.label == jaar else v for v in bron.values)
+    engine = create_engine(settings.database_url)
+    try:
+        with Session(engine) as session, session.begin():
+            kopie = PostgresEvidenceStore(session).add_snapshot(replace(
+                bron, id=uuid4(), values=waarden, recorded_at=datetime.now(UTC))).snapshot
+    finally:
+        engine.dispose()
+    print("NIEUWER SNAPSHOT", kopie.id, "OMZET", jaar, nieuw, "BRON", bron.id)
+finally:
+    runtime.dispose()
+'
+overzicht_tweede='
+import sys
+from datetime import UTC, datetime
+from uuid import UUID
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.application.use_cases import import_eodhd
+from aimm.evidence.adapters.eodhd import EodhdClient
+
+import json
+
+payload = (b"[" + b",".join(
+    b"{\"date\":\"2026-10-%02d\",\"open\":20,\"close\":\"%d.50\",\"adjusted_close\":%d.5,\"volume\":10}"
+    % (dag, 20 + dag % 3, 20 + dag % 3) for dag in (27, 28, 29, 30))
+    + b",{\"date\":\"2026-11-02\",\"open\":20,\"close\":\"21.40\",\"adjusted_close\":21.4,\"volume\":10}]")
+runtime = Runtime(load_settings())
+try:
+    result = import_eodhd(runtime.securities, runtime.evidence, runtime.import_lock,
+        EodhdClient("synthetisch", "http://eodhd.test/api", lambda _: (200, payload)),
+        security_id=UUID(sys.argv[1]), dataset="eod", force=True,
+        now=datetime(2026, 11, 3, 12, tzinfo=UTC))
+    assert result.record and result.record.outcome == "published", result
+    # Een lege splitsingslevering: geen splitsing, dus een bewezen aandelenbasis.
+    splits = import_eodhd(runtime.securities, runtime.evidence, runtime.import_lock,
+        EodhdClient("synthetisch", "http://eodhd.test/api", lambda _: (200, b"[]")),
+        security_id=UUID(sys.argv[1]), dataset="splits", force=True,
+        now=datetime(2026, 11, 3, 12, tzinfo=UTC))
+    print("SPLITSINGSLEVERING", splits.record.outcome if splits.record else "geen")
+    # Jaarcijfers 2021-2025 in EUR (mln): omzet groeit 5% per jaar, vaste verhoudingen;
+    # balanstotaal en jaarresultaat geven de rekenvaluta (besluit valuta).
+    def jaar(i):
+        omzet = round(20000 * 1.05 ** i)
+        delen = {"totalRevenue": 1, "grossProfit": .4, "operatingIncome": .14,
+            "depreciationAndAmortization": .04, "interestExpense": .01, "interestIncome": .002,
+            "incomeTaxExpense": .03, "netIncome": .09, "discontinuedOperations": 0,
+            "stockBasedCompensation": .003, "totalCashFromOperatingActivities": .15,
+            "capitalExpenditures": .05, "changeInWorkingCapital": .005, "dividendsPaid": .04,
+            "salePurchaseOfStock": -.01, "cash": .1, "shortTermInvestments": .01,
+            "capitalLeaseObligations": .15, "shortLongTermDebtTotal": .4, "inventory": .08,
+            "netReceivables": .06, "accountsPayable": .1, "totalStockholderEquity": .5, "totalAssets": 1.2}
+        return {veld: f"{round(omzet * deel)}000000.00" for veld, deel in delen.items()}
+    einden = [f"{2021 + i}-12-31" for i in range(5)]
+    secties = {"Income_Statement": ("totalRevenue", "grossProfit", "operatingIncome",
+        "depreciationAndAmortization", "interestExpense", "interestIncome", "incomeTaxExpense",
+        "netIncome", "discontinuedOperations"),
+        "Cash_Flow": ("stockBasedCompensation", "totalCashFromOperatingActivities",
+        "capitalExpenditures", "changeInWorkingCapital", "dividendsPaid", "salePurchaseOfStock"),
+        "Balance_Sheet": ("cash", "shortTermInvestments", "capitalLeaseObligations",
+        "shortLongTermDebtTotal", "inventory", "netReceivables", "accountsPayable",
+        "totalStockholderEquity", "totalAssets")}
+    fundamentals = {"General": {"Code": "OVZ", "CurrencyCode": "EUR"},
+        "Financials": {sectie: {"currency_symbol": "EUR", "quarterly": {}, "yearly": {
+            einde: {"date": einde, "currency_symbol": "EUR"}
+            | {veld: jaar(i)[veld] for veld in velden} for i, einde in enumerate(einden)}}
+            for sectie, velden in secties.items()},
+        "outstandingShares": {"annual": {str(i): {"date": einde[:4], "dateFormatted": einde,
+            "shares": 500000000} for i, einde in enumerate(einden)}, "quarterly": {}}}
+    cijfers = import_eodhd(runtime.securities, runtime.evidence, runtime.import_lock,
+        EodhdClient("synthetisch", "http://eodhd.test/api",
+                    lambda _: (200, json.dumps(fundamentals).encode())),
+        security_id=UUID(sys.argv[1]), dataset="fundamentals", force=True,
+        now=datetime(2026, 11, 3, 12, tzinfo=UTC))
+    assert cijfers.record and cijfers.record.outcome == "published", cijfers
+    print("SYNTHETISCHE JAARCIJFERS GELADEN 2021-2025")
+    print("SYNTHETISCHE SLOTKOERSEN GELADEN")
+finally:
+    runtime.dispose()
+'
+overzicht_browser() {
+    say "\$ dc run --rm -T e2e node --input-type=module - < scripts/overzicht-acceptatie.mjs ($1)"
+    # Onder set -e stopt een falende opdracht in een accolade het script vóór de exitstatus;
+    # `if` vangt haar, zodat log en schermbeelden er ook bij een afwijking komen.
+    if OVERZICHT=$2 dc run --rm -T -e OVERZICHT e2e node --input-type=module - \
+        <"$root/scripts/overzicht-acceptatie.mjs" >"$out" 2>&1; then rc=0; else rc=$?; fi
+    mkdir -p "$root/artifacts/acceptatie"
+    sed -n 's/^PNG \([a-z0-9-]*\) .*/\1/p' "$out" | while read -r naam; do
+        sed -n "s/^PNG $naam //p" "$out" | base64 -d >"$root/artifacts/acceptatie/$naam.png"
+        say "  schermbeeld artifacts/acceptatie/$naam.png"
+    done
+    sed -i '/^PNG /d' "$out"
+    stamp <"$out"
+    say "  exit $rc"
+    [ "$rc" -eq 0 ] || fail "Overzicht in de browser ($1) mislukt"
+}
+overzicht_tellingen='SELECT (SELECT count(*) FROM application.eerste_analyses) || '"'"'/'"'"' ||
+    (SELECT count(*) FROM application.aanbevelingsopdrachten) || '"'"'/'"'"' ||
+    (SELECT count(*) FROM analytics.runs) || '"'"'/'"'"' || (SELECT count(*) FROM evidence.imports) ||
+    '"'"'/'"'"' || (SELECT count(*) FROM evidence.snapshots)'
+# Een dossier zonder run met synthetische slotkoersen en een snapshot; zet overzicht_dossier_id.
+overzicht_dossier() {
+    begin "$1: dossier zonder run, met synthetische slotkoers, jaarcijfers en snapshot"
+    must dc exec -T api python -c '
+import json, os, sys, urllib.request
+naam, isin, symbool = sys.argv[1:4]
+req = urllib.request.Request("http://127.0.0.1:8000/api/v1/securities", method="POST",
+    data=json.dumps({"company_name": naam, "name": naam,
+        "isin": isin, "share_class": "Gewoon", "listings": [{
+            "exchange": "XAMS", "symbol": symbool, "currency": "EUR", "quote_unit": "1",
+            "provider_identifiers": [{"provider": "eodhd", "code": symbool + ".AS",
+                                      "valid_from": "2020-01-01"}]}]}).encode(),
+    headers={"Authorization": "Bearer " + os.environ["AIMM_API_KEY"],
+             "Content-Type": "application/json"})
+with urllib.request.urlopen(req, timeout=60) as answer:
+    print(json.load(answer)["id"])
+' "$1" "$2" "$3"
+    overzicht_dossier_id=$(tail -n 1 "$out")
+    must dc exec -T api python -c "$overzicht_tweede" "$overzicht_dossier_id"
+    expect "SYNTHETISCHE JAARCIJFERS GELADEN 2021-2025"
+    expect "SYNTHETISCHE SLOTKOERSEN GELADEN"
+    must call_api "$overzicht_dossier_id" usd-snapshot
+    overzicht_dossier_snapshot=$(tail -n 1 "$out")
+}
+stap_overzicht() {
+    begin "Overzicht: dividend en splitsingen van Ahold, zoals Bedrijfsdata ze importeert"
+    # Zonder splitsingslevering is de aandelenbasis onbewezen en toont Overzicht geen
+    # koersreeks of grenssignaal (spec 05); EODHD alleen voor deze twee leveringen.
+    EODHD_API_KEY=$eodhd_key
+    export EODHD_API_KEY
+    for dataset in div splits; do
+        must dc run --rm -T -e EODHD_API_KEY api aimm import eodhd "$security_id" --dataset "$dataset"
+    done
+    unset EODHD_API_KEY
+
+    begin "Overzicht: nieuwer snapshot met afwijkende omzet na twee Ahold-analyses"
+    must dc exec -T api python -c "$overzicht_klaar" "$security_id"
+    expect "NIEUWER SNAPSHOT"
+    overzicht_snapshot=$(awk '/^NIEUWER SNAPSHOT/ {print $3}' "$out")
+    overzicht_jaar=$(awk '/^NIEUWER SNAPSHOT/ {print $5}' "$out")
+    overzicht_omzet=$(awk '/^NIEUWER SNAPSHOT/ {print $6}' "$out")
+
+    # Het tweede dossier blijft zonder analyse staan voor de eigenaar. De start met de
+    # testprovider draait in de testomgeving (test_overzicht_integration.py en invoerbehoud),
+    # niet hier: de productconfiguratie kent geen testprovider.
+    overzicht_dossier "Overzicht-proefdossier" NL0000009165 OVZ
+    overzicht_tweede_id=$overzicht_dossier_id
+
+    begin "Overzicht in de browser op 1280 en 375 px"
+    must dc --profile tools build e2e
+    must dc up -d --wait web
+    db_sql "$overzicht_tellingen"
+    voor=$(cat "$out")
+    overzicht_browser feiten "{\"modus\":\"feiten\",\"effect\":\"$security_id\",\"snapshot\":\"$overzicht_snapshot\",\"omzet\":{\"jaar\":\"$overzicht_jaar\",\"waarde\":\"$overzicht_omzet\"}}"
+    expect "OVERZICHT feiten GESLAAGD"
+    overzicht_browser open "{\"modus\":\"open\",\"effect\":\"$overzicht_tweede_id\",\"snapshot\":\"$overzicht_dossier_snapshot\"}"
+    expect "OVERZICHT open GESLAAGD"
+    db_sql "$overzicht_tellingen"
+    [ "$(cat "$out")" = "$voor" ] || fail "Openen van Overzicht veranderde opdrachten, runs, imports of snapshots: $voor -> $(cat "$out")"
+    say "  lezen startte niets: eerste analyses/adviezen/runs/imports/snapshots $voor"
+
+    # Het tweede dossier is na afloop nog zonder analyse en opdracht.
+    db_sql "SELECT (SELECT count(*) FROM application.eerste_analyses WHERE effect_id = '$overzicht_tweede_id') || '/' || (SELECT count(*) FROM analytics.runs WHERE security_id = '$overzicht_tweede_id')"
+    expect "0/0"
+    say "Overzicht Ahold: $origin/aandelen/$security_id · zonder run vooraf: $origin/aandelen/$overzicht_tweede_id"
 }
 
 # GOOGL zoals Erwin het dossier opbouwt: EODHD (koersen, dividend, splitsingen, fundamentals),

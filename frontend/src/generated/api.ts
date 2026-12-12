@@ -156,6 +156,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/securities/{security_id}/overzicht": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Overzicht
+         * @description Actuele feiten en analysegrenzen voor Overzicht; alleen lokale gegevens, zonder
+         *     import, webrequest, LLM of run.
+         */
+        get: operations["get_overzicht_api_v1_securities__security_id__overzicht_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/securities/{security_id}": {
         parameters: {
             query?: never;
@@ -1428,6 +1449,8 @@ export interface components {
             modelvorm_reden?: string | null;
             aannames?: components["schemas"]["AannamesInBeeld"] | null;
             kans_onder_eis?: components["schemas"]["AnalyseDocument"] | null;
+            /** Volgmoment */
+            volgmoment?: string | null;
         };
         AnalyseDocument: {
             [key: string]: components["schemas"]["JsonValue"];
@@ -1547,6 +1570,35 @@ export interface components {
             later_dan_nieuwste_analyse: boolean;
         };
         AnalyseWaarde: components["schemas"]["JsonValue"];
+        /**
+         * Analysepunt
+         * @description Eén analyse met koers en grenzen op de aandelenbasis van de laatste slotkoers;
+         *     `signaal` vergelijkt die slotkoers met haar grenzen.
+         */
+        Analysepunt: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Nummer */
+            nummer: number;
+            /**
+             * Tijdstip
+             * Format: date-time
+             */
+            tijdstip: string;
+            /**
+             * Koersdatum
+             * Format: date
+             */
+            koersdatum: string;
+            /** Valuta */
+            valuta: string | null;
+            signaal: components["schemas"]["AnalyseDocument"];
+            groei: components["schemas"]["AnalyseDocument"];
+            vorige?: components["schemas"]["AnalyseDocument"] | null;
+        };
         /** BackupFileResponse */
         BackupFileResponse: {
             /** Name */
@@ -3429,6 +3481,44 @@ export interface components {
             /** Herstelreden */
             herstelreden: string;
         };
+        /** Overzicht */
+        Overzicht: {
+            slot: components["schemas"]["Slot"] | null;
+            /** Koersen */
+            koersen: components["schemas"]["Slotkoers"][];
+            koersverandering: components["schemas"]["AnalyseDocument"];
+            snapshot: components["schemas"]["OverzichtSnapshot"] | null;
+            /** Jaren */
+            jaren: components["schemas"]["AnalyseDocument"][];
+            cyclus: components["schemas"]["AnalyseDocument"] | null;
+            gemiddelden: components["schemas"]["AnalyseDocument"] | null;
+            waardering: components["schemas"]["AnalyseDocument"] | null;
+            waarderingsbasis: components["schemas"]["AnalyseDocument"] | null;
+            /** Analyses */
+            analyses: components["schemas"]["Analysepunt"][];
+            /** Koersen Reden */
+            koersen_reden?: string | null;
+        };
+        /** OverzichtSnapshot */
+        OverzichtSnapshot: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Peildatum
+             * Format: date
+             */
+            peildatum: string;
+            /**
+             * Vastgelegd
+             * Format: date-time
+             */
+            vastgelegd: string;
+            /** Valuta */
+            valuta: string | null;
+        };
         /**
          * PassageHitResponse
          * @description Een treffer: het document met bronrevisie `sha256` en intrekmoment, de fysieke
@@ -3958,6 +4048,33 @@ export interface components {
         SecuritySearchResponse: {
             /** Matches */
             matches: components["schemas"]["InstrumentMatch"][];
+        };
+        /** Slot */
+        Slot: {
+            /**
+             * Notering Id
+             * Format: uuid
+             */
+            notering_id: string;
+            /**
+             * Datum
+             * Format: date
+             */
+            datum: string;
+            /** Koers */
+            koers: string;
+            /** Valuta */
+            valuta: string;
+        };
+        /** Slotkoers */
+        Slotkoers: {
+            /**
+             * Datum
+             * Format: date
+             */
+            datum: string;
+            /** Koers */
+            koers: string;
         };
         /**
          * SnapshotCurrencyResponse
@@ -4670,6 +4787,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Activiteit"];
+                };
+            };
+            /** @description Niet ontgrendeld */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Onbekend */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_overzicht_api_v1_securities__security_id__overzicht_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                security_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Overzicht"];
                 };
             };
             /** @description Niet ontgrendeld */

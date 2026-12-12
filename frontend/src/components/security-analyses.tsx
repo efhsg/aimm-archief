@@ -1423,7 +1423,7 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
   </form>;
 }
 
-function useReport(run: Analysis, securityId: string, onLocked: () => void) {
+export function useReport(run: Analysis, securityId: string, onLocked: () => void) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [made, setMade] = useState<string | null>(null);
@@ -1898,6 +1898,12 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
     return () => controller.abort();
   }, [securityId, runId, onLocked, attempt, listed]);
   const orderStatus = detail && "data" in detail ? detail.data.aanbevelingsopdracht?.status : null;
+  // Een afgerond advies verandert de nieuwste aanbeveling: Overzicht leest opnieuw.
+  const lastOrder = useRef(orderStatus);
+  useEffect(() => {
+    if (lastOrder.current === "bezig" && orderStatus && orderStatus !== "bezig") onChanged();
+    lastOrder.current = orderStatus;
+  }, [orderStatus, onChanged]);
   useEffect(() => {
     if (orderStatus !== "bezig") return;
     const timer = window.setInterval(() => setAttempt((value) => value + 1), 2000);
@@ -2115,11 +2121,70 @@ function keep<T>(failure: unknown) {
   return (current: State<T>): State<T> => current !== null && "data" in current ? current : { failure };
 }
 
+// Eerste analyse vanuit Overzicht: dezelfde toelating, opdracht en herstelroute als Analyse.
+// Leest alleen de opdrachtstand; pas de knop start een opdracht. Een afgeronde opdracht meldt
+// zich via `onCompleted`, waarna Overzicht de opgeslagen analyse leest.
+export function FirstAnalysisCard({ securityId, name, onLocked, onCompleted }: {
+  securityId: string; name: string; onLocked: () => void; onCompleted: () => void;
+}) {
+  const [first, setFirst] = useState<State<FirstAnalysisState>>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [starting, setStarting] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const running = useRef(false);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    const controller = new AbortController();
+    getFirstAnalysis(securityId, controller.signal).then((data) => {
+      if (controller.signal.aborted) return;
+      setFirst({ data });
+      const busy = data.opdracht?.status === "bezig";
+      if (running.current && !busy) onCompleted();
+      running.current = busy;
+    }, (error: unknown) => {
+      if (controller.signal.aborted) return;
+      if (isUnauthorized(error)) onLocked();
+      else setFirst(keep(error));
+    });
+    return () => controller.abort();
+  }, [securityId, attempt, onLocked, onCompleted]);
+  const busy = first !== null && "data" in first && first.data.opdracht?.status === "bezig";
+  useEffect(() => {
+    if (!busy) return;
+    const timer = window.setInterval(() => setAttempt((value) => value + 1), 2000);
+    return () => window.clearInterval(timer);
+  }, [busy]);
+  async function start(horizon: Horizon) {
+    if (starting) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setStarting(true); setFailure(null);
+    try {
+      const { order, peildatum } = await startFirstAnalysis(securityId, horizon, controller.signal);
+      running.current = order.status === "bezig";
+      setFirst((current) => current && "data" in current ? { data: { ...current.data, opdracht: order, stappen: [],
+        verwacht: null, snapshot_id: order.snapshot_id, peildatum, opdracht_peildatum: peildatum } } : current);
+      setAttempt((value) => value + 1);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (isUnauthorized(error)) onLocked();
+      else setFailure(errorMessage(error));
+    } finally { if (!controller.signal.aborted) setStarting(false); }
+  }
+  if (first === null) return <div className="card card-b"><Loading>Eerste analyse laden…</Loading></div>;
+  if ("failure" in first) return <LoadError onRetry={() => setAttempt((value) => value + 1)}>{errorMessage(first.failure)}</LoadError>;
+  return <NoAnalysis state={first.data} name={name} starting={starting} failure={failure} revising={false}
+    onStart={(horizon) => void start(horizon)} onLocked={onLocked} />;
+}
+
 type Unread = { list: "Analyses" | "Toegelaten snapshots"; failure: unknown };
 
-export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevision, reselection, onLocked, onDeleted, onFirstCompleted }: {
+// `onChanged` meldt elke vastgelegde wijziging (beslissing, advies, nieuwe analyse), zodat
+// Overzicht dezelfde stand toont.
+export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevision, reselection, onLocked, onDeleted, onFirstCompleted, onChanged }: {
   securityId: string; name: string; runId: string; active: boolean; snapshotRevision: number; reselection: number;
-  onLocked: () => void; onDeleted?: () => void; onFirstCompleted?: () => void;
+  onLocked: () => void; onDeleted?: () => void; onFirstCompleted?: () => void; onChanged?: () => void;
 }) {
   const [runs, setRuns] = useState<State<AnalysisSummary[]>>(null);
   const [first, setFirst] = useState<State<FirstAnalysisState>>(null);
@@ -2281,12 +2346,13 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
     </LoadError>}
     {known ? <AnalysisRequest key={chosen} securityId={securityId} name={name} runId={chosen} runs={runs.data}
       snapshots={snapshots.data} newer={newer} created={created} reselection={reselection} visit={visit} onLocked={onLocked}
-      onChanged={() => setAttempt((value) => value + 1)} onPanel={(open) => setHeld(open ? chosen : null)}
+      onChanged={() => { setAttempt((value) => value + 1); onChanged?.(); }} onPanel={(open) => setHeld(open ? chosen : null)}
       onDeleted={deleted} onRevise={(vertrekpunt) => void startFirst(5, vertrekpunt)}
       onCreated={(made) => {
         setCreated(made);
         setSnapshots({ data: made.snapshots });
         setAttempt((value) => value + 1);
+        onChanged?.();
         window.location.hash = `analyse/${made.id}`;
       }} /> : <UnknownRun name={name} />}
     {/* Een eigen key: AnalysisRequest is een broer met key `chosen`; gelijke keys dupliceren de kaart. */}
