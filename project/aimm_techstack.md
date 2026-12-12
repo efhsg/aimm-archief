@@ -77,12 +77,15 @@ uitsluitend localhost; de private HTTPS-ingang wordt ingericht zodra AIMM vanaf 
 ander apparaat wordt gebruikt.
 
 Gebruik HTTPS voor toegang vanaf andere apparaten; uitsluitend lokale ontwikkeling
-mag via localhost-HTTP. De concrete ingang en certificaatvoorziening worden bij
-inrichting gekozen. Een voor AIMM benodigde proxy, tunnel of Tailscale-component
-draait eveneens in Docker; hiervoor komt geen AIMM-hostproces bij.
+mag via localhost-HTTP. Besluit van 12 december (Erwin): de ingang is
+`tailscale serve` van de Tailscale die al op de host draait, zoals bij PromptManager.
+AIMM voegt geen eigen hostproces en geen Tailscale-container toe; de instantie krijgt
+een private HTTPS-origin naast de lokale
+([spec](../.ai/features/15-private-toegang/spec.md)).
 De containerstack blijft zonder Tailscale bruikbaar achter een andere passende
-HTTPS-ingang. Bij meerdere instanties krijgen browseromgevingen afzonderlijke
-hostnamen en host-only cookies; alleen verschillende poorten bieden geen cookie-isolatie.
+HTTPS-ingang. aimm-dev deelt de hostnaam met PromptManager en verschilt alleen in
+poort; dat biedt geen cookie-isolatie tussen die twee en is aanvaard. Meerdere
+AIMM-instanties krijgen afzonderlijke hostnamen en host-only cookies.
 
 Verplaatsing vereist passende Docker-hostcapaciteit, configuratie, secrets en
 herstel van persistente gegevens, maar geen wijziging van de bedrijfslogica.
