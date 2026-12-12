@@ -5,11 +5,11 @@
 **Doel** — De eerste analyse en de aanbeveling lezen alleen het snapshot. Zo rust een oordeel op vastgelegde,
 herleidbare invoer met vaste broncitaten per run. Nu krijgen ze naast het snapshot tot 300.000 tekens
 aan losse documentpassages, en de aanbeveling start zelf een zoekbeurt naar ontbrekende rapporten. Stap 4b van de
-[documentketen](../../../project/evaluaties/documentketen.md#besluiten), besluit B4 (route A, Erwin 7 december
+[documentketen](../../../../project/evaluaties/documentketen.md#besluiten), besluit B4 (route A, Erwin 7 december
 2026): "Verzamelen gebeurt vóór het snapshot, nooit in de analyse."
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes), de [architectuurregel](../../../.claude/rules/architecture.md)
-en [testing.md](../../../.claude/rules/testing.md). Eerst wat weg kan. Bestaande mechanismen: de documentbronnen van
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes), de [architectuurregel](../../../../.claude/rules/architecture.md)
+en [testing.md](../../../../.claude/rules/testing.md). Eerst wat weg kan. Bestaande mechanismen: de documentbronnen van
 snapshotwaarden (`SnapshotSource.document_id`, `position`, `quote`), `cite` en de toets in `aanbeveling_vastleggen`
 (`application/analysis_decisions.py`), de melding "Documenten niet actueel". Het aanbevelingsschema
 (`document_id`, `positie`) blijft. Geen nieuw begrip, geen nieuwe rekenversie, geen UI-wijziging.
