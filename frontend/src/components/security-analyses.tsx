@@ -387,6 +387,8 @@ function Scenarios({ run, money }: { run: Analysis; money: Formatter }) {
 const choices: DecisionInput["keuze"][] = ["KOPEN", "NIET KOPEN", "HOUDEN", "AFBOUWEN", "VERKOPEN"];
 
 type Created = { id: string; nummer: number; tijdstip: string; created: boolean; snapshots: AnalysisSnapshot[] };
+// Een mislukte Analyse opnieuw opstellen, met de horizon voor Opnieuw proberen.
+type RestartFailure = { text: string; horizon: Horizon };
 
 function zoneOf(value?: Value): string | null {
   const zone = doc(value).waarde;
@@ -1544,12 +1546,13 @@ function DecisionPanel({ run, securityId, primary, onLocked, onSaved }: {
   </section>;
 }
 
-function AnalysisCard({ run, runs, snapshots, newer, created, reselection, securityId, panel, show, onLocked, onCreated, onSaved, onRevise, onAdvice }: {
+function AnalysisCard({ run, runs, snapshots, newer, created, reselection, securityId, panel, show, onLocked, onCreated, onSaved, onRevise, restart, onRestart, onAdvice }: {
   run: Analysis; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[]; newer: AnalysisSnapshot | undefined;
   created: Created | null; reselection: number; securityId: string; panel: boolean; show: (open: boolean) => void;
   onLocked: () => void; onCreated: (made: Created) => void; onSaved: (decision: Decision) => void; onRevise: (runId: string) => void;
-  onAdvice: () => void;
+  restart: RestartFailure | null; onRestart: (horizon: Horizon) => void; onAdvice: () => void;
 }) {
+  const [restarting, setRestarting] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
   const report = useReport(run, securityId, onLocked);
@@ -1568,6 +1571,7 @@ function AnalysisCard({ run, runs, snapshots, newer, created, reselection, secur
   const waiting = order?.status === "bezig" && run.aanbevelingen.length === 0 ? order : null;
   const waitId = useId();
   const reviseId = useId();
+  const restartId = useId();
   // Beslissing vastleggen is de enige primaire knop; bij een geblokkeerde modelzone is dat Nieuwe analyse.
   const blocked = blockedZone(run);
   const latest = snapshots[0]?.id === run.snapshot_id;
@@ -1578,20 +1582,29 @@ function AnalysisCard({ run, runs, snapshots, newer, created, reselection, secur
         <p className="muted">{formatDateTime(head.tijdstip)} · snapshot {formatDate(head.snapshot_peildatum)}{latest && ", de nieuwste"}
           {head.ouder_nummer != null && ` · variant van nr. ${head.ouder_nummer}`} · {comparison(run, runs)}</p>
       </div>
-      {!panel && <div className="analysis-actions">
+      {!panel && !restarting && <div className="analysis-actions">
         <button type="button" className={blocked ? "btn-primary" : undefined} onClick={() => show(true)}>Nieuwe analyse</button>
         <button type="button" aria-describedby={reviseId} onClick={() => onRevise(head.id)}>Aannames laten herzien</button>
+        <button type="button" aria-describedby={restartId} onClick={() => setRestarting(true)}>Analyse opnieuw opstellen</button>
         {reportable && <button type="button" disabled={report.busy || waiting !== null}
           aria-describedby={waiting ? waitId : undefined} onClick={() => void report.download()}>
           <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16"><path d="M8 2v8m0 0 3-3m-3 3L5 7M3 13h10" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
           {report.busy ? "Bezig…" : "Rapport maken"}</button>}
         {reportable && waiting && <StatusLine id={waitId}>Wacht op het advies (gestart {formatDateTime(waiting.gestart)})</StatusLine>}
         <p id={reviseId} className="muted">Het model houdt elke aanname vast, tenzij een nieuw feit een andere waarde rechtvaardigt.</p>
+        <p id={restartId} className="muted">De agent stelt alle aannames opnieuw op uit het nieuwste snapshot
+          {snapshots[0] && ` (peildatum ${formatDate(snapshots[0].peildatum)})`}; eerdere analyses blijven staan.</p>
       </div>}
     </div>
     <div className="card-b">
       {newer && !panel && <p role="note" className="analysis-notice">Snapshot {formatDate(newer.peildatum)} is later vastgelegd dan dat van
-        de nieuwste analyse. Maak een nieuwe analyse om de actuele koers en cijfers te gebruiken.</p>}
+        de nieuwste analyse. Maak een nieuwe analyse of stel de analyse opnieuw op om de actuele koers en cijfers te gebruiken.</p>}
+      {restarting && <RestartPanel onLocked={onLocked} onCancel={() => setRestarting(false)}
+        onStart={(horizon) => { setRestarting(false); onRestart(horizon); }} />}
+      {restart && !restarting && <div className="actions">
+        <p role="alert">Analyse niet opgesteld: {restart.text}</p>
+        <button type="button" onClick={() => onRestart(restart.horizon)}>Opnieuw proberen</button>
+      </div>}
       {panel && <NewAnalysisPanel run={run} runs={runs} snapshots={snapshots} securityId={securityId}
         onCancel={() => show(false)} onLocked={onLocked}
         onCreated={(made) => { show(false); report.clear(); onCreated(made); }} />}
@@ -1864,11 +1877,11 @@ function UnknownRun({ name }: { name: string }) {
   </div>;
 }
 
-function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, created, reselection, visit, onLocked, onChanged, onCreated, onPanel, onDeleted, onRevise }: {
+function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, created, reselection, visit, onLocked, onChanged, onCreated, onPanel, onDeleted, onRevise, restart, onRestart }: {
   securityId: string; name: string; runId: string; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[];
   newer: AnalysisSnapshot | undefined; created: Created | null; reselection: number; visit: number; onLocked: () => void; onChanged: () => void;
   onCreated: (made: Created) => void; onPanel: (open: boolean) => void; onDeleted: (analyses: DeletedAnalysis[]) => void;
-  onRevise: (runId: string) => void;
+  onRevise: (runId: string) => void; restart: RestartFailure | null; onRestart: (horizon: Horizon) => void;
 }) {
   const [detail, setDetail] = useState<State<Analysis>>(null);
   const [attempt, setAttempt] = useState(0);
@@ -1918,7 +1931,7 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
     return <>
       <AnalysisCard run={run} runs={runs} snapshots={snapshots} newer={newer} created={created} reselection={reselection}
         securityId={securityId} panel={panel} show={show} onLocked={onLocked} onCreated={onCreated} onRevise={onRevise}
-        onAdvice={() => setAdviceAsked((value) => value + 1)}
+        restart={restart} onRestart={onRestart} onAdvice={() => setAdviceAsked((value) => value + 1)}
         onSaved={(decision) => {
           setDetail((current) => current && "data" in current ? { data: {
             ...current.data, beslissingen: [decision, ...current.data.beslissingen],
@@ -2070,9 +2083,29 @@ function HorizonChoice({ horizon, disabled, onChange }: { horizon: Horizon; disa
   </div>;
 }
 
-function NoAnalysis({ state, name, starting, failure, revising, onStart, onLocked }: {
+// Analyse opnieuw opstellen: dezelfde keuzes als bij de eerste analyse; er verdwijnt niets.
+function RestartPanel({ onCancel, onStart, onLocked }: {
+  onCancel: () => void; onStart: (horizon: Horizon) => void; onLocked: () => void;
+}) {
+  const titleId = useId();
+  const [horizon, setHorizon] = useState<Horizon>(5);
+  const [editing, setEditing] = useState(false);
+  return <section className="analysis-panel" aria-labelledby={titleId}>
+    <h3 id={titleId}>Analyse opnieuw opstellen</h3>
+    <HorizonChoice horizon={horizon} disabled={false} onChange={setHorizon} />
+    <FirstAnalysisNorms editing={editing} onEdit={setEditing} onLocked={onLocked} />
+    <div className="actions">
+      <button type="button" onClick={onCancel}>Annuleren</button>
+      <button type="button" className="btn btn-primary" disabled={editing}
+        aria-describedby={editing ? `${titleId}-normen` : undefined} onClick={() => onStart(horizon)}>Opstellen</button>
+    </div>
+    {editing && <p id={`${titleId}-normen`} className="muted">Bewaar of annuleer eerst de nieuwe normen.</p>}
+  </section>;
+}
+
+function NoAnalysis({ state, name, starting, failure, revising, restarting = false, onStart, onLocked }: {
   state: FirstAnalysisState; name: string; starting: boolean; failure: string | null; revising: boolean;
-  onStart: (horizon: Horizon) => void; onLocked: () => void;
+  restarting?: boolean; onStart: (horizon: Horizon) => void; onLocked: () => void;
 }) {
   const titleId = useId();
   const [horizon, setHorizon] = useState<Horizon>(state.opdracht?.horizon ?? 5);
@@ -2084,7 +2117,7 @@ function NoAnalysis({ state, name, starting, failure, revising, onStart, onLocke
   const toData = ["Marktgegevens ontbreken: ", "Wisselkoers ontbreekt."].some((start) => order?.reden?.startsWith(start));
   return <article className="card" aria-labelledby={titleId}>
     {(busy || failed) && <div className="card-h">
-      <h2 id={titleId}>{busy ? revising ? "Aannames worden herzien" : "Eerste analyse wordt opgesteld" : "Eerste analyse mislukt"}</h2>
+      <h2 id={titleId}>{busy ? restarting ? "Analyse wordt opgesteld" : revising ? "Aannames worden herzien" : "Eerste analyse wordt opgesteld" : "Eerste analyse mislukt"}</h2>
     </div>}
     <div className={busy || failed ? "card-b" : "card-b analysis-none"}>
       {busy ? <FirstProgress state={state} name={name} /> : failed ? <>
@@ -2194,6 +2227,10 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
   const [revision, setRevision] = useState<{ text: string; failed: boolean } | null>(null);
   const firstRequest = useRef<AbortController | null>(null);
   const firstInProgress = useRef(false);
+  // Analyse opnieuw opstellen: de analyses vóór de start, om een gelijke uitkomst te herkennen.
+  const restartRuns = useRef<{ ids: string[]; horizon: Horizon } | null>(null);
+  const [restarting, setRestarting] = useState(false);
+  const [restartFailure, setRestartFailure] = useState<RestartFailure | null>(null);
   const [firstSelected, setFirstSelected] = useState<string | null>(null);
   if (firstSelected !== null && runId === firstSelected) setFirstSelected(null);
   useEffect(() => () => firstRequest.current?.abort(), []);
@@ -2265,8 +2302,15 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
           else if (firstInProgress.current) {
             firstInProgress.current = false;
             onFirstCompleted?.();
+            const again = restartRuns.current;
+            restartRuns.current = null;
+            setRestarting(false);
             const revised = "data" in runsRead && runsRead.data.length > 0;
-            if (order?.status === "mislukt" && revised) setRevision({ text: `Aannames niet herzien: ${order.reden ?? "onbekende oorzaak"}`, failed: true });
+            const made = "data" in runsRead ? runsRead.data.find((run) => run.id === order?.run_id) : undefined;
+            if (again && order?.status === "mislukt") setRestartFailure({ text: order.reden ?? "onbekende oorzaak", horizon: again.horizon });
+            else if (again && made) setCreated({ id: made.id, nummer: made.nummer, tijdstip: made.tijdstip,
+              created: !again.ids.includes(made.id), snapshots: "data" in snapshotsRead ? snapshotsRead.data : [] });
+            else if (order?.status === "mislukt" && revised) setRevision({ text: `Aannames niet herzien: ${order.reden ?? "onbekende oorzaak"}`, failed: true });
             else if (order?.status === "gereed" && order.reden) setRevision({ text: `${order.reden} · ${formatDateTime(new Date().toISOString())}`, failed: false });
             if (order?.run_id) {
               setFirstSelected(order.run_id);
@@ -2302,7 +2346,7 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
     if (starting) return;
     const controller = new AbortController();
     firstRequest.current = controller;
-    setStarting(true); setStartFailure(null); setRevision(null);
+    setStarting(true); setStartFailure(null); setRevision(null); setRestartFailure(null);
     try {
       const { order, peildatum } = await startFirstAnalysis(securityId, horizon, controller.signal, vertrekpunt);
       firstInProgress.current = order.status === "bezig";
@@ -2313,7 +2357,11 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
       setAttempt((value) => value + 1);
     } catch (error) {
       if (!controller.signal.aborted) {
+        const again = restartRuns.current;
+        restartRuns.current = null;
+        setRestarting(false);
         if (isUnauthorized(error)) onLocked();
+        else if (again) setRestartFailure({ text: errorMessage(error), horizon: again.horizon });
         else setStartFailure(errorMessage(error));
       }
     } finally { if (!controller.signal.aborted) setStarting(false); }
@@ -2328,7 +2376,7 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
     if (first === null) return <Loading>Eerste analyse laden…</Loading>;
     if ("failure" in first) return <LoadError onRetry={() => setAttempt((value) => value + 1)}>{errorMessage(first.failure)}</LoadError>;
     return <section className="analysis">{status}<NoAnalysis state={first.data} name={name} starting={starting}
-      failure={startFailure} revising={runs.data.length > 0} onStart={(horizon) => void startFirst(horizon)} onLocked={onLocked} /></section>;
+      failure={startFailure} revising={runs.data.length > 0} restarting={restarting} onStart={(horizon) => void startFirst(horizon)} onLocked={onLocked} /></section>;
   }
   const chosen = firstSelected || runId || held || (runs.data[0]?.id ?? "");
   // Een hier gemaakte analyse is door het POST-antwoord bevestigd en opent ook als de analyselijst
@@ -2348,6 +2396,12 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
       snapshots={snapshots.data} newer={newer} created={created} reselection={reselection} visit={visit} onLocked={onLocked}
       onChanged={() => { setAttempt((value) => value + 1); onChanged?.(); }} onPanel={(open) => setHeld(open ? chosen : null)}
       onDeleted={deleted} onRevise={(vertrekpunt) => void startFirst(5, vertrekpunt)}
+      restart={restartFailure} onRestart={(horizon) => {
+        if (starting) return;
+        restartRuns.current = { ids: runs.data.map((run) => run.id), horizon };
+        setRestarting(true);
+        void startFirst(horizon);
+      }}
       onCreated={(made) => {
         setCreated(made);
         setSnapshots({ data: made.snapshots });

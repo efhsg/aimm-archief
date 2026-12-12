@@ -621,7 +621,33 @@ def test_nieuwste_snapshot_en_geen_actualiteitspoort() -> None:
     log.assert_any_call("Eerste analyse %s: %d snapshotpassages meegegeven", env.opdracht.id, 1)
     assert '"aannamevorm"' in prompt and '"beslisprofiel"' in prompt
     env.dossier.evidence.document_actualiteit.assert_not_called()
-    with pytest.raises(ValueError, match="al een analyse"):
+
+
+def test_analyse_opnieuw_opstellen_naast_bestaande_analyse() -> None:
+    """Een start zonder vertrekpunt maakt ook met een analyse een opdracht op het nieuwste
+    snapshot en een nieuwe run; de eerdere run blijft. Gelijke invoer opent de bestaande run,
+    zonder nieuw advies; zonder snapshot blijft de weigering."""
+    env = Omgeving()
+    env.voer_uit()
+    eerste = env.runs[0]
+    env.dossier.opdrachten.start.reset_mock()
+    later = env.snapshot.recorded_at + timedelta(days=1)
+    nieuwer = replace(env.snapshot, id=uuid4(), recorded_at=later)
+    env.dossier.evidence.snapshots.return_value = (env.snapshot, nieuwer)
+    env.dossier.evidence.snapshot.return_value = nieuwer
+    env.voer_uit()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    assert env.opdracht.snapshot_id == nieuwer.id
+    assert env.runs[0] is eerste and len(env.runs) == 2 and env.opdracht.run_id == env.runs[1].id
+    env.dossier.opdrachten.start.assert_called_once()
+    env.store.add.side_effect = lambda run: RunMade(eerste, False)
+    env.dossier.opdrachten.start.reset_mock()
+    env.voer_uit()
+    assert env.opdracht.status == "gereed" and env.opdracht.run_id == eerste.id
+    assert len(env.runs) == 2
+    env.dossier.opdrachten.start.assert_not_called()
+    env.dossier.evidence.snapshots.return_value = ()
+    with pytest.raises(ValueError, match="Maak eerst een snapshot"):
         eerste_analyse.start(env.open, env.effect, "codex")
 
 

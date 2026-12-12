@@ -70,3 +70,37 @@ begrip, geen nieuwe bron. Ontwerp: [design.md](design.md).
   volgmoment kan dat bericht noemen. Eerst een geval dat een oordeel verandert.
 - **Rapportageritme per bedrijf (halfjaar):** AIMM rekent elk bedrijf per kwartaal. Eerst NN Group als proefgeval.
 - **Het rapport-PDF dat weigert bij lange staaflabels** (controle ronde 4, M2): een aparte bugfix.
+
+## Reparatie
+
+**Oorzaak.** Zoals in Oorzaak: twee weigeringen in `eerste_analyse.py` (start en `_bewaar_run`) en een UI-knop alleen
+in `NoAnalysis`; `_volgmoment` keek alleen naar de koersdatum.
+
+**Wijziging.**
+
+- `start_met_peildatum`: de controle "Dit aandeel heeft al een analyse" en de helper `_alleen_tussenruns` vervallen.
+  Een start zonder vertrekpunt maakt een opdracht op het nieuwste snapshot, zoals de eerste.
+- `_bewaar_run`: de tweede weigering vervalt. Geeft Analytics bij gelijke invoer een run van een eerdere opdracht
+  terug (`herkomst` niet in `eerste_analyse_id`/`id`), dan rondt `uitvoer` de opdracht af met die run, zonder
+  kasbrugherstel en zonder nieuw advies. Bestaande runs en aanbevelingen blijven zo ongewijzigd.
+- `_volgmoment` (`rapport_schema.py`): slaat perioden over die eindigen op of vóór `openingsdatum.datum` van de run
+  (bij een opening op het boekjaareinde is dat die datum). Zonder openingsdatum blijft de keuze als voorheen.
+- Frontend (`security-analyses.tsx`), volgens design.md: knop "Analyse opnieuw opstellen" na "Aannames laten
+  herzien", uitlegregel met peildatum, paneel met horizon en normen (Annuleren, Opstellen), voortgangskop
+  "Analyse wordt opgesteld", na afloop de bestaande `StatusLine` ("Analyse nr. … gemaakt" of "Geen nieuwe analyse:
+  nr. … heeft dezelfde invoer en rekenversie"), bij mislukken een melding in de kaart met "Opnieuw proberen". De
+  melding over een nieuwer snapshot noemt beide routes.
+
+**Bewijs.**
+
+- `test_eerste_analyse.py::test_analyse_opnieuw_opstellen_naast_bestaande_analyse`: tweede start na een analyse
+  geeft een opdracht op het nieuwste snapshot en een tweede run, de eerste blijft; gelijke invoer opent de bestaande
+  run zonder advies; zonder snapshot blijft "Maak eerst een snapshot". Faalt zonder de wijziging.
+- `test_rapport.py::test_volgmoment_noemt_eerste_bericht_na_de_opening`: kalender Lululemon, koersdatum 11 december
+  2026; opening 1 november 2026 geeft "2026-Q4-bericht · uiterlijk 1 apr 2027" (faalde zonder de wijziging met het
+  Q3-bericht), opening 1 februari 2026 geeft ongewijzigd "2026-Q3-bericht · uiterlijk 31 dec 2026".
+- `test_eerste_analyse_integration.py`: vier asserties op de oude weigering (422) vervallen; in
+  `test_api_toegang_opslag_en_herstel` bewijst een tweede start met gelijke invoer dat de bestaande run opent, met
+  één adviestaak en één run.
+- Waargenomen: `sh scripts/check.sh main` exit 0 ("LAAG 1 GESLAAGD"); de integratietests uit
+  `sh scripts/verify-select.sh main` (26 tests) exit 0.

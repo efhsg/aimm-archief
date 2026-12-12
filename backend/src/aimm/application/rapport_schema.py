@@ -1561,12 +1561,20 @@ def _volgmoment(ctx: _Context, *, kort: bool = False) -> str:
     kalender = ctx.invoer.kalender
     kop = "geen boekjaren uit ESEF of EODHD"
     if kalender:
+        # Point-in-time: een bericht over een periode tot en met de opening kent de analyse al.
+        opening = ctx.invoer.run.opgeloste_invoer.get("openingsdatum")
+        open_dag = opening.get("datum") if isinstance(opening, dict) else None
+        geopend = date.fromisoformat(open_dag) if isinstance(open_dag, str) else date.min
         kandidaten = []
         for periode in periods_until(kalender, ctx.koersdatum + timedelta(days=366)):
             publicatiegrens = periode.end + timedelta(
                 days=60 if periode.kind == "kwartaal" else 120
             )
-            if publicatiegrens > ctx.koersdatum and due_in_window(periode, publicatiegrens):
+            if (
+                periode.end > geopend
+                and publicatiegrens > ctx.koersdatum
+                and due_in_window(periode, publicatiegrens)
+            ):
                 kandidaten.append((publicatiegrens, periode.kind != "kwartaal", periode.label))
         if kandidaten:
             dag, _, label = min(kandidaten)
