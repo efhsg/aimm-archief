@@ -2,7 +2,7 @@
 
 Eén scherm voor het aandeel, op de bestaande route `#overzicht`. De [specificatie](spec.md) bepaalt het gedrag. De [AIMM-huisstijl](../../../.claude/rules/ui.md) bepaalt tokens, componenten, begrippen, getalnotatie en bediening. De voorbeelden hieronder zijn illustratief. De ontwikkelaar kan het scherm zonder extern canvas opbouwen.
 
-**[Open het interactieve prototype](prototype.html)** — Vergelijk de indeling, informatiedichtheid en grafieken op 1.280 en 375 px. Kies via **Voorbeeld** de eerste vijf situaties. Gebruik [spec.md](spec.md) voor de functionele eisen en dit document voor de visuele uitwerking en bediening. Beide gaan voor op de demonstratie.
+**[Open het interactieve prototype](../../../project/price_quality_analysis/overzicht_prototype.html)** — Vergelijk de indeling, informatiedichtheid en grafieken op 1.280 en 375 px. Kies via **Voorbeeld** de eerste vijf situaties. Gebruik [spec.md](spec.md) voor de functionele eisen en dit document voor de visuele uitwerking en bediening. Beide gaan voor op de demonstratie.
 
 ## Compositie
 

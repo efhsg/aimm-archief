@@ -6,7 +6,7 @@
 
 **Vereiste kwaliteit** — Volg [design.md](design.md) en de [huisstijl](../../../.claude/rules/ui.md). Grafieken en getallen komen uit dezelfde lokale gegevens. Elk cijfer heeft een herleidbare periode, eenheid, peildatum, definitie en bron. Een ontbrekend gegeven raakt alleen de afhankelijke uitkomst.
 
-**Visuele referentie** — Gebruik [prototype.html](prototype.html) bij de bouw en de visuele acceptatie. Bij verschillen geldt eerst deze specificatie, daarna [design.md](design.md) en tot slot het prototype. Neem de voorbeeldgegevens, berekeningen en demonstratielogica niet over in de applicatie.
+**Visuele referentie** — Gebruik [het prototype](../../../project/price_quality_analysis/overzicht_prototype.html) bij de bouw en de visuele acceptatie. Bij verschillen geldt eerst deze specificatie, daarna [design.md](design.md) en tot slot het prototype. Neem de voorbeeldgegevens, berekeningen en demonstratielogica niet over in de applicatie.
 
 **Methode en bron** — Hergebruik [historie en ROIC](../../../backend/src/aimm/analytics/run_output.py), [multiples](../../../backend/src/aimm/analytics/valuation.py), [kasbrug](../../../backend/src/aimm/analytics/kasbrug.py) en [beslisregels](../../../backend/src/aimm/analytics/decision.py). De aanvullende verhoudingen en vergelijkingsregels staan in [Rekenbasis](design.md#rekenbasis).
 
