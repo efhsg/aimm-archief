@@ -616,6 +616,14 @@ def renormalize_eodhd(  # noqa: PLR0913 — de afhankelijkheden blijven explicie
         return ImportResult(record, evidence.status(target.listing_id, dataset, now))
 
 
+def renormalize_stored(open_evidence: OpenEvidence, lock: ImportLock) -> tuple[int, int, int]:
+    """De releasestap vóór de API start (`Evidence.renormalize_stored`): zonder
+    leveranciersrequest, onder het importslot, in één transactie. Geeft het aantal opnieuw
+    genormaliseerde fundamentals en rapportages en het aantal afgeleide leveringen."""
+    with lock(), open_evidence() as evidence:
+        return evidence.renormalize_stored()
+
+
 # De dataset van de gedeponeerde rapportages; ESEF is de eerste implementatie.
 _REPORT_DATASET: ReportDataset = "esef"
 

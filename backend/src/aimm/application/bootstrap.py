@@ -45,7 +45,7 @@ from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.adapters.files import LocalDocumentFiles
 from aimm.evidence.adapters.pdf_text import PdfText
-from aimm.evidence.adapters.postgres import PostgresEvidenceStore
+from aimm.evidence.adapters.postgres import PostgresDeliveryPayloads, PostgresEvidenceStore
 from aimm.evidence.adapters.sec import SecCompanyFacts, SecReportFinder
 from aimm.evidence.adapters.web import HttpWebSource
 from aimm.evidence.api import (
@@ -277,6 +277,7 @@ class Runtime:
                 _evidence_listings(session),
                 VERPLICHTING,
                 GELEZEN,
+                payloads=PostgresDeliveryPayloads(session),
             )
 
     @contextmanager
@@ -303,6 +304,7 @@ class Runtime:
                     _evidence_listings(session),
                     VERPLICHTING,
                     GELEZEN,
+                    payloads=PostgresDeliveryPayloads(session),
                 ),
                 EquityIntelligence(PostgresEquityIntelligenceStore(session)),
                 Runs(PostgresRunStore(session)),

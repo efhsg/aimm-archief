@@ -17,9 +17,12 @@ from typing import Literal
 from iso4217 import Currency
 
 from aimm.evidence.contracts import (
+    SEC_YEAR_DAYS,
     CapitalAction,
     CheckOutcome,
+    DeliveryExtract,
     EodhdDataset,
+    EsefDebt,
     FilingCheck,
     FinancialObservation,
     FinancialPeriodKind,
@@ -28,6 +31,8 @@ from aimm.evidence.contracts import (
     NormalizedFacts,
     PriceObservation,
     ReportDataset,
+    SecFact,
+    SecFilings,
     SnapshotSource,
 )
 
@@ -415,6 +420,64 @@ def quarter_balance_keys(payload_text: str) -> tuple[date, ...]:
     return tuple(sorted(keys))
 
 
+def delivery_extract(dataset: str, payload_text: str, report_id: str | None) -> DeliveryExtract:
+    """Wat leesroutes uit een levering van fundamentals, ESEF of SEC nodig hebben
+    (`DeliveryExtract`); een andere dataset of een onleesbare levering geeft (deels) leeg,
+    zoals de afzonderlijke afleidingen. `report_id` is de rapportage van een ESEF-levering."""
+    if dataset == "fundamentals":
+        try:
+            payload = parse_payload(payload_text)
+        except InvalidDeliveryError:
+            payload = None
+        general = payload.get("General") if isinstance(payload, dict) else None
+        general = general if isinstance(general, dict) else {}
+        address = general.get("AddressData")
+        cik = str(general.get("CIK"))
+        return DeliveryExtract(
+            country=_text(address.get("Country")) if isinstance(address, dict) else None,
+            sector=_text(general.get("Sector")),
+            industry=_text(general.get("Industry")),
+            cik=cik.zfill(10) if re.fullmatch(r"[0-9]{1,10}", cik) and int(cik) else None,
+            model_scope_reason=model_scope_reason(payload),
+            year_currencies=eodhd_year_currencies(payload_text),
+            debt_parts=debt_parts(payload_text),
+            quarter_balance_keys=quarter_balance_keys(payload_text),
+        )
+    if dataset == "esef":
+        report = report_id or "?"
+        return DeliveryExtract(
+            calculation_currencies=calculation_currencies(payload_text),
+            checks=gross_profit_checks(payload_text, report),
+            esef_debt=esef_debt_parts(payload_text, report),
+            contract_signals=esef_contract_signals(payload_text),
+        )
+    if dataset == "sec":
+        try:
+            return DeliveryExtract(sec_filings=sec_filings(payload_text))
+        except InvalidDeliveryError:
+            return DeliveryExtract()
+    return DeliveryExtract()
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+_OUT_OF_SCOPE = {"Banks": "Bank", "Insurance": "Verzekeraar"}
+
+
+def model_scope_reason(fundamentals: object) -> str | None:
+    """Waarom het aandeel buiten de modelvorm valt (MVP, Eén financieel contract): een bank
+    of verzekeraar volgens GICS-industriegroep `General.GicGroup` (Banks 4010, Insurance
+    4030). None binnen de modelvorm, ook zonder `General` of `GicGroup`."""
+    general = fundamentals.get("General") if isinstance(fundamentals, dict) else None
+    group = general.get("GicGroup") if isinstance(general, dict) else None
+    soort = _OUT_OF_SCOPE.get(group) if isinstance(group, str) else None
+    if soort is None:
+        return None
+    return f"{soort} (GICS {group}): het rekenmodel is gemaakt voor niet-financiële ondernemingen."
+
+
 # De EODHD-delen waarmee Evidence `shortLongTermDebtTotal` vergelijkt.
 DEBT_PARTS = ("longTermDebt", "shortLongTermDebt", "capitalLeaseObligations")
 
@@ -628,7 +691,6 @@ _SEC_ZEROS: dict[str, tuple[Callable[[str], bool], str]] = {
     "betaalde_rente_buiten_cfo": (lambda _: False, "betaalde rente valt onder US GAAP in CFO"),
 }
 _SEC_END_DAYS = 7
-_SEC_YEAR_DAYS = range(350, 381)
 
 # Zonder kortlopend bedrag blijft `contractverplichtingen` afwezig; tagt de opgeslagen bron de
 # post wel, dan noemt het snapshot dat met `CONTRACT_NOTICE`.
@@ -636,7 +698,7 @@ _SEC_CONTRACT_TAGS = ("ContractWithCustomerLiability", "DeferredRevenue")
 _ESEF_CONTRACT_TAGS = ("ContractLiabilit", "DeferredIncome")
 
 
-def sec_contract_signal(filings: dict[tuple[date, str], list[_SecFact]], end: date) -> bool:
+def sec_contract_signal(filings: SecFilings, end: date) -> bool:
     """De 10-K met de balans rond `end` tagt contractverplichtingen op die balansdatum."""
     filing = _sec_filing(filings, end, balance="vergelijkend")
     return filing is not None and any(
@@ -671,20 +733,7 @@ def esef_contract_signals(payload_text: str) -> frozenset[date]:
     return frozenset(found)
 
 
-@dataclass(frozen=True, slots=True)
-class _SecFact:
-    tag: str
-    unit: str
-    start: date | None
-    end: date
-    value: Decimal | None
-
-    @property
-    def annual(self) -> bool:
-        return self.start is None or (self.end - self.start).days + 1 in _SEC_YEAR_DAYS
-
-
-def sec_filings(payload_text: str) -> dict[tuple[date, str], list[_SecFact]]:
+def sec_filings(payload_text: str) -> SecFilings:
     """Groepeer dimensieloze us-gaap-feiten per oorspronkelijke 10-K."""
     payload = parse_payload(payload_text)
     facts = payload.get("facts") if isinstance(payload, dict) else None
@@ -693,7 +742,7 @@ def sec_filings(payload_text: str) -> dict[tuple[date, str], list[_SecFact]]:
     taxonomy = facts.get("us-gaap", {})
     if not isinstance(taxonomy, dict):
         raise InvalidDeliveryError("SEC: verwacht een us-gaap-taxonomie")
-    filings: dict[tuple[date, str], list[_SecFact]] = {}
+    filings: SecFilings = {}
     for tag, data in taxonomy.items():
         units = data.get("units") if isinstance(data, dict) else None
         if not isinstance(units, dict):
@@ -709,18 +758,18 @@ def sec_filings(payload_text: str) -> dict[tuple[date, str], list[_SecFact]]:
                     raise InvalidDeliveryError(f"SEC {tag}: 10-K mist datum of accession")
                 start = _date_value(row, "start", tag)
                 filings.setdefault((filed, accession), []).append(
-                    _SecFact(tag, unit, start, end, _decimal(row, "val", f"SEC {tag}"))
+                    SecFact(tag, unit, start, end, _decimal(row, "val", f"SEC {tag}"))
                 )
     return filings
 
 
 def _sec_filing(
-    filings: dict[tuple[date, str], list[_SecFact]],
+    filings: SecFilings,
     end: date,
     *,
     filed_before: date | None = None,
     balance: Literal["eigen", "vergelijkend"] | None = None,
-) -> tuple[str, list[_SecFact], list[_SecFact]] | None:
+) -> tuple[str, list[SecFact], list[SecFact]] | None:
     for (filed, accession), facts in sorted(filings.items(), reverse=True):
         if filed_before is not None and filed >= filed_before:
             continue
@@ -749,9 +798,7 @@ def _sec_filing(
     return None
 
 
-def _sec_shares(
-    filings: dict[tuple[date, str], list[_SecFact]], year: FiscalPeriod
-) -> FinancialObservation | None:
+def _sec_shares(filings: SecFilings, year: FiscalPeriod) -> FinancialObservation | None:
     filing = _sec_filing(filings, year.end, balance="eigen")
     if filing is None:
         return None
@@ -775,14 +822,14 @@ def _sec_shares(
 
 
 def _sec_lease_schedule(
-    filings: dict[tuple[date, str], list[_SecFact]],
+    filings: SecFilings,
     year: FiscalPeriod,
     eodhd_end: date,
     currency: str | None,
-) -> tuple[str, tuple[_SecFact, Decimal]] | None:
+) -> tuple[str, tuple[SecFact, Decimal]] | None:
     # Het begin van het doeljaar volgt op de vorige balansdatum. De jaarduur sluit
     # een overgeslagen boekjaar in de EODHD-kalender uit.
-    if year.start == date.min or (year.end - year.start).days + 1 not in _SEC_YEAR_DAYS:
+    if year.start == date.min or (year.end - year.start).days + 1 not in SEC_YEAR_DAYS:
         return None
     previous_end = year.start - timedelta(days=1)
     # De vorige 10-K was beschikbaar vóór het doeleinde, ook bij een 52/53-wekenjaar.
@@ -805,7 +852,7 @@ def _sec_lease_schedule(
 
 
 def sec_financials(
-    filings: dict[tuple[date, str], list[_SecFact]],
+    filings: SecFilings,
     year: FiscalPeriod,
     eodhd_end: date | None,
     currency: str | None,
@@ -818,10 +865,10 @@ def sec_financials(
     accession, facts, annual = filing
     balance_filing = _sec_filing(filings, eodhd_end, balance="vergelijkend")
     balance_accession, _, balance = balance_filing or (None, [], [])
-    by_tag: dict[str, list[_SecFact]] = {}
+    by_tag: dict[str, list[SecFact]] = {}
     for fact in annual:
         by_tag.setdefault(fact.tag, []).append(fact)
-    stocks: dict[str, list[_SecFact]] = {}
+    stocks: dict[str, list[SecFact]] = {}
     for fact in balance:
         stocks.setdefault(fact.tag, []).append(fact)
     tags = {fact.tag for fact in facts}
@@ -879,7 +926,7 @@ def sec_financials(
 
 
 def _sec_debt_observation(
-    filing: tuple[str, list[_SecFact], list[_SecFact]] | None,
+    filing: tuple[str, list[SecFact], list[SecFact]] | None,
     year: FiscalPeriod,
     currency: str | None,
 ) -> tuple[FinancialObservation, ...]:
@@ -901,9 +948,7 @@ def _sec_debt_observation(
     )
 
 
-def sec_debt_notice(
-    filings: dict[tuple[date, str], list[_SecFact]], end: date, currency: str | None
-) -> str | None:
+def sec_debt_notice(filings: SecFilings, end: date, currency: str | None) -> str | None:
     """Waarom de 10-K met de balans rond `end` geen bruto schuld inclusief leases geeft."""
     filing = _sec_filing(filings, end, balance="vergelijkend")
     debt = None if filing is None else _sec_debt_total(filing, currency)
@@ -913,7 +958,7 @@ def sec_debt_notice(
 
 
 def _sec_debt_total(
-    filing: tuple[str, list[_SecFact], list[_SecFact]], currency: str | None
+    filing: tuple[str, list[SecFact], list[SecFact]], currency: str | None
 ) -> tuple[Decimal, str] | str:
     """Leningen plus leases op één balansdatum en in `currency`, met vindplaats; anders de
     reden. Elke post telt één keer: het subtotaal, anders beide onderdelen."""
@@ -974,7 +1019,7 @@ def _sec_loans(amounts: Mapping[str, Decimal], day: date) -> list[tuple[str, Dec
     return loans
 
 
-def _sec_balance_closes(fact: _SecFact, stocks: Mapping[str, list[_SecFact]]) -> bool:
+def _sec_balance_closes(fact: SecFact, stocks: Mapping[str, list[SecFact]]) -> bool:
     """Toets de balanstotalen voor de datum en valuta van het feit uit deze 10-K."""
     total, liabilities, equity = (
         next(
@@ -992,12 +1037,12 @@ def _sec_balance_closes(fact: _SecFact, stocks: Mapping[str, list[_SecFact]]) ->
 
 def _sec_amount(
     mapping: TaxonomyMapping,
-    by_tag: Mapping[str, list[_SecFact]],
+    by_tag: Mapping[str, list[SecFact]],
     end: date,
     currency: str | None,
     *,
     lease: bool = False,
-) -> tuple[_SecFact, Decimal] | None:
+) -> tuple[SecFact, Decimal] | None:
     for tag in mapping.sources:
         facts = sorted(
             (
@@ -1661,7 +1706,6 @@ _DEBT_TAGS = frozenset(
         *_LEASE_PARTS,
     )
 )
-type EsefDebt = tuple[Decimal, tuple[SnapshotSource, ...]]
 
 
 def esef_debt_parts(payload_text: str, report_id: str) -> dict[date, dict[str, EsefDebt]]:
@@ -2429,7 +2473,7 @@ def gross_profit_checks(
 ) -> tuple[FilingCheck, ...]:
     """Per jaarperiode en valuta van deze filing: `Revenue - CostOfSales = GrossProfit`,
     met `net` de omzet zonder accijns van `net_revenue`, zoals de normalisatie haar opslaat
-    (vanaf `NET_REVENUE_VERSION`); zonder `net` de omzet van een oudere normalisatie.
+    (vanaf rapportversie 9); zonder `net` de omzet van een oudere normalisatie.
 
     Alleen niet-dimensionale feiten uit de IFRS-namespace, met een jaarperiode en een
     ISO 4217-eenheid, tellen als vergelijkbaar; ze worden gegroepeerd per entiteit, periode

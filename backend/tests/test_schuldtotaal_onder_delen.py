@@ -21,7 +21,7 @@ from aimm.evidence.contracts import (
     SnapshotMade,
     SourceListings,
 )
-from aimm.evidence.normalization import esef_debt_parts, normalize
+from aimm.evidence.normalization import delivery_extract, esef_debt_parts, normalize
 
 _TOTAL = "bruto_schuld_totaal"
 _NOW = datetime(2026, 3, 31, tzinfo=UTC)
@@ -108,7 +108,12 @@ def _stored_evidence(listing: UUID, *, supported_comparative_debt: bool) -> Evid
     store = MagicMock()
     store.report_imports.return_value = records
     store.facts.side_effect = lambda delivery, version: facts[delivery]
-    store.delivery_payload.side_effect = deliveries.__getitem__
+    extracts = {
+        r.delivery_id: delivery_extract("esef", deliveries[r.delivery_id], r.report.source_id)
+        for r in records
+    }
+    extracts[fundamentals_id] = delivery_extract("fundamentals", fundamentals, None)
+    store.delivery_extract.side_effect = lambda delivery, version: extracts[delivery]
     store.last_import.return_value = MagicMock(
         fetched_at=_NOW,
         outcome="published",

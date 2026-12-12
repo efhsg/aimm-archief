@@ -39,6 +39,7 @@ from aimm.evidence.contracts import (
     WebSourceUnavailableError,
 )
 from aimm.evidence.market import market_day, select_market
+from aimm.evidence.normalization import delivery_extract
 from aimm.securities.contracts import Listing, ProviderIdentifier
 
 
@@ -459,8 +460,12 @@ def test_vestigingsland_komt_uit_adres_niet_uit_nasdaq_land(
     address: Any, expected: str | None
 ) -> None:
     store = MagicMock(spec=PostgresEvidenceStore)
-    store.delivery_payload.return_value = json.dumps(
-        {"General": {"CountryName": "USA", "AddressData": address, "Name": "ASML Holding N.V."}}
+    store.delivery_extract.return_value = delivery_extract(
+        "fundamentals",
+        json.dumps(
+            {"General": {"CountryName": "USA", "AddressData": address, "Name": "ASML Holding N.V."}}
+        ),
+        None,
     )
     assert (
         Evidence(store, MagicMock()).market_company_context(uuid4())["land_van_vestiging"]

@@ -131,7 +131,6 @@ from aimm.evidence.contracts import (
     FISCAL_YEAR_DAYS,
     FX_DATASET,
     MAX_AGE,
-    NET_REVENUE_VERSION,
     NORMALIZATION_VERSION,
     PASSAGE_HIT_LIMIT,
     PASSAGE_TERM_MAX_LENGTH,
@@ -160,6 +159,7 @@ from aimm.evidence.contracts import (
     Dataset,
     DatasetContent,
     DatasetStatus,
+    DeliveryExtract,
     DisputableSource,
     DisputedValue,
     DividendSummary,
@@ -178,6 +178,7 @@ from aimm.evidence.contracts import (
     DocumentUpload,
     DocumentUse,
     EodhdDataset,
+    EsefDebt,
     ExchangeRate,
     ExtractedText,
     ExtractionStatus,
@@ -293,16 +294,9 @@ from aimm.evidence.market import (
 from aimm.evidence.normalization import (
     PRIOR_TTM_CONCEPT,
     TTM_CONCEPTS,
-    EsefDebt,
-    calculation_currencies,
-    debt_parts,
-    eodhd_year_currencies,
-    esef_contract_signals,
-    esef_debt_parts,
-    gross_profit_checks,
+    delivery_extract,
     normalize,
     parse_payload,
-    quarter_balance_keys,
     quote_subunit,
     sec_contract_signal,
     sec_debt_notice,
@@ -318,6 +312,12 @@ _DIVIDEND_YEARS = 5
 # Rapportages: de laatste vijf afgesloten boekjaren vóór de importdatum.
 _REPORT_YEARS = 5
 _HTTP_OK = 200
+# De normalisatieversie waaronder een levering haar afleiding (`DeliveryExtract`) draagt.
+EXTRACT_VERSIONS: Mapping[str, int] = {
+    "fundamentals": NORMALIZATION_VERSION,
+    "esef": REPORT_NORMALIZATION_VERSION,
+    "sec": SEC_NORMALIZATION_VERSION,
+}
 
 # De normalisatie van een rapportagelevering: opgeslagen payload naar feiten.
 type ReportNormalizer = Callable[[str], NormalizedFacts]
@@ -405,6 +405,26 @@ class WebSource(Protocol):
         ...
 
 
+class _DeliveryPayloads(Protocol):
+    """De ruwe leveringen: alleen de normalisatiestap leest ze (bugfix trage-leesrequests).
+    Een leespad gebruikt `_EvidenceStore`, die geen payload teruggeeft."""
+
+    def delivery_payload(self, delivery_id: UUID) -> str:
+        """De opgeslagen payload als JSON-tekst."""
+        ...
+
+    def import_listings(self, dataset: StoredDataset | ReportDataset) -> tuple[UUID, ...]:
+        """De noteringen met een geslaagde import van deze dataset."""
+        ...
+
+    def deliveries_without_extract(
+        self, versions: Mapping[str, int]
+    ) -> tuple[tuple[UUID, str, str | None], ...]:
+        """Leveringen van de datasets in `versions` zonder afleiding onder de versie van hun
+        dataset: (levering, dataset, rapportage-ID), oudste eerst."""
+        ...
+
+
 class _EvidenceStore(Protocol):
     def observed_range(
         self, delivery_id: UUID, dataset: StoredDataset, normalization_version: int
@@ -457,8 +477,16 @@ class _EvidenceStore(Protocol):
         report_id: str | None = None,
     ) -> None: ...
 
-    def delivery_payload(self, delivery_id: UUID) -> str:
-        """De opgeslagen payload als JSON-tekst."""
+    def delivery_extract(
+        self, delivery_id: UUID, normalization_version: int
+    ) -> DeliveryExtract | None:
+        """Wat de normalisatie onder deze versie uit de levering afleidde; None zonder."""
+        ...
+
+    def add_delivery_extract(
+        self, delivery_id: UUID, normalization_version: int, extract: DeliveryExtract
+    ) -> None:
+        """Bewaar de afleiding; een bestaande van dezelfde levering en versie blijft staan."""
         ...
 
     def lock_delivery_publication(self, delivery_id: UUID) -> None: ...
@@ -2160,7 +2188,7 @@ class _Inputs:
     confirmation: ConfirmationResult
     calculation: CalculationCurrency
     debt: dict[tuple[str, date], tuple[Decimal | None, ...]]
-    esef_debt: dict[date, dict[str, EsefDebt]]
+    esef_debt: dict[date, Mapping[str, EsefDebt]]
     # Balansdata waarop een ESEF-levering contractverplichtingen tagt.
     esef_contracts: frozenset[date] = frozenset()
     # Waarom het aandeel buiten de modelvorm valt (`model_scope_reason`); None daarbinnen.
@@ -2179,21 +2207,6 @@ class _Inputs:
         return with_gross_debt(
             confirmed, self.calendar, debt=self.debt, currency=self.calculation.currency
         )
-
-
-_OUT_OF_SCOPE = {"Banks": "Bank", "Insurance": "Verzekeraar"}
-
-
-def model_scope_reason(fundamentals: object) -> str | None:
-    """Waarom het aandeel buiten de modelvorm valt (MVP, Eén financieel contract): een bank
-    of verzekeraar volgens GICS-industriegroep `General.GicGroup` (Banks 4010, Insurance
-    4030). None binnen de modelvorm, ook zonder `General` of `GicGroup`."""
-    general = fundamentals.get("General") if isinstance(fundamentals, dict) else None
-    group = general.get("GicGroup") if isinstance(general, dict) else None
-    soort = _OUT_OF_SCOPE.get(group) if isinstance(group, str) else None
-    if soort is None:
-        return None
-    return f"{soort} (GICS {group}): het rekenmodel is gemaakt voor niet-financiële ondernemingen."
 
 
 def _p0_shares_reason(
@@ -2258,18 +2271,22 @@ def without_active_figures(
 
 
 class Evidence:
-    def __init__(
+    def __init__(  # noqa: PLR0913 — de ruwe leveringen alleen expliciet, voor de normalisatie
         self,
         store: _EvidenceStore,
         files: _DocumentFiles,
         source_listings: Callable[[UUID], SourceListings] | None = None,
         obligations: Mapping[str, PeriodRequirement] | None = None,
         read: frozenset[str] = frozenset(),
+        *,
+        payloads: _DeliveryPayloads | None = None,
     ) -> None:
         """`obligations`: de verplichting per begrip; `read`: de begrippen die rekenkern,
         rapport en modelvragen lezen, de enige die open staan (`open_requirements`). De
-        samenstelling leidt beide af uit de leesbehoefte (spec 41)."""
+        samenstelling leidt beide af uit de leesbehoefte (spec 41). `payloads`: de ruwe
+        leveringen, alleen voor de normalisatiestap."""
         self._store = store
+        self._payloads = payloads
         self._files = files
         self._source_listings = source_listings
         self._obligations: Mapping[str, PeriodRequirement] = obligations or {}
@@ -2279,6 +2296,20 @@ class Evidence:
         """De boekjaren uit opgeslagen ESEF-filings en aanvullende EODHD-jaarrijen."""
         _, _, calendar, _ = self._fiscal_inputs(self._listings_for(security_id))
         return calendar
+
+    def _payload(self, delivery_id: UUID) -> str:
+        """De ruwe levering; alleen voor de normalisatiestap."""
+        if self._payloads is None:
+            raise RuntimeError("Ruwe leveringen niet aangesloten")
+        return self._payloads.delivery_payload(delivery_id)
+
+    def _extract(self, delivery_id: UUID | None, dataset: str) -> DeliveryExtract:
+        """Wat de normalisatie uit de levering afleidde (leeg zonder levering of afleiding);
+        een leespad leest nooit de ruwe levering."""
+        if delivery_id is None:
+            return DeliveryExtract()
+        found = self._store.delivery_extract(delivery_id, EXTRACT_VERSIONS[dataset])
+        return DeliveryExtract() if found is None else found
 
     def _listings_for(self, security_id: UUID) -> SourceListings:
         if self._source_listings is None:
@@ -2788,15 +2819,11 @@ class Evidence:
     def market_company_context(self, listing_id: UUID) -> dict[str, str | None]:
         """Land en sector uit de lokaal geïmporteerde fundamentals; geen bronophaling."""
         record = self._store.last_import(listing_id, "fundamentals", successful=True)
-        general = {}
-        if record is not None and record.delivery_id is not None:
-            general = json.loads(self._store.delivery_payload(record.delivery_id)).get(
-                "General", {}
-            )
+        found = self._extract(None if record is None else record.delivery_id, "fundamentals")
         return {
-            "land_van_vestiging": (general.get("AddressData") or {}).get("Country"),
-            "sector": general.get("Sector"),
-            "industrie": general.get("Industry"),
+            "land_van_vestiging": found.country,
+            "sector": found.sector,
+            "industrie": found.industry,
         }
 
     def sec_cik(self, listings: SourceListings) -> str | None:
@@ -2805,12 +2832,7 @@ class Evidence:
         return self._fundamentals_cik(self._fundamentals_import(listings))
 
     def _fundamentals_cik(self, record: ImportRecord | None) -> str | None:
-        if record is None or record.delivery_id is None:
-            return None
-        general = json.loads(self._store.delivery_payload(record.delivery_id)).get("General")
-        cik = general.get("CIK") if isinstance(general, dict) else None
-        code = str(cik)
-        return code.zfill(10) if re.fullmatch(r"[0-9]{1,10}", code) and int(code) else None
+        return self._extract(None if record is None else record.delivery_id, "fundamentals").cik
 
     def market_source_passage(
         self,
@@ -3088,9 +3110,8 @@ class Evidence:
     def _model_scope_reason(self, listings: SourceListings) -> str | None:
         """`model_scope_reason` uit de laatst geslaagde fundamentalsimport; alleen lokaal."""
         record = self._fundamentals_import(listings)
-        if record is None or record.delivery_id is None:
-            return None
-        return model_scope_reason(json.loads(self._store.delivery_payload(record.delivery_id)))
+        delivery_id = None if record is None else record.delivery_id
+        return self._extract(delivery_id, "fundamentals").model_scope_reason
 
     def _obligations_for(self, state: _Inputs) -> Mapping[str, PeriodRequirement]:
         """Buiten de modelvorm is geen begrip verplicht."""
@@ -3150,9 +3171,8 @@ class Evidence:
         return self._store.last_import(listings.eodhd, "fundamentals", successful=True)
 
     def _eodhd_years(self, fundamentals: ImportRecord | None) -> dict[date, str | None]:
-        if fundamentals is None or fundamentals.delivery_id is None:
-            return {}
-        return eodhd_year_currencies(self._store.delivery_payload(fundamentals.delivery_id))
+        delivery_id = None if fundamentals is None else fundamentals.delivery_id
+        return dict(self._extract(delivery_id, "fundamentals").year_currencies)
 
     def _calculation(
         self,
@@ -3185,7 +3205,7 @@ class Evidence:
         if not records:
             return CalculationCurrency(None, None)
         end, _, delivery_id = max(records)
-        found = calculation_currencies(self._store.delivery_payload(delivery_id))
+        found = self._extract(delivery_id, "esef").calculation_currencies
         return CalculationCurrency(found.get(end), years[end])
 
     def _debt_parts(
@@ -3199,32 +3219,29 @@ class Evidence:
                 delivery_id = UUID(origin)
             except ValueError:
                 continue
-            payload = self._store.delivery_payload(delivery_id)
-            found |= {(origin, day): parts for day, parts in debt_parts(payload).items()}
+            parts_by_day = self._extract(delivery_id, "fundamentals").debt_parts
+            found |= {(origin, day): parts for day, parts in parts_by_day.items()}
         return found
 
     def _filing_evidence(
         self, esef: ReportsContent | None
-    ) -> tuple[tuple[FilingCheck, ...], dict[date, dict[str, EsefDebt]], frozenset[date]]:
+    ) -> tuple[tuple[FilingCheck, ...], dict[date, Mapping[str, EsefDebt]], frozenset[date]]:
         """Rekencontroles, bruto schuld en de balansdata met getagde contractverplichtingen uit
         de opgeslagen leveringen. De selectie van `reports` staat op verslagperiode-einde. Per
         balansdatum vervangt de nieuwere filing de schuldwaarden van de oudere, ook met een
         lege verzameling."""
         checks: list[FilingCheck] = []
-        debt: dict[date, dict[str, EsefDebt]] = {}
+        debt: dict[date, Mapping[str, EsefDebt]] = {}
         contracts: set[date] = set()
         seen: set[UUID] = set()
         for record in () if esef is None else esef.imports:
             if record.delivery_id is None or record.delivery_id in seen:
                 continue
             seen.add(record.delivery_id)
-            payload = self._store.delivery_payload(record.delivery_id)
-            version = record.normalization_version or REPORT_NORMALIZATION_VERSION
-            checks += gross_profit_checks(
-                payload, record.report.source_id, net=version >= NET_REVENUE_VERSION
-            )
-            debt.update(esef_debt_parts(payload, record.report.source_id))
-            contracts |= esef_contract_signals(payload)
+            found = self._extract(record.delivery_id, "esef")
+            checks += found.checks
+            debt.update(found.esef_debt)
+            contracts |= found.contract_signals
         return tuple(checks), debt, frozenset(contracts)
 
     def _source_values(
@@ -3237,16 +3254,9 @@ class Evidence:
             for financial in (() if esef is None else esef.financials)
         ]
         if fundamentals is not None and fundamentals.delivery_id is not None:
+            # De release normaliseert een oudere versie opnieuw (`renormalize_stored`).
             version = fundamentals.normalization_version or NORMALIZATION_VERSION
-            if version < NORMALIZATION_VERSION:
-                # De huidige normalisatie van fundamentals gebruikt alleen de rijvaluta.
-                payload = self._store.delivery_payload(fundamentals.delivery_id)
-                try:
-                    facts = normalize("fundamentals", payload, "")
-                except InvalidDeliveryError:
-                    return values
-            else:
-                facts = self._store.facts(fundamentals.delivery_id, version)
+            facts = self._store.facts(fundamentals.delivery_id, version)
             values += [
                 SourceValue("eodhd", str(fundamentals.delivery_id), financial)
                 for financial in facts.financials
@@ -3259,9 +3269,7 @@ class Evidence:
         """Een melding op elk jaareinde waarop ESEF of de SEC-10-K contractverplichtingen tagt;
         de volledigheidscontrole toont haar alleen zonder getelde waarde."""
         delivery_id = self._sec_delivery(fundamentals)
-        filings = (
-            {} if delivery_id is None else sec_filings(self._store.delivery_payload(delivery_id))
-        )
+        filings = self._extract(delivery_id, "sec").sec_filings
         return tuple(
             Ruling("contractverplichtingen", period.end, "ontbrekend", CONTRACT_NOTICE)
             for period in state.calendar
@@ -3278,7 +3286,7 @@ class Evidence:
         delivery_id = self._sec_delivery(self._fundamentals_import(listings))
         if delivery_id is None:
             return {}
-        filings = sec_filings(self._store.delivery_payload(delivery_id))
+        filings = self._extract(delivery_id, "sec").sec_filings
         links = eodhd_period_links(calendar, {("boekjaar", end) for end in eodhd_years})
         notices: dict[CombinationKey, str] = {}
         for link in links:
@@ -3309,7 +3317,7 @@ class Evidence:
         *,
         snapshot_splits: _SnapshotSplits | None = None,
     ) -> tuple[tuple[FiscalPeriod, ...], list[SourceValue]]:
-        filings = sec_filings(self._store.delivery_payload(delivery_id))
+        filings = self._extract(delivery_id, "sec").sec_filings
         filed = {accession: day for day, accession in filings}
         links = {
             link.period: link.provider_key
@@ -3563,7 +3571,7 @@ class Evidence:
                 delivery_id = UUID(origin)
             except ValueError:
                 continue
-            keys += quarter_balance_keys(self._store.delivery_payload(delivery_id))
+            keys += self._extract(delivery_id, "fundamentals").quarter_balance_keys
         return tuple(keys)
 
     def _with_quotes(self, values: tuple[SnapshotValue, ...]) -> tuple[SnapshotValue, ...]:
@@ -3642,8 +3650,8 @@ class Evidence:
             if source.source != "sec":
                 return None
             if source.origin not in filed:
-                payload = self._store.delivery_payload(UUID(source.origin))
-                filed[source.origin] = {acc: d for d, acc in sec_filings(payload)}
+                filings = self._extract(UUID(source.origin), "sec").sec_filings
+                filed[source.origin] = {acc: d for d, acc in filings}
             accession = source.source_path.split(" · ", 1)[0].removeprefix("10-K ")
             return filed[source.origin].get(accession)
 
@@ -5189,12 +5197,15 @@ class Evidence:
         self, target: ImportTarget, dataset: StoredDataset, delivery_id: UUID
     ) -> tuple[ImportOutcome, str | None, int]:
         """Normaliseer uit de opgeslagen payload; feiten alleen voor een nieuwe levering."""
-        payload = self._store.delivery_payload(delivery_id)
+        payload = self._payload(delivery_id)
         try:
             if dataset == "sec":
                 # De aanvulling hangt af van de actuele jaarsleutels en EODHD-waarden.
-                # Bewaar de ruwe 10-K-feiten en normaliseer die bij het lokale lezen.
+                # Bewaar de 10-K-feiten en normaliseer die bij het lokale lezen.
                 filings = sec_filings(payload)
+                self._store.add_delivery_extract(
+                    delivery_id, SEC_NORMALIZATION_VERSION, DeliveryExtract(sec_filings=filings)
+                )
                 current = self._store.last_import(target.listing_id, dataset, successful=True)
                 outcome: ImportOutcome = (
                     "unchanged" if current and current.delivery_id == delivery_id else "published"
@@ -5207,6 +5218,10 @@ class Evidence:
             self._store.lock_delivery_publication(delivery_id)
         if not self._store.delivery_published(delivery_id, NORMALIZATION_VERSION):
             self._store.add_facts(delivery_id, target.listing_id, NORMALIZATION_VERSION, facts)
+        if dataset == "fundamentals":
+            self._store.add_delivery_extract(
+                delivery_id, NORMALIZATION_VERSION, delivery_extract(dataset, payload, None)
+            )
         current = self._store.last_import(target.listing_id, dataset, successful=True)
         if current is not None and current.delivery_id == delivery_id:
             return "unchanged", None, facts.count
@@ -5350,7 +5365,7 @@ class Evidence:
         normalizer: ReportNormalizer | None,
     ) -> tuple[ImportOutcome, str | None, int]:
         """Normaliseer uit de opgeslagen payload; waarnemingen alleen voor een nieuwe levering."""
-        payload = self._store.delivery_payload(delivery_id)
+        payload = self._payload(delivery_id)
         try:
             if normalizer is None:
                 facts = normalize(dataset, payload, target.currency)
@@ -5367,6 +5382,11 @@ class Evidence:
             self._store.add_facts(
                 delivery_id, target.listing_id, REPORT_NORMALIZATION_VERSION, facts
             )
+        self._store.add_delivery_extract(
+            delivery_id,
+            REPORT_NORMALIZATION_VERSION,
+            delivery_extract(dataset, payload, reference.source_id),
+        )
         records = self._store.report_imports(target.listing_id, dataset)
         current = _last_success(records, reference.source_id)
         if current is not None and current.delivery_id == delivery_id:
@@ -5406,12 +5426,38 @@ class Evidence:
         imports = tuple(current[report.source_id] for report in chosen)
         return ReportsContent(imports, self._report_financials(imports))
 
-    def _renormalize_reports(self, listing_id: UUID, dataset: ReportDataset) -> None:
+    def renormalize_stored(self) -> tuple[int, int, int]:
+        """De releasestap (bugfix trage-leesrequests): normaliseer zonder leveranciersrequest
+        de actuele fundamentals en rapportages onder een oudere normalisatieversie opnieuw
+        (`renormalize`, `_renormalize_reports`) en leid af wat een leespad nodig heeft voor
+        elke bewaarde levering van fundamentals, ESEF en SEC zonder afleiding onder de
+        huidige versie, ook achter oudere snapshots. Geeft het aantal van elk van de drie.
+        In de transactie van de aanroeper."""
+        if self._payloads is None:
+            raise RuntimeError("Ruwe leveringen niet aangesloten")
+        fundamentals = 0
+        for listing_id in self._payloads.import_listings("fundamentals"):
+            success = self._store.last_import(listing_id, "fundamentals", successful=True)
+            if success is not None:
+                target = ImportTarget(listing_id, success.provider_code, "")
+                fundamentals += self.renormalize(target, "fundamentals") is not None
+        reports = sum(
+            self._renormalize_reports(listing_id, "esef")
+            for listing_id in self._payloads.import_listings("esef")
+        )
+        missing = self._payloads.deliveries_without_extract(EXTRACT_VERSIONS)
+        for delivery_id, dataset, report_id in missing:
+            extract = delivery_extract(dataset, self._payload(delivery_id), report_id)
+            self._store.add_delivery_extract(delivery_id, EXTRACT_VERSIONS[dataset], extract)
+        return fundamentals, reports, len(missing)
+
+    def _renormalize_reports(self, listing_id: UUID, dataset: ReportDataset) -> int:
         """Normaliseer de actuele levering van elke rapportage onder een oudere
         `REPORT_NORMALIZATION_VERSION` opnieuw uit de opgeslagen payload, zonder request:
         een importregel met dezelfde levering, ophaaltijd en hetzelfde bereik, zodat de
         selectie niet verschuift. Een ongeldige levering blijft staan. In de transactie van
-        de aanroeper."""
+        de aanroeper. Geeft het aantal nieuwe importregels."""
+        count = 0
         records = self._store.report_imports(listing_id, dataset)
         for record in _successful_reports(records).values():
             if (
@@ -5429,6 +5475,7 @@ class Evidence:
             )
             if outcome == "failed":
                 continue
+            count += 1
             self._store.add_report_import(
                 replace(
                     record,
@@ -5439,6 +5486,7 @@ class Evidence:
                     normalization_version=REPORT_NORMALIZATION_VERSION,
                 )
             )
+        return count
 
     def _report_financials(
         self, imports: Iterable[ReportImport]

@@ -169,6 +169,12 @@ def _parser() -> argparse.ArgumentParser:
         "kwartaalbericht zonder geslaagde run onder de huidige catalogusversie opnieuw "
         "(AIMM_AI_PROVIDER)",
     )
+    deliveries = commands.add_parser("leveringen", help="opgeslagen leveringen (alleen lokaal)")
+    deliveries.add_subparsers(dest="action", required=True).add_parser(
+        "hernormaliseren",
+        help="normaliseer opgeslagen leveringen onder een oudere versie opnieuw en sla op wat "
+        "leesroutes nodig hebben; geen leveranciersrequest (deploy, vóór de API start)",
+    )
     notes = commands.add_parser("notities", help="onderzoeksnotities (alleen lokaal)")
     notes_commands = notes.add_subparsers(dest="action", required=True)
     notes_commands.add_parser(
@@ -323,6 +329,8 @@ def _run(  # noqa: PLR0911 — één handler per CLI-opdracht
         return _run_snapshot(runtime, args)
     if args.command == "notities":
         return rebuild_notes(runtime)
+    if args.command == "leveringen":
+        return renormalize_deliveries(runtime)
     if args.command == "cijfers":
         return update_figures(runtime)
     if args.command == "bevestiging":
@@ -443,6 +451,22 @@ def _close_abandoned_figure_runs(runtime: Runtime) -> None:
             sleep(_RECOVERY_PAUSE_SECONDS)
         else:
             return
+
+
+def renormalize_deliveries(runtime: Runtime) -> int:
+    """`aimm leveringen hernormaliseren`: één transactie, nooit een leveranciersrequest."""
+    try:
+        fundamentals, reports, extracts = use_cases.renormalize_stored(
+            runtime.evidence, runtime.import_lock
+        )
+    except ImportBusyError:
+        print("Er loopt al een import; probeer het later opnieuw", file=sys.stderr)
+        return 1
+    print(
+        f"Leveringen hernormaliseerd: {fundamentals} fundamentals, {reports} rapportages; "
+        f"afleiding opgeslagen voor {extracts} leveringen; 0 requests"
+    )
+    return 0
 
 
 def rebuild_notes(runtime: Runtime) -> int:

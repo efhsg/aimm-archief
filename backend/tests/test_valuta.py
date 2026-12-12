@@ -39,7 +39,7 @@ from aimm.evidence.contracts import (
     SourceListings,
     Unit,
 )
-from aimm.evidence.normalization import calculation_currencies, normalize
+from aimm.evidence.normalization import calculation_currencies, delivery_extract, normalize
 
 JAAREINDE = date(2025, 12, 28)  # het inclusieve einde van END
 BOEKJAAR = ReportingPeriod("boekjaar", "2025", date(2024, 12, 30), JAAREINDE)
@@ -189,7 +189,9 @@ def test_rekenvaluta_komt_uit_de_jaarfiling_niet_uit_een_nieuwere_halfjaarfiling
 
     store = MagicMock(spec=PostgresEvidenceStore)
     store.facts.side_effect = facts
-    store.delivery_payload.side_effect = payload
+    store.delivery_extract.side_effect = lambda delivery_id, _: delivery_extract(
+        "esef", payload(delivery_id), None
+    )
     evidence = Evidence(store, MagicMock())
     listings = SourceListings(uuid4(), None, "DKK")
     day = date(2026, 12, 7)
