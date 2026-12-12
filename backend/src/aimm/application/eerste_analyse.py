@@ -348,9 +348,10 @@ class _KasbrugContext:
         self, aannames: Document, vorige: Json, snapshot: SnapshotInvoer, profiel: Beslisprofiel
     ) -> None:
         verklaring = aannames.pop("kasbrugafwijking", None)
-        # Dezelfde aanvulling als de runopslag, zodat de kasbrug hier dezelfde basis toetst.
-        aannames.update(aanvulling(aannames, snapshot))
-        invoer, opgelost = _dividendschaal(aannames, snapshot, profiel)
+        # Dezelfde aanvulling als de runopslag, zodat de kasbrug hier dezelfde basis toetst. De
+        # aannames zelf blijven zonder: de runopslag vult en verklaart haar (`Runs.maak`).
+        gevuld = {**aannames, **aanvulling(aannames, snapshot)}
+        invoer, opgelost = _dividendschaal(gevuld, snapshot, profiel)
         if self.feedback is None:
             self.vooraf = verklaring.get("reden") if isinstance(verklaring, dict) else None
         elif _met_reden(verklaring) and _waarde(verklaring) is True:

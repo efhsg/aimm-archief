@@ -13,12 +13,12 @@ hebben; afgevinkte regels gaan bij de volgende opruiming naar het [archief](aimm
 waar ook de lijst tot 12 december staat. Specs op schijf (05, 06, 13 en verder) komen hier pas
 als Erwin ze kiest.
 
-**Stand op `main` (12 december):** aimm-dev draait op `c4b6489c`
-(`artifacts/release-20261212T001958Z.log`). Migratie 0050, catalogusversie 26,
+**Stand op `main` (12 december):** aimm-dev draait op `1bf69445`
+(`artifacts/release-20261212T005558Z.log`). Migratie 0050, catalogusversie 26,
 normalisatieversie 7, rekenversie 23, contractversie 3.0.
 
 ## Open
 
 - [x] **Controle ASML (M1): EV/EBITDA op één grondslag.** Elke TTM-stroom staat op de grondslag van het boekjaar dat telt; wijkt EODHD meer dan 0,5% af, dan herschaalt het snapshot met melding. ASML in de proef: EBIT ×1,0666, afschrijvingen ×1,3966, EV/EBITDA bij P0 25,8× in plaats van 27,3×. Run 477, proef AKKOORD, live op 12 december (`c4b6489c`). [Rapport](../.ai/bugfix/.archive/ttm-op-grondslag-boekjaar/report.md)
-- [ ] **Controle ASML (M3): kasbasis uit de verslaggevingsstandaard.** Kasconversie en ROIC rekenen al, maar de kasconversie bleef leeg omdat de kasbasis alleen met een getagde leasepost bewezen was; nu volgt ze uit IFRS 16.50(a) of ASC 842-20-45-5. Bugfixlus run 480. [Rapport](../.ai/bugfix/kasbasis-uit-de-standaard/report.md)
+- [x] **Controle ASML (M3): kasbasis uit de verslaggevingsstandaard.** De kasbasis volgt uit IFRS 16.50(a) of ASC 842-20-45-5; daarmee rekenen vrije kasstroom, kasconversie en kasbrugtoets. ASML 2025 in de proef: vrije kasstroom €10.912,9 mln, kasconversie 1,069, kasbrugtoets afwijkend (jaar 1 Basis wijkt meer dan 10% af van 2025). Run 480, proef AKKOORD, live op 12 december (`1bf69445`). [Rapport](../.ai/bugfix/.archive/kasbasis-uit-de-standaard/report.md)
 - [ ] **Stap 4b — analyse alleen uit het snapshot.** `aanbevelingspassages`, de 300.000-grens en de extra zoekbeurt vervallen; adviesbronnen verwijzen naar snapshotwaarden met citaat. Na 4a. Daarmee vervalt ook het zoekpad van de aanbevelingsopdracht. [B4](evaluaties/documentketen.md#besluiten)
