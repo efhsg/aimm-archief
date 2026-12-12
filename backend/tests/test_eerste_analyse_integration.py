@@ -450,8 +450,14 @@ def test_api_toegang_opslag_en_herstel(app_runtime: Runtime, test_database_url: 
     assert advies["uitkomst"] is None
     assert advies["gevolg"] == "Er is geen nieuwe analyse; de vorige blijft gelden."
 
-    assert client.post(path, headers=_HEADERS).status_code == 422
+    # Opnieuw opstellen met dezelfde invoer opent de bestaande analyse, zonder nieuw advies.
+    assert client.post(path, headers=_HEADERS).status_code == 202
+    opnieuw = client.get(path, headers=_HEADERS).json()["opdracht"]
+    assert (opnieuw["status"], opnieuw["run_id"]) == ("gereed", str(run.id)), opnieuw
+    taken = client.get(f"/api/v1/securities/{effect}/activiteit", headers=_HEADERS).json()["taken"]
+    assert sum(taak["soort"] == "Aanbeveling opstellen" for taak in taken) == 1
     with app_runtime.dossier() as dossier:
+        assert [r.id for r in dossier.analytics.voor_effect(effect)] == [run.id]
         assert dossier.analytics.herhaal(run.id) == ()
 
 
@@ -518,7 +524,6 @@ def test_onderbroken_opdracht_na_herstart_opnieuw_een_run(
             (run,) = dossier.analytics.voor_effect(effect)
             assert klaar["run_id"] == str(run.id) and run.snapshot_id == snapshot.id
             assert dossier.analytics.herhaal(run.id) == ()
-        assert herstart.post(path, headers=_HEADERS).status_code == 422
 
     with _client(nieuw) as nogmaals:
         assert nogmaals.get(path, headers=_HEADERS).json()["opdracht"] == klaar
@@ -569,7 +574,6 @@ def test_herstart_na_twee_eigen_tussenruns_laat_herpoging_toe(
         assert herpoging.json()["id"] != str(oud.id)
         afgerond = client.get(pad, headers=_HEADERS).json()["opdracht"]
         assert afgerond["status"] == "gereed" and afgerond["snapshot_id"] == str(snapshot.id)
-        assert client.post(pad, headers=_HEADERS).status_code == 422
 
     with nieuw.dossier() as dossier:
         bewaard = dossier.analytics.voor_effect(effect)
@@ -616,8 +620,6 @@ def test_aannames_herzien_vanaf_de_getoonde_analyse(
     assert eerste["status"] == "gereed", eerste
     vertrekpunt = eerste["run_id"]
     assert "vertrekpunt" not in json.loads(schrijver.vragen[0].rsplit("\n", 1)[1])
-    # Zonder vertrekpunt blijft de eerste analyse geweigerd bij een bestaande analyse.
-    assert client.post(pad, headers=_HEADERS).status_code == 422
 
     # Resultaat 3: dezelfde invoer laat de getoonde analyse staan, zonder nieuwe run.
     herzien = {"vertrekpunt_id": vertrekpunt}

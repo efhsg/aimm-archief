@@ -94,16 +94,6 @@ def start(
     return start_met_peildatum(open_dossier, effect_id, provider, horizon)[0]
 
 
-def _alleen_tussenruns(runs: tuple[Run, ...], run_id: UUID | None) -> bool:
-    tussenrun = next((run for run in runs if run.id == run_id), None)
-    if tussenrun is None:
-        return False
-    # Een oude opdracht koppelde alleen haar laatste tussenrun. Die rij zelf bewijst
-    # ook zonder herkomstmarkering dat de opdracht haar vóór de herstart gebruikte.
-    herkomst = tussenrun.eerste_analyse_id or tussenrun.id
-    return all(herkomst in (run.id, run.eerste_analyse_id) for run in runs)
-
-
 def start_met_peildatum(
     open_dossier: OpenDossier,
     effect_id: UUID,
@@ -113,7 +103,7 @@ def start_met_peildatum(
 ) -> tuple[EersteAnalyseOpdracht, date]:
     """Start de opdracht met haar horizon en geef ook de peildatum van precies het gekozen
     snapshot. Met een `vertrekpunt_id` herziet de opdracht de aannames van die analyse, met
-    haar horizon."""
+    haar horizon; zonder stelt de agent een nieuwe analyse op, ook naast bestaande."""
     with open_dossier() as dossier:
         security = dossier.securities.get_security(effect_id)
         snapshots = dossier.evidence.snapshots(security.company_id)
@@ -150,11 +140,6 @@ def start_met_peildatum(
             horizon=horizon,
         )
         opslag.start(opdracht)
-        # De upsert houdt hetzelfde rijslot als de afronding. Controleer pas daarna,
-        # zodat een overlappende start geen inmiddels afgeronde analyse kan vervangen.
-        runs = dossier.analytics.voor_effect(effect_id)
-        if vertrekpunt_id is None and runs and not _alleen_tussenruns(runs, tussenrun_id):
-            raise ValueError("Dit aandeel heeft al een analyse")
         return opdracht, nieuwste.reference_date
 
 
@@ -522,8 +507,6 @@ def _bewaar_run(
         eerste_analyse_id=herkomst,
     )
     if ouder_id is None:
-        if herkomst not in (made.run.eerste_analyse_id, made.run.id):
-            raise ValueError("Dit aandeel heeft al een analyse")
         return made.run
     # Een herziening mag op een eerder bewaarde gelijke variant uitkomen. Een andere waarde
     # met de reden van het vertrekpunt noemt geen feit: weiger haar, dan volgt een herstel.
@@ -593,13 +576,20 @@ def uitvoer(  # noqa: PLR0915 — de herstellus houdt pogingen, opslag en afrond
                     if dossier.eerste_analyses is None:
                         raise ValueError("Opdrachtopslag ontbreekt")
                     run = _bewaar_run(dossier, opdracht, aannames, herkomst, vertrekpunt_id)
-                    herstel = kasbrug.beoordeel(run)
+                    # Gelijke invoer als een analyse van een eerdere opdracht: die opent,
+                    # zonder herstel en zonder nieuw advies.
+                    bestaand = vertrekpunt_id is None and herkomst not in (
+                        run.eerste_analyse_id,
+                        run.id,
+                    )
+                    herstel = None if bestaand else kasbrug.beoordeel(run)
                     stapreden = kasbrugreden(run) if herstel else None
                     bijgewerkt = replace(opdracht, cli_versie=versie, model=model)
                     # Bij identieke invoer kan Analytics een eerder opgeslagen run teruggeven.
-                    # Bewaar dan de nieuwste run die deze uitvoering heeft opgeleverd.
+                    # Bewaar dan de nieuwste run die deze uitvoering heeft opgeleverd; een
+                    # bestaande analyse wint van een eigen tussenrun.
                     laatste_run = run
-                    if laatste_tussenrun is not None:
+                    if laatste_tussenrun is not None and not bestaand:
                         laatste_run = max(
                             (laatste_run, laatste_tussenrun), key=lambda r: (r.tijdstip, r.id)
                         )
@@ -611,11 +601,13 @@ def uitvoer(  # noqa: PLR0915 — de herstellus houdt pogingen, opslag en afrond
                         dossier.eerste_analyses.bewaar(replace(bijgewerkt, run_id=laatste_run.id))
                         aanbeveling = None
                     else:
-                        aanbeveling = _afronden(dossier, bijgewerkt, laatste_run.id)
+                        aanbeveling = _afronden(
+                            dossier, bijgewerkt, laatste_run.id, advies=not bestaand
+                        )
                 if herstel and poging < 2:
                     laatste_tussenrun = laatste_run
                     raise ValueError(herstel)
-                stappen.einde("klaar" if aanbeveling is not None else "mislukt")
+                stappen.einde("klaar" if aanbeveling is not None or bestaand else "mislukt")
                 return aanbeveling
             except IdentiekeVariantError:
                 # Resultaat 3: Analytics bewaarde niets; de getoonde analyse blijft staan,

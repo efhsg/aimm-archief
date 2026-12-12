@@ -8,7 +8,7 @@ verzwegen lacune en een rapport dat bij gelijke invoer anders uitvalt of tekst l
 import copy
 import re
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Context, Decimal, localcontext
 from pathlib import Path
 from typing import Any, Literal, cast, get_args
@@ -33,7 +33,7 @@ from aimm.application import rapport, rapport_schema
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.cli import _ORIGIN
 from aimm.application.rapport_schema import schema8
-from aimm.evidence.contracts import SOURCE_NAMES, SourceKind
+from aimm.evidence.contracts import SOURCE_NAMES, FiscalPeriod, SourceKind
 from aimm.report import render
 from aimm.report.canvas import Drawing
 
@@ -602,3 +602,23 @@ def test_oordeelreden_noemt_de_stand_van_de_adviesopdracht(
     )
     invoer = replace(invoer, aanbeveling=None, aanbeveling_aanwezig=False, opdracht=opdracht)
     assert rapport_schema._oordeelreden(rapport_schema._context(invoer)) == verwacht
+
+
+@pytest.mark.parametrize(
+    ("opening", "verwacht"),
+    [
+        ("2026-11-01", "2026-Q4-bericht · uiterlijk 1 apr 2027"),
+        ("2026-02-01", "2026-Q3-bericht · uiterlijk 31 dec 2026"),
+    ],
+)
+def test_volgmoment_noemt_eerste_bericht_na_de_opening(opening: str, verwacht: str) -> None:
+    """Kalender Lululemon, koersdatum 11 december 2026: een opening op het Q3-einde kent het
+    Q3-bericht al; een opening op het boekjaareinde wacht er nog op."""
+    invoer = rapportinvoer()
+    opgelost = dict(invoer.run.opgeloste_invoer)
+    waarden = cast(Document, opgelost["waarden"])
+    opgelost["waarden"] = {**waarden, "peildatum": {"jaar": 2026, "maand": 12, "dag": 11}}
+    opgelost["openingsdatum"] = {"datum": opening, "soort": "kwartaal", "posten": []}
+    kalender = (FiscalPeriod("boekjaar", "2025", date(2025, 2, 3), date(2026, 2, 1), "esef"),)
+    invoer = replace(invoer, run=replace(invoer.run, opgeloste_invoer=opgelost), kalender=kalender)
+    assert rapport_schema.volgmoment(invoer).split("\n")[0] == verwacht
