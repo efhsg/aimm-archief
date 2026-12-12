@@ -107,6 +107,27 @@ def quarters(year: ReportPeriod) -> tuple[ReportPeriod, ...]:
     )
 
 
+def year_to_date(
+    periods: Iterable[ReportPeriod], end: date
+) -> tuple[ReportPeriod, ReportPeriod] | None:
+    """Het lopende boekjaar tot en met het kwartaal dat op `end` eindigt (YTD) en dezelfde YTD
+    een jaar eerder, beide zoals een kwartaalbericht ze naast elkaar toont; None zonder dat
+    kwartaal of zijn voorganger. Alleen ter plekke berekend, label `<kwartaal>-YTD`."""
+    periods = tuple(periods)
+    years = {p.label: p for p in periods if p.kind == "boekjaar"}
+    quarter = next((p for p in periods if p.kind == "kwartaal" and p.end == end), None)
+    previous = None if quarter is None else predecessor(quarter, periods)
+    if quarter is None or previous is None:
+        return None
+    current, prior = (years.get(q.label.rsplit("-Q", 1)[0]) for q in (quarter, previous))
+    if current is None or prior is None:
+        return None
+    return (
+        ReportPeriod("kwartaal", f"{quarter.label}-YTD", current.start, quarter.end),
+        ReportPeriod("kwartaal", f"{previous.label}-YTD", prior.start, previous.end),
+    )
+
+
 def _add_months(day: date, count: int) -> date:
     """De eerste van de maand `count` maanden na `day` (de eerste van een maand)."""
     month = day.month - 1 + count
@@ -153,13 +174,14 @@ def predecessor(period: ReportPeriod, periods: Iterable[ReportPeriod]) -> Report
     return next((p for p in periods if p.kind == period.kind and p.label == label), None)
 
 
-def due_in_window(period: ReportPeriod, reference: date) -> bool:
-    # Twaalf kalendermaanden, met 28 februari als grens voor een schrikkelpeildatum.
+def due_in_window(period: ReportPeriod, reference: date, *, published: bool = False) -> bool:
+    # Twaalf kalendermaanden, met 28 februari als grens voor een schrikkelpeildatum. Een
+    # bewezen publicatie (`published`) maakt de periode meteen verwacht.
     start = reference.replace(
         year=reference.year - 1,
         day=28 if reference.month == 2 and reference.day == 29 else reference.day,
     )
-    delay = 60 if period.kind == "kwartaal" else 120
+    delay = 0 if published else 60 if period.kind == "kwartaal" else 120
     return start < period.end <= reference and period.end + timedelta(days=delay) <= reference
 
 
@@ -199,10 +221,24 @@ def actualiteit(
     return DocumentActualiteit("actueel", period=latest, document_id=covered[latest])
 
 
+# Een publicatiesignaal hoort bij het kwartaal dat hooguit zoveel dagen ervan eindigt: EODHD zet
+# een 52/53-weeks kwartaal op het maandeinde (zoals `Q4_MARGE` bij de opening).
+PUBLISHED_DAYS = timedelta(days=31)
+
+
 def search_labels(
-    calendar: Iterable[FiscalPeriod], covered: Mapping[ReportPeriod, UUID], reference: date
+    calendar: Iterable[FiscalPeriod],
+    covered: Mapping[ReportPeriod, UUID],
+    reference: date,
+    published: Iterable[date] = (),
 ) -> set[str]:
+    """De te zoeken labels op de peildatum: elke periode in het venster na haar zoektermijn
+    (`due_in_window`) zonder actief document; een kwartaal waarvan publicatie vaststaat al
+    eerder: `published` zijn de kwartaaldatums met zo'n signaal uit de
+    imports (EODHD-`filing_date` uiterlijk op de peildatum) of het dossier, elk binnen
+    `PUBLISHED_DAYS` van het kwartaaleinde."""
     calendar = tuple(calendar)
+    published = tuple(published)
     periods = periods_until(calendar, reference)
     existing = {p.label for p in calendar}
     covered = _current(covered, periods, periods_until(calendar, reference, legacy=True))
@@ -210,7 +246,10 @@ def search_labels(
     for period in periods:
         if period.label in existing:
             continue
-        if due_in_window(period, reference) and period not in covered:
+        signalled = period.kind == "kwartaal" and any(
+            abs(period.end - day) <= PUBLISHED_DAYS for day in published
+        )
+        if due_in_window(period, reference, published=signalled) and period not in covered:
             labels.add(period.label)
             previous = predecessor(period, periods)
             if previous is not None and previous not in covered:

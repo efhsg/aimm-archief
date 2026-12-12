@@ -63,7 +63,7 @@ import hashlib
 import json
 import re
 import unicodedata
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -83,6 +83,7 @@ from aimm.evidence.actualiteit import (
     periods_until,
     search_labels,
     with_open_periods,
+    year_to_date,
 )
 from aimm.evidence.catalog import (
     ANNUAL_REPORT_ONLY,
@@ -92,12 +93,14 @@ from aimm.evidence.catalog import (
     MARKET_KEYS,
 )
 from aimm.evidence.completeness import (
+    DOCUMENT_STOCKS,
     EODHD_KEY_DAYS,
     OPENING_CONCEPTS,
     Q4_MARGE,
     UNKNOWN_CURRENCY,
     check_completeness,
     confirm,
+    document_opening,
     eodhd_period_links,
     eodhd_value_links,
     in_calculation_currency,
@@ -303,6 +306,7 @@ from aimm.evidence.normalization import (
     normalize,
     parse_payload,
     quarter_balance_keys,
+    quarter_filing_dates,
     quote_subunit,
     sec_contract_signal,
     sec_debt_notice,
@@ -1292,6 +1296,26 @@ def _append_eodhd_years(years: list[FiscalPeriod], year_ends: Iterable[date]) ->
             label = str(int(previous.label) + 1)
         years.append(FiscalPeriod("boekjaar", label, start, end, f"EODHD: {end}"))
         labels.add(label)
+
+
+def _document_shares(  # noqa: PLR0913, PLR0917 — de snapshotdelen blijven expliciet
+    opening: tuple[SnapshotValue, ...],
+    values: tuple[SnapshotValue, ...],
+    missing: tuple[Ruling, ...],
+    market: tuple[SnapshotValue, ...],
+    occupied: Collection[str],
+    reference_date: date,
+) -> tuple[tuple[SnapshotValue, ...], tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
+    """Een aandelenstand uit het kwartaalbericht dat opent gaat vóór de EODHD-kwartaalstand
+    (`market`) en haar uitspraak, niet vóór een keuze of bevestigde stand op de peildatum
+    (nieuwste-kwartaal-uit-kwartaalbericht)."""
+    shares = "aandelen_uitstaand"
+    if shares in occupied:
+        return tuple(v for v in opening if v.concept != shares), values, missing
+    if any(v.concept == shares for v in opening):
+        values = tuple(v for v in values if v.concept != shares or v not in market)
+        missing = tuple(r for r in missing if (r.concept, r.target) != (shares, reference_date))
+    return opening, values, missing
 
 
 def _period_mismatch(
@@ -3459,6 +3483,9 @@ class Evidence:
                 manual=state.manual,
                 year_values=values,
             )
+            opening, values, missing = _document_shares(
+                opening, values, missing, market, occupied, reference_date
+            )
             opening = self._with_availability(opening, listings)
             ttm, ttm_missing = ttm_values(
                 state.calendar,
@@ -3467,6 +3494,7 @@ class Evidence:
                 opening,
                 calculation.currency,
                 year_values=values,
+                manual=state.manual,
             )
             if opening:
                 extra_on_date.add("kortlopende_beleggingen")
@@ -3557,14 +3585,29 @@ class Evidence:
     def _balance_keys(self, values: Iterable[SourceValue]) -> tuple[date, ...]:
         """De kwartaalsleutels van de balans in de EODHD-levering van de bronwaarden (spec 33),
         ook van rijen zonder genormaliseerde post. Alleen lokaal."""
-        keys: list[date] = []
+        return tuple(k for p in self._eodhd_payloads(values) for k in quarter_balance_keys(p))
+
+    def _published_quarters(self, inputs: _Inputs, day: date) -> set[date]:
+        """De kwartaaldatums waarvan publicatie uiterlijk op `day` vaststaat: een
+        EODHD-`filing_date` in de levering van de bronwaarden, of een actieve documentwaarde
+        per kwartaal uit het dossier. Alleen lokaal."""
+        found = {
+            o.period_end
+            for o in inputs.manual
+            if o.period_kind == "kwartaal" and o.withdrawn_at is None and o.period_end <= day
+        }
+        for payload in self._eodhd_payloads(inputs.values):
+            found.update(k for k, filed in quarter_filing_dates(payload).items() if filed <= day)
+        return found
+
+    def _eodhd_payloads(self, values: Iterable[SourceValue]) -> Iterator[str]:
+        """De opgeslagen EODHD-leveringen van de bronwaarden. Alleen lokaal."""
         for origin in sorted({v.origin for v in values if v.source == "eodhd"}):
             try:
                 delivery_id = UUID(origin)
             except ValueError:
                 continue
-            keys += quarter_balance_keys(self._store.delivery_payload(delivery_id))
-        return tuple(keys)
+            yield self._store.delivery_payload(delivery_id)
 
     def _with_quotes(self, values: tuple[SnapshotValue, ...]) -> tuple[SnapshotValue, ...]:
         """Elke documentbron draagt document, positie en de tekst waarop haar waarneming rust
@@ -4207,11 +4250,20 @@ class Evidence:
                 )
         # Kwartaalopening: de ontbrekende posten van een deels geldige EODHD-kwartaalbalans,
         # per kwartaaleinde, aan een kwartaalbericht van dat kwartaal.
+        asked_opening = self._opening_questions(inputs, now.date(), document)
         opening = {
             (c, q.label): (None, q.end)
-            for c, q in self._opening_questions(inputs, now.date(), document)
-            if (c, q.label) not in dates
+            for c, q in asked_opening
+            if (c, q.label) not in dates and is_stock(c)
         }
+        # Draagt het kwartaalbericht de opening, dan ook zijn YTD-stromen voor de TTM.
+        dates.update(
+            {
+                (c, q.label): (q.start, q.end)
+                for c, q in asked_opening
+                if (c, q.label) not in dates and not is_stock(c)
+            }
+        )
         dates.update(opening)
         by_label = {p.label: p for p in state.calendar}
         for concept, label in extra:
@@ -4264,18 +4316,17 @@ class Evidence:
         een kwartaalbericht dat bij dat kwartaal hoort. Alleen een zoekrun sluit een
         kwartaalbericht uit (`document_periods`): een eerder gelezen jaarstand, zoals de
         vergelijkende kolom van het boekjaareinde, doet dat niet. Leeg als de balans volledig
-        of zonder geldige post is. Alleen lokaal."""
+        is. Eerst de opening uit het bericht (`_document_questions`): heeft het kwartaal van het
+        bericht geen EODHD-rij of geen geldige post, dan gaat dat vóór de aanvulling van een
+        ouder kwartaal. Alleen lokaal."""
         if document.source_type != "kwartaalbericht":
             return ()
-        gaps = opening_gaps(
-            inputs.calendar,
-            inputs.values,
-            day,
-            self._balance_keys(inputs.values),
-            inputs.calculation.currency,
-        )
-        if gaps is None:
-            return ()
+        balance_keys = self._balance_keys(inputs.values)
+        currency = inputs.calculation.currency
+        documented = self._document_questions(inputs, day, document, balance_keys)
+        gaps = opening_gaps(inputs.calendar, inputs.values, day, balance_keys, currency)
+        if documented or gaps is None:
+            return documented
         key, concepts = gaps
         quarters = sorted(
             (
@@ -4289,6 +4340,29 @@ class Evidence:
         if not quarters or (known and quarters[0].end not in {p.end for p in known}):
             return ()
         return tuple((c, quarters[0]) for c in concepts if c in self._gelezen)
+
+    def _document_questions(
+        self, inputs: _Inputs, day: date, document: Document, balance_keys: tuple[date, ...]
+    ) -> tuple[tuple[str, ReportPeriod], ...]:
+        """Draagt dit kwartaalbericht de opening (`document_opening`: het nieuwste kwartaal
+        waarvoor een zoekrun het vond, zonder EODHD-rij of met nul geldige posten), dan de vijf
+        `OPENING_CONCEPTS` en `DOCUMENT_STOCKS` op dat kwartaal en per `TTM_CONCEPTS`-stroom de
+        YTD tot dat kwartaal en een jaar eerder (`year_to_date`). Anders leeg. Alleen lokaal."""
+        known = self.document_periods(document.security_id).get(document.id, ())
+        quarter = max((p for p in known if p.kind == "kwartaal"), key=lambda p: p.end, default=None)
+        if quarter is None or not document_opening(
+            inputs.calendar,
+            inputs.values,
+            day,
+            balance_keys,
+            inputs.calculation.currency,
+            quarter.end,
+        ):
+            return ()
+        spans = year_to_date(periods_until(inputs.calendar, day), quarter.end) or ()
+        asked = [(c, quarter) for c in (*OPENING_CONCEPTS, *DOCUMENT_STOCKS)]
+        asked += [(c, span) for span in spans for c in TTM_CONCEPTS]
+        return tuple((c, p) for c, p in asked if c in self._gelezen)
 
     def record_figure_run(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         self,
@@ -4611,14 +4685,21 @@ class Evidence:
         return observations, rejections
 
     def _reading_calendar(self, security_id: UUID, day: date) -> tuple[FiscalPeriod, ...]:
-        """De boekjaren plus elk kwartaal tot `day`: een gevraagd kwartaal (kwartaalopening)
-        staat niet in de kalender van boekjaren."""
+        """De boekjaren plus elk kwartaal en elke YTD tot een kwartaal tot `day`: een gevraagd
+        kwartaal (kwartaalopening) staat niet in de kalender van boekjaren."""
         years = self.fiscal_years(security_id)
         labels = {p.label for p in years}
+        periods = periods_until(years, day)
+        # Elke YTD tot een kwartaal: de stromen waarmee het kwartaalbericht de TTM geeft.
+        ytd = (
+            s for p in periods if p.kind == "kwartaal" for s in year_to_date(periods, p.end) or ()
+        )
         quarters = tuple(
-            FiscalPeriod(p.kind, p.label, p.start, p.end, "document")
-            for p in periods_until(years, day)
-            if p.kind == "kwartaal" and p.label not in labels
+            dict.fromkeys(
+                FiscalPeriod(p.kind, p.label, p.start, p.end, "document")
+                for p in (*periods, *ytd)
+                if p.kind == "kwartaal" and p.label not in labels
+            )
         )
         return (*years, *quarters)
 
@@ -4670,9 +4751,11 @@ class Evidence:
         """Een nieuwe zoekrun; een lopende zoekrun van dit effect is daarmee ingehaald en
         schrijft niets meer. De perioden volgen `report_periods` (alleen lokaal lezen). Zonder
         open periode eindigt de zoekrun direct `gereed` met "niets te zoeken". Met peildatum
-        ook `search_labels`."""
+        ook `search_labels`, met de kwartalen waarvan publicatie vaststaat
+        (`_published_quarters`)."""
         self._store.lock_report_searches(security_id)
-        state = self._state(self._read(company_id, listings, now), now)
+        inputs = self._read(company_id, listings, now)
+        state = self._state(inputs, now)
         open_labels = {
             row.calendar_label
             for row in open_requirements(
@@ -4689,7 +4772,8 @@ class Evidence:
         open_labels.update(gaps)
         if reference_date is not None:
             covered = coverage(searches, documents)
-            open_labels.update(search_labels(state.calendar, covered, reference_date))
+            published = self._published_quarters(inputs, reference_date)
+            open_labels.update(search_labels(state.calendar, covered, reference_date, published))
         periods = report_periods(
             available, open_labels, self._store.report_search_periods(security_id)
         )

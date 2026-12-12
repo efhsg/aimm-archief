@@ -85,3 +85,82 @@ en een nieuwe analyse. Dan ziet hij:*
 - SEC-XBRL-feiten uit het 10-Q.
 - Kortlopende beleggingen bij een bruikbare EODHD-balans (todo LULU M1).
 - Het rapport-PDF (controle LULU ronde 2, M2).
+
+## Reparatie
+
+**Oorzaak.** Drie plekken kenden alleen EODHD of de vaste termijn:
+- `search_labels` vroeg een kwartaal pas 60 dagen na het einde (`due_in_window`), ook als publicatie al vaststond.
+- `opening_values` vulde uit het bericht alleen een EODHD-balans aan met één tot vier geldige posten. Bij een rij zonder
+  geldige post of zonder rij sloeg de opening over naar een ouder kwartaal. `_opening_questions` vroeg in dat geval
+  niets.
+- `ttm_values` rekende alleen met vier EODHD-kwartalen; zonder EODHD-bron in de opening gaf ze niets.
+
+**Wijziging.**
+- Regel 1 (`actualiteit.py`, `normalization.py`, `api.py`):
+  - `due_in_window` krijgt `published`. Een kwartaal met een publicatiesignaal is meteen verwacht, binnen hetzelfde
+    twaalfmaandenvenster.
+  - `search_labels` krijgt de kwartaaldatums met zo'n signaal (marge 31 dagen, zoals `Q4_MARGE`).
+  - `Evidence._published_quarters` levert die datums: EODHD-`filing_date` uiterlijk op de peildatum
+    (`quarter_filing_dates`, elke `Financials`-kwartaalrij) en actieve documentwaarden per kwartaal.
+  - Een gedekt kwartaal wordt niet gevraagd. Het snapshot zoekt niet.
+- Regel 2 (`completeness.py`, `api.py`):
+  - Bij een EODHD-balans zonder geldige post, of zonder EODHD-rij binnen 31 dagen, opent `_document_balance`. Dat kan
+    alleen als het bericht alle vijf posten op één kwartaaleinde geeft. Bron `document`, met het einde van het bericht
+    als datum, plus kortlopende beleggingen en aandelenstand als het bericht die geeft.
+  - Met minder posten blijft de terugval van run 490, met dezelfde meldingen.
+  - `_document_questions` vraagt een kwartaalbericht dat een zoekrun voor het nieuwste kwartaal vond om de vijf posten,
+    `kortlopende_beleggingen` en `aandelen_uitstaand` op dat kwartaal (marge 31 dagen). Ook vraagt het per
+    `TTM_CONCEPTS`-stroom de YTD van dit en vorig jaar (`year_to_date`, label `<kwartaal>-YTD`, in de leeskalender).
+  - `_document_shares` laat de berichtstand vóór de EODHD-kwartaalstand gaan, niet vóór een keuze.
+- Regel 3 (`completeness.py`):
+  - Zonder EODHD-bron in de opening rekent `_document_ttm`: de getelde snapshotwaarde van het laatste afgesloten
+    boekjaar + YTD − vorig YTD.
+  - Er zijn twee documentbronnen (met citaat via `_with_quotes`) plus de bronnen van de jaarwaarde, alle op het
+    kwartaaleinde.
+  - Ontbreekt een van de drie, dan ontbreekt die TTM met reden. `_ttm_basis` blijft alleen op de EODHD-TTM.
+
+**Bewijs** (`backend/tests/test_kwartaalopening_document.py`):
+- `test_zoekrun_vraagt_een_gepubliceerd_kwartaal_voor_dag_60_alleen_zonder_bericht`: LULU-kalender op 9 december
+  (regel 1, normaal- en faalgeval).
+- `test_filing_date_is_het_publicatiesignaal_van_een_kwartaalrij`: dit leest het signaal.
+- `test_kwartaalbericht_opent_zonder_bruikbare_eodhd_balans`: zonder rij en bij nul geldige posten; met vier posten de
+  terugval op het vorige kwartaal (regel 2).
+- `test_ttm_uit_het_kwartaalbericht_is_boekjaar_plus_ytd_min_vorig_ytd`: 100 + 80 − 70 = 110; zonder vorig YTD de reden
+  (regel 3).
+- Integratie `test_kwartaalbericht_draagt_opening_ttm_en_aandelen_zonder_bruikbare_eodhd_rij`: een EODHD-balansrij
+  zonder rijvaluta en een zoekrun die het bericht voor 2026-Q3 vond. De cijferrun vraagt posten, aandelen en beide
+  YTD's. Het snapshot opent op 30 september uit het bericht, met TTM-omzet = boekjaar + 100 mln en de berichtstand.
+
+Uitgevoerd:
+- `sh scripts/check.sh`: exit 0.
+- De integratietests uit `sh scripts/verify-select.sh main`: 121 passed, exit 0.
+- Onbekend: of de EODHD-rij van Lululemon van 31 oktober een `filing_date` heeft. Zonder dat signaal en zonder
+  dossierbericht vraagt de zoekrun Q3 pas na 60 dagen.
+
+### Herstel R1-F1 en R1-F3
+
+**R1-F1 (regel 2).**
+- **Oorzaak:** `_opening_questions` vroeg eerst `opening_gaps`. Zonder Q3-rij en met een Q2-balans met vier geldige
+  posten koos dat Q2. Het Q3-bericht kreeg geen enkele vraag.
+- **Wijziging:** `_opening_questions` vraagt nu eerst `_document_questions`. Draagt het bericht de opening van zijn
+  kwartaal, dan gaat dat vóór de aanvulling van een ouder kwartaal. Anders blijft het pad van run 490 ongewijzigd.
+
+**R1-F3 (regel 3).**
+- **Oorzaak:** `_ytd_document` nam elke YTD met de juiste datums, ook uit een ander bericht.
+- **Wijziging:** `_document_ttm` neemt alleen YTD's uit het document waarvan de kas van de opening komt. Ontbreekt daar
+  de vergelijkingskolom, dan ontbreekt de TTM met reden.
+
+**Bewijs** (`backend/tests/test_kwartaalopening_document.py`):
+- `test_ttm_uit_het_kwartaalbericht_is_boekjaar_plus_ytd_min_vorig_ytd`: het faalgeval heeft nu ook een vorig YTD uit
+  een ander bericht. Dat geeft de reden, geen TTM van 110.
+  - Zonder het documentfilter faalt de test.
+  - De berichtwaarden in de unittests delen nu één document-ID.
+- De integratietest `test_kwartaalbericht_draagt_opening_ttm_en_aandelen_zonder_bruikbare_eodhd_rij` heeft een
+  tweede geval: geen Q3-rij en een Q2-rij zonder `accountsPayable`. De cijferrun vraagt het Q3-bericht, en het snapshot
+  opent op 30 september uit het bericht.
+  - Met de oude volgorde faalt dit geval.
+
+Uitgevoerd:
+- `sh scripts/check.sh`: exit 0.
+- De integratietests uit `sh scripts/verify-select.sh main`: 122 passed, exit 0.
+- R1-F4 (melding over een ontbrekende Q3-post bij terugval) is in deze stap niet gewijzigd.

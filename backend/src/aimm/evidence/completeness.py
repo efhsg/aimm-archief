@@ -39,7 +39,7 @@ from decimal import Context, Decimal, localcontext
 from itertools import pairwise
 from uuid import UUID
 
-from aimm.evidence.actualiteit import document_periods, open_periods
+from aimm.evidence.actualiteit import document_periods, open_periods, periods_until, year_to_date
 from aimm.evidence.catalog import (
     ANNUAL_REPORT_ONLY,
     CATALOG,
@@ -1344,14 +1344,26 @@ def opening_values(  # noqa: PLR0913 — de invoer blijft expliciet
     Ontbreekt daarna nog een werkkapitaalpost terwijl kas en bruto schuld er zijn, dan neemt de
     opening de eenduidige snapshotwaarde van die post op het boekjaareinde uit `year_values`
     (werkkapitaalpost-uit-jaarbalans): op de peildatum, met het boekjaareinde als datum in elke
-    bron. Zonder volledige sleutel geen waarden en per begrip een uitspraak `ontbrekend` met de
+    bron. Ontbreekt de EODHD-balans bij een kwartaaleinde van een documentstand of levert ze geen
+    geldige post, dan opent het kwartaalbericht als het alle vijf posten op één kwartaaleinde
+    geeft (`_document_balance`; nieuwste-kwartaal-uit-kwartaalbericht), met kortlopende
+    beleggingen en aandelenstand als het die geeft; anders slaat de opening over zoals
+    hierboven. Zonder volledige sleutel geen waarden en per begrip een uitspraak `ontbrekend` met de
     oorzaak op de nieuwste sleutel: de analyse opent dan op het boekjaareinde. Zonder boekjaar
     vóór de peildatum, of met de peildatum op een boekjaareinde, niets.
 
     `balance_keys` zijn de kwartaalsleutels van de balans in de levering, ook van rijen zonder
     genormaliseerde post: een nieuwere rij met alleen `totalAssets` telt dus als laatste balans."""
     calendar, manual, year_values = tuple(calendar), tuple(manual), tuple(year_values)
-    balances = _opening_balances(calendar, values, reference_date, balance_keys, currency)
+    # Alleen een einde waarop het bericht de opening draagt: een losse documentstand verandert
+    # de meldingen niet.
+    ends = {
+        o.period_end
+        for o in manual
+        if o.concept == OPENING_CONCEPTS[0]
+        and _document_balance(manual, o.period_end, reference_date, currency) is not None
+    }
+    balances = _opening_balances(calendar, values, reference_date, balance_keys, currency, ends)
     if balances is None:
         return (), ()
     if isinstance(balances, str):
@@ -1360,28 +1372,17 @@ def opening_values(  # noqa: PLR0913 — de invoer blijft expliciet
         )
     # Van nieuw naar oud: de eerste volledige balans opent; een overgeslagen balans is een melding.
     skipped: list[tuple[date, str]] = []
-    for key, found, invalid in balances:
-        if len(invalid) < len(OPENING_CONCEPTS):
-            for concept in tuple(invalid):
-                document = _opening_document(manual, concept, key, reference_date, currency)
-                if document is not None:
-                    found[concept] = document
-                    del invalid[concept]
-        if invalid and not invalid.keys() & set(OPENING_CONCEPTS[:2]):
-            for concept in tuple(invalid):
-                fallback = _opening_year_value(year_values, concept, reference_date, calendar)
-                if fallback is not None:
-                    found[concept] = fallback
-                    del invalid[concept]
+    for key, eodhd, problems in balances:
+        found, invalid = _filled(
+            (calendar, manual, year_values), key, eodhd, problems, reference_date, currency
+        )
         if invalid:
             skipped.append((key, "; ".join(invalid.values())))
             continue
-        taken = tuple(
-            found[c] for c in (*OPENING_CONCEPTS, "kortlopende_beleggingen") if c in found
-        )
+        taken = tuple(found[c] for c in (*OPENING_CONCEPTS, *DOCUMENT_STOCKS) if c in found)
         if skipped:
             shown = "; ".join(f"kwartaalbalans {k} niet bruikbaar ({r})" for k, r in skipped)
-            notice = f"{shown}; opening op {key}"
+            notice = f"{shown}; opening op {found[OPENING_CONCEPTS[0]].sources[0].on_date}"
             taken = tuple(
                 replace(v, notice="; ".join(filter(None, (v.notice, notice)))) for v in taken
             )
@@ -1389,6 +1390,38 @@ def opening_values(  # noqa: PLR0913 — de invoer blijft expliciet
     newest, shown = skipped[0]
     reason = f"de EODHD-kwartaalbalans van {newest} is niet bruikbaar ({shown})"
     return (), tuple(Ruling(c, reference_date, "ontbrekend", reason) for c in OPENING_CONCEPTS)
+
+
+def _filled(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
+    inputs: tuple[
+        tuple[FiscalPeriod, ...], tuple[ManualObservation, ...], tuple[SnapshotValue, ...]
+    ],
+    key: date,
+    found: dict[str, SnapshotValue],
+    invalid: dict[str, str],
+    reference_date: date,
+    currency: str | None,
+) -> tuple[dict[str, SnapshotValue], dict[str, str]]:
+    """De EODHD-kwartaalbalans op `key` aangevuld zoals `opening_values` beschrijft: zonder
+    geldige post geheel uit het kwartaalbericht, met één tot vier uit een documentwaarde per
+    post en daarna een werkkapitaalpost uit de jaarbalans. Geeft posten en resterende oorzaken."""
+    calendar, manual, year_values = inputs
+    found, invalid = dict(found), dict(invalid)
+    if len(invalid) == len(OPENING_CONCEPTS):
+        document = _document_balance(manual, key, reference_date, currency)
+        return (found, invalid) if document is None else (document, {})
+    for concept in tuple(invalid):
+        value = _opening_document(manual, concept, key, reference_date, currency)
+        if value is not None:
+            found[concept] = value
+            del invalid[concept]
+    if invalid and not invalid.keys() & set(OPENING_CONCEPTS[:2]):
+        for concept in tuple(invalid):
+            fallback = _opening_year_value(year_values, concept, reference_date, calendar)
+            if fallback is not None:
+                found[concept] = fallback
+                del invalid[concept]
+    return found, invalid
 
 
 def opening_gaps(
@@ -1411,17 +1444,19 @@ def opening_gaps(
     return key, tuple(invalid)
 
 
-def _opening_balances(
+def _opening_balances(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     calendar: Iterable[FiscalPeriod],
     values: Iterable[SourceValue],
     reference_date: date,
     balance_keys: Iterable[date],
     currency: str | None,
+    document_ends: Iterable[date] = (),
 ) -> list[tuple[date, dict[str, SnapshotValue], dict[str, str]]] | str | None:
     """De toegestane EODHD-kwartaalbalansen van nieuw naar oud: per sleutel de geldige posten
     als snapshotwaarde en per ontbrekende of ongeldige verplichte post de oorzaak. Een reden als
     er geen balans is; None zonder boekjaar vóór de peildatum of met de peildatum op een
-    boekjaareinde."""
+    boekjaareinde. Een toegestaan einde uit `document_ends` zonder EODHD-sleutel binnen
+    `Q4_MARGE` is een balans zonder geldige post."""
     ends = [p.end for p in calendar if p.kind == "boekjaar" and p.end <= reference_date]
     if not ends or max(ends) == reference_date:
         return None
@@ -1439,6 +1474,11 @@ def _opening_balances(
         and allowed(v.observation.provider_key)
     ]
     keys = {v.observation.provider_key for v in rows} | {k for k in balance_keys if allowed(k)}
+    keys |= {
+        end
+        for end in document_ends
+        if allowed(end) and all(abs(end - key) > Q4_MARGE for key in keys)
+    }
     if not keys:
         return f"geen EODHD-kwartaalbalans later dan 31 dagen na {year_end} tot en met de peildatum"
     return [_balance_at(rows, key, reference_date, currency) for key in sorted(keys, reverse=True)]
@@ -1485,16 +1525,19 @@ def _balance_at(
     return key, found, invalid
 
 
-def _opening_document(
+def _opening_document(  # noqa: PLR0913 — de invoer blijft expliciet
     manual: Iterable[ManualObservation],
     concept: str,
     key: date,
     reference_date: date,
     currency: str | None,
+    *,
+    own_date: bool = False,
 ) -> SnapshotValue | None:
     """De documentwaarde van een ontbrekende openingspost: een actieve stand van `concept`
     hooguit `Q4_MARGE` van de kwartaalsleutel, geldig zoals een EODHD-post; de dichtstbijzijnde,
-    bij gelijke afstand de laatst vastgelegde. None zonder zo'n waarde."""
+    bij gelijke afstand de laatst vastgelegde. De bron draagt de kwartaalsleutel, met
+    `own_date` het einde van de documentstand zelf. None zonder zo'n waarde."""
     candidates = sorted(
         (
             o
@@ -1518,10 +1561,64 @@ def _opening_document(
             row.unit,
             row.currency,
             "bevestigd",
-            (SnapshotSource("document", str(observation.id), row.source_path, row.value, key),),
+            (
+                SnapshotSource(
+                    "document",
+                    str(observation.id),
+                    row.source_path,
+                    row.value,
+                    observation.period_end if own_date else key,
+                ),
+            ),
             document_confirmed=True,
         )
     return None
+
+
+# De standen die het kwartaalbericht naast de vijf openingsposten geeft als het de opening
+# draagt (nieuwste-kwartaal-uit-kwartaalbericht); `kortlopende_beleggingen` ook uit EODHD.
+DOCUMENT_STOCKS = ("kortlopende_beleggingen", "aandelen_uitstaand")
+
+
+def _document_balance(
+    manual: Iterable[ManualObservation], key: date, reference_date: date, currency: str | None
+) -> dict[str, SnapshotValue] | None:
+    """De opening uit het kwartaalbericht bij een EODHD-balans zonder geldige post of zonder
+    EODHD-rij: alle vijf `OPENING_CONCEPTS` als documentstand hooguit `Q4_MARGE` van `key`, op
+    één kwartaaleinde (het einde van het bericht), met `DOCUMENT_STOCKS` op dat einde als het
+    bericht ze geeft. None als een openingspost ontbreekt of de einden verschillen."""
+    manual = tuple(manual)
+    found = {
+        c: _opening_document(manual, c, key, reference_date, currency, own_date=True)
+        for c in OPENING_CONCEPTS
+    }
+    ends = {v.sources[0].on_date for v in found.values() if v is not None}
+    if any(v is None for v in found.values()) or len(ends) != 1:
+        return None
+    (end,) = ends
+    for concept in DOCUMENT_STOCKS:
+        value = _opening_document(manual, concept, key, reference_date, currency, own_date=True)
+        if value is not None and value.sources[0].on_date == end:
+            found[concept] = value
+    return {c: v for c, v in found.items() if v is not None}
+
+
+def document_opening(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
+    calendar: Iterable[FiscalPeriod],
+    values: Iterable[SourceValue],
+    reference_date: date,
+    balance_keys: Iterable[date],
+    currency: str | None,
+    end: date,
+) -> bool:
+    """Of het kwartaalbericht over het kwartaal tot `end` de opening moet dragen
+    (nieuwste-kwartaal-uit-kwartaalbericht): `end` ligt in het openingsvenster en de
+    EODHD-kwartaalbalans daarbij ontbreekt of levert geen geldige openingspost."""
+    balances = _opening_balances(calendar, values, reference_date, balance_keys, currency, (end,))
+    if balances is None or isinstance(balances, str):
+        return False
+    near = [invalid for key, _, invalid in balances if abs(key - end) <= Q4_MARGE]
+    return bool(near) and all(len(invalid) == len(OPENING_CONCEPTS) for invalid in near)
 
 
 def _opening_year_value(
@@ -1656,11 +1753,13 @@ def ttm_values(  # noqa: PLR0913 — de invoer blijft expliciet
     currency: str | None,
     *,
     year_values: Iterable[SnapshotValue] = (),
+    manual: Iterable[ManualObservation] = (),
 ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
     """Vier EODHD-kwartalen per stroom op de peildatum; de jaarsomtoets bewijst de kwartalen.
     Bij de omzet ook dezelfde vier kwartalen een jaar eerder, als die de toetsen doorstaan.
     De grondslagtoets (ttm-op-grondslag-boekjaar) zet elke TTM op de grondslag van de
-    boekjaarwaarde die in `year_values` telt (`_ttm_basis`)."""
+    boekjaarwaarde die in `year_values` telt (`_ttm_basis`). Opent het kwartaalbericht
+    (`_document_balance`), dan volgt de TTM uit dat bericht (`_document_ttm`)."""
     calendar = tuple(calendar)
     year_values = tuple(year_values)
     # De nieuwste EODHD-bron: een werkkapitaalpost uit de jaarbalans draagt het boekjaareinde.
@@ -1668,7 +1767,7 @@ def ttm_values(  # noqa: PLR0913 — de invoer blijft expliciet
         (s.on_date, s) for v in opening for s in v.sources if s.source == "eodhd" and s.on_date
     ]
     if not dated:
-        return (), ()
+        return _document_ttm(calendar, manual, reference_date, opening, currency, year_values)
     key, balance = max(dated, key=lambda pair: pair[0])
     year = max(
         (p for p in calendar if p.kind == "boekjaar" and p.end < key),
@@ -1709,6 +1808,112 @@ def ttm_values(  # noqa: PLR0913 — de invoer blijft expliciet
                 prior = _prior_ttm(calendar, rows, quarters, balance.origin, currency)
                 found.extend(_rebased(v, basis) for v in prior)
     return tuple(found), tuple(missing)
+
+
+def _document_ttm(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
+    calendar: tuple[FiscalPeriod, ...],
+    manual: Iterable[ManualObservation],
+    reference_date: date,
+    opening: tuple[SnapshotValue, ...],
+    currency: str | None,
+    year_values: tuple[SnapshotValue, ...],
+) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
+    """De TTM bij een opening uit het kwartaalbericht (LTM; Damodaran, CFA): per stroom de
+    getelde snapshotwaarde van het laatste afgesloten boekjaar (besluit D2) plus de YTD tot het
+    kwartaaleinde min dezelfde YTD een jaar eerder, beide uit het bericht dat de kas van de
+    opening geeft (`year_to_date`); een YTD uit een ander bericht telt niet.
+    Bron `document`, met een bron per YTD-waarde en de bronnen van de jaarwaarde, alle op het
+    kwartaaleinde. Ontbreekt een van de drie, dan ontbreekt die TTM met reden. Geen grondslag-
+    toets: die geldt alleen voor de EODHD-TTM. Leeg zonder documentopening."""
+    cash = {
+        (s.on_date, s.origin)
+        for v in opening
+        if v.concept == OPENING_CONCEPTS[0]
+        for s in v.sources
+        if s.source == "document"
+    }
+    if len(cash) != 1:
+        return (), ()
+    ((key, origin),) = cash
+    manual = tuple(manual)
+    report = next((o.document_id for o in manual if str(o.id) == origin), None)
+    manual = tuple(o for o in manual if o.document_id == report)
+    spans = None if key is None else year_to_date(periods_until(calendar, key), key)
+    year = (
+        None
+        if spans is None
+        else next((p for p in calendar if p.kind == "boekjaar" and p.start == spans[1].start), None)
+    )
+    if spans is None or year is None:
+        reason = f"TTM ontbreekt: geen afgesloten boekjaar en kwartaal tot {key} in de kalender."
+        return (), tuple(Ruling(c, reference_date, "ontbrekend", reason) for c in TTM_CONCEPTS)
+    found: list[SnapshotValue] = []
+    missing: list[Ruling] = []
+    for concept in TTM_CONCEPTS:
+        annual = [
+            v
+            for v in year_values
+            if v.concept == concept and v.period == year.period and v.unit == "bedrag"
+        ]
+        current, prior = (
+            _ytd_document(manual, concept, span, reference_date, currency) for span in spans
+        )
+        if len(annual) != 1 or annual[0].currency != currency:
+            reason = f"de jaarwaarde {year.label} in {currency} ontbreekt"
+        elif current is None or prior is None:
+            reason = f"YTD {spans[current is not None].label} ontbreekt in het kwartaalbericht"
+        else:
+            with localcontext(Context(prec=34)):
+                total = annual[0].value + current.value - prior.value
+            sources = (*current.sources, *prior.sources, *annual[0].sources)
+            found.append(
+                SnapshotValue(
+                    concept,
+                    None,
+                    reference_date,
+                    total,
+                    "bedrag",
+                    currency,
+                    "bevestigd",
+                    tuple(replace(s, on_date=key) for s in sources),
+                    document_confirmed=True,
+                )
+            )
+            continue
+        missing.append(Ruling(concept, reference_date, "ontbrekend", f"TTM ontbreekt: {reason}."))
+    return tuple(found), tuple(missing)
+
+
+def _ytd_document(
+    manual: tuple[ManualObservation, ...],
+    concept: str,
+    span: ReportPeriod,
+    reference_date: date,
+    currency: str | None,
+) -> SnapshotValue | None:
+    """De laatst vastgelegde geldige documentwaarde van `concept` over precies `span`."""
+    for observation in sorted(manual, key=lambda o: o.recorded_at, reverse=True):
+        if (
+            observation.concept != concept
+            or observation.withdrawn_at is not None
+            or (observation.period_start, observation.period_end) != (span.start, span.end)
+        ):
+            continue
+        row = document_value(observation).observation
+        if _opening_value_problem(row, reference_date, currency, "document") is not None:
+            continue
+        return SnapshotValue(
+            concept,
+            None,
+            reference_date,
+            row.value,
+            row.unit,
+            row.currency,
+            "bevestigd",
+            (SnapshotSource("document", str(observation.id), row.source_path, row.value),),
+            document_confirmed=True,
+        )
+    return None
 
 
 def _ttm_basis(
