@@ -73,6 +73,7 @@ _SEC_ZEROS = {
     "voorraden": 0,
     "kortlopende_beleggingen": 0,
     "leasebetalingen": 0,
+    "bruto_schuld_totaal": 0,  # geen lening- of leasetag: nul met melding
 }
 _CLOSED_BALANCE = {
     "LiabilitiesAndStockholdersEquity": [fact(100)],
@@ -92,7 +93,7 @@ _CLOSED_BALANCE = {
           "leasebetalingen": 5, "leaseaflossingen": 5}),
         ({"InventoryFinishedGoods": [fact(15)], "OtherSecuritiesCurrent": [fact(7)],
           "NoncontrollingInterestInEquity": [fact(17)], "FinanceLeaseLiability": [fact(5)]},
-         {}),
+         {"bruto_schuld_totaal": 5}),
         (_CLOSED_BALANCE | {VIE_MINORITY: [fact(34)]}, _SEC_ZEROS | {"minderheidsbelangen": 34}),
         (_CLOSED_BALANCE | {VIE_MINORITY: [fact(34)],
           "Liabilities": [fact(40, end="2025-12-30"),

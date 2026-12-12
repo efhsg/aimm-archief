@@ -1346,10 +1346,9 @@ def opening_values(  # noqa: PLR0913 — de invoer blijft expliciet
     Ontbreekt daarna nog een werkkapitaalpost terwijl kas en bruto schuld er zijn, dan neemt de
     opening de eenduidige snapshotwaarde van die post op het boekjaareinde uit `year_values`
     (werkkapitaalpost-uit-jaarbalans): op de peildatum, met het boekjaareinde als datum in elke
-    bron. Ontbreekt de EODHD-balans bij een kwartaaleinde van een documentstand of levert ze geen
-    geldige post, dan opent het kwartaalbericht als het alle vijf posten op één kwartaaleinde
-    geeft (`_document_balance`; nieuwste-kwartaal-uit-kwartaalbericht), met kortlopende
-    beleggingen en aandelenstand als het die geeft; anders slaat de opening over zoals
+    bron. Elk document- en 10-Q-einde met een openingspost is een kandidaat-kwartaal, ook
+    zonder EODHD-rij binnen `Q4_MARGE` (kwartaalschuld-uit-sec-10q), met dezelfde aanvulling;
+    het opent als daarna alle vijf posten er zijn, anders slaat de opening over zoals
     hierboven. Zonder volledige sleutel geen waarden en per begrip een uitspraak `ontbrekend` met de
     oorzaak op de nieuwste sleutel: de analyse opent dan op het boekjaareinde. Zonder boekjaar
     vóór de peildatum, of met de peildatum op een boekjaareinde, niets.
@@ -1359,24 +1358,22 @@ def opening_values(  # noqa: PLR0913 — de invoer blijft expliciet
 
     Bronvolgorde per post (kwartaal-uit-sec-10q, besluit D2): de 10-Q-stand uit `quarterly`
     hooguit `Q4_MARGE` van de sleutel gaat vóór de documentwaarde en die vóór EODHD; een
-    afwijking van meer dan 0,5% is een melding (`_by_source_order`). Elk 10-Q-balanseinde is
-    een kwartaal van de opening. De posten delen de openingsdatum: het 10-Q-einde als de kas
-    uit het 10-Q komt, anders de EODHD-sleutel als EODHD een geldige post geeft, anders het
-    einde van het bericht."""
+    afwijking van meer dan 0,5% van elke lagere bron is een melding (`_by_source_order`). De
+    posten delen de openingsdatum: het 10-Q-einde als de kas uit het 10-Q komt, anders de
+    EODHD-sleutel als EODHD een geldige post geeft, anders het einde van het bericht."""
     calendar, manual, year_values = tuple(calendar), tuple(manual), tuple(year_values)
     quarterly = tuple(quarterly)
-    # Alleen een einde waarop het bericht de opening draagt: een losse documentstand verandert
-    # de meldingen niet.
+    # Elk document- en 10-Q-einde met een openingspost is een kandidaat-kwartaal, ook zonder
+    # EODHD-rij (kwartaalschuld-uit-sec-10q).
     ends = {
         o.period_end
         for o in manual
-        if o.concept == OPENING_CONCEPTS[0]
-        and _document_balance(manual, o.period_end, reference_date, currency) is not None
+        if o.concept in OPENING_CONCEPTS and o.withdrawn_at is None and o.period_start is None
     }
     ends |= {
         v.observation.provider_key
         for v in quarterly
-        if v.observation.concept == OPENING_CONCEPTS[0] and v.observation.period_start is None
+        if v.observation.concept in OPENING_CONCEPTS and v.observation.period_start is None
     }
     balances = _opening_balances(calendar, values, reference_date, balance_keys, currency, ends)
     if balances is None:
@@ -1433,11 +1430,17 @@ def _filled(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     eodhd_valid = any(c in found for c in OPENING_CONCEPTS)
     found, invalid = dict(found), dict(invalid)
     for concept in (*OPENING_CONCEPTS, *DOCUMENT_STOCKS):
-        value = _opening_sec(quarterly, concept, key, reference_date, currency)
-        if value is None:
-            value = _opening_document(manual, concept, key, reference_date, currency, own_date=True)
-        if value is not None:
-            found[concept] = _by_source_order(value, found.get(concept))
+        ranked = [
+            v
+            for v in (
+                _opening_sec(quarterly, concept, key, reference_date, currency),
+                _opening_document(manual, concept, key, reference_date, currency, own_date=True),
+                found.get(concept),
+            )
+            if v is not None
+        ]
+        if ranked:
+            found[concept] = _by_source_order(*ranked)
             invalid.pop(concept, None)
     cash = found.get(OPENING_CONCEPTS[0])
     if cash is not None:
@@ -1456,13 +1459,19 @@ def _filled(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     return found, invalid
 
 
-def _by_source_order(value: SnapshotValue, eodhd: SnapshotValue | None) -> SnapshotValue:
-    """De waarde vóór EODHD in de bronvolgorde, met een melding als de EODHD-post meer dan
-    0,5% afwijkt; die wordt niet overschreven maar genoemd."""
-    if eodhd is None or _within_tolerance(eodhd.value, value.value):
+def _by_source_order(value: SnapshotValue, *lower: SnapshotValue) -> SnapshotValue:
+    """De hoogste bron telt (`value`); elke lagere bron die meer dan 0,5% afwijkt staat met
+    waarde en vindplaats in de melding en wordt niet overschreven maar genoemd."""
+    notices = [
+        f"{SOURCE_NAMES[other.sources[0].source]} {other.value} "
+        f"({other.sources[0].source_path}) wijkt meer dan 0,5% af van "
+        f"{value.sources[0].source_path}"
+        for other in lower
+        if not _within_tolerance(other.value, value.value)
+    ]
+    if not notices:
         return value
-    notice = f"EODHD {eodhd.value} wijkt meer dan 0,5% af van {value.sources[0].source_path}"
-    return replace(value, notice="; ".join(filter(None, (value.notice, notice))))
+    return replace(value, notice="; ".join(filter(None, (value.notice, *notices))))
 
 
 def _opening_sec(
@@ -1662,29 +1671,6 @@ def _opening_document(  # noqa: PLR0913 — de invoer blijft expliciet
 DOCUMENT_STOCKS = ("kortlopende_beleggingen", "aandelen_uitstaand")
 
 
-def _document_balance(
-    manual: Iterable[ManualObservation], key: date, reference_date: date, currency: str | None
-) -> dict[str, SnapshotValue] | None:
-    """De opening uit het kwartaalbericht bij een EODHD-balans zonder geldige post of zonder
-    EODHD-rij: alle vijf `OPENING_CONCEPTS` als documentstand hooguit `Q4_MARGE` van `key`, op
-    één kwartaaleinde (het einde van het bericht), met `DOCUMENT_STOCKS` op dat einde als het
-    bericht ze geeft. None als een openingspost ontbreekt of de einden verschillen."""
-    manual = tuple(manual)
-    found = {
-        c: _opening_document(manual, c, key, reference_date, currency, own_date=True)
-        for c in OPENING_CONCEPTS
-    }
-    ends = {v.sources[0].on_date for v in found.values() if v is not None}
-    if any(v is None for v in found.values()) or len(ends) != 1:
-        return None
-    (end,) = ends
-    for concept in DOCUMENT_STOCKS:
-        value = _opening_document(manual, concept, key, reference_date, currency, own_date=True)
-        if value is not None and value.sources[0].on_date == end:
-            found[concept] = value
-    return {c: v for c, v in found.items() if v is not None}
-
-
 def document_opening(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     calendar: Iterable[FiscalPeriod],
     values: Iterable[SourceValue],
@@ -1862,13 +1848,13 @@ def ttm_values(  # noqa: PLR0913 — de invoer blijft expliciet
     missing: list[Ruling] = []
     for concept in TTM_CONCEPTS:
         options = [route[concept] for route in routes if concept in route]
-        route = next((o for o in options if isinstance(o, SnapshotValue)), None)
+        ranked = [o for o in options if isinstance(o, SnapshotValue)]
         quarters = eodhd[concept]
-        if route is not None:
+        if ranked:
             if not isinstance(quarters, str):
-                route = _by_source_order(route, quarters[0])
+                ranked.append(quarters[0])
                 found.extend(quarters[1:])
-            found.append(route)
+            found.append(_by_source_order(*ranked))
         elif not isinstance(quarters, str):
             found.extend(quarters)
         else:

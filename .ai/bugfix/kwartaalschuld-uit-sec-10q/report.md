@@ -85,3 +85,39 @@ bestaande script `scripts/verify-kwartaal-uit-sec-10q-live.sh`. Geen nieuwe bron
   ervan afhangt.
 - **De aandelenstand van het voorblad (`dei`)** en **exchangeable shares van Lulu Canadian Holding**: zoals in
   kwartaal-uit-sec-10q.
+
+## Reparatie
+
+**Oorzaak.** Drie plekken: (1) `_sec_debt_total` ging naar `_sec_loans` zodra het bericht een lening- óf
+kortlopende-schuldtag had; met alleen `ShortTermBorrowings` 0 (Lululemon) zocht `_sec_loans` vergeefs naar
+`LongTermDebt*` en gaf het bericht geen bruto schuld. (2) `opening_values` nam een documenteinde alleen als
+kandidaat als `_document_balance` alle vijf posten vond, en een 10-Q-einde alleen via de kas. (3) `_by_source_order`
+vergeleek één waarde met alleen EODHD; `_filled` las de documentwaarde niet als er een 10-Q-stand was,
+`ttm_values` vergeleek de YTD-route niet met de documentroute en `_document_shares` liet de EODHD-aandelenstand
+zonder melding vallen.
+
+**Wijziging.**
+- `normalization.py`: `_sec_debt_total` roept `_sec_loans` alleen aan bij een tag uit `_SEC_LOAN_TAGS` of de nieuwe
+  `_SEC_LONG_DEBT` (`LongTermNotesPayable`, `ConvertibleNotesPayable`, `SeniorNotes`, `LongTermLineOfCredit`,
+  `OtherLongTermDebtNoncurrent`). Anders telt `_sec_short_debt` (afgesplitst uit `_sec_loans`, zelfde regel voor
+  twee ongelijke bedragen), met de post "geen tag voor langlopende leningen in de 10-K/het 10-Q 0". Dit geldt voor
+  10-K en 10-Q; een 10-K zonder enige lening- of leasetag geeft nu bruto schuld 0 met die melding in het bronpad.
+- `completeness.py`: elk actief document-einde en elk 10-Q-einde met een `OPENING_CONCEPTS`-stand is kandidaat in
+  `_opening_balances`; `_document_balance` is weg. `_filled` legt per post 10-Q, document en EODHD naast elkaar.
+  `_by_source_order(value, *lower)` laat de hoogste bron tellen en noemt elke lagere bron boven 0,5% met bron,
+  waarde en vindplaats. `ttm_values` geeft alle YTD-routes en de EODHD-route mee.
+- `api.py`: `_document_shares` haalt de opening-aandelenstand door `_by_source_order` met de vervangen
+  EODHD-stand.
+- `scripts/verify-kwartaal-uit-sec-10q-live.sh` controleert ook bruto schuld 2.177.518.000 uit `sec` op 2026-11-01
+  uit 10-Q `0001397187-26-000150` (±0,5%).
+
+**Bewijs.** Nieuwe tests in `backend/tests/test_kwartaal_uit_sec_10q.py`: regel 1
+(`ShortTermBorrowings` 0 + leases; `LongTermDebt` met positieve `DebtCurrent`), regel 2 (R1-F6: vier documentposten,
+leveranciers uit de jaarbalans, geen EODHD-rij opent op 27 september; zonder kas terugval met melding) en regel 3
+(documentkas, document-TTM en EODHD-aandelen naast de 10-Q-waarde, elk met en zonder afwijking boven 0,5%). Zonder
+de broncodewijziging falen de zeven faalgevallen; met de wijziging slagen alle 14. Verwachte nieuwe meldingen:
+"geen tag voor langlopende leningen" in twee bestaande asserts van dezelfde file, en bruto schuld 0 of 5 in
+`test_sec_feiten.py::test_ongemapt_bewijs_van_aanwezigheid_blokkeert_een_nul`. Waargenomen: alle unittests zonder
+integratie slagen (754), `sh scripts/check.sh` exit 0, en de integratietests van `test_kwartaalopening_document.py`,
+`test_opening_peildatum.py`, `test_sec_feiten_integration.py`, `test_evidence_integration.py` en
+`test_esef_leidend_integration.py` slagen (20). De live-proef is niet gedraaid.

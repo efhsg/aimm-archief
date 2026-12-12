@@ -713,6 +713,14 @@ _SEC_DEBT_PARTS = (
 )
 _SEC_SHORT_DEBT = ("CommercialPaper", "ShortTermBorrowings")
 _SEC_LOAN_TAGS = ("LongTermDebt", "LongTermDebtCurrent", "LongTermDebtNoncurrent", "DebtCurrent")
+# Langlopende leningen buiten `_SEC_LOAN_TAGS`: met een van deze tags beslist `_sec_loans`.
+_SEC_LONG_DEBT = (
+    "LongTermNotesPayable",
+    "ConvertibleNotesPayable",
+    "SeniorNotes",
+    "LongTermLineOfCredit",
+    "OtherLongTermDebtNoncurrent",
+)
 _SEC_CASH_NOTE = " · inclusief eventueel geblokkeerde kas"
 
 # 10-Q (kwartaal-uit-sec-10q): de openingsposten, kortlopende beleggingen en de aandelenstand op
@@ -1122,8 +1130,9 @@ def _sec_debt_total(
     filing: tuple[str, list[SecFact], list[SecFact]], currency: str | None, form: str = "10-K"
 ) -> tuple[Decimal, str] | str:
     """Leningen plus leases op één balansdatum en in `currency`, met vindplaats; anders de
-    reden. Elke post telt één keer: het subtotaal, anders beide onderdelen. Een 10-Q zonder
-    leningtag telt de leningen als nul met melding, zoals een leasepost zonder tag."""
+    reden. Elke post telt één keer: het subtotaal, anders beide onderdelen. Zonder tag voor
+    langlopende leningen tellen alleen de getagde kortlopende schulden, met melding, zoals een
+    leasepost zonder tag."""
     accession, facts, balance = filing
     rows = [f for f in balance if f.unit == currency and f.value is not None]
     if not rows:
@@ -1131,10 +1140,13 @@ def _sec_debt_total(
     day = max(f.end for f in rows)
     amounts = {f.tag: f.value for f in rows if f.end == day and f.value is not None}
     tags = {f.tag for f in facts}
-    loans = _sec_loans(amounts, day)
     named = "de 10-K" if form == "10-K" else f"het {form}"
-    if form == "10-Q" and not tags & {*_SEC_LOAN_TAGS, *_SEC_SHORT_DEBT}:
-        loans = [(f"geen tag voor leningen in {named}", Decimal(0))]
+    if tags & {*_SEC_LOAN_TAGS, *_SEC_LONG_DEBT}:
+        loans = _sec_loans(amounts, day)
+    else:
+        loans = _sec_short_debt(amounts)
+        if not isinstance(loans, str):
+            loans.insert(0, (f"geen tag voor langlopende leningen in {named}", Decimal(0)))
     if isinstance(loans, str):
         return loans
     parts = loans
@@ -1171,11 +1183,11 @@ def _sec_loans(amounts: Mapping[str, Decimal], day: date) -> list[tuple[str, Dec
         ]
     else:
         return f"leningen niet aantoonbaar inclusief kortlopend deel op {day}"
-    short = [(tag, amounts[tag]) for tag in _SEC_SHORT_DEBT if tag in amounts]
-    if len(short) == len(_SEC_SHORT_DEBT) and short[0][1] != short[1][1]:
-        return f"{' en '.join(_SEC_SHORT_DEBT)} zijn niet aantoonbaar afzonderlijk"
-    loans.extend((f"us-gaap:{tag}", amount) for tag, amount in short[:1])
-    counted = (current or Decimal(0)) + sum((amount for _, amount in short[:1]), Decimal(0))
+    short = _sec_short_debt(amounts)
+    if isinstance(short, str):
+        return short
+    loans.extend(short)
+    counted = (current or Decimal(0)) + sum((amount for _, amount in short), Decimal(0))
     debt_current = amounts.get("DebtCurrent")
     if debt_current is not None and debt_current != counted:
         return (
@@ -1183,6 +1195,15 @@ def _sec_loans(amounts: Mapping[str, Decimal], day: date) -> list[tuple[str, Dec
             f"deel {counted} op {day}"
         )
     return loans
+
+
+def _sec_short_debt(amounts: Mapping[str, Decimal]) -> list[tuple[str, Decimal]] | str:
+    """De getagde kortlopende schuld uit `_SEC_SHORT_DEBT`, één keer; leeg zonder tag. Twee
+    verschillende bedragen zijn niet aantoonbaar afzonderlijk: dan de reden."""
+    short = [(tag, amounts[tag]) for tag in _SEC_SHORT_DEBT if tag in amounts]
+    if len(short) == len(_SEC_SHORT_DEBT) and short[0][1] != short[1][1]:
+        return f"{' en '.join(_SEC_SHORT_DEBT)} zijn niet aantoonbaar afzonderlijk"
+    return [(f"us-gaap:{tag}", amount) for tag, amount in short[:1]]
 
 
 def _sec_balance_closes(fact: SecFact, stocks: Mapping[str, list[SecFact]]) -> bool:
