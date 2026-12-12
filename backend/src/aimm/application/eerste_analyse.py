@@ -1,6 +1,7 @@
 """De eerste analyse: snapshot lezen, buiten de transactie schrijven en via analyse_run toetsen."""
 
 import json
+import logging
 from contextlib import nullcontext
 from copy import deepcopy
 from dataclasses import dataclass, replace
@@ -52,6 +53,8 @@ from aimm.application.prompts import prompt as promptdocument
 from aimm.application.use_cases import Dossier, OpenDossier
 from aimm.evidence.api import concepts
 from aimm.evidence.contracts import Snapshot
+
+_logger = logging.getLogger(__name__)
 
 
 class _VervangenError(Exception):
@@ -463,8 +466,19 @@ def _invoer(
             tussenrun = dossier.analytics.toon(opdracht.run_id)
             herkomst = tussenrun.eerste_analyse_id or tussenrun.id
         snapshotwaarden = use_cases.snapshot_invoer(dossier, snapshot)
-        passages = dossier.evidence.aanbevelingspassages(security.id, snapshot.reference_date)
-        documenten = {str(d.id): d.filename for d in dossier.evidence.documents(security.id)}
+        passages = dossier.evidence.snapshot_passages(security.id, snapshot)
+        # Het aantal meegegeven passages is bewijs voor de acceptatieproef (documentketen 4b).
+        _logger.info(
+            "Eerste analyse %s: %d snapshotpassages meegegeven", opdracht.id, len(passages)
+        )
+        # Alleen de documenten van de snapshotpassages: een later toegevoegd document verandert
+        # de modelinvoer niet (documentketen 4b).
+        gebruikt = {p.passage.document_id for p in passages}
+        documenten = {
+            str(d.id): d.filename
+            for d in dossier.evidence.documents(security.id)
+            if d.id in gebruikt
+        }
         ouder = None if vertrekpunt_id is None else dossier.analytics.toon(vertrekpunt_id)
     prompt = vraag(
         snapshot,

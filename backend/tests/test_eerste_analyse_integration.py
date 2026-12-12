@@ -46,6 +46,7 @@ from aimm.evidence.contracts import (
     ImportTarget,
     ObservationInput,
     Snapshot,
+    SnapshotSource,
     SourceListings,
 )
 from aimm.securities.contracts import CreateSecurity, ProviderIdentifierInput
@@ -95,8 +96,10 @@ def test_gekozen_horizon_via_api_en_opslag(app_runtime: Runtime, test_database_u
 
 
 def voorbereid(
-    runtime: Runtime, url: str, aandeel: CreateSecurity = AHOLD
+    runtime: Runtime, url: str, aandeel: CreateSecurity = AHOLD, *, citaat: str | None = None
 ) -> tuple[UUID, Snapshot]:
+    """Met `citaat` draagt de eerste niet-marktwaarde ook een documentbron met dat citaat in
+    passage 1 van een geüpload document (documentketen 4b: de analyse leest het snapshot)."""
     effect = _security(runtime, aandeel)
     lei = ("724500" + aandeel.isin).ljust(20, "0")
     with runtime.securities() as securities:
@@ -136,6 +139,29 @@ def voorbereid(
         ),
     )
     snapshot = replace(snapshot, completeness=replace(snapshot.completeness, company_id=company))
+    if citaat is not None:
+        document = UUID(_upload(_client(runtime), effect, f"Ahold 2026: {citaat}.".encode()))
+        # Een documentbron rust op een bestaande waarneming (trigger `document_source`).
+        with runtime.dossier() as dossier:
+            waarneming = dossier.evidence.record_observation(
+                company,
+                effect,
+                ObservationInput("netto_omzet", "2025", "1000", "EUR", document, 1, "proef"),
+                datetime.now().astimezone(),
+                listings,
+            )
+        waarde = next(v for v in snapshot.values if not is_market_concept(v.concept))
+        documentbron = SnapshotSource(
+            "document", str(waarneming.id), "bron.txt passage 1", waarde.value, None, document, 1,
+            quote=citaat,
+        )  # fmt: skip
+        snapshot = replace(
+            snapshot,
+            values=tuple(
+                replace(v, sources=(*v.sources, documentbron)) if v is waarde else v
+                for v in snapshot.values
+            ),
+        )
     engine = create_engine(url)
     try:
         with Session(engine) as session, session.begin():
@@ -211,12 +237,14 @@ def test_eerste_analyse_tot_aanbeveling_en_pdf(
 ) -> None:
     env, fout = ahold_replay()
     with patch(__name__ + ".bron", return_value=env.snapshot):
-        effect, snapshot = voorbereid(app_runtime, test_database_url)
+        effect, snapshot = voorbereid(
+            app_runtime, test_database_url, citaat="groei met risico op margedruk"
+        )
     with app_runtime.dossier() as dossier:
         dossier.analytics.bewaar_profiel(env.store.profiel.return_value)
     client = _client(app_runtime)
     _calendar(app_runtime, effect)
-    document = UUID(_upload(client, effect, b"Ahold 2026: groei met risico op margedruk."))
+    document = next(s.document_id for v in snapshot.values for s in v.sources if s.document_id)
     dekking(app_runtime, test_database_url, effect, document, snapshot.reference_date)
     verbeterd = deepcopy(fout)
     for scenario in cast(list[Document], verbeterd["scenarios"]):
@@ -290,7 +318,8 @@ def test_nieuwste_opgeslagen_run_na_1000_2000_1000_of_fout(
     app_runtime.adviesschrijver = schrijver
     gestart: list[Aanbevelingsopdracht] = []
 
-    def na_commit(runtime: Runtime, effect_id: UUID, opdracht: Aanbevelingsopdracht) -> None:
+    def na_commit(runtime: Runtime, opdracht: Aanbevelingsopdracht) -> None:
+        effect_id = effect
         with runtime.dossier() as dossier:
             assert dossier.eerste_analyses is not None and dossier.opdrachten is not None
             eerste = dossier.eerste_analyses.laatste(effect_id)

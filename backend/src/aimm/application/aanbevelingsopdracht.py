@@ -1,26 +1,20 @@
-"""Korte transacties rond zoeken, extractie en één headless adviesbeurt."""
+"""Korte transacties rond één headless adviesbeurt op de snapshotpassages van de run."""
 
-from collections.abc import Callable
+import logging
 from dataclasses import replace
 from datetime import UTC, date, datetime
-from time import monotonic, sleep
 from uuid import UUID, uuid4
 
 from pydantic import ValidationError
 
-from aimm.analytics.run_contracts import Run
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht, AdviesSchrijver
 from aimm.application.aanbeveling_invoer import lees_aanbeveling
 from aimm.application.aanbeveling_prompt import SCHEMA, vraag
 from aimm.application.analysis_decisions import aanbeveling_vastleggen
 from aimm.application.analysis_read import dossier_run
-from aimm.application.use_cases import Dossier, OpenDossier, ZoekrunLooptError
-from aimm.evidence.contracts import DocumentPassage
+from aimm.application.use_cases import Dossier, OpenDossier
 
-_EXTRACTIE_WACHTTIJD = 180.0
-_POLL_INTERVAL = 1.0
-# Een lopende zoekrun eindigt binnen de time-out van de zoekbeurt (900 s) plus het ophalen.
-_ZOEKRUN_WACHTTIJD = 1200.0
+_logger = logging.getLogger(__name__)
 
 
 def start(
@@ -48,8 +42,10 @@ def uitvoer(
     open_dossier: OpenDossier,
     opdracht: Aanbevelingsopdracht,
     schrijver: AdviesSchrijver,
-    actualiseren: Callable[[bool], None],
 ) -> None:
+    """De adviesbeurt leest alleen het snapshot van de run: de passages waar zijn citaten nu
+    staan. Zij zoekt en wacht niet; een niet-actueel dossier is een melding bij de aanbeveling
+    (`aanbeveling_vastleggen`)."""
     versie, model = None, None
     try:
         with open_dossier() as dossier:
@@ -58,20 +54,12 @@ def uitvoer(
             if dossier.opdrachten.laatste(opdracht.run_id) != opdracht:
                 return
             run = dossier_run(dossier, opdracht.run_id)
-            peildatum = date.fromisoformat(str(run.opgeloste_invoer["snapshot_peildatum"]))
-            actueel = dossier.evidence.document_actualiteit(run.effect_id, peildatum)
             onderneming = dossier.securities.get_security(run.effect_id).company_id
-            beperking = dossier.evidence.snapshot(onderneming, run.snapshot_id).model_scope_reason
-        if actueel.status != "actueel":
-            actualiseren(False)
-            with open_dossier() as dossier:
-                actueel = dossier.evidence.document_actualiteit(run.effect_id, peildatum)
-            if actueel.status == "verouderd":
-                _extra_zoekbeurt(open_dossier, run, peildatum, actualiseren)
-        passages = _wacht_op_passages(open_dossier, opdracht, run, peildatum)
-        if passages is None:
-            return
-        beurt = schrijver.read_json(SCHEMA, vraag(run, passages, beperking))
+            snapshot = dossier.evidence.snapshot(onderneming, run.snapshot_id)
+            passages = dossier.evidence.snapshot_passages(run.effect_id, snapshot)
+        # Het aantal meegegeven passages is bewijs voor de acceptatieproef (documentketen 4b).
+        _logger.info("Aanbeveling run %s: %d snapshotpassages meegegeven", run.id, len(passages))
+        beurt = schrijver.read_json(SCHEMA, vraag(run, passages, snapshot.model_scope_reason))
         versie, model = beurt.cli_version, beurt.model
         if beurt.reason:
             raise ValueError(beurt.reason)
@@ -92,7 +80,7 @@ def uitvoer(
             run.id,
             advies,
             opdracht_id=opdracht.id,
-            passages={(p.document_id, p.position): (p, r) for p, r in passages},
+            passages={(p.passage.document_id, p.passage.position): p for p in passages},
         )
     except Exception as error:
         # Provideradapters geven alleen vaste foutredenen; geen stderr of ruwe uitvoer.
@@ -105,71 +93,3 @@ def uitvoer(
                 dossier.opdrachten.bewaar(
                     replace(laatste, status="mislukt", reden=reden, cli_versie=versie, model=model)
                 )
-
-
-def _extra_zoekbeurt(
-    open_dossier: OpenDossier,
-    run: Run,
-    peildatum: date,
-    actualiseren: Callable[[bool], None],
-) -> None:
-    """Precies één extra zoekbeurt, alleen voor de perioden die dan nog ontbreken. Loopt een
-    andere, nieuwere zoekrun, dan verwerkt die eerst haar kandidaten; daarna volgt de beurt
-    alleen als het dossier nog verouderd is."""
-    deadline = monotonic() + _ZOEKRUN_WACHTTIJD
-    while True:
-        try:
-            actualiseren(True)
-            return
-        except ZoekrunLooptError:
-            resterend = deadline - monotonic()
-            if resterend <= 0:
-                return
-        sleep(min(_POLL_INTERVAL, resterend))
-        with open_dossier() as dossier:
-            if dossier.evidence.document_actualiteit(run.effect_id, peildatum).status != (
-                "verouderd"
-            ):
-                return
-
-
-def _wacht_op_passages(
-    open_dossier: OpenDossier,
-    opdracht: Aanbevelingsopdracht,
-    run: Run,
-    peildatum: date,
-) -> tuple[tuple[DocumentPassage, UUID], ...] | None:
-    """Dekking kan al opgeslagen zijn terwijl de bijbehorende extractie nog loopt."""
-    deadline = monotonic() + _EXTRACTIE_WACHTTIJD
-    hertoets_na_extractie = False
-    while True:
-        with open_dossier() as dossier:
-            if dossier.opdrachten is None:
-                raise ValueError("Opdrachtopslag ontbreekt")
-            laatste = dossier.opdrachten.laatste(opdracht.run_id)
-            if laatste is None or laatste.id != opdracht.id or laatste.status != "bezig":
-                return None
-            actueel = dossier.evidence.document_actualiteit(run.effect_id, peildatum)
-            passages = dossier.evidence.aanbevelingspassages(run.effect_id, peildatum)
-            # Zonder (uitgelezen) nieuwste document gaat de opdracht door met wat er is.
-            if actueel.document_id is None or any(
-                p.document_id == actueel.document_id for p, _ in passages
-            ):
-                return passages
-            document, _ = dossier.evidence.extraction_source(run.effect_id, actueel.document_id)
-            if document.extraction is None or document.extraction.status != "bezig":
-                if (
-                    document.extraction is not None
-                    and document.extraction.status == "gereed"
-                    and not hertoets_na_extractie
-                ):
-                    # De extractie kan na de passagelezing zijn gecommit. Lees ook
-                    # opdracht en actualiteit opnieuw, in een nieuwe transactie.
-                    hertoets_na_extractie = True
-                    continue
-                return passages
-        # Een andere opdracht kan het document al hebben toegevoegd; hergebruik haar extractie.
-        resterend = deadline - monotonic()
-        if resterend <= 0:
-            return passages
-        sleep(min(_POLL_INTERVAL, resterend))

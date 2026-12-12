@@ -23,8 +23,8 @@ from aimm.equity_intelligence.contracts import (
 from aimm.evidence.contracts import (
     Citation,
     DocumentNotFoundError,
-    DocumentPassage,
     PassageNotFoundError,
+    SnapshotPassage,
 )
 
 
@@ -34,13 +34,14 @@ def aanbeveling_vastleggen(
     advies: AanbevelingInput,
     *,
     opdracht_id: UUID | None = None,
-    passages: Mapping[tuple[UUID, int], tuple[DocumentPassage, UUID]] | None = None,
+    passages: Mapping[tuple[UUID, int], SnapshotPassage] | None = None,
 ) -> Aanbeveling:
     """Leg de aanbeveling vast in één transactie met de citaten van haar onderbouwing.
 
-    Elke bron moet een pagina of passage van een document van hetzelfde effect zijn
-    (`Evidence.passage`); Evidence legt tekst, vindplaats en extractierevisie vast. Een
-    ongeldige bron legt niets vast.
+    Elke bron moet een snapshotpassage van de run zijn (`Evidence.snapshot_passages`), ook
+    met meegegeven `passages`, en dezelfde tekst en uitleesrevisie hebben als de adviesbeurt
+    las; Evidence legt tekst, vindplaats en extractierevisie vast. Een ongeldige bron legt
+    niets vast.
     """
     delen = check_onderbouwing(advies.onderbouwing)
     now = datetime.now(UTC)
@@ -63,25 +64,28 @@ def aanbeveling_vastleggen(
             )
         )
         vereist = geldigheid(run, advies)
-        gebruikt = passages
-        if gebruikt is None:
-            gebruikt = {
-                (p.document_id, p.position): (p, revisie)
-                for p, revisie in dossier.evidence.aanbevelingspassages(run.effect_id, peildatum)
-            }
+        # De bronregel geldt altijd tegen het snapshot van de run; meegegeven passages (wat de
+        # adviesbeurt las) kunnen die alleen verder beperken, nooit verruimen.
+        onderneming = dossier.securities.get_security(run.effect_id).company_id
+        snapshot = dossier.evidence.snapshot(onderneming, run.snapshot_id)
+        van_run = {
+            (p.passage.document_id, p.passage.position): p
+            for p in dossier.evidence.snapshot_passages(run.effect_id, snapshot)
+        }
+        gebruikt = van_run if passages is None else passages
         citaten: dict[tuple[UUID, int], Citation] = {}
         for bron in vereist:
             key = (bron.document_id, bron.positie)
-            if key not in gebruikt:
-                raise InvalidOnderbouwingError("Bron komt niet uit de gebruikte passages")
+            if key not in van_run or key not in gebruikt:
+                raise InvalidOnderbouwingError("Bron komt niet uit de snapshotpassages van de run")
             try:
                 citaat = dossier.evidence.cite(run.effect_id, bron.document_id, bron.positie, now)
             except DocumentNotFoundError:
                 raise InvalidOnderbouwingError("Bron hoort niet meer bij dit aandeel") from None
             except PassageNotFoundError:
                 raise InvalidOnderbouwingError("De gebruikte bronpassage ontbreekt") from None
-            passage, revisie = gebruikt[key]
-            if citaat.extraction_run != revisie or citaat.text != passage.text:
+            gelezen = gebruikt[key]
+            if citaat.extraction_run != gelezen.revision or citaat.text != gelezen.passage.text:
                 raise InvalidOnderbouwingError("Extractierevisie gewijzigd; stel opnieuw op")
             citaten[key] = citaat
         regels: list[Onderbouwingsregel] = []

@@ -38,7 +38,7 @@ from aimm.analytics.run_contracts import (
 from aimm.analytics.run_contracts import Document as AnalyseDocument
 from aimm.analytics.run_output import multipleband, multiples_op_h, multiplewaarde
 from aimm.analytics.runs import Runs
-from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht, Opdrachten
+from aimm.application.aanbeveling_contracts import Opdrachten
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdrachten
 from aimm.application.marktimport_contracts import MarktImportTaken
 from aimm.backups.api import Backups
@@ -1236,44 +1236,6 @@ def start_report_search(  # noqa: PLR0913, PLR0917 — optionele peildatum op de
     with open_evidence() as evidence:
         return evidence.start_report_search(
             security_id, security.company_id, listings, provider, now, reference_date
-        )
-
-
-class ZoekrunLooptError(Exception):
-    """Een andere zoekrun van dit effect loopt nog; de extra zoekbeurt wacht die af."""
-
-
-def start_aanbeveling_report_search(  # noqa: PLR0913 — extra beurt op dezelfde route
-    open_dossier: OpenDossier,
-    security_id: UUID,
-    opdracht: Aanbevelingsopdracht,
-    provider: FigureProvider,
-    now: datetime,
-    *,
-    extra: bool = False,
-) -> ReportSearch | None:
-    """Toets de laatste opdracht en start haar zoekrun onder hetzelfde opdrachtslot. Een
-    `extra` zoekrun start niet zolang een andere zoekrun van dit effect loopt: die is nieuwer
-    dan de eerste zoekrun van de opdracht en mag zijn resultaat verwerken (`ZoekrunLooptError`)."""
-    with open_dossier() as dossier:
-        if dossier.opdrachten is None:
-            raise ValueError("Opdrachtopslag ontbreekt")
-        laatste = dossier.opdrachten.laatste(opdracht.run_id, lock=True)
-        if laatste is None or laatste.id != opdracht.id or laatste.status != "bezig":
-            return None
-        if extra and dossier.evidence.report_search_running(security_id):
-            raise ZoekrunLooptError
-        security = dossier.securities.get_security(security_id)
-        run = dossier.analytics.toon(opdracht.run_id)
-        peildatum = date.fromisoformat(str(run.opgeloste_invoer["snapshot_peildatum"]))
-        return dossier.evidence.start_report_search(
-            security_id,
-            security.company_id,
-            _source_listings(security, now),
-            provider,
-            now,
-            peildatum,
-            alleen_actualiteit=True,
         )
 
 

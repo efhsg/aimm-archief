@@ -23,7 +23,7 @@ Na deze tekst volgt één JSON-object:
 - `P` en `koersdatum`: snapshotpeildatum en koersdatum van P0;
 - `M`: modelwaarden van de run: modelzone, gewogen IRR, q en q-toets, houdgrens, K(q), houdprijs, V0, stressverlies, kasrendement_j1, uitkeringsrendement, de kasbrugtoets (gerealiseerd uit het bronboekjaar naast de modelprognose basis_j1), kwaliteit, omslaggewicht, omslag_k_e, eigenvermogenskosten, beslissende lacunes en per scenario gewicht met reden, IRR en multiples;
 - `F`: opgeslagen snapshotfeiten van het laatste boekjaar in hele valuta-eenheden; inkoop_eigen_aandelen is netto;
-- `passages`: actuele bronpassages met document_id en positie.
+- `passages`: de vindplaatsen van de snapshotcitaten, elk met document_id, positie en de citaten die daar staan. Een bron is één van deze vindplaatsen.
 
 Fracties zijn geen procenten; omslaggewicht staat in procentpunten en is een benodigde verschuiving, geen absoluut gewicht. Ontbrekend of null is ontbrekende invoer: benoem de beperking en ga door.
 

@@ -19,7 +19,7 @@ from test_runopslag_integration import Analyse, _aannames, _nieuwe_run, _snapsho
 from test_security_identity import ASML
 from test_waarneming_integration import _HEADERS, _calendar, _security, _upload
 
-from aimm.application import cli
+from aimm.application import cli, use_cases
 from aimm.application.analysis_decisions import aanbeveling_vastleggen
 from aimm.application.bootstrap import Runtime
 from aimm.equity_intelligence.contracts import AanbevelingInput
@@ -27,6 +27,7 @@ from aimm.evidence.actualiteit import periods_until
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.contracts import (
     HeadlessReading,
+    ObservationInput,
     ReportCandidateResult,
     ReportSearch,
 )
@@ -84,8 +85,7 @@ class TestSchrijver:
         if self.mislukt:
             return HeadlessReading(cli_version="test-cli", model="testmodel", reason="Proeffout")
         data = json.loads(text[text.index('{"P"') :])
-        bron = {k: data["passages"][0][k] for k in ("document_id", "position")}
-        bron["positie"] = bron.pop("position")
+        bron = {k: data["passages"][0][k] for k in ("document_id", "positie")}
         raw = advies_json()
         raw["dragende_aannames"][0]["bronnen"] = [bron]
         for deel in raw["onderbouwing"].values():
@@ -103,10 +103,22 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     effect = _security(runtime)
-    run = UUID(_nieuwe_run(analyse, _snapshot(runtime, effect), effect, _aannames()))
     _calendar(runtime, effect)
     document = UUID(_upload(client, effect))
+    # Documentketen 4b: de adviesbron komt uit de passage waar een snapshotcitaat staat.
+    use_cases.record_observation(
+        runtime.securities,
+        runtime.evidence,
+        effect,
+        ObservationInput("netto_omzet", "2025", "1000", "EUR", document, 2, "proef"),
+        datetime.now(UTC),
+        marktbegrip_lock=runtime.marktbegrip_lock,
+    )
+    snapshot = _snapshot(runtime, effect)
+    run = UUID(_nieuwe_run(analyse, snapshot, effect, _aannames()))
     dekking(runtime, test_database_url, effect, document, date(2026, 11, 3))
+    with runtime.evidence() as evidence:
+        zoekrun = evidence.report_search(effect)
     schrijver = TestSchrijver()
     runtime.adviesschrijver = schrijver
     basis = f"/api/v1/securities/{effect}/analyses/{run}"
@@ -128,9 +140,15 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
     b = advies["dragende_aannames"][0]["bronnen"][0]
     with runtime.evidence() as evidence:
         citaat = evidence.citations((UUID(b["citaat_id"]),))[UUID(b["citaat_id"])]
-        passages = evidence.aanbevelingspassages(effect, date(2026, 11, 3))
-    assert (citaat.text, citaat.extraction_run) == (passages[0][0].text, passages[0][1])
-    assert citaat.location == "passage 1"
+        (gelezen,) = evidence.snapshot_passages(effect, snapshot)
+        # De aanbeveling zoekt niet: geen nieuwe zoekrun.
+        assert evidence.report_search(effect) == zoekrun
+    assert (citaat.text, citaat.extraction_run) == (gelezen.passage.text, gelezen.revision)
+    assert citaat.location == "passage 2"
+    assert all(q in citaat.text for q in gelezen.quotes)
+    assert json.loads(schrijver.vragen[0][schrijver.vragen[0].index('{"P"') :])["passages"] == [
+        {"document_id": str(document), "positie": 2, "citaten": list(gelezen.quotes)}
+    ]
     pdf = client.get(basis + "/rapport.pdf", headers=_HEADERS)
     assert pdf.status_code == 200, pdf.text
     schrijver.mislukt = True

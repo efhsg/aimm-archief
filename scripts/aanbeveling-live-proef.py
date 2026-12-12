@@ -1,4 +1,5 @@
-"""De zwaarste proef: actuele Ahold-passages naar een echte headless aanbeveling."""
+"""De zwaarste proef: de snapshotpassages van een Ahold-run naar een echte headless aanbeveling
+(documentketen 4b)."""
 
 import sys
 import time
@@ -37,20 +38,14 @@ try:
     assert run.opgeloste_invoer["snapshot_peildatum"] == str(p)
     with runtime.evidence() as evidence:
         current = evidence.document_actualiteit(security_id, p)
-        passages = evidence.aanbevelingspassages(security_id, p)
+        passages = evidence.snapshot_passages(security_id, snapshot)
+        zoekrun = evidence.report_search(security_id)
     assert current.status == "actueel" and current.period is not None, current
     assert current.period.label == "2026-Q3" and current.document_id is not None, current
-    nieuwste_tekst = " ".join(
-        q.text for q, r in passages if q.document_id == current.document_id
-    ).lower()
-    assert "2026" in nieuwste_tekst and (
-        "q3" in nieuwste_tekst or "third quarter" in nieuwste_tekst
-    )
+    print("PASSAGES", len(passages), flush=True)
 
     t0 = time.monotonic()
-    aanbevelingsopdracht.uitvoer(
-        runtime.dossier, opdracht, runtime.adviesschrijver, lambda _extra: None
-    )  # actualiteit is hierboven bewezen
+    aanbevelingsopdracht.uitvoer(runtime.dossier, opdracht, runtime.adviesschrijver)
     assert time.monotonic() - t0 <= 1800
     with runtime.dossier() as dossier:
         assert dossier.opdrachten is not None
@@ -86,14 +81,19 @@ try:
             b for a in advies.dragende_aannames if isinstance(a, DragendeAanname) for b in a.bronnen
         ]
         alle_bronnen = bronnen + [b for r in advies.onderbouwing for b in r.bronnen]
-        assert any(b.document_id == current.document_id for b in alle_bronnen)
+        # De aanbeveling zoekt niet: geen nieuwe zoekrun.
+        assert dossier.evidence.report_search(security_id) == zoekrun
         document, _ = dossier.evidence.extraction_source(security_id, current.document_id)
-        assert any(o.final_url and "2026" in o.final_url for o in document.origins), document
-        passage_map = {(q.document_id, q.position): (q, r) for q, r in passages}
+        passage_map = {(g.passage.document_id, g.passage.position): g for g in passages}
+        for b in alle_bronnen:
+            gelezen = passage_map[b.document_id, b.positie]
+            tekst = dossier.evidence.citations((b.citaat_id,))[b.citaat_id].text
+            assert tekst == gelezen.passage.text, b
+            assert any(" ".join(c.split()) in " ".join(tekst.split()) for c in gelezen.quotes), b
         b = bronnen[0]
         citaat = dossier.evidence.citations((b.citaat_id,))[b.citaat_id]
-        q, revisie = passage_map[b.document_id, b.positie]
-        assert citaat.text == q.text and citaat.extraction_run == revisie
+        q = passage_map[b.document_id, b.positie].passage
+        assert citaat.extraction_run == passage_map[b.document_id, b.positie].revision
         # De vindplaats komt van het document van dit citaat, niet noodzakelijk Q3.
         cited_document, _ = dossier.evidence.extraction_source(security_id, b.document_id)
         location = (

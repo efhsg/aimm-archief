@@ -2,7 +2,6 @@
 
 import json
 from dataclasses import asdict
-from uuid import UUID
 
 from pydantic import TypeAdapter
 
@@ -15,8 +14,9 @@ from aimm.analytics.run_contracts import (
 )
 from aimm.analytics.run_output import historische_waardering
 from aimm.analytics.runs import JAARVELDEN, basislijn, ev_posten_ontbreken, json_tekst, ttm_kolom
+from aimm.application.aanbeveling_prompt import snapshotpassages
 from aimm.application.prompts import prompt
-from aimm.evidence.contracts import DocumentPassage, Snapshot
+from aimm.evidence.contracts import Snapshot, SnapshotPassage
 
 SCHEMA: dict[str, object] = {
     "type": "object",
@@ -116,7 +116,7 @@ def aannamevorm(*, ev_ebitda: bool = True) -> dict[str, object]:
 def vraag(  # noqa: PLR0913 — horizon is de keuze van de belegger (spec 36)
     snapshot: Snapshot,
     profiel: Beslisprofiel,
-    passages: tuple[tuple[DocumentPassage, UUID], ...],
+    passages: tuple[SnapshotPassage, ...],
     documenten: dict[str, str],
     snapshotinvoer: SnapshotInvoer,
     *,
@@ -142,7 +142,7 @@ def vraag(  # noqa: PLR0913 — horizon is de keuze van de belegger (spec 36)
             "aannamevorm": aannamevorm(ev_ebitda=ev_ebitda),
             "eenheden": EENHEDEN,
             "documenten": documenten,
-            "passages": [{**asdict(p), "extractierevisie": str(r)} for p, r in passages],
+            "passages": snapshotpassages(passages),
         },
         default=str,
         ensure_ascii=False,

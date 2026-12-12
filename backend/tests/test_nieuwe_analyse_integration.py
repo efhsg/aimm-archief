@@ -297,7 +297,7 @@ def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang t
     assert respons.json()["ouder_nummer"] is not None
     # Het antwoord draagt de serververgelijking van na de opslag, gelijk aan een herlezing.
     assert respons.json()["snapshots"] == client.get(f"{pad}/snapshots", headers=_HEADERS).json()
-    # Een nieuwe 201 start automatisch de opdracht. Zonder periodedekking faalt zij dicht.
+    # Een nieuwe 201 start automatisch de opdracht; in deze proef faalt zij dicht.
     opdracht = client.get(f"{pad}/{variant}", headers=_HEADERS).json()["aanbevelingsopdracht"]
     assert opdracht["status"] == "mislukt" and opdracht["reden"]
     herhaald = post(ouder, factor_twee)
@@ -397,7 +397,7 @@ def test_eigen_kansen_en_koopnorm_via_http(  # noqa: PLR0915 — één keten van
     monkeypatch.setattr(
         http_routes,
         "_aanbeveling_achtergrond",
-        lambda _, __, opdracht: gestart.append(opdracht.run_id),
+        lambda _, opdracht: gestart.append(opdracht.run_id),
     )
 
     # Alleen de testdatabase mag worden opgezocht; elke andere naam is een webrequest.

@@ -11,7 +11,7 @@ from decimal import Decimal, localcontext
 from itertools import pairwise
 from pathlib import Path
 from typing import Any, cast
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
@@ -45,6 +45,7 @@ from aimm.evidence.contracts import (
     HeadlessReading,
     ReportingPeriod,
     Snapshot,
+    SnapshotPassage,
     SnapshotSource,
     SnapshotValue,
 )
@@ -210,8 +211,9 @@ class Omgeving:
             Evidence(MagicMock(), MagicMock()).missing_snapshot_market_concepts(snapshot)
         )
         self.dossier.evidence.snapshot_year_end_closes.return_value = {}
-        self.dossier.evidence.aanbevelingspassages.return_value = (
-            (DocumentPassage(self.doc, 1, "Proefrapport: stabiele kasstromen."), uuid4()),
+        tekst = "Proefrapport: stabiele kasstromen. Niet geciteerde rest."
+        self.dossier.evidence.snapshot_passages.return_value = (
+            SnapshotPassage(DocumentPassage(self.doc, 1, tekst), uuid4(), ("stabiele kasstromen",)),
         )
         document = MagicMock(id=self.doc, filename="proefrapport.txt")
         self.dossier.evidence.documents.return_value = [document]
@@ -601,12 +603,22 @@ def test_nieuwste_snapshot_en_geen_actualiteitspoort() -> None:
     )
     env.dossier.evidence.snapshots.return_value = (env.snapshot, ouder)
     assert eerste_analyse.stand(env.open, env.effect).snapshot_id == env.snapshot.id
-    env.voer_uit()
+    # Een na het snapshot toegevoegd document hoort niet bij de modelinvoer.
+    later = MagicMock(id=uuid4(), filename="later-toegevoegd.pdf")
+    env.dossier.evidence.documents.return_value = [*env.dossier.evidence.documents(), later]
+    with patch.object(eerste_analyse._logger, "info") as log:
+        env.voer_uit()
     assert env.opdracht is not None and env.opdracht.snapshot_id == env.snapshot.id
     prompt = env.vragen[0]
     assert (
         str(env.doc) in prompt and "proefrapport.txt" in prompt and "stabiele kasstromen" in prompt
     )
+    # Alleen de snapshotcitaten van het gelezen snapshot, niet de rest van de passage.
+    env.dossier.evidence.snapshot_passages.assert_called_once_with(env.effect, env.snapshot)
+    assert "Niet geciteerde rest" not in prompt
+    assert "later-toegevoegd.pdf" not in prompt and str(later.id) not in prompt
+    # De acceptatieproef leest het werkelijk meegegeven aantal uit deze logregel.
+    log.assert_any_call("Eerste analyse %s: %d snapshotpassages meegegeven", env.opdracht.id, 1)
     assert '"aannamevorm"' in prompt and '"beslisprofiel"' in prompt
     env.dossier.evidence.document_actualiteit.assert_not_called()
     with pytest.raises(ValueError, match="al een analyse"):
@@ -653,7 +665,7 @@ def test_eerste_analyse_noemt_splitsing_bij_ontbrekende_peildatumstand() -> None
 
 def test_zonder_passages_en_opnieuw_na_mislukking() -> None:
     env = Omgeving()
-    env.dossier.evidence.aanbevelingspassages.return_value = ()
+    env.dossier.evidence.snapshot_passages.return_value = ()
     env.uitvoer = [{}]
     env.voer_uit()
     assert env.opdracht is not None and env.opdracht.status == "mislukt"

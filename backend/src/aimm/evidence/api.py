@@ -79,7 +79,6 @@ from aimm.evidence.actualiteit import (
     actualiteit,
     coverage,
     document_periods,
-    expected_documents,
     open_periods,
     periods_until,
     search_labels,
@@ -249,6 +248,7 @@ from aimm.evidence.contracts import (
     Snapshot,
     SnapshotCurrency,
     SnapshotMade,
+    SnapshotPassage,
     SnapshotSource,
     SnapshotValue,
     SourceCheckTarget,
@@ -2322,34 +2322,6 @@ class Evidence:
             self.documents(security_id),
             self._gelezen,
         )
-
-    def aanbevelingspassages(
-        self,
-        security_id: UUID,
-        reference_date: date,
-    ) -> tuple[tuple[DocumentPassage, UUID], ...]:
-        """Passages met extractierevisie uit verwachte perioden; maximaal 300.000 tekens."""
-        documents = expected_documents(
-            self.fiscal_years(security_id),
-            self._store.report_searches(security_id),
-            self.documents(security_id),
-            reference_date,
-        )
-        result: list[tuple[DocumentPassage, UUID]] = []
-        remaining = 300_000
-        for document_id in documents:
-            document, _ = self.extraction_source(security_id, document_id)
-            extraction = document.extraction
-            if extraction is None or not extraction.has_text or extraction.text_run_id is None:
-                continue
-            for position, text in enumerate(self._store.passages(document_id), 1):
-                if len(text) > remaining:
-                    return tuple(result)
-                result.append(
-                    (DocumentPassage(document_id, position, text), extraction.text_run_id)
-                )
-                remaining -= len(text)
-        return tuple(result)
 
     def find_document(self, security_id: UUID, sha256: str) -> Document | None:
         """Hetzelfde bestand bij dit aandeel, als het er al is."""
@@ -4693,40 +4665,30 @@ class Evidence:
         provider: FigureProvider,
         now: datetime,
         reference_date: date | None = None,
-        *,
-        alleen_actualiteit: bool = False,
     ) -> ReportSearch:
         """Een nieuwe zoekrun; een lopende zoekrun van dit effect is daarmee ingehaald en
         schrijft niets meer. De perioden volgen `report_periods` (alleen lokaal lezen). Zonder
-        open periode eindigt de zoekrun direct `gereed` met "niets te zoeken". Met peildatum en
-        `alleen_actualiteit` alleen de perioden die de actualiteit mist, plus `search_labels`;
-        niet de perioden van open vereiste combinaties."""
+        open periode eindigt de zoekrun direct `gereed` met "niets te zoeken". Met peildatum
+        ook `search_labels`."""
         self._store.lock_report_searches(security_id)
         state = self._state(self._read(company_id, listings, now), now)
-        open_labels: set[str] = set()
-        if reference_date is None or not alleen_actualiteit:
-            open_labels = {
-                row.calendar_label
-                for row in open_requirements(
-                    state.calendar, state.overview.rows, now.date(), self._gelezen
-                )
-                if row.calendar_label is not None
-            }
+        open_labels = {
+            row.calendar_label
+            for row in open_requirements(
+                state.calendar, state.overview.rows, now.date(), self._gelezen
+            )
+            if row.calendar_label is not None
+        }
         available: tuple[FiscalPeriod | ReportPeriod, ...] = (
             periods_until(state.calendar, reference_date) if reference_date else state.calendar
         )
         searches = self._store.report_searches(security_id)
         documents = self.documents(security_id)
-        if reference_date is None or not alleen_actualiteit:
-            available, gaps = with_open_periods(available, searches, documents)
-            open_labels.update(gaps)
+        available, gaps = with_open_periods(available, searches, documents)
+        open_labels.update(gaps)
         if reference_date is not None:
             covered = coverage(searches, documents)
             open_labels.update(search_labels(state.calendar, covered, reference_date))
-            if alleen_actualiteit:
-                current = periods_until(state.calendar, reference_date)
-                legacy = periods_until(state.calendar, reference_date, legacy=True)
-                open_labels.update(actualiteit(current, covered, reference_date, legacy).missing)
         periods = report_periods(
             available, open_labels, self._store.report_search_periods(security_id)
         )
@@ -4738,13 +4700,6 @@ class Evidence:
     def report_search(self, security_id: UUID) -> ReportSearch | None:
         """De laatst gestarte zoekrun van dit effect, als die er is."""
         return self._store.latest_report_search(security_id)
-
-    def report_search_running(self, security_id: UUID) -> bool:
-        """Of een zoekrun van dit effect nog `bezig` is; neemt het startslot van de zoekruns
-        tot de commit, zodat een start in dezelfde transactie niets mist. Niet alleen de
-        laatst gestarte: een start die vóór het slot zijn tijd nam, kan later committen."""
-        self._store.lock_report_searches(security_id)
-        return any(s.status == "bezig" for s in self._store.report_searches(security_id))
 
     def running_report_search(
         self, security_id: UUID, run_id: UUID
@@ -4921,6 +4876,46 @@ class Evidence:
             for s in v.sources
             if s.document_id is not None and s.position is not None and s.quote is not None
         )
+
+    def snapshot_passages(
+        self, security_id: UUID, snapshot: Snapshot
+    ) -> tuple[SnapshotPassage, ...]:
+        """De passages waar de citaten van dit snapshot nu staan (`source_locations`), per
+        vindplaats één, met haar volledige tekst en uitleesrevisie (documentketen 4b). Een bron
+        zonder vindplaats, of uit een ingetrokken of ander document, levert geen passage.
+        Alleen lezen."""
+        found = self.source_locations(snapshot)
+        places: dict[tuple[UUID, int], list[str]] = {}
+        for value in snapshot.values:
+            for s in value.sources:
+                if s.document_id is None or s.position is None or s.quote is None:
+                    continue
+                position = found[s.document_id, s.position, s.quote]
+                if position is not None:
+                    quotes = places.setdefault((s.document_id, position), [])
+                    if s.quote not in quotes:
+                        quotes.append(s.quote)
+        texts = self._store.passage_texts(set(places))
+        revisions: dict[UUID, UUID | None] = {}
+        result: list[SnapshotPassage] = []
+        for (document_id, position), quotes in places.items():
+            if document_id not in revisions:
+                stored = self._store.document(security_id, document_id)
+                extraction = None if stored is None else stored[0].extraction
+                revisions[document_id] = (
+                    None
+                    if stored is None or stored[0].withdrawn_at is not None or extraction is None
+                    else extraction.text_run_id
+                )
+            revision = revisions[document_id]
+            text = texts.get((document_id, position))
+            if revision is not None and text is not None:
+                result.append(
+                    SnapshotPassage(
+                        DocumentPassage(document_id, position, text), revision, tuple(quotes)
+                    )
+                )
+        return tuple(result)
 
     def search_passages(
         self,
