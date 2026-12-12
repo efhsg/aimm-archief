@@ -4869,7 +4869,8 @@ try:
         security_id=UUID(sys.argv[1]), dataset="splits", force=True,
         now=datetime(2026, 11, 3, 12, tzinfo=UTC))
     print("SPLITSINGSLEVERING", splits.record.outcome if splits.record else "geen")
-    # Jaarcijfers 2021-2025 in EUR (mln): omzet groeit 5% per jaar, vaste verhoudingen.
+    # Jaarcijfers 2021-2025 in EUR (mln): omzet groeit 5% per jaar, vaste verhoudingen;
+    # balanstotaal en jaarresultaat geven de rekenvaluta (besluit valuta).
     def jaar(i):
         omzet = round(20000 * 1.05 ** i)
         delen = {"totalRevenue": 1, "grossProfit": .4, "operatingIncome": .14,
@@ -4879,7 +4880,7 @@ try:
             "capitalExpenditures": .05, "changeInWorkingCapital": .005, "dividendsPaid": .04,
             "salePurchaseOfStock": -.01, "cash": .1, "shortTermInvestments": .01,
             "capitalLeaseObligations": .15, "shortLongTermDebtTotal": .4, "inventory": .08,
-            "netReceivables": .06, "accountsPayable": .1, "totalStockholderEquity": .5}
+            "netReceivables": .06, "accountsPayable": .1, "totalStockholderEquity": .5, "totalAssets": 1.2}
         return {veld: f"{round(omzet * deel)}000000.00" for veld, deel in delen.items()}
     einden = [f"{2021 + i}-12-31" for i in range(5)]
     secties = {"Income_Statement": ("totalRevenue", "grossProfit", "operatingIncome",
@@ -4889,7 +4890,7 @@ try:
         "capitalExpenditures", "changeInWorkingCapital", "dividendsPaid", "salePurchaseOfStock"),
         "Balance_Sheet": ("cash", "shortTermInvestments", "capitalLeaseObligations",
         "shortLongTermDebtTotal", "inventory", "netReceivables", "accountsPayable",
-        "totalStockholderEquity")}
+        "totalStockholderEquity", "totalAssets")}
     fundamentals = {"General": {"Code": "OVZ", "CurrencyCode": "EUR"},
         "Financials": {sectie: {"currency_symbol": "EUR", "quarterly": {}, "yearly": {
             einde: {"date": einde, "currency_symbol": "EUR"}
