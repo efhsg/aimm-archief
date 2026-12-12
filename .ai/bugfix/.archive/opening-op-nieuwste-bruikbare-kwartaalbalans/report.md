@@ -7,8 +7,8 @@ bron nog niet volledig levert, maakt een eerdere volledige balans niet ongeldig.
 **Doel:** Op elk moment geeft een snapshot een geldige opening met de data die er dan is (besluit Erwin, 12 december
 2026). Een onvolledige nieuwste kwartaalbalans laat het snapshot openen op de nieuwste bruikbare kwartaalbalans, niet
 op het boekjaareinde. Dat geldt voor elk aandeel.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes), [codestandaard](../../../.claude/rules/coding-standards.md)
-en [testing.md](../../../.claude/rules/testing.md); het bestaande mechanisme hergebruiken (`opening_values` en
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes), [codestandaard](../../../../.claude/rules/coding-standards.md)
+en [testing.md](../../../../.claude/rules/testing.md); het bestaande mechanisme hergebruiken (`opening_values` en
 `_opening_balance` in `evidence/completeness.py`, met de bestaande aanvulling uit document en jaarbalans per sleutel;
 `ttm_values` volgt de openingssleutel al); geen nieuwe bron, geen nieuw begrip, geen UI-wijziging.
 **Vastgelegd:** 12 december 2026, bij een nieuwe analyse van Lululemon na run 485 (snapshot `83b3ca69`).
@@ -88,3 +88,50 @@ de twee terugvalgevallen nu de opening op het complete eerdere kwartaal met de r
 in `completeness.py` falen vier van deze gevallen; met de wijziging slagen de 66 niet-integratietests in de bestanden
 die `opening_values` of `opening_gaps` gebruiken, en `sh scripts/check.sh` (exit 0, LAAG 1 GESLAAGD). De
 integratietests uit `sh scripts/verify-select.sh main` heb ik niet zelf gedraaid.
+
+<!-- promptmanager-loop-run-trace run=490 -->
+### Runspoor looprun #490
+
+Dit runspoor vat het opgeslagen bewijs van looprun #490 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 490
+- Keten: `Bugfix`
+- Branch: `delivery/run-490-opening-op-nieuwste-bruikbare-kwartaalbalans` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `b42edd3d2f10`, spec `7a02bccf1a08`
+
+#### Release
+
+- Releasecommit: `3d3df208a795`
+- Mergecommit: `e3c8b1660993`
+- Gedeployde commit: `e3c8b1660993`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_kwartaalopening_document.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_opening_peildatum.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_tekstbegrippen.py`, `tests/test_waarneming_integration.py`
+- Opdracht `sh scripts/check.sh accf4ca05fed33de2c6fa248345de90f4d32e555`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `b42edd3d2f10`, spec `7a02bccf1a08`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_activiteit.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_ur…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `b42edd3d2f10`, spec `7a02bccf1a08`
+- Eerdere controlerondes: 0
+
+#### Hoofdbranch
+
+- Hoofdbranch `31fda3e683fd` samengevoegd vóór de review: merge `3d3df208a795`
+- Controles op het samengevoegde resultaat (item #8683): uitkomst green
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel PASS, score 10, gecontroleerde versie inhoud `b42edd3d2f10`, spec `7a02bccf1a08`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #8683): controles green in 88 s, review in 24 s
+
+#### Acceptatieproeven
+
+- Versie `3d3df208a795`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-12 03:59:01: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
