@@ -197,3 +197,20 @@ slaagt die aanroep en faalt de test. Lokaal: `sh scripts/check.sh main` exit 0 (
 `sh scripts/verify-release.sh` exit 0 ("ALLE CONTROLES GESLAAGD"). `grep -rn delivery_payload
 backend/src/aimm` vindt alleen de adapter, de opslaginterface van de normalisatie en `Evidence._payload`.
 R1-F2 (normalisatieversie) is in deze ronde niet gewijzigd; dat besluit ligt bij de eigenaar.
+
+### Merge van `main` (`38a46beb`)
+
+**Conflict.** `main` bracht `quarter_filing_dates` (bugfix nieuwste-kwartaal-uit-kwartaalbericht):
+`_published_quarters` las via `_eodhd_payloads` per request de ruwe EODHD-levering. Dat is een
+nieuwe leesplek die punt 1 breekt.
+
+**Oplossing.** Beide kanten behouden. `quarter_filing_dates` staat nu in `DeliveryExtract` en wordt
+door `delivery_extract` bij de normalisatie van fundamentals opgeslagen (adapter: lijst van paren).
+`_eodhd_payloads` heet `_eodhd_extracts` en geeft de opgeslagen afleiding; `_balance_keys` en
+`_published_quarters` lezen daaruit. Gedrag van `main` ongewijzigd. Bestaande afleidingen van deze
+branch zonder het veld komen alleen uit testdatabases; de tabel is nieuw op deze branch.
+
+**Bewijs.** `grep -rn "delivery_payload" backend/src/aimm` vindt alleen de interface, de adapter en
+`Evidence._payload`. `sh scripts/check.sh main` exit 0 ("LAAG 1 GESLAAGD"); 747 unittests geslaagd;
+`tests/test_kwartaalopening_document.py` en `tests/test_evidence_integration.py` in de testcontainer
+exit 0 (9 geslaagd).

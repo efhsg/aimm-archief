@@ -265,9 +265,10 @@ class DeliveryExtract:
     trage-leesrequests). Een leespad leest dit, nooit de ruwe levering.
 
     Fundamentals: bedrijfscontext en CIK uit `General`, de reden buiten modelvorm, de valuta
-    per boekjaar, de schulddelen per jaarbalans en de kwartaalbalansdata. ESEF: de
-    rekenvaluta per periode-einde, de brutomargecontroles, de schulddelen en de balansdata
-    met getagde contractverplichtingen. SEC: de 10-K-feiten per filing met hun datum.
+    per boekjaar, de schulddelen per jaarbalans, de kwartaalbalansdata en per kwartaal de
+    vroegste `filing_date`. ESEF: de rekenvaluta per periode-einde, de
+    brutomargecontroles, de schulddelen en de balansdata met getagde
+    contractverplichtingen. SEC: de 10-K-feiten per filing met hun datum.
     """
 
     country: str | None = None
@@ -278,6 +279,7 @@ class DeliveryExtract:
     year_currencies: Mapping[date, str | None] = field(default_factory=dict)
     debt_parts: Mapping[date, tuple[Decimal | None, ...]] = field(default_factory=dict)
     quarter_balance_keys: tuple[date, ...] = ()
+    quarter_filing_dates: Mapping[date, date] = field(default_factory=dict)
     calculation_currencies: Mapping[date, str | None] = field(default_factory=dict)
     checks: tuple[FilingCheck, ...] = ()
     esef_debt: Mapping[date, Mapping[str, EsefDebt]] = field(default_factory=dict)

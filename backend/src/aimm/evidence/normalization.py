@@ -420,6 +420,30 @@ def quarter_balance_keys(payload_text: str) -> tuple[date, ...]:
     return tuple(sorted(keys))
 
 
+def quarter_filing_dates(payload_text: str) -> dict[date, date]:
+    """Per kwartaalsleutel van `Financials` in een fundamentals-levering de vroegste
+    `filing_date` die een rij noemt: het publicatiesignaal voor de zoekrun, ook bij een rij
+    zonder bruikbare post. Een onleesbare levering, sleutel of datum geeft niets."""
+    try:
+        payload = parse_payload(payload_text)
+    except InvalidDeliveryError:
+        return {}
+    financials = payload.get("Financials") if isinstance(payload, dict) else None
+    found: dict[date, date] = {}
+    for statement in financials.values() if isinstance(financials, dict) else ():
+        quarterly = statement.get("quarterly") if isinstance(statement, dict) else None
+        for key, row in quarterly.items() if isinstance(quarterly, dict) else ():
+            filed = row.get("filing_date") if isinstance(row, dict) else None
+            if not (_DATE.fullmatch(key) and isinstance(filed, str) and _DATE.fullmatch(filed)):
+                continue
+            try:
+                day, published = date.fromisoformat(key), date.fromisoformat(filed)
+            except ValueError:
+                continue
+            found[day] = min(published, found.get(day, published))
+    return found
+
+
 def delivery_extract(dataset: str, payload_text: str, report_id: str | None) -> DeliveryExtract:
     """Wat leesroutes uit een levering van fundamentals, ESEF of SEC nodig hebben
     (`DeliveryExtract`); een andere dataset of een onleesbare levering geeft (deels) leeg,
@@ -442,6 +466,7 @@ def delivery_extract(dataset: str, payload_text: str, report_id: str | None) -> 
             year_currencies=eodhd_year_currencies(payload_text),
             debt_parts=debt_parts(payload_text),
             quarter_balance_keys=quarter_balance_keys(payload_text),
+            quarter_filing_dates=quarter_filing_dates(payload_text),
         )
     if dataset == "esef":
         report = report_id or "?"

@@ -983,6 +983,7 @@ def _extract_json(extract: DeliveryExtract) -> dict[str, object]:
         "year_currencies": [[day(k), v] for k, v in extract.year_currencies.items()],
         "debt_parts": [[day(k), [amount(p) for p in v]] for k, v in extract.debt_parts.items()],
         "quarter_balance_keys": [day(k) for k in extract.quarter_balance_keys],
+        "quarter_filing_dates": [[day(k), day(v)] for k, v in extract.quarter_filing_dates.items()],
         "calculation_currencies": [[day(k), v] for k, v in extract.calculation_currencies.items()],
         "checks": [_check_json(check) for check in extract.checks],
         "esef_debt": [
@@ -1026,6 +1027,9 @@ def _extract_from(value: Any) -> DeliveryExtract:
             date.fromisoformat(k): tuple(amount(p) for p in v) for k, v in value["debt_parts"]
         },
         quarter_balance_keys=tuple(date.fromisoformat(k) for k in value["quarter_balance_keys"]),
+        quarter_filing_dates={
+            date.fromisoformat(k): date.fromisoformat(v) for k, v in value["quarter_filing_dates"]
+        },
         calculation_currencies={
             date.fromisoformat(k): v for k, v in value["calculation_currencies"]
         },
