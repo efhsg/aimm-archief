@@ -16,7 +16,7 @@ Na deze tekst volgt één JSON-object:
 - `snapshot`, `boekjaarhistorie` (jaarultimo-slotkoersen met herkomst), de kolom `twaalf maanden t/m <openingsdatum>` (als het snapshot een kwartaalopening heeft) en `historische_waardering` (de berekende EV/EBITDA-band, alleen als het snapshot beide EV-posten draagt);
 - `basislijn`: per veld waarde, rekenregel en boekjaar, of de reden dat een waarde ontbreekt;
 - `beslisprofiel`, `horizon` H (keuze van de belegger), `aannamevorm` (het rekencontract) en `eenheden`;
-- `documenten` en `passages`: bronmateriaal met vindplaats.
+- `documenten` en `passages`: de documentnamen en de vindplaatsen van de snapshotcitaten, elk met document_id, positie en de citaten die daar staan.
 
 Eenheden: bedragen in hele valuta-eenheden, aandelen in stuks, prijzen per gewoon aandeel; ratio's, groeivoeten, payout en gewichten als fracties (0.03 is 3%).
 

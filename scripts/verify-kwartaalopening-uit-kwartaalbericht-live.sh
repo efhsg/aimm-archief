@@ -33,6 +33,11 @@
 #    echt model) en logt de opening, de herkomst van het werkkapitaal en de link; het
 #    werkkapitaal is werkkapitaalratio * opening.omzet uit dezelfde runinvoer (0,5%), en
 #    EV/EBITDA bij P0 is EV / (TTM-EBIT + TTM-afschrijvingen) uit dezelfde runinvoer (0,5%).
+# 5. Wacht op de aanbeveling die na de eerste analyse vanzelf start (documentketen 4b). Het log
+#    noemt voor de eerste analyse en de aanbeveling het aantal meegegeven passages naast het
+#    aantal unieke vindplaatsen van snapshotcitaten (gelijk), het aantal zoekruns vóór de eerste
+#    analyse en na de aanbeveling (gelijk) en per adviesbron of de bronpassage een snapshotcitaat
+#    bevat (allemaal ja).
 # Met --acceptatie blijft de omgeving draaien voor de eigenaar: ASML → Analyses.
 #
 # Gebruik:
@@ -80,6 +85,13 @@ KWARTAAL = "2026-09-30"
 modus, args = sys.argv[1], sys.argv[2:]
 root = "http://127.0.0.1:8000/api/v1/securities"
 headers = {"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]}
+
+def zoekruns():
+    """Het aantal zoekruns van dit effect, ook ingehaalde (documentketen 4b)."""
+    from sqlalchemy import text
+    with runtime._sessions.begin() as session:
+        return session.execute(text("SELECT count(*) FROM evidence.report_searches"
+                                    " WHERE security_id = :id"), {"id": security_id}).scalar_one()
 
 def call(path, data=None):
     request = urllib.request.Request(root + path, headers=headers
@@ -341,6 +353,7 @@ if modus == "analyse":
     # nog geen analyse; dan de eerste analyse zoals de knop in de browser haar start.
     stand = call(base + "/eerste-analyse")
     assert stand["snapshot_id"] == args[1] and not call(base + "/analyses"), stand
+    zoekruns_voor = zoekruns()
     start = call(base + "/eerste-analyse", {"horizon": 5})
     einde = time.monotonic() + 3600
     while time.monotonic() < einde:
@@ -408,6 +421,41 @@ if modus == "analyse":
         print("EV-EBITDA-P0", ev["waarde"], "periode", periode, "· EV", waarde,
               "TTM-EBIT", ebit, "TTM-afschrijvingen", afschr, "verwacht", verwacht,
               "ok" if goed else "afwijking", flush=True)
+    # Documentketen 4b: de aanbeveling start vanzelf na de eerste analyse en leest, net als de
+    # eerste analyse, alleen de snapshotpassages van de run.
+    detail = base + "/analyses/" + opdracht["run_id"]
+    einde = time.monotonic() + 3600
+    while time.monotonic() < einde:
+        advies = call(detail)
+        status = (advies.get("aanbevelingsopdracht") or {}).get("status")
+        if status not in (None, "bezig"):
+            break
+        time.sleep(15)
+    else:
+        sys.exit("de aanbeveling duurde langer dan een uur")
+    print("AANBEVELING", status, advies["aanbevelingsopdracht"].get("reden") or "-", flush=True)
+    with runtime.dossier() as dossier:
+        company = dossier.securities.get_security(security_id).company_id
+        snap = dossier.evidence.snapshot(company, run.snapshot_id)
+        gelezen = dossier.evidence.snapshot_passages(security_id, snap)
+        plekken = {(q[0], p) for q, p in dossier.evidence.source_locations(snap).items()
+                   if p is not None}
+        aanbevelingen = dossier.equity_intelligence.recommendations(run.id)
+        bronnen = [] if not aanbevelingen else [
+            b for r in aanbevelingen[0].onderbouwing for b in r.bronnen] + [
+            b for a in aanbevelingen[0].dragende_aannames for b in getattr(a, "bronnen", ())]
+        citaten = dossier.evidence.citations(tuple({b.citaat_id for b in bronnen}))
+    # Beide beurten krijgen dezelfde snapshotpassages van de run mee.
+    for beurt in ("eerste-analyse", "aanbeveling"):
+        print("PASSAGES", beurt, len(gelezen), "vindplaatsen", len(plekken), flush=True)
+    print("ZOEKRUNS voor", zoekruns_voor, "na", zoekruns(), flush=True)
+    per_plek = {(g.passage.document_id, g.passage.position): g.quotes for g in gelezen}
+    norm = lambda t: " ".join(t.split())
+    for b in dict.fromkeys(bronnen):
+        tekst = norm(citaten[b.citaat_id].text)
+        ja = any(norm(q) in tekst for q in per_plek.get((b.document_id, b.positie), ()))
+        print("ADVIESBRON", b.document_id, b.positie, "citaat in passage", "ja" if ja else "nee",
+              flush=True)
     runtime.dispose()
 PYTHON
 proef() { dc exec -T api python - "$@" <"$scratch/proef.py"; }
@@ -585,6 +633,20 @@ uitkomst="$uitkomst; het openingswerkkapitaal is werkkapitaalratio maal openings
 expect_regex '^EV-EBITDA-P0 [0-9.]+ periode ttm .* ok$'
 ev_ebitda=$(sed -n 's/^EV-EBITDA-P0 \([0-9.]*\) .*/\1/p' "$out")
 uitkomst="$uitkomst; EV/EBITDA bij P0 is $ev_ebitda op TTM-stromen met de grondslag van het boekjaar"
+# Documentketen 4b: analyse en aanbeveling lezen alleen de snapshotpassages; de aanbeveling
+# zoekt niet en elke adviesbron bevat een snapshotcitaat.
+expect_regex '^AANBEVELING gereed '
+for beurt in eerste-analyse aanbeveling; do
+    expect_regex "^PASSAGES $beurt [0-9]+ vindplaatsen [0-9]+$"
+    awk -v b="$beurt" '$1 == "PASSAGES" && $2 == b { exit !($3 == $5) }' "$out" \
+        || fail "$beurt kreeg niet één passage per unieke vindplaats van snapshotcitaten"
+done
+expect_regex '^ZOEKRUNS voor [0-9]+ na [0-9]+$'
+awk '$1 == "ZOEKRUNS" { exit !($3 == $5) }' "$out" || fail "de aanbeveling startte een zoekrun"
+expect_regex '^ADVIESBRON [0-9a-f-]{36} [0-9]+ citaat in passage ja$'
+if grep -q '^ADVIESBRON .* nee$' "$out"; then fail "een adviesbron bevat geen snapshotcitaat"; fi
+passages=$(awk '$1 == "PASSAGES" && $2 == "aanbeveling" {print $3}' "$out")
+uitkomst="$uitkomst; eerste analyse en aanbeveling kregen elk $passages snapshotpassages, de aanbeveling startte geen zoekrun en elke adviesbron bevat een snapshotcitaat"
 
 begin "Token nergens in log of containerlogs"
 dc logs --no-color api db >"$out" 2>&1 || fail_without_logs "containerlogs niet leesbaar"

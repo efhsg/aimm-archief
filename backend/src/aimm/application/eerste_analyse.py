@@ -462,7 +462,7 @@ def _invoer(
             tussenrun = dossier.analytics.toon(opdracht.run_id)
             herkomst = tussenrun.eerste_analyse_id or tussenrun.id
         snapshotwaarden = use_cases.snapshot_invoer(dossier, snapshot)
-        passages = dossier.evidence.aanbevelingspassages(security.id, snapshot.reference_date)
+        passages = dossier.evidence.snapshot_passages(security.id, snapshot)
         documenten = {str(d.id): d.filename for d in dossier.evidence.documents(security.id)}
         ouder = None if vertrekpunt_id is None else dossier.analytics.toon(vertrekpunt_id)
     prompt = vraag(

@@ -2975,45 +2975,8 @@ class DecisionRequest(BaseModel):
     aanbeveling_id: UUID | None = None
 
 
-def _aanbeveling_achtergrond(
-    runtime: Runtime,
-    security_id: UUID,
-    opdracht: Aanbevelingsopdracht,
-) -> None:
-    def actualiseren(extra: bool) -> None:
-        search = use_cases.start_aanbeveling_report_search(
-            runtime.dossier,
-            security_id,
-            opdracht,
-            runtime.report_provider,
-            datetime.now(UTC),
-            extra=extra,
-        )
-        if search is None:
-            return
-        done = use_cases.run_report_search(
-            runtime.securities,
-            runtime.evidence,
-            runtime.document_storage,
-            runtime.document_file_lock,
-            runtime.web_source,
-            runtime.report_finders,
-            security_id,
-            search.id,
-            lambda: datetime.now(UTC),
-        )
-        for document in done.added:
-            if document.extraction is not None:
-                use_cases.run_extraction(
-                    runtime.evidence,
-                    runtime.document_reader,
-                    security_id,
-                    document.id,
-                    document.extraction.run_id,
-                    lambda: datetime.now(UTC),
-                )
-
-    aanbevelingsopdracht.uitvoer(runtime.dossier, opdracht, runtime.adviesschrijver, actualiseren)
+def _aanbeveling_achtergrond(runtime: Runtime, opdracht: Aanbevelingsopdracht) -> None:
+    aanbevelingsopdracht.uitvoer(runtime.dossier, opdracht, runtime.adviesschrijver)
 
 
 def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: PLR0915 — routes delen toegang en effectpad
@@ -3076,7 +3039,7 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: P
         if not made.created:
             response.status_code = 200
         if opdracht is not None:
-            background_tasks.add_task(_aanbeveling_achtergrond, runtime, security_id, opdracht)
+            background_tasks.add_task(_aanbeveling_achtergrond, runtime, opdracht)
         return antwoord
 
     @router.post("/{run_id}/aanbevelingsopdracht", status_code=202)
@@ -3091,7 +3054,7 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: P
             )
         except SecurityNotFoundError, analysis_read.AnalysisNotFoundError:
             raise HTTPException(status_code=404, detail="Analyse niet gevonden") from None
-        background_tasks.add_task(_aanbeveling_achtergrond, runtime, security_id, opdracht)
+        background_tasks.add_task(_aanbeveling_achtergrond, runtime, opdracht)
         return opdracht
 
     @router.post(
@@ -3396,7 +3359,7 @@ def _eerste_analyse_achtergrond(
         runtime.dossier, opdracht, runtime.adviesschrijver, vertrekpunt_id
     )
     if aanbeveling is not None:
-        _aanbeveling_achtergrond(runtime, opdracht.effect_id, aanbeveling)
+        _aanbeveling_achtergrond(runtime, aanbeveling)
 
 
 def _eerste_analyse_router(runtime: Runtime, access: _Access) -> APIRouter:

@@ -45,6 +45,7 @@ from aimm.evidence.contracts import (
     HeadlessReading,
     ReportingPeriod,
     Snapshot,
+    SnapshotPassage,
     SnapshotSource,
     SnapshotValue,
 )
@@ -210,8 +211,9 @@ class Omgeving:
             Evidence(MagicMock(), MagicMock()).missing_snapshot_market_concepts(snapshot)
         )
         self.dossier.evidence.snapshot_year_end_closes.return_value = {}
-        self.dossier.evidence.aanbevelingspassages.return_value = (
-            (DocumentPassage(self.doc, 1, "Proefrapport: stabiele kasstromen."), uuid4()),
+        tekst = "Proefrapport: stabiele kasstromen. Niet geciteerde rest."
+        self.dossier.evidence.snapshot_passages.return_value = (
+            SnapshotPassage(DocumentPassage(self.doc, 1, tekst), uuid4(), ("stabiele kasstromen",)),
         )
         document = MagicMock(id=self.doc, filename="proefrapport.txt")
         self.dossier.evidence.documents.return_value = [document]
@@ -607,6 +609,9 @@ def test_nieuwste_snapshot_en_geen_actualiteitspoort() -> None:
     assert (
         str(env.doc) in prompt and "proefrapport.txt" in prompt and "stabiele kasstromen" in prompt
     )
+    # Alleen de snapshotcitaten van het gelezen snapshot, niet de rest van de passage.
+    env.dossier.evidence.snapshot_passages.assert_called_once_with(env.effect, env.snapshot)
+    assert "Niet geciteerde rest" not in prompt
     assert '"aannamevorm"' in prompt and '"beslisprofiel"' in prompt
     env.dossier.evidence.document_actualiteit.assert_not_called()
     with pytest.raises(ValueError, match="al een analyse"):
@@ -653,7 +658,7 @@ def test_eerste_analyse_noemt_splitsing_bij_ontbrekende_peildatumstand() -> None
 
 def test_zonder_passages_en_opnieuw_na_mislukking() -> None:
     env = Omgeving()
-    env.dossier.evidence.aanbevelingspassages.return_value = ()
+    env.dossier.evidence.snapshot_passages.return_value = ()
     env.uitvoer = [{}]
     env.voer_uit()
     assert env.opdracht is not None and env.opdracht.status == "mislukt"

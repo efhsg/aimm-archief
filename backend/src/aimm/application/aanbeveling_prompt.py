@@ -1,9 +1,7 @@
-"""Eén getypeerd advies uit runmodel en actuele passages; de tekst staat in
+"""Eén getypeerd advies uit runmodel en de snapshotpassages van de run; de tekst staat in
 `prompts/advies.md`, brontekst is invoer."""
 
 import json
-from dataclasses import asdict
-from uuid import UUID
 
 from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.application.aanbeveling_validatie import koersdatum
@@ -14,7 +12,7 @@ from aimm.equity_intelligence.contracts import (
     ONDERBOUWING_MAX_LENGTH,
     TEKST_MIN_LENGTH,
 )
-from aimm.evidence.contracts import DocumentPassage
+from aimm.evidence.contracts import SnapshotPassage
 
 
 def _object(properties: dict[str, object]) -> dict[str, object]:
@@ -80,6 +78,19 @@ SCHEMA = _object(
         },
     }
 )
+
+
+def snapshotpassages(passages: tuple[SnapshotPassage, ...]) -> list[Document]:
+    """Per vindplaats het document, de positie en de snapshotcitaten die er staan
+    (documentketen 4b); de volledige passage blijft voor de brontoets."""
+    return [
+        {
+            "document_id": str(p.passage.document_id),
+            "positie": p.passage.position,
+            "citaten": list(p.quotes),
+        }
+        for p in passages
+    ]
 
 
 def _gegevens(waarde: Json) -> Document:
@@ -155,7 +166,7 @@ def _verkoopvergelijking(scenario: Document, uitvoer: Document) -> Document:
 
 def vraag(
     run: Run,
-    passages: tuple[tuple[DocumentPassage, UUID], ...],
+    passages: tuple[SnapshotPassage, ...],
     beperking: str | None = None,
 ) -> str:
     """`beperking`: waarom het aandeel van het snapshot buiten de modelvorm valt."""
@@ -230,7 +241,7 @@ def vraag(
                 "koersdatum": str(koersdatum(run)),
                 "M": model,
                 "F": _feiten(run),
-                "passages": [{**asdict(p), "extractierevisie": str(r)} for p, r in passages],
+                "passages": snapshotpassages(passages),
             },
             default=str,
             ensure_ascii=False,

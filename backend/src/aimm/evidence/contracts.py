@@ -644,6 +644,16 @@ type Quote = tuple[UUID, int, str]
 
 
 @dataclass(frozen=True, slots=True)
+class SnapshotPassage:
+    """De passage waar snapshotcitaten nu staan (documentketen 4b), met de uitleesrevisie van
+    haar tekst en de citaten op volgorde van het snapshot."""
+
+    passage: DocumentPassage
+    revision: UUID
+    quotes: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Citation:
     """Een geciteerde pagina of passage, onveranderlijk vastgelegd: de tekst en vindplaats
     (`location`, bijvoorbeeld "pagina 3") uit één extractierevisie (`extraction_run`)."""

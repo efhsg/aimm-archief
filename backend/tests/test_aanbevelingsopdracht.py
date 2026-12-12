@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -23,15 +23,15 @@ from aimm.equity_intelligence.contracts import AanbevelingInput
 from aimm.evidence.contracts import (
     Citation,
     DocumentActualiteit,
-    DocumentNotFoundError,
     DocumentPassage,
     HeadlessReading,
-    PassageNotFoundError,
+    SnapshotPassage,
 )
 
 DOC = uuid4()
 REV = uuid4()
-PASSAGE = DocumentPassage(DOC, 1, "2026-Q3: de omzet groeit met 4%.")
+CITAAT = "de omzet groeit met 4%"
+PASSAGE = DocumentPassage(DOC, 1, f"2026-Q3: {CITAAT}. Niet geciteerde rest.")
 ACTUEEL = DocumentActualiteit("actueel", document_id=DOC)
 
 
@@ -100,7 +100,9 @@ class Omgeving:
         self.dossier = MagicMock()
         self.dossier.analytics.toon.return_value = self.run
         self.dossier.evidence.document_actualiteit.return_value = ACTUEEL
-        self.dossier.evidence.aanbevelingspassages.return_value = ((PASSAGE, REV),)
+        self.dossier.evidence.snapshot_passages.return_value = (
+            SnapshotPassage(PASSAGE, REV, (CITAAT,)),
+        )
         self.dossier.evidence.snapshot.return_value.model_scope_reason = None
         self.dossier.evidence.cite.return_value = Citation(
             uuid4(), DOC, 1, REV, "passage 1", PASSAGE.text, datetime.now(UTC)
@@ -127,18 +129,17 @@ class Omgeving:
 
     def beurt(self, schema: Any, vraag: str) -> HeadlessReading:
         assert not self.actief
-        assert str(DOC) in vraag and self.dossier.evidence.cite.return_value.text in vraag
+        for gelezen in self.dossier.evidence.snapshot_passages.return_value:
+            assert str(gelezen.passage.document_id) in vraag
+            assert all(citaat in vraag for citaat in gelezen.quotes)
+        assert "Niet geciteerde rest" not in vraag
         return HeadlessReading(advies_json(), "0.169.0", "testmodel")
 
     def start(self) -> Aanbevelingsopdracht:
         return aanbevelingsopdracht.start(self.open, self.run.effect_id, self.run.id, "codex")
 
     def uitvoer(self, opdracht: Aanbevelingsopdracht | None = None) -> None:
-        aanbevelingsopdracht.uitvoer(self.open, opdracht or self.start(), self.schrijver, self.zoek)
-
-    def zoek(self, _extra: bool) -> None:
-        assert not self.actief
-        self.dossier.evidence.document_actualiteit.return_value = ACTUEEL
+        aanbevelingsopdracht.uitvoer(self.open, opdracht or self.start(), self.schrijver)
 
 
 def test_geslaagde_provider_auteur_citaten_en_status() -> None:
@@ -286,8 +287,11 @@ def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
     modelvaluta: str | None,
 ) -> None:
     env = Omgeving()
-    gebeurtenis = DocumentPassage(DOC, 1, "Q4 2026: eenmalige cyberkosten van EUR 75-100 miljoen.")
-    env.dossier.evidence.aanbevelingspassages.return_value = ((gebeurtenis, REV),)
+    citaat = "eenmalige cyberkosten van EUR 75-100 miljoen"
+    gebeurtenis = DocumentPassage(DOC, 1, f"Q4 2026: {citaat}.")
+    env.dossier.evidence.snapshot_passages.return_value = (
+        SnapshotPassage(gebeurtenis, REV, (citaat,)),
+    )
     env.dossier.evidence.cite.return_value = replace(
         env.dossier.evidence.cite.return_value, text=gebeurtenis.text
     )
@@ -434,7 +438,7 @@ def test_adviesbeurt_toetst_opgeslagen_run_met_model_en_jaarfeiten(
         "betaald_dividend": {"waarde": "1060000000", "eenheid": "EUR", "valuta": "EUR"},
         "inkoop_eigen_aandelen": {"waarde": "1000000000", "eenheid": "EUR", "valuta": "EUR"},
     }
-    assert invoer["passages"][0]["text"] == gebeurtenis.text
+    assert invoer["passages"] == [{"document_id": str(DOC), "positie": 1, "citaten": [citaat]}]
     assert env.run == voor
 
 
@@ -536,28 +540,43 @@ def test_adviesbeurt_gaat_door_met_ontbrekende_beoordelingsinvoer(kasbrug_aanwez
     }
 
 
-@pytest.mark.parametrize("fout", ["provider", "revisie"])
+@pytest.mark.parametrize("fout", ["provider", "revisie", "buiten"])
 def test_mislukt_met_reden_en_zonder_advies(fout: str) -> None:
     env = Omgeving()
-    if fout == "verouderd":
-        env.dossier.evidence.document_actualiteit.return_value = DocumentActualiteit(
-            "verouderd", missing=("2026-Q3",)
-        )
-        env.zoek = lambda _extra: None  # type: ignore[method-assign]
-    elif fout == "uitvoer":
-        env.schrijver.read_json.side_effect = lambda *a: HeadlessReading({"uitkomst": "HOUDEN"})
-    elif fout == "provider":
+    if fout == "provider":
         env.schrijver.read_json.side_effect = lambda *a: HeadlessReading(reason="geen login")
     elif fout == "revisie":
         env.dossier.evidence.cite.return_value = replace(
             env.dossier.evidence.cite.return_value, extraction_run=uuid4()
         )
-    elif fout in ("document_weg", "passage_weg"):
-        env.dossier.evidence.cite.side_effect = (
-            DocumentNotFoundError if fout == "document_weg" else PassageNotFoundError
-        )
     else:
-        env.dossier.evidence.aanbevelingspassages.return_value = ()
+        # De bron van het advies staat niet (meer) in een snapshotpassage van de run.
+        env.dossier.evidence.snapshot_passages.return_value = ()
     env.uitvoer()
-    assert env.opdracht is not None and env.opdracht.status == "mislukt" and env.opdracht.reden
+    assert env.opdracht is not None and env.opdracht.status == "mislukt"
+    assert (
+        env.opdracht.reden
+        == {
+            "provider": "geen login",
+            "revisie": "Extractierevisie gewijzigd; stel opnieuw op",
+            "buiten": "Bron komt niet uit de snapshotpassages van de run",
+        }[fout]
+    )
     env.dossier.equity_intelligence.recommend.assert_not_called()
+
+
+@pytest.mark.parametrize("status", ["actueel", "verouderd"])
+def test_aanbeveling_zoekt_niet_en_meldt_een_verouderd_dossier(
+    status: Literal["actueel", "verouderd"],
+) -> None:
+    env = Omgeving()
+    env.dossier.evidence.document_actualiteit.return_value = DocumentActualiteit(
+        status, missing=() if status == "actueel" else ("2026-Q3",)
+    )
+    env.uitvoer()
+    assert env.opdracht is not None and env.opdracht.status == "gereed"
+    assert env.opdracht.reden == (
+        None if status == "actueel" else "Documenten niet actueel: 2026-Q3"
+    )
+    env.dossier.evidence.start_report_search.assert_not_called()
+    env.dossier.equity_intelligence.recommend.assert_called_once()
