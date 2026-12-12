@@ -55,9 +55,9 @@ keer zo lang als in het profiel.
    zoals bedrijfscontext en CIK, de reden buiten modelvorm, valuta per boekjaar, kwartaalbalansdata en
    10-K-feiten per filing met hun datum. SEC-meldingen die ook van EODHD of de boekjaren afhangen, leidt het
    leespad af uit opgeslagen gegevens. Geen tweede kopie van de ruwe levering in een andere vorm.
-4. **Bestaande leveringen.** De normalisatieversie gaat omhoog. De release vult elke bewaarde levering
-   waaruit het leespad leest, ook die achter een ouder snapshot (`:3645`),
-   vóór de nieuwe API verzoeken beantwoordt en zonder leveranciersrequest. Het releaselog noemt het aantal.
+4. **Verhoog de normalisatieversie.** Bij elke verhoging hernormaliseert de release alle bewaarde leveringen
+   die het leespad gebruikt, ook achter oudere snapshots (`:3645`), vóór de API verzoeken beantwoordt en
+   zonder leveranciersrequest. Het releaselog noemt het aantal.
 5. **Wat Erwin daarna ziet:** een dossier op de iPad opent merkbaar sneller en de panelen blijven binnenkomen terwijl
    imports lopen.
 
