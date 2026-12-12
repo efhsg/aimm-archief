@@ -266,17 +266,30 @@ def test_waarschuwing_wel_en_niet(teken: str, strook: str | None, wel: Any, niet
         assert (teken in tekens) == aanwezig, (teken, aanwezig)
 
 
-@pytest.mark.parametrize(("versie", "op_capm"), [(CALCULATION_VERSION, True), (23, False)])
-def test_ke_stippen_op_de_capm_lijn_vanaf_rekenversie_24(versie: int, op_capm: bool) -> None:
-    """Een nieuwe run rekent de eindwaarde met de kₑ van de run: elke stip op CAPM, geen
-    waarschuwing, ook met een oude terminale kₑ in het bestand. Een oudere run toont haar
-    eigen kₑ."""
+_ALLE_BOVEN = (".12", ".12", ".12", ".12")
+_GEMENGD = (".12", ".1", ".12", ".12")
+
+
+@pytest.mark.parametrize(
+    ("versie", "oud", "waarschuwing"),
+    [
+        (CALCULATION_VERSION, _ALLE_BOVEN, False),
+        (CALCULATION_VERSION, _GEMENGD, False),
+        (23, _ALLE_BOVEN, True),
+        (23, _GEMENGD, False),
+    ],
+)
+def test_ke_strook_per_rekenversie(versie: int, oud: tuple[str, ...], waarschuwing: bool) -> None:
+    """Vanaf rekenversie 24 rekent de eindwaarde met de kₑ van de run: elke stip op CAPM en
+    geen waarschuwing, ook met een oude terminale kₑ in het bestand. Een oudere run toont haar
+    eigen kₑ, met de waarschuwing alleen als die in elk scenario boven CAPM ligt."""
     run = _run()
     run = replace(run, opgeloste_invoer=deepcopy(run.opgeloste_invoer), calculation_version=versie)
-    _ke(run, ".12", ".12", ".12", ".12")
+    _ke(run, *oud)
     strook = next(s for s in aannames_in_beeld(run, SNAPSHOT, set()).stroken if s.sleutel == "k_e")
-    assert all(s.waarde == strook.anker for s in strook.stippen) == op_capm
-    assert (beeld.KE_BOVEN_CAPM in strook.waarschuwingen) != op_capm
+    verwacht = (strook.anker,) * 4 if versie == CALCULATION_VERSION else tuple(map(D, oud))
+    assert tuple(s.waarde for s in strook.stippen) == verwacht
+    assert (beeld.KE_BOVEN_CAPM in strook.waarschuwingen) == waarschuwing
 
 
 def test_bestaande_run_toont_de_sectie_zonder_nieuwe_rekenversie() -> None:

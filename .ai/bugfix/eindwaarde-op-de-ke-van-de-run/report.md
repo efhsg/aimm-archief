@@ -102,3 +102,24 @@ scenariostippen op de CAPM-lijn en geen waarschuwing over de kₑ.*
 - `test_ke_stippen_op_de_capm_lijn_vanaf_rekenversie_24`: rekenversie 24 met terminale kₑ 12% in het bestand: alle
   stippen op CAPM, geen waarschuwing; rekenversie 23: eigen kₑ en de waarschuwing.
 - `test_omslag_k_e_zoekt_boven_g_en_rekent_terug` aangepast: terugrekenen loopt alleen via rf.
+
+### Herstel R1-F1 en R1-F3
+
+**R1-F1, regel: een variant die de vervallen terminale kₑ weglaat, slaagt (gewenst gedrag 2).** Oorzaak:
+`_valideer_variant` (`analytics/runs.py`) vergeleek de ontvouwde aannames van ouder en variant vóór het weghalen
+van het vervallen veld; het weglaten telde daardoor per scenario als wijziging zonder reden. Wijziging: de helper
+`zonder_terminale_k_e` (`_run_input.py`) haalt het veld weg; `rekeninvoer` en `_valideer_variant` gebruiken hem
+allebei, naast het bestaande weghalen van de jaarkasbasis. Een echte aannamewijziging vraagt nog steeds een reden.
+Bewijs: `test_vervallen_velden_weglaten_vergt_geen_variantreden` (`test_nieuwe_analyse.py`, voorheen
+`test_v10_jaarkasbasis_weglaten_vergt_geen_variantreden`): de ouder draagt de terminale kₑ uit het
+aannamebestand, de variant laat die weg en slaagt; het bestaande faalgeval (capexratio zonder reden) weigert nog.
+Zonder de wijziging in `runs.py` faalt de test met "Gewijzigde variantvelden vereisen een reden:
+scenarios[…].terminaal.eigenvermogenskosten" voor alle vier scenario's.
+
+**R1-F3, regel: de kₑ-strook van bestaande runs blijft gelijk (beschermde invariant).** Het gemengde geval
+(12%, 10%, 12%, 12%) is terug. `test_ke_strook_per_rekenversie` (`test_aannames_beeld.py`) vervangt
+`test_ke_stippen_op_de_capm_lijn_vanaf_rekenversie_24` en dekt beide versies met beide invoeren: rekenversie 24
+geeft vier stippen op CAPM zonder waarschuwing, ook bij gemengde oude waarden; rekenversie 23 toont de eigen
+waarden, met waarschuwing bij viermaal 12% en zonder bij het gemengde geval.
+
+R1-F2 (niet blokkerend) is in deze stap niet aangepakt.
