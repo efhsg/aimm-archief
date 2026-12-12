@@ -8,13 +8,13 @@ grondslag staan van het boekjaar waarmee band, basislijn en verkoopwaarde rekene
 **Doel:** De TTM-stromen op de peildatum staan op dezelfde grondslag als de boekjaarwaarde volgens de bronvolgorde
 (besluit D2). Dat geldt voor elk aandeel. Het raakt vooral een aandeel met kwartaalcijfers op een andere grondslag
 (ASML: kwartalen in US GAAP, jaarverslag in IFRS), en verder elke EODHD-kwartaalreeks die van de leidende bron afwijkt.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes), [codestandaard](../../../.claude/rules/coding-standards.md)
-en [testing.md](../../../.claude/rules/testing.md); het bestaande mechanisme hergebruiken (`ttm_values` en
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes), [codestandaard](../../../../.claude/rules/coding-standards.md)
+en [testing.md](../../../../.claude/rules/testing.md); het bestaande mechanisme hergebruiken (`ttm_values` en
 `_ttm_year_check` in `evidence/completeness.py`, `year_values` zoals `opening_values` ze krijgt, `notice` op
-`SnapshotValue`, de tolerantie van 0,5% uit de [werkwijze](../../../.claude/rules/workflow.md#ontwikkelcyclus));
+`SnapshotValue`, de tolerantie van 0,5% uit de [werkwijze](../../../../.claude/rules/workflow.md#ontwikkelcyclus));
 geen nieuw begrip, geen nieuwe bron, geen UI-wijziging.
 **Vastgelegd:** 12 december 2026, uit bevinding M1 van de controle van ASML (analyse `2be2fcae`, snapshot `dc5b8083`,
-11 december; [verslag](../../../artifacts/controle/ASML-2026-12-11/verslag.md), lokaal).
+11 december; [verslag](../../../../artifacts/controle/ASML-2026-12-11/verslag.md), lokaal).
 
 ## Symptoom
 
@@ -153,3 +153,53 @@ TTM-EBIT en TTM-afschrijvingen verplicht voor `EV-EBITDA-P0 … periode ttm … 
 - De replay van R1 gaf dezelfde uitkomsten als eerder.
 
 De live-proef is niet gedraaid. `sh scripts/check.sh`: exit 0, LAAG 1 GESLAAGD.
+
+<!-- promptmanager-loop-run-trace run=477 -->
+### Runspoor looprun #477
+
+Dit runspoor vat het opgeslagen bewijs van looprun #477 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 477
+- Keten: `Bugfix`
+- Branch: `delivery/run-477-ttm-op-grondslag-boekjaar` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `5207ebccd036`, spec `ff31773a4d0b`
+
+#### Release
+
+- Releasecommit: `d3f080626870`
+- Mergecommit: `c4b6489cef83`
+- Gedeployde commit: `c4b6489cef83`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`
+- Testdienst hergebruikt van item #8558 (basis `b67bb94eac58`): `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_kwartaalopening_document.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_opening_peildatum.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_tekstbegrippen.py`, `tests/test_waarneming_integration.py`
+- Opdracht `sh scripts/check.sh b67bb94eac583223bba2cb41e98f7bbd97320701`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `5207ebccd036`, spec `ff31773a4d0b`
+- Eerdere controlerondes: 2
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 7, gecontroleerde versie inhoud `1a8a85d06b52`, spec `ff31773a4d0b`, bevindingen: 2
+  - hoog: De snapshottoets accepteert zonder inhoudelijke controle een ontbrekende TTM-waarde of een willekeurige melding, waardoor bij een replay met de ASML-jaarcijfers ontbrekende capex en aandelenbeloning door de toets komen en EBIT en afschrijvingen met een verkeerde bron en factor toch 'ok' krijgen.
+  - hoog: De EV/EBITDA-toets vult ontbrekende TTM-invoer aan met boekjaarcijfers en controleert de periode niet, waardoor een replay met de EV en jaarcijfers uit het ASML-rapport 'ok' geeft voor 32,90× op boekjaar 2025 terwijl de acceptatie circa 25,1× op herschaalde TTM vereist.
+  - Tegelijk met de controles (item #8551): controles green in 83 s, review in 146 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel FAIL, score 8, gecontroleerde versie inhoud `e3cd0d6cb461`, spec `ff31773a4d0b`, bevindingen: 1
+  - hoog: Een replay van het ASML-live-log van 12 december (regels 617–618) stopt met de reparatie in stap 12 vóór de EV/EBITDA-toets, omdat zij TTM-capex en TTM-aandelenbeloning verplicht stelt waar de beschermde jaarsomtoets beide wegens een afwijking boven 0,5% afwijst en de proef die afwijzing met de jaa…
+  - Tegelijk met de controles (item #8558): controles green in 5 s, review in 125 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.2-sol`, uitgevoerd gpt-6.2-sol, oordeel PASS, score 9, gecontroleerde versie inhoud `5207ebccd036`, spec `ff31773a4d0b`, bevindingen: 1
+  - middel: De reparatie verifieert de afwijzing van ASML’s capex en aandelenbeloning en bereikt de eerste analyse, maar het live-log (20261212T000759Z, regels 587–588) mist voor beide begrippen de door de acceptatie vereiste ESEF-jaarwaarde die telt (€2.710,4 mln en €215,4 mln) en de ruwe EODHD-TTM-kwartaalso…
+  - Tegelijk met de controles (item #8565): controles green in 5 s, review in 176 s
+
+#### Acceptatieproeven
+
+- Versie `d3f080626870`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-12-12 01:19:56: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
