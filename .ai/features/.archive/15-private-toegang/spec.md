@@ -5,13 +5,13 @@
 **Doel** — Erwin opent aimm-dev op telefoon, tablet en andere computers in zijn tailnet, via HTTPS en met de sleutel.
 Op de laptop blijft alles zoals nu.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
+**Vereiste kwaliteit** — De [principes](../../../../CLAUDE.md#principes) en [testing.md](../../../../.claude/rules/testing.md).
 Eén instelling in de API, doorgegeven in `compose.yaml`; geen wijziging aan de web-app. Geen Tailscale-naam of
 -adres in code.
 
 **Aanleiding.** De API accepteert één origin (`AIMM_WEB_ORIGIN`, `compose.yaml:75`); ontgrendelen en wijzigen vanaf
 een andere origin geven 403 (`http.py:1254`).
-[Lokaal vertrouwen](../../bugfix/.archive/lokale-toegang-zonder-sleutel/report.md) rust op de aanname dat alleen
+[Lokaal vertrouwen](../../../bugfix/.archive/lokale-toegang-zonder-sleutel/report.md) rust op de aanname dat alleen
 de eigen machine `web` bereikt; met een ingang klopt die niet meer.
 
 ## Resultaat
@@ -27,8 +27,8 @@ de eigen machine `web` bereikt; met een ingang klopt die niet meer.
    shell over. `docker/setup-env.sh`, `.env.example` en proef-`.env`'s hebben de regel niet.
 6. **Documenten.** README: "Toegang vanaf een ander apparaat" met de instelling, de herstart van `api` en
    `tailscale serve --bg --https=<poort> http://127.0.0.1:<AIMM_WEB_PORT>`; de variabelentabel en de 403-regel.
-   [Implementatieplan §6](../../../project/aimm_implementation_plan.md#6-single-user-toegang-fase-1b): één zin.
-   De [techstack](../../../project/aimm_techstack.md#bereikbaarheid-en-verplaatsbaarheid) noemt `tailscale serve` op de host als HTTPS-ingang.
+   [Implementatieplan §6](../../../../project/aimm_implementation_plan.md#6-single-user-toegang-fase-1b): één zin.
+   De [techstack](../../../../project/aimm_techstack.md#bereikbaarheid-en-verplaatsbaarheid) noemt `tailscale serve` op de host als HTTPS-ingang.
 7. **Wat Erwin daarna ziet:** de private URL toont op elk apparaat "Ontgrendelen" en na de sleutel de aandelenlijst.
    `http://aimm-dev.localhost:8504` opent op de laptop direct, zonder sleutel.
 

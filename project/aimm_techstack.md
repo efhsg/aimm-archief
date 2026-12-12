@@ -81,7 +81,7 @@ mag via localhost-HTTP. Besluit van 12 december (Erwin): de ingang is
 `tailscale serve` van de Tailscale die al op de host draait, zoals bij PromptManager.
 AIMM voegt geen eigen hostproces en geen Tailscale-container toe; de instantie krijgt
 een private HTTPS-origin naast de lokale
-([spec](../.ai/features/15-private-toegang/spec.md)).
+([spec](../.ai/features/.archive/15-private-toegang/spec.md)).
 De containerstack blijft zonder Tailscale bruikbaar achter een andere passende
 HTTPS-ingang. aimm-dev deelt de hostnaam met PromptManager en verschilt alleen in
 poort; dat biedt geen cookie-isolatie tussen die twee en is aanvaard. Meerdere
