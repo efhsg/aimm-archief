@@ -91,9 +91,11 @@ def _kwartaalrij(concept: str, key: date, value: Decimal) -> SourceValue:
 
 @pytest.mark.parametrize("geval", ["geldig", "leveranciersnul", "laatste_onvolledig"])
 def test_bronregel_kwartaalbalans_of_terugval(geval: str) -> None:
-    # Een compleet eerder kwartaal en de oudere Q4-sleutel van 31 december tellen niet.
-    rijen = [_kwartaalrij(c, VORIG_KWARTAAL, v) for c, v in AHOLD_Q3.items()]
-    rijen.append(_kwartaalrij("liquide_middelen", date(2025, 12, 31), D(1)))
+    # De oudere Q4-sleutel van 31 december telt niet; een complete eerdere balans wel, met
+    # melding, als de nieuwste onbruikbaar is (opening-op-nieuwste-bruikbare-kwartaalbalans).
+    rijen = [_kwartaalrij("liquide_middelen", date(2025, 12, 31), D(1))]
+    if geval != "laatste_onvolledig":
+        rijen += [_kwartaalrij(c, VORIG_KWARTAAL, v * 2) for c, v in AHOLD_Q3.items()]
     if geval == "laatste_onvolledig":  # 30 september draagt alleen eigen vermogen
         rijen.append(_kwartaalrij("eigen_vermogen", KWARTAAL, D(15000000000)))
     else:
@@ -123,14 +125,25 @@ def test_bronregel_kwartaalbalans_of_terugval(geval: str) -> None:
         assert all(v.origin == "bevestigd" and not v.document_confirmed for v in waarden)
         assert {(s.source, s.on_date) for v in waarden for s in v.sources} == {("eodhd", KWARTAAL)}
         assert uitspraken == ()
+        assert {v.notice for v in waarden} == {None}
         assert {(c.status, c.obligation) for c in op_peildatum.values()} == {("beschikbaar", "O")}
+        return
+    if geval == "leveranciersnul":  # de geweigerde nul slaat 30 september over
+        assert {(v.concept, v.value, v.sources[0].on_date) for v in waarden} == {
+            (c, v * 2, VORIG_KWARTAAL) for c, v in AHOLD_Q3.items()
+        }
+        assert {v.notice for v in waarden} == {
+            "kwartaalbalans 2026-09-30 niet bruikbaar (voorraden: leveranciersnul zonder "
+            "bevestiging); opening op 2026-06-30"
+        }
+        assert uitspraken == ()
+        assert {c.status for c in op_peildatum.values()} == {"beschikbaar"}
         return
     assert waarden == ()
     assert {u.concept for u in uitspraken} == set(AHOLD_Q3)
     assert {(c.status, c.obligation) for c in op_peildatum.values()} == {("ontbrekend", "O")}
     reden = op_peildatum["liquide_middelen"].reasons[0]
-    assert "2026-09-30 is niet bruikbaar" in reden
-    assert ("voorraden" if geval == "leveranciersnul" else "liquide_middelen ontbreekt") in reden
+    assert "2026-09-30 is niet bruikbaar" in reden and "liquide_middelen ontbreekt" in reden
 
     # De analyse opent dan op het boekjaareinde, met één voorbehoud vooraan.
     snapshot = replace(boekjaar(), opening_reden=reden)
@@ -204,9 +217,10 @@ def test_q4_sleutel_na_een_boekjaareinde_op_28_december_is_geen_kwartaalopening(
 
 
 @pytest.mark.parametrize("geval", ["alleen_totaal", "schuld_zonder_valuta", "schuld_na"])
-def test_onbruikbare_laatste_kwartaalbalans_in_de_levering_valt_terug(geval: str) -> None:
+def test_onbruikbare_laatste_kwartaalbalans_in_de_levering_slaat_over(geval: str) -> None:
     """R2-F1/F2: de nieuwste balanssleutel van de levering telt, ook zonder genormaliseerde post;
-    een onbruikbare kwartaalschuld wijst de levering niet af. De jaarcijfers blijven."""
+    een onbruikbare kwartaalschuld wijst de levering niet af. De jaarcijfers blijven. De
+    opening valt dan op de complete balans van juni, of zonder die op het boekjaareinde."""
     payload = fundamentals_payload(["2025-12-31"], ["2026-06-30"])  # juni is compleet
     balans = payload["Financials"]["Balance_Sheet"]
     if geval == "alleen_totaal":
@@ -230,9 +244,19 @@ def test_onbruikbare_laatste_kwartaalbalans_in_de_levering_valt_terug(geval: str
     jaar = FiscalPeriod("boekjaar", "2025", date(2025, 1, 1), date(2025, 12, 31), "ESEF")
     bron = [SourceValue("eodhd", "L1", f) for f in feiten]
     waarden, uitspraken = opening_values((jaar,), bron, P, quarter_balance_keys(tekst), "EUR")
-    assert waarden == ()
-    assert {u.concept for u in uitspraken} == set(AHOLD_Q3)
-    assert all("2026-09-30 is niet bruikbaar" in u.reason for u in uitspraken)
+    if geval == "schuld_zonder_valuta":  # geen bruikbare kwartaalbalans: het boekjaareinde
+        assert waarden == ()
+        assert {u.concept for u in uitspraken} == set(AHOLD_Q3)
+        assert all("2026-09-30 is niet bruikbaar" in u.reason for u in uitspraken)
+        return
+    assert uitspraken == () and {v.concept for v in waarden} >= set(AHOLD_Q3)
+    assert {s.on_date for v in waarden for s in v.sources} == {VORIG_KWARTAAL}
+    assert all(
+        v.notice is not None
+        and v.notice.startswith("kwartaalbalans 2026-09-30 niet bruikbaar")
+        and v.notice.endswith("opening op 2026-06-30")
+        for v in waarden
+    )
 
 
 def _zonder_opening(data: Document) -> Document:
@@ -1085,3 +1109,33 @@ def test_ttm_zonder_grond_bij_een_kwartaalsom_tegen_beide_jaarwaarden() -> None:
     assert "bedrijfsresultaat_ifrs" not in {v.concept for v in gevonden}
     reden = next(r.reason for r in ontbrekend if r.concept == "bedrijfsresultaat_ifrs")
     assert "kwartaalsom heeft een ander teken" in reden
+
+
+@pytest.mark.parametrize("nieuwste", ["volledig", "zonder_kas"])
+def test_ttm_volgt_de_nieuwste_bruikbare_kwartaalbalans(nieuwste: str) -> None:
+    """Opening-op-nieuwste-bruikbare-kwartaalbalans: zonder kas op 30 september openen balans en
+    TTM op 30 juni (vier kwartalen van 0,2), met melding; anders op 30 september zonder."""
+    levering, boekjaar = _ttm_levering("ttm")
+    if nieuwste == "zonder_kas":
+        payload = json.loads(levering)
+        del payload["Financials"]["Balance_Sheet"]["quarterly"][str(KWARTAAL)]["cash"]
+        levering = json.dumps(payload)
+    feiten = normalize("fundamentals", levering, "USD").financials
+    bronnen = tuple(SourceValue("eodhd", "L1", f) for f in feiten)
+    opening, _ = opening_values((boekjaar,), bronnen, P, quarter_balance_keys(levering), "USD")
+    ttm, _ = ttm_values((boekjaar,), bronnen, P, opening, "USD")
+
+    sleutel = VORIG_KWARTAAL if nieuwste == "zonder_kas" else KWARTAAL
+    assert {s.on_date for v in opening for s in v.sources if s.source == "eodhd"} == {sleutel}
+    meldingen = {v.notice for v in opening}
+    if nieuwste == "volledig":
+        assert meldingen == {None}
+    else:
+        assert meldingen == {
+            "kwartaalbalans 2026-09-30 niet bruikbaar (liquide_middelen ontbreekt); "
+            "opening op 2026-06-30"
+        }
+    omzet = next(v for v in ttm if v.concept == "netto_omzet" and v.on_date == P)
+    assert omzet.sources[0].on_date == sleutel
+    factor = D("0.8") if nieuwste == "zonder_kas" else D(1)
+    assert omzet.value == _STROMEN["netto_omzet"][2] * factor
