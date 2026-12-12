@@ -20,6 +20,7 @@ from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE
 from aimm.analytics.run_contracts import (
     Beslisprofiel,
     Document,
+    Json,
     Run,
     RunMade,
     SnapshotGetal,
@@ -221,3 +222,79 @@ def test_zelfde_snapshot_mag_alleen_onder_een_nieuwere_rekenversie(
         r"snapshot, normen of rekenversie$",
     ):
         analyses.maak(nieuw.effect_id, snapshot, nieuw.aannames, nieuw)
+
+
+def _kasbrugsnapshot(cfo: int = 35) -> SnapshotInvoer:
+    """Een snapshot met een afwijkende kasbrug en een voorbehoud dat AIMM zelf per run toevoegt."""
+    from test_kasbrug import HISTORIE  # noqa: PLC0415 — test_kasbrug importeert dit bestand
+
+    jaar = {
+        **HISTORIE,
+        "waarden": {**cast(Document, HISTORIE["waarden"]), "operationele_kasstroom": D(cfo)},
+    }
+    return SnapshotInvoer(
+        uuid4(),
+        _PEIL,
+        (
+            SnapshotGetal(
+                "slotkoers", None, _PEIL, D(50), "bedrag_per_aandeel", _herkomst("50"), _HANDEL
+            ),
+            SnapshotGetal("aandelen_uitstaand", None, _PEIL, D(1), "aantal", _herkomst("1")),
+        ),
+        laatste_boekjaareinde=date(2025, 12, 31),
+        historie=(jaar,),
+        opening_reden="geen kwartaalbalans",
+    )  # fmt: skip
+
+
+def test_variant_houdt_verklaring_en_lacunes_alleen_bij_hun_berekening_en_snapshot() -> None:
+    """Een kasbrugverklaring hoort bij haar berekening (zoals `_KasbrugContext`), beslissende
+    lacunes van de agent bij hun snapshot; het voorbehoud van AIMM komt per run terug."""
+    from test_kasbrug import BASIS  # noqa: PLC0415 — test_kasbrug importeert dit bestand
+
+    data = aannames()
+    data["historische_kasbasis"] = BASIS
+    data["p0"] = {"snapshot": "slotkoers", "datum": str(_PEIL)}
+    cast(Document, data["opening"])["aandelen"] = {
+        "snapshot": "aandelen_uitstaand",
+        "datum": str(_PEIL),
+    }
+    data["kasbrugafwijking"] = {"waarde": True, "reden": "Verklaring van de ouder"}
+    lacune: Document = {"tekst": "Lacune van de ouder", "bron": "Agent"}
+    data["beslissende_lacunes"] = [lacune]
+    analyses = Runs(cast(RunStore, _Opslag()))
+    snapshot = _kasbrugsnapshot()
+    ouder = analyses.maak(uuid4(), snapshot, data, None).run
+
+    def toets(run: Run) -> tuple[Json, Json]:
+        kasbrug = cast(Document, run.uitvoer["kasbrugtoets"])
+        return kasbrug["duiding"], kasbrug["redenen"]
+
+    def lacunes(run: Run) -> list[Json]:
+        return cast(
+            list[Json], cast(Document, run.opgeloste_invoer["waarden"])["beslissende_lacunes"]
+        )
+
+    assert toets(ouder) == ("verklaard", ["Verklaring van de ouder"])
+    # Een ander snapshot met dezelfde kasbrugberekening: de verklaring blijft, de lacune niet.
+    zelfde = analyses.nieuwe_analyse(ouder.effect_id, replace(snapshot, id=uuid4()), ouder).run
+    assert toets(zelfde) == toets(ouder)
+    assert lacune not in lacunes(zelfde)
+    assert any(
+        str(cast(Document, item)["tekst"]).startswith("Geen kwartaalopening")
+        for item in lacunes(zelfde)
+    )
+    # Een andere kasbrugberekening: de verklaring vervalt.
+    ander = analyses.nieuwe_analyse(ouder.effect_id, _kasbrugsnapshot(cfo=40), ouder).run
+    assert toets(ander) == (
+        "onverklaard",
+        ["Verschil groter dan 10%; geen kasbrugafwijking opgegeven."],
+    )
+    assert "kasbrugafwijking" not in ander.aannames
+    # Hetzelfde snapshot met andere kansen houdt de lacunes van de ouder.
+    kansen = {"negatief": D(1), "bescheiden tegenvaller": D(1), "basis": D(2), "positief": D(1)}
+    eigen = analyses.nieuwe_analyse(
+        ouder.effect_id, snapshot, ouder, kansen=kansen, reden="Andere kansen"
+    ).run
+    assert lacune in lacunes(eigen)
+    assert toets(eigen) == toets(ouder)

@@ -147,6 +147,12 @@ def bereken_kasbrug(invoer: Invoer, opgelost: Document) -> Document:
         )
 
 
+def kasbrugbasis(toets: Document) -> Document:
+    """Vergelijk berekening én bronnen; de vrije toelichting bepaalt de basis niet. Een
+    kasbrugverklaring hoort alleen bij dezelfde basis, bij een herziening en een variant."""
+    return {k: v for k, v in toets.items() if k not in ("duiding", "redenen")}
+
+
 def alle_normen(waarden: Document) -> Document:
     return {pad: waarden[pad] for pad in NORMEN if pad in waarden}
 

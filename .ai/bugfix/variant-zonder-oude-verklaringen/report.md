@@ -65,3 +65,37 @@ analyse nr. 2, en geen lacune over P0 van 8 december; de aanbeveling noemt geen 
 - Redenen van andere aannames met getallen uit de ouder (zoals de methodereden "omzet valt terug op boekjaar 2025").
 - P0 in de invoer van de aanbeveling (todo, controle ASML 12 december M1).
 - Een agentbeurt na elke variant.
+
+## Reparatie
+
+**Oorzaak.** `Runs.nieuwe_analyse` gaf de aannames uit `snapshotvariant` ongewijzigd aan `maak`, dus ook
+`kasbrugafwijking` en `beslissende_lacunes` van de agent. Alleen de herziening met agent (`_KasbrugContext`) toetste
+of de verklaring bij dezelfde berekening hoort.
+
+**Wijziging.**
+- `_kasbrugbasis` verhuist als `kasbrugbasis` naar `analytics/run_output.py`, naast `bereken_kasbrug`. Herziening
+  (`application/eerste_analyse.py`) en variant gebruiken nu dezelfde vergelijking; de herziening werkt verder als nu.
+- `Runs.nieuwe_analyse` (`analytics/runs.py`) laat na `snapshotvariant` en `uitgangspunten` twee dingen vervallen:
+  `beslissende_lacunes` bij een ander snapshot dan de ouder, en `kasbrugafwijking` als `_zelfde_kasbrug` een andere
+  kasbrugberekening vindt dan de `kasbrugtoets` van de ouder (of de ouder er geen heeft). `_zelfde_kasbrug` lost de
+  variant op zonder de verklaring, net als `_KasbrugContext`. Voorbehouden van AIMM, zoals het terugval- of
+  indexvoorbehoud, zet `los_op` per run in de opgeloste invoer; die blijven dus. Een variant op hetzelfde snapshot
+  houdt de lacunes.
+- `maak` krijgt `vervallen`. `_valideer_variant` telt die velden als verklaard, net als de aanvulling door AIMM.
+  Zonder deze parameter weigert `maak` de variant met "Gewijzigde variantvelden vereisen een reden:
+  beslissende_lacunes…". De bestaande aanvulstap van `maak` staat nu in `_gevuld`, zodat `_zelfde_kasbrug` hem
+  hergebruikt. `snapshotvariant` zelf is niet gewijzigd: de vraag aan de agent bij een herziening blijft gelijk.
+
+**Bewijs.** `backend/tests/test_nieuwe_analyse.py::test_variant_houdt_verklaring_en_lacunes_alleen_bij_hun_berekening_en_snapshot`
+maakt een ouder met een afwijkende, verklaarde kasbrug en een lacune van de agent. Daarna controleert de test vier
+gevallen:
+1. Een variant op een ander snapshot met dezelfde kasbrugberekening houdt de verklaring. De lacune van de ouder is
+   weg en het voorbehoud "Geen kwartaalopening" van AIMM staat er wel.
+2. Een variant met een andere operationele kasstroom krijgt "onverklaard" met de bestaande reden.
+3. Een variant op hetzelfde snapshot met andere kansen houdt de lacune.
+4. Die variant houdt ook de verklaring.
+
+Zonder de wijziging in `runs.py` faalt de test op de lacune. Met alleen de lacuneregel faalt hij op "verklaard" ≠
+"onverklaard". `sh scripts/check.sh` gaf exit 0 (LAAG 1 GESLAAGD). `test_nieuwe_analyse_integration.py`,
+`test_eerste_analyse_integration.py` en `test_runopslag_integration.py` gaven samen 17 passed. De overige
+integratietests uit `verify-select.sh main` heb ik niet zelf gedraaid.
