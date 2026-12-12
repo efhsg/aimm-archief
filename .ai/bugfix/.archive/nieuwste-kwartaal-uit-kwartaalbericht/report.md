@@ -8,14 +8,14 @@ LTM-berekening (Damodaran, *Investment Valuation*; CFA Institute, *Equity Asset 
 bronvolgorde ESEF > SEC > document > EODHD (besluit D2).
 **Doel:** Een snapshot rekent met het nieuwste gepubliceerde kwartaal, ook zonder bruikbare EODHD-balans.
 Het kwartaalbericht is de primaire bron en AIMM leest het al. Dat geldt voor elk EU- en VS-aandeel.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes), [codestandaard](../../../.claude/rules/coding-standards.md)
-en [testing.md](../../../.claude/rules/testing.md). Bestaande mechanismen hergebruiken:
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes), [codestandaard](../../../../.claude/rules/coding-standards.md)
+en [testing.md](../../../../.claude/rules/testing.md). Bestaande mechanismen hergebruiken:
 - de zoekrun met de bronnenketen (`start_report_search`, `run_report_search`; de SEC-bron vindt 10-Q's al);
 - de automatische cijferrun na extractie;
 - de opening-aanvulling uit het kwartaalbericht (`_opening_questions`, `opening_values` in `evidence/completeness.py`).
 
 Geen nieuwe bron, geen nieuw begrip, geen UI-wijziging.
-**Vastgelegd:** 12 december 2026, [controle Lululemon nr. 4, H1](../../../artifacts/controle/LULU-2026-12-12/verslag-ronde2.md) (lokaal).
+**Vastgelegd:** 12 december 2026, [controle Lululemon nr. 4, H1](../../../../artifacts/controle/LULU-2026-12-12/verslag-ronde2.md) (lokaal).
 
 ## Symptoom
 
@@ -164,3 +164,53 @@ Uitgevoerd:
 - `sh scripts/check.sh`: exit 0.
 - De integratietests uit `sh scripts/verify-select.sh main`: 122 passed, exit 0.
 - R1-F4 (melding over een ontbrekende Q3-post bij terugval) is in deze stap niet gewijzigd.
+
+<!-- promptmanager-loop-run-trace run=500 -->
+### Runspoor looprun #500
+
+Dit runspoor vat het opgeslagen bewijs van looprun #500 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 500
+- Keten: `Bugfix`
+- Branch: `delivery/run-500-nieuwste-kwartaal-uit-kwartaalbericht` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `81af60244673`, spec `da6b48dc89cb`
+
+#### Release
+
+- Releasecommit: `90ed58f7ed95`
+- Mergecommit: `6051481500e5`
+- Gedeployde commit: `6051481500e5`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_kwartaalopening_document.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_opening_peildatum.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_tekstbegrippen.py`, `tests/test_waarneming_integration.py`
+- Testdienst hergebruikt van item #8785 (basis `ed1968e423d6`): geen
+- Opdracht `sh scripts/check.sh ed1968e423d6c16e630ec85196d0c721ee6fd36d`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `81af60244673`, spec `da6b48dc89cb`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_activiteit.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_ur…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `81af60244673`, spec `da6b48dc89cb`
+- Eerdere controlerondes: 1
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel FAIL, score 5, gecontroleerde versie inhoud `720eed90c96c`, spec `da6b48dc89cb`, bevindingen: 4
+  - hoog: Als de EODHD-rij voor Q3 ontbreekt en Q2 vier geldige posten heeft, selecteert opening\_gaps Q2 en krijgt het gevonden Q3-bericht geen enkele openingsvraag, zoals lokaal gereproduceerd met de bestaande testgegevens, waardoor de vereiste opening en TTM voor Q3 uitblijven.
+  - hoog: Een actief rechtstreeks toegevoegd kwartaalbericht zonder eerdere zoekkoppeling telt niet als dekking en krijgt geen documentvragen omdat beide routes uitsluitend zoekkandidaten herkennen, waardoor de zoekrun het aanwezige bericht opnieuw vraagt en bij de uitkomst ‘al aanwezig’ geen automatische he…
+  - hoog: De YTD-selectie controleert geen documentidentiteit, waardoor bij een ontbrekende vergelijkingskolom in het nieuwste bericht een eerder opgeslagen YTD uit een ander bericht alsnog meetelt, lokaal gereproduceerd met een bevestigde TTM van 110 waar regel 3 een ontbrekende TTM met reden vereist.
+  - middel: Bij een ontbrekende EODHD-rij en slechts vier gelezen openingsposten verdwijnt het nieuwste kwartaal volledig uit de kandidaatbalansen, waardoor de lokaal gereproduceerde terugval naar Q2 geen melding geeft over de ontbrekende Q3-post terwijl regel 1 een verklaring verlangt.
+  - Tegelijk met de controles (item #8785): controles green in 60 s, review in 86 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel PASS, score 8, gecontroleerde versie inhoud `81af60244673`, spec `da6b48dc89cb`, bevindingen: 1
+  - middel: Zonder EODHD-rij voor Q3 sluit de reparatie een bericht met vier openingsposten uit voordat de terugval wordt geregistreerd, waardoor de lokaal gereproduceerde opening op 30 juni 2026 voor alle vijf posten een lege melding en geen uitspraak geeft terwijl regel 1 een verklaring verlangt voor de ontb…
+  - Tegelijk met de controles (item #8793): controles green in 60 s, review in 30 s
+
+#### Acceptatieproeven
+
+- Versie `90ed58f7ed95`: geen gevraagde controles
+
+#### Eigenaarsbesluiten
+
+- 2026-12-12 13:00:32: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
