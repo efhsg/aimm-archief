@@ -372,6 +372,25 @@ if modus == "analyse":
         afwijking = abs(float(werkkapitaal) - verwacht) / abs(verwacht)
         print("WERKKAPITAAL-RATIO", ratio, "x", omzet, "=", verwacht,
               "ok" if afwijking <= 0.005 else f"afwijking {afwijking:.4f}", flush=True)
+    # kasbasis-uit-de-standaard: voor het laatste boekjaar de kasbasis, de gerealiseerde vrije
+    # kasstroom, de kasconversie en de kasbrugtoets. ASML 2025 (snapshot dc5b8083, 0,5%): kasbasis
+    # waar met IFRS 16.50(a), FCF 13.826,5 - 2.710,4 - 114,5 - 88,7 = 10.912,9 mln, kasconversie
+    # 10.912,9 / 10.213,0.
+    historie = run.uitvoer.get("historie") or {}
+    jaar = historie.get("laatste_jaar")
+    basis = (opgelost["aanvullend"].get("historische_kasbasis") or {}).get(jaar) or {}
+    maat = next((b["maatstaven"] for b in historie.get("boekjaren") or [] if b["jaar"] == jaar), {})
+    fcf, conversie = maat.get("cash_fcf") or {}, maat.get("kasconversie") or {}
+    brug = run.uitvoer.get("kasbrugtoets") or {}
+    goed = (jaar == "2025" and basis.get("leasebetalingen_buiten_cfo") is True
+            and "IFRS 16.50(a)" in str(basis.get("vindplaats"))
+            and fcf.get("waarde") is not None and binnen(float(fcf["waarde"]), 10912.9e6)
+            and conversie.get("waarde") is not None
+            and binnen(float(conversie["waarde"]), 10912.9 / 10213.0))
+    print("KASBASIS", jaar, basis.get("leasebetalingen_buiten_cfo"), "·", basis.get("vindplaats") or "-",
+          "· FCF", fcf.get("waarde"), "· KASCONVERSIE", conversie.get("waarde"),
+          conversie.get("redenen") or "", "· KASBRUG", brug.get("status"), brug.get("redenen") or "",
+          "ok" if goed else "afwijking", flush=True)
     # ttm-op-grondslag-boekjaar: EV/EBITDA bij P0 rekent op TTM (periode ttm) en is EV /
     # (TTM-EBIT + TTM-afschrijvingen) met de TTM-waarden uit het snapshot van de run; de run
     # neemt diezelfde waarden over (0,5%). EV = P0 x aandelen + bruto schuld - kas - beleggingen
@@ -581,6 +600,10 @@ expect "RUN-OPENING 2026-09-30 kwartaal"
 expect_regex '^WERKKAPITAAL -?[0-9].* REGEL werkkapitaalratio \* opening\.omzet'
 expect_regex '^WERKKAPITAAL-RATIO .* ok$'
 uitkomst="$uitkomst; het openingswerkkapitaal is werkkapitaalratio maal openingsomzet"
+# kasbasis-uit-de-standaard: kasbasis uit IFRS 16.50(a), FCF en kasconversie 2025 (0,5%).
+expect_regex '^KASBASIS 2025 True .*IFRS 16\.50\(a\).* ok$'
+kasbrug=$(sed -n 's/^KASBASIS .* · KASBRUG \([^ ]*\) .*/\1/p' "$out")
+uitkomst="$uitkomst; ASML 2025 heeft een kasbasis uit IFRS 16.50(a), een kasconversie en een kasbrugtoets met status $kasbrug"
 # EV/EBITDA bij P0 op de TTM van de grondslag van het boekjaar (0,5%).
 expect_regex '^EV-EBITDA-P0 [0-9.]+ periode ttm .* ok$'
 ev_ebitda=$(sed -n 's/^EV-EBITDA-P0 \([0-9.]*\) .*/\1/p' "$out")

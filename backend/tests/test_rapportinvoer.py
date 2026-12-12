@@ -24,6 +24,8 @@ D = Decimal
 JAAR = ReportingPeriod("boekjaar", "2025", date(2024, 12, 30), EINDE)
 ESEF_LEASE = "R1 ifrs-full:PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities 2025"
 EODHD_LEASE = "Financials.Cash_Flow.yearly.2025-12-28.leasePayments"
+ESEF_CFO = "R1 ifrs-full:CashFlowsFromUsedInOperatingActivities 2025"
+SEC_NUL = "10-K 0000-26 · geen tag voor financiële leases in de 10-K"
 
 
 def waarde(  # noqa: PLR0913 — begrip, bedrag en vindplaats van één proefwaarde
@@ -174,6 +176,51 @@ def test_aimm_vult_weggelaten_velden_en_laat_agentwaarden_staan() -> None:
         ),
     )
     assert "alternatieven" not in aanvulling(basis(), andere)
+
+
+LAAT = date(2026, 12, 1)
+
+
+@pytest.mark.parametrize(
+    ("lease", "cfo", "verwacht"),
+    [
+        # IFRS: een ESEF-CFO met ifrs-full bewijst leases buiten CFO; de lease uit EODHD.
+        (("eodhd", EODHD_LEASE, None), ("esef", ESEF_CFO, None), (True, "IFRS 16.50(a)")),
+        # US GAAP: de SEC-nulpost bewijst leases in CFO, ook bij een CFO uit EODHD.
+        (("sec", SEC_NUL, None), ("eodhd", "operatingCashFlow", None), (False, "ASC 842-20")),
+        # Een getagde leasepost gaat voor op de standaard.
+        (("esef", ESEF_LEASE, None), ("esef", ESEF_CFO, None), (True, ESEF_LEASE)),
+        # Alleen EODHD of bewijs na de koersdatum laat het jaar open.
+        (("eodhd", EODHD_LEASE, None), ("eodhd", "operatingCashFlow", None), None),
+        (("eodhd", EODHD_LEASE, None), ("esef", ESEF_CFO, LAAT), None),
+        (("sec", SEC_NUL, LAAT), ("eodhd", "operatingCashFlow", None), None),
+    ],
+)
+def test_kasbasis_uit_de_verslaggevingsstandaard(
+    lease: tuple[str, str, date | None],
+    cfo: tuple[str, str, date | None],
+    verwacht: tuple[bool, str] | None,
+) -> None:
+    """IFRS 16.50(a) en ASC 842-20-45-5 geven de kasbasis als de leasepost zelf geen
+    financieringstag draagt; alleen tijdig bewijs telt."""
+    posten = (("leasebetalingen", "88700000", lease), ("operationele_kasstroom", "1", cfo))
+    snapshot = replace(
+        ahold(),
+        waarden=(
+            *(v for v in ahold().waarden if v.begrip != "leasebetalingen"),
+            *(
+                waarde(begrip, bedrag, bron=bron, pad=pad, beschikbaar=dag or date(2026, 3, 1))
+                for begrip, bedrag, (bron, pad, dag) in posten
+            ),
+        ),
+    )
+    gevuld = aanvulling(basis(), snapshot).get("historische_kasbasis")
+    if verwacht is None:
+        assert gevuld is None
+        return
+    jaar = cast(Document, cast(Document, gevuld)["2025"])
+    assert jaar["leasebetalingen_buiten_cfo"] is verwacht[0]
+    assert verwacht[1] in str(jaar["vindplaats"])
 
 
 def test_aanvraag_gelijk_aan_run_zonder_aanvulling_geeft_een_nieuwe_run() -> None:

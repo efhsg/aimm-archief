@@ -67,3 +67,29 @@ en een kasbrugtoets met uitkomst in plaats van "kasbasis onbewezen".*
 - Kasconversie en rendement op kapitaal als vaste rij in Analyse of in het rapport; nu gaan ze alleen naar de
   aanbeveling.
 - Of `leasebetalingen` uit een document alleen de aflossing of ook leaserente bevat.
+
+## Reparatie
+
+**Oorzaak.** `kasbasis` in `analytics/rapportinvoer.py` las alleen de bron van `leasebetalingen` en zocht daar
+een tag uit `FINANCIERINGSTAGS`. Bewijs uit de verslaggevingsstandaard (een ESEF-CFO onder `ifrs-full:`, of de
+SEC-nulpost "geen tag voor financiële leases in de 10-K") telde niet, dus bij ASML bleef elk boekjaar open.
+
+**Wijziging.** `kasbasis` loopt nu een vaste rij regels af; per boekjaar wint de eerste met tijdig bewijs
+(beschikbaar uiterlijk op de koersdatum van P0, zoals eerst):
+1. een getagde leasepost (`FINANCIERINGSTAGS`) → waar, vindplaats als voorheen;
+2. `STANDAARDBEWIJS`: een ESEF-bron van `operationele_kasstroom` met `ifrs-full:` → waar, vindplaats
+   "IFRS 16.50(a) · esef: …"; de SEC-nulpost van `leasebetalingen` → onwaar, vindplaats "ASC 842-20-45-5 · sec: …".
+`snapshotwaarden` verwijst naar de post van het bewijs. De waarde van `leasebetalingen` mag uit elke bron komen;
+ontbreekt ze, dan noemt `gerealiseerd` dat (ongewijzigd). Een expliciete `historische_kasbasis` van de agent
+blijft staan (`aanvulling` ongewijzigd); `kasbrug.DEFINITIE` is niet aangeraakt.
+
+De live-proef `scripts/verify-kwartaalopening-uit-kwartaalbericht-live.sh` logt in de analysestap een regel
+`KASBASIS <jaar> <waarde> · <vindplaats> · FCF … · KASCONVERSIE … · KASBRUG <status> …` en eist voor ASML 2025
+kasbasis waar met "IFRS 16.50(a)", FCF 10.912,9 mln en kasconversie 10.912,9 / 10.213,0, elk binnen 0,5%.
+
+**Bewijs.** `backend/tests/test_rapportinvoer.py::test_kasbasis_uit_de_verslaggevingsstandaard`, zes gevallen:
+`ifrs-full`-CFO met lease uit EODHD geeft waar; SEC-nulpost met CFO uit EODHD geeft onwaar; getagde leasepost
+gaat voor; alleen EODHD, een ESEF-CFO na de koersdatum en een SEC-nulpost na de koersdatum laten het jaar open.
+Met de oude `rapportinvoer.py` falen de gevallen IFRS en SEC (2 failed, 13 passed); met de fix slaagt het
+bestand (15 passed). `sh scripts/check.sh` gaf exit 0 (LAAG 1 GESLAAGD). De integratietests en de live-proef
+heeft deze stap niet gedraaid.
