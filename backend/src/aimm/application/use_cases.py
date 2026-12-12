@@ -13,7 +13,7 @@ de notering (`SourceListings`); Evidence leest zelf de waarden en leidt de beves
 import logging
 import threading
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import AbstractContextManager, nullcontext
+from contextlib import AbstractContextManager, nullcontext, suppress
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -112,6 +112,7 @@ from aimm.evidence.contracts import (
     FigureRun,
     FiscalPeriod,
     IdentitySearch,
+    ImportBusyError,
     ImportRecord,
     ImportResult,
     ImportTarget,
@@ -558,8 +559,10 @@ def import_sec_facts(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
     *,
     security_id: UUID,
     now: datetime,
+    force: bool = True,
 ) -> ImportResult | None:
-    """Lees de CIK uit fundamentals en haal één Company Facts-levering op onder het importslot."""
+    """Lees de CIK uit fundamentals en haal één Company Facts-levering op onder het importslot;
+    zonder `force` slaat een actuele dataset over."""
     security = get_security(open_securities, security_id)
     listings = _source_listings(security, now, strict=False)
     if listings.eodhd is None:
@@ -567,8 +570,15 @@ def import_sec_facts(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
     with lock():
         with open_evidence() as evidence:
             cik = evidence.sec_cik(listings)
+            status = (
+                None
+                if cik is None
+                else evidence.status(listings.eodhd, "sec", now, provider_code=cik)
+            )
         if cik is None:
             return None
+        if not force and status is not None and status.freshness == "current":
+            return ImportResult(None, status)
         target = ImportTarget(listings.eodhd, cik, listings.currency or "")
         request = ProviderRequest(
             "sec",
@@ -1764,6 +1774,44 @@ def withdraw_observation(
 
 
 # --- Snapshot (F2.9): alleen lokaal -------------------------------------------------------
+
+
+def import_before_snapshot(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    lock: ImportLock,
+    provider: EodhdPort | None,
+    sec_fetch: Callable[[ProviderRequest], ProviderResponse],
+    *,
+    security_id: UUID,
+    now: datetime,
+) -> None:
+    """Importeer vóór "Snapshot maken" alleen verouderde of afwezige `eod`, `fundamentals` en
+    `sec` (bugfix snapshot-op-actuele-bedrijfsdata), elk in een eigen transactie. Een import die
+    niet kan (geen sleutel, identifier of CIK, of een lopende import) slaat het snapshot niet
+    over; een mislukte request staat als import geregistreerd."""
+    for dataset in ("eod", "fundamentals"):
+        with suppress(MissingProviderIdentifierError, ImportBusyError):
+            import_eodhd(
+                open_securities,
+                open_evidence,
+                lock,
+                provider,
+                security_id=security_id,
+                dataset=dataset,
+                force=False,
+                now=now,
+            )
+    with suppress(ImportBusyError):
+        import_sec_facts(
+            open_securities,
+            open_evidence,
+            lock,
+            sec_fetch,
+            security_id=security_id,
+            now=now,
+            force=False,
+        )
 
 
 def make_snapshot(  # noqa: PLR0913 — optionele notering uit de startsnapshotbron
