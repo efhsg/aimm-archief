@@ -53,6 +53,15 @@ class Settings(BaseModel):
         return value
 
 
+def _origin(value: str) -> str:
+    parts = urlsplit(value)
+    if parts.scheme not in {"http", "https"} or not parts.hostname:
+        raise ValueError("moet een origin zijn, zoals http://aimm-dev.localhost:8504")
+    if parts.path or parts.query or parts.fragment or parts.username or parts.password:
+        raise ValueError("alleen schema, host en poort; geen pad of andere delen")
+    return value
+
+
 class AuthSettings(BaseModel):
     """Single-user toegang; alleen de API heeft dit nodig."""
 
@@ -60,18 +69,25 @@ class AuthSettings(BaseModel):
 
     api_key: SecretStr = Field(min_length=API_KEY_MIN_LENGTH)
     web_origin: str
+    # Tweede, HTTPS-origin voor andere apparaten via een ingang (README: Toegang vanaf een
+    # ander apparaat); leeg of afwezig is geen.
+    private_origin: str | None = None
     session_days: int = Field(default=30, ge=1, le=365)
     local_trust: bool = False
 
     @field_validator("web_origin")
     @classmethod
     def _require_origin(cls, value: str) -> str:
-        parts = urlsplit(value)
-        if parts.scheme not in {"http", "https"} or not parts.hostname:
-            raise ValueError("moet een origin zijn, zoals http://aimm-dev.localhost:8504")
-        if parts.path or parts.query or parts.fragment or parts.username or parts.password:
-            raise ValueError("alleen schema, host en poort; geen pad of andere delen")
-        return value
+        return _origin(value)
+
+    @field_validator("private_origin")
+    @classmethod
+    def _require_https_origin(cls, value: str | None) -> str | None:
+        if not value:
+            return None
+        if urlsplit(value).scheme != "https":
+            raise ValueError("moet een https-origin zijn")
+        return _origin(value)
 
     @field_validator("local_trust", mode="before")
     @classmethod
@@ -140,6 +156,7 @@ _SETTINGS_ENV = {"database_url": "DATABASE_URL", "log_level": "LOG_LEVEL"}
 _AUTH_ENV = {
     "api_key": "AIMM_API_KEY",
     "web_origin": "AIMM_WEB_ORIGIN",
+    "private_origin": "AIMM_PRIVATE_ORIGIN",
     "session_days": "AIMM_SESSION_DAYS",
     "local_trust": "AIMM_LOCAL_TRUST",
 }

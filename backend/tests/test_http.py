@@ -26,10 +26,20 @@ _ORIGIN = "http://aimm-dev.localhost:8504"
 _SECURITIES = "/api/v1/securities"
 
 
-def _app(key: str = _KEY, *, local_trust: bool = False) -> FastAPI:
+_PRIVATE_ORIGIN = "https://aimm.example.com:8444"
+
+
+def _app(
+    key: str = _KEY, *, local_trust: bool = False, private_origin: str | None = None
+) -> FastAPI:
     return build_app(
         Runtime(_UNREACHABLE),
-        AuthSettings(api_key=SecretStr(key), web_origin=_ORIGIN, local_trust=local_trust),
+        AuthSettings(
+            api_key=SecretStr(key),
+            web_origin=_ORIGIN,
+            local_trust=local_trust,
+            private_origin=private_origin,
+        ),
     )
 
 
@@ -165,6 +175,8 @@ def test_local_browser_access_requires_its_own_host_and_fetch_site(
         {"Authorization": "Bearer fout"},
         {"Authorization": "Bearer"},
         {"Cookie": f"{SESSION_COOKIE}=9999999999.vervalst"},
+        # Via een ingang (tailscale serve), ook met de lokale Host.
+        {"X-Forwarded-For": "100.64.0.7"},
     ):
         assert client.get(_SECURITIES, headers=headers | rejected).status_code == 401
 
@@ -180,6 +192,30 @@ def test_local_browser_access_requires_its_own_host_and_fetch_site(
     other_origin = headers | {"Origin": "http://evil.localhost:8504"}
     assert client.post(_SECURITIES, json=body, headers=other_origin).status_code == 403
     assert client.post(_SECURITIES, content="{}", headers=mutation).status_code == 415
+
+
+def test_private_origin_unlocks_with_a_secure_cookie_and_mutates() -> None:
+    client = TestClient(_app(private_origin=_PRIVATE_ORIGIN))
+
+    def unlock(origin: str) -> tuple[int, str]:
+        response = client.post(
+            "/api/v1/auth/unlock", json={"key": _KEY}, headers={"Origin": origin}
+        )
+        return response.status_code, response.headers.get("set-cookie", "").lower()
+
+    status, cookie = unlock(_PRIVATE_ORIGIN)
+    assert status == 204
+    assert "; secure" in cookie
+    status, cookie = unlock(_ORIGIN)
+    assert status == 204
+    assert "secure" not in cookie
+    assert unlock("https://evil.example")[0] == 403
+    assert _unlock(_client(), origin=_PRIVATE_ORIGIN) == 403
+
+    path = f"{_SECURITIES}/{uuid4()}"
+    for origin, status in ((_PRIVATE_ORIGIN, 503), ("https://evil.example", 403)):
+        headers = {"Authorization": f"Bearer {_KEY}", "Origin": origin}
+        assert client.patch(path, json={"name": "Ander"}, headers=headers).status_code == status
 
 
 def test_first_analysis_without_body_reaches_the_use_case() -> None:

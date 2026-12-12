@@ -50,6 +50,16 @@ def test_local_trust_requires_a_local_http_origin() -> None:
     ).local_trust
 
 
+def test_private_origin_requires_https() -> None:
+    environ = {"AIMM_API_KEY": "a" * 64, "AIMM_WEB_ORIGIN": "http://aimm-dev.localhost:8504"}
+    with pytest.raises(ConfigurationError, match="AIMM_PRIVATE_ORIGIN"):
+        load_auth_settings(environ | {"AIMM_PRIVATE_ORIGIN": "http://aimm.example.com"})
+
+    origin = "https://aimm.example.com:8444"
+    assert load_auth_settings(environ | {"AIMM_PRIVATE_ORIGIN": origin}).private_origin == origin
+    assert load_auth_settings(environ | {"AIMM_PRIVATE_ORIGIN": ""}).private_origin is None
+
+
 def test_contact_with_header_injection_is_refused_without_revealing_it() -> None:
     assert load_contact({"AIMM_CONTACT": "admin@example.org"}) == "admin@example.org"
 

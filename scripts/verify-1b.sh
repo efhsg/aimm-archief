@@ -1,7 +1,7 @@
 #!/bin/sh
 # Laag-2-verificatie van fase 1 (stap 1a en 1b): de kern van de gebouwde stack in één
 # doorloop. Migreren op een lege database, rollen, toegang via de proxy van web (sleutel,
-# host-only cookie en Origin), seeden zonder dubbel effect en zonder overschrijven,
+# host-only cookie en Origin; private origin en lokaal vertrouwen), seeden zonder dubbel effect en zonder overschrijven,
 # persistentie na down en up, alleen web en db op een hostpoort van 127.0.0.1, alleen de
 # eigen volumes, en geen geheimen in de omgeving van web of in logs. Stopt bij de eerste
 # afwijking (exit 1).
@@ -219,6 +219,28 @@ api_call "$detail" --method PATCH --auth cookie --origin "$origin" --json '{"nam
 expect_status 200
 db_sql "SELECT name FROM securities.securities WHERE id = '$security_id'"
 [ "$(value)" = "Hernoemd via verify" ] || fail "de wijziging met cookie en Origin is niet opgeslagen"
+
+begin "Private origin en lokaal vertrouwen: Secure alleen via de private origin, via een ingang de sleutel"
+# Een ingang (tailscale serve) zet X-Forwarded-For; web geeft die door aan de API.
+private_origin=https://aimm.example.com:8444
+printf 'AIMM_LOCAL_TRUST=1\nAIMM_PRIVATE_ORIGIN=%s\n' "$private_origin" >>"$env_file"
+must dc up -d --wait --wait-timeout 180 api
+unlock https://evil.example.com
+expect_status 403
+unlock "$private_origin"
+expect_status 204
+grep -qix 'COOKIE-ATTR secure' "$out" || fail "sessiecookie zonder Secure via de private origin"
+# Als laatste: de cookie van de lokale origin blijft voor de logcontrole.
+unlock "$origin"
+expect_status 204
+grep -qix 'COOKIE-ATTR secure' "$out" && fail "sessiecookie met Secure via de lokale origin"
+local_headers="--header Host:${origin#http://} --header Sec-Fetch-Site:same-origin"
+# shellcheck disable=SC2086 # bewust gesplitst: losse opties zonder spaties
+api_call "$web/api/v1/securities" $local_headers
+expect_status 200
+# shellcheck disable=SC2086
+api_call "$web/api/v1/securities" $local_headers --header X-Forwarded-For:100.64.0.7
+expect_status 401
 
 begin "Opnieuw seeden overschrijft de gewijzigde naam niet"
 must dc run --rm -T api aimm seed

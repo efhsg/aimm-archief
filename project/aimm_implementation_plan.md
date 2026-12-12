@@ -213,6 +213,9 @@ Fase 1a draait alleen op localhost met fictieve data en heeft nog geen sleutel.
   browserrequests zonder bearer of sessiecookie als `X-Forwarded-Host` exact met
   de host en poort van die origin overeenkomt en `Sec-Fetch-Site` `same-origin`
   is, met dezelfde Origin- en mediatypecontrole bij wijzigingen.
+- Een optionele `AIMM_PRIVATE_ORIGIN` (alleen `https`) is een tweede toegestane origin
+  voor andere apparaten via `tailscale serve` op de host, met een `Secure`-cookie; een
+  request met `X-Forwarded-For` kwam via een ingang en krijgt geen lokaal vertrouwen.
 - Sleutel, cookie en Authorization-header komen niet in logs of traces. Rotatie:
   waarde vervangen en de API herstarten; oude sleutel en cookies vervallen.
 - De backend gebruikt een applicatierol zonder superuser- of migratierechten;
