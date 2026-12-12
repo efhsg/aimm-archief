@@ -60,3 +60,33 @@ zelf te importeren.*
 - Documenten zoeken en lezen bij een nieuw kwartaalbericht (guidance uit 8-K of 10-Q).
 - Een lege dividendlijst als geldige levering (controle LULU, L1).
 - De publicatiedatum uit een earningskalender als actualiteitsregel.
+
+## Reparatie
+
+**Oorzaak.** `MAX_AGE` hield `fundamentals` en `sec` 30 dagen actueel, en `use_cases.make_snapshot`
+leest alleen lokaal; de snapshotroutes (HTTP en CLI) importeerden niets. Een kwartaalbericht binnen
+30 dagen na de laatste import kwam zo niet in het snapshot.
+
+**Wijziging.**
+- `evidence/contracts.py`: `MAX_AGE` voor `fundamentals` en `sec` is één dag.
+- `use_cases.import_sec_facts` kreeg `force` (standaard `True`, dus de expliciete SEC-import blijft
+  gelijk); zonder `force` slaat het een actuele `sec`-dataset over, zoals `import_eodhd`.
+- Nieuw `use_cases.import_before_snapshot`: roept `import_eodhd` (`eod`, dan `fundamentals`, zonder
+  `force`) en `import_sec_facts` (zonder `force`) aan; elke import is haar eigen plan- en
+  vastlegtransactie met de request daarbuiten. Geen sleutel of identifier
+  (`MissingProviderIdentifierError`) of een lopende import (`ImportBusyError`) slaat die import over;
+  een mislukte request staat zoals nu als import met uitkomst `failed`. Geen CIK: geen SEC-import.
+- HTTP `POST …/snapshots` en CLI `aimm snapshot maken` roepen dit aan vóór `make_snapshot`. De CLI
+  laadt daarvoor de EODHD-sleutel optioneel (`load_search_settings`) en het contactadres.
+  Dividenden, splitsingen, ESEF en documenten worden niet geïmporteerd; leespaden blijven lokaal.
+
+**Bewijs.** `backend/tests/test_sec_feiten_integration.py::test_snapshot_importeert_eerst_verouderde_bedrijfsdata`
+(nep-EODHD en nep-SEC, via HTTP): afwezige `sec` wordt bij het snapshot opgehaald; met alle datasets
+actueel geen enkele request en hetzelfde snapshot; verouderde fundamentals worden eerst geïmporteerd
+en het nieuwe snapshot heeft voorraden 70 in plaats van 50; een EODHD-antwoord 500 geeft toch het
+snapshot op de lokale data en een `fundamentals`-import met uitkomst `failed`. Zonder de wijziging in
+`backend/src` faalt de test (`assert (2, 0, Decimal('50')) == (2, 1, 50)`: geen SEC-import).
+`test_sec_vult_fiserv_aan_tot_een_volledig_snapshot` zet de nep-SEC nu vóór het eerste snapshot, omdat
+dat de afwezige SEC-feiten ophaalt; het tweede snapshot doet geen SEC-request.
+Gedraaid: `sh scripts/check.sh` (exit 0, "LAAG 1 GESLAAGD") en de integratieset uit
+`sh scripts/verify-select.sh main` (124 passed, exit 0).

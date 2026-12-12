@@ -72,6 +72,15 @@ def _fundamentals(*, cik: str | None, inventory: int | None, currency: str = "EU
     return json.dumps(payload).replace('"EUR"', json.dumps(currency)).encode()
 
 
+def _sec_without_10k(calls: list[ProviderRequest]) -> Any:
+    def fetch(request: ProviderRequest) -> ProviderResponse:
+        calls.append(request)
+        payload = companyfacts(Assets=[fact(100, form="20-F")])
+        return ProviderResponse(datetime.now(UTC), 200, payload.encode(), 1)
+
+    return fetch
+
+
 def _rows(body: dict[str, Any]) -> dict[str, Any]:
     return {row["concept"]: row for row in body["rows"] if row["period_label"] == "2025"}
 
@@ -117,6 +126,8 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
         assert response.status_code == 201, response.text
         return dict(response.json())
 
+    # Het snapshot haalt de afwezige SEC-feiten eerst op; zonder 10-K blijven ze leeg.
+    monkeypatch.setattr(runtime.sec_company_facts, "fetch", _sec_without_10k([]))
     before = snapshot()
     calculation = before["calculation_currency"]
     assert (calculation["currency"], calculation["year"], calculation["source"]) == (
@@ -190,7 +201,7 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
     # Besluit D2: SEC gaat voor EODHD, ook als EODHD het jaar al levert.
     assert [value["source"] for value in row_2024["values"]] == ["sec", "eodhd"]
 
-    after = snapshot()
+    after = snapshot()  # SEC is actueel: geen nieuwe request
     assert after["outcome"] == "volledig"
     assert all(
         row["status"] == "beschikbaar" for row in after["completeness"] if row["obligation"] == "V"
@@ -371,3 +382,65 @@ def test_sec_overslaan_laat_bevestiging_ongewijzigd(
     assert imported.status_code == 200 and imported.json()["message"] == reason
     assert len(calls) == (0 if cik is None else 1)
     assert http.get(f"{base}/confirmation").json() == before
+
+
+def test_snapshot_importeert_eerst_verouderde_bedrijfsdata(
+    dossier: tuple[Runtime, FakeEodhd], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bugfix snapshot-op-actuele-bedrijfsdata: "Snapshot maken" importeert alleen verouderde
+    of afwezige `eod`, `fundamentals` en `sec`; een mislukte import houdt het snapshot niet
+    tegen en staat als import geregistreerd."""
+    runtime, eodhd = dossier
+    http = client(runtime)
+    base = f"/api/v1/securities/{_security(runtime)}"
+    eodhd.answers["eod"] = (200, b'[{"date":"2026-02-27","close":50}]')
+    eodhd.answers["fundamentals"] = (200, _fundamentals(cik="798354", inventory=50))
+    for dataset in ("eod", "fundamentals"):
+        assert http.post(f"{base}/imports/eodhd/{dataset}").status_code == 200
+    sec_calls: list[ProviderRequest] = []
+    monkeypatch.setattr(runtime.sec_company_facts, "fetch", _sec_without_10k(sec_calls))
+
+    def snapshot(status: int) -> dict[str, Any]:
+        response = http.post(f"{base}/snapshots", json={"reference_date": _DATE})
+        assert response.status_code == status, response.text
+        return dict(response.json())
+
+    def inventory(body: dict[str, Any]) -> Decimal:
+        (value,) = [
+            v
+            for v in body["values"]
+            if v["concept"] == "voorraden" and v["on_date"] == "2025-12-31"
+        ]
+        return Decimal(value["value"])
+
+    def age_fundamentals() -> None:
+        with runtime._engine.begin() as connection:
+            connection.exec_driver_sql(
+                "UPDATE evidence.imports SET fetched_at = %s WHERE dataset = 'fundamentals'",
+                (datetime.now(UTC) - timedelta(days=2),),
+            )
+
+    first = snapshot(201)  # alleen de afwezige SEC-feiten worden opgehaald
+    assert (len(eodhd.urls), len(sec_calls), inventory(first)) == (2, 1, Decimal(50))
+    # Alle datasets actueel, ook `sec`: geen leveranciersrequest.
+    assert snapshot(200)["id"] == first["id"]
+    assert (len(eodhd.urls), len(sec_calls)) == (2, 1)
+
+    # Verouderde fundamentals: eerst importeren, dan de nieuwe waarde vastleggen.
+    age_fundamentals()
+    eodhd.answers["fundamentals"] = (200, _fundamentals(cik="798354", inventory=70))
+    fresh = snapshot(201)
+    assert (len(eodhd.urls), inventory(fresh)) == (3, Decimal(70))
+    assert "/fundamentals/" in eodhd.urls[-1]
+
+    # Een mislukte import: toch het snapshot op de lokale data, de mislukking geregistreerd.
+    age_fundamentals()
+    eodhd.answers["fundamentals"] = (500, b"")
+    assert snapshot(200)["id"] == fresh["id"]
+    assert len(eodhd.urls) > 3
+    with runtime._engine.begin() as connection:
+        outcome = connection.exec_driver_sql(
+            "SELECT outcome FROM evidence.imports WHERE dataset = 'fundamentals' "
+            "ORDER BY fetched_at DESC LIMIT 1"
+        ).scalar()
+    assert outcome == "failed"
