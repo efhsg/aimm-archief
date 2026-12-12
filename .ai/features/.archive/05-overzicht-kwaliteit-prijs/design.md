@@ -1,8 +1,8 @@
 # Visueel ontwerp · Overzicht
 
-Eén scherm voor het aandeel, op de bestaande route `#overzicht`. De [specificatie](spec.md) bepaalt het gedrag. De [AIMM-huisstijl](../../../.claude/rules/ui.md) bepaalt tokens, componenten, begrippen, getalnotatie en bediening. De voorbeelden hieronder zijn illustratief. De ontwikkelaar kan het scherm zonder extern canvas opbouwen.
+Eén scherm voor het aandeel, op de bestaande route `#overzicht`. De [specificatie](spec.md) bepaalt het gedrag. De [AIMM-huisstijl](../../../../.claude/rules/ui.md) bepaalt tokens, componenten, begrippen, getalnotatie en bediening. De voorbeelden hieronder zijn illustratief. De ontwikkelaar kan het scherm zonder extern canvas opbouwen.
 
-**[Open het interactieve prototype](../../../project/price_quality_analysis/overzicht_prototype.html)** — Vergelijk de indeling, informatiedichtheid en grafieken op 1.280 en 375 px. Kies via **Voorbeeld** de eerste vijf situaties. Gebruik [spec.md](spec.md) voor de functionele eisen en dit document voor de visuele uitwerking en bediening. Beide gaan voor op de demonstratie.
+**[Open het interactieve prototype](../../../../project/price_quality_analysis/overzicht_prototype.html)** — Vergelijk de indeling, informatiedichtheid en grafieken op 1.280 en 375 px. Kies via **Voorbeeld** de eerste vijf situaties. Gebruik [spec.md](spec.md) voor de functionele eisen en dit document voor de visuele uitwerking en bediening. Beide gaan voor op de demonstratie.
 
 ## Compositie
 
@@ -33,7 +33,7 @@ Gebruik de bestaande paginabreedte, `--s4` tussen kaarten en `--s4` tot `--s5` b
 | **Wachten** | **8,7%** | **€ 1.067** | **€ 1.224** | **−42,0%** |
 | Houder · houden | Eis 11% · 5 jaar | −10,0% vanaf slot | Bij 8% per jaar | Limiet 50% |
 
-Toon de opgeslagen uitkomst letterlijk. Toon een afzonderlijk houderoordeel alleen als dat beschikbaar is. Onder de strook staan de eigen keuze en **Beslissing vastleggen**, **Naar Analyse** en **Rapport openen** via de bestaande routes. Bij een uitgeschakelde houdgrens staat ‘uitgeschakeld’. Neem het stresspad en de verliesdefinitie van de [rapportvoorpagina](../.archive/rapport-voorpagina/spec.md) over.
+Toon de opgeslagen uitkomst letterlijk. Toon een afzonderlijk houderoordeel alleen als dat beschikbaar is. Onder de strook staan de eigen keuze en **Beslissing vastleggen**, **Naar Analyse** en **Rapport openen** via de bestaande routes. Bij een uitgeschakelde houdgrens staat ‘uitgeschakeld’. Neem het stresspad en de verliesdefinitie van de [rapportvoorpagina](../rapport-voorpagina/spec.md) over.
 
 Eén melding direct onder de strook noemt oorzaak, datum en actie. Bijvoorbeeld **Slot € 1.020 onder koopgrens € 1.067 van 10 dec · Analyse herbeoordelen**. De aanbeveling en het getoonde rendement blijven die van de analyse. Bij meerdere oorzaken krijgt een onvergelijkbare koers voorrang op een grenssignaal. Toon een nieuwer snapshot met beide peildata en link naar Analyse.
 
@@ -125,7 +125,7 @@ Het voorbeeld veronderstelt uitbetaling aan het einde van jaar vijf. Gebruik in 
 | Nieuwer snapshot | Gebruik de nieuwe feiten bovenaan. Benoem het oudere snapshot bij de analyse en toon de link naar herbeoordeling. |
 | Ontbrekende analyse-invoer | Open **Open punten** bij een beslissende lacune. Groepeer andere punten per oorzaak met link naar het juiste tabblad. |
 
-Grafieken volgen [ui.md](../../../.claude/rules/ui.md). Houd assen en labels leesbaar op beide breedtes. Staafassen bevatten nul en alle referenties. Schaal tekst nooit mee met de grafiek. Gebruik naast kleur ook vorm, lijnstijl, richting en labels. Maak aanwijzen, aanraken en toetsenbord gelijkwaardig. Bied bij lange reeksen een uitklapbare gegevenstabel. Laden en fouten blijven lokaal met **Opnieuw proberen**. Wis waarden van het vorige aandeel zodra de notering verandert.
+Grafieken volgen [ui.md](../../../../.claude/rules/ui.md). Houd assen en labels leesbaar op beide breedtes. Staafassen bevatten nul en alle referenties. Schaal tekst nooit mee met de grafiek. Gebruik naast kleur ook vorm, lijnstijl, richting en labels. Maak aanwijzen, aanraken en toetsenbord gelijkwaardig. Bied bij lange reeksen een uitklapbare gegevenstabel. Laden en fouten blijven lokaal met **Opnieuw proberen**. Wis waarden van het vorige aandeel zodra de notering verandert.
 
 ## Rekenbasis
 
@@ -133,8 +133,8 @@ De backend levert waarden en status. Het scherm verzorgt schaal, positie, select
 
 | Maatstaf | Definitie en begrenzing |
 |---|---|
-| Koers en signalen | Gebruik lokale slotkoersen op dezelfde notering en aandelenbasis. Koersverandering = laatste / eerste − 1, exclusief dividend. Grensafstand volgt [grensafstand](../../../backend/src/aimm/analytics/decision.py). Toon alleen een passage binnen de geldigheid van dezelfde analyse. Bij een bevestigde splitsing zet de backend de historische prijs en beide grenzen op dezelfde basis. Corrigeer verstreken tijd nooit stilzwijgend. |
-| Historische band | Selecteer de laatste vijf afgesloten boekjaren. Gebruik de geldige jaareindewaarden per maatstaf. Minimum en maximum volgen [multipleband](../../../backend/src/aimm/analytics/run_output.py). Mediaan is de middelste waarde na sortering of het gemiddelde van de twee middelste. Toon aantal en meetjaren. |
+| Koers en signalen | Gebruik lokale slotkoersen op dezelfde notering en aandelenbasis. Koersverandering = laatste / eerste − 1, exclusief dividend. Grensafstand volgt [grensafstand](../../../../backend/src/aimm/analytics/decision.py). Toon alleen een passage binnen de geldigheid van dezelfde analyse. Bij een bevestigde splitsing zet de backend de historische prijs en beide grenzen op dezelfde basis. Corrigeer verstreken tijd nooit stilzwijgend. |
+| Historische band | Selecteer de laatste vijf afgesloten boekjaren. Gebruik de geldige jaareindewaarden per maatstaf. Minimum en maximum volgen [multipleband](../../../../backend/src/aimm/analytics/run_output.py). Mediaan is de middelste waarde na sortering of het gemiddelde van de twee middelste. Toon aantal en meetjaren. |
 | K/W en EV | Volg de bestaande waarderingsbrug voor beurswaarde, aandelenstand, nettoschuld en leases. K/W = beurswaarde / nettowinst gewone aandeelhouders. Gebruik TTM zodra de aansluitende twaalf maanden bewezen zijn, anders het gelabelde boekjaar. EV/EBIT en EV/EBITDA delen dezelfde ondernemingswaarde door het bijbehorende operationele resultaat op de benoemde periode. Bij niet-positieve winst geen multiple. |
 | Kasstroom en dividend | Deel gerealiseerde vrije kasstroom volgens de kasbrug door beurswaarde. De kasbrug trekt aandelenbeloning niet apart af. Deel dividend per aandeel uit het laatste volledige kalenderjaar op ex-datum door de koers in dezelfde valuta en aandelenbasis. Geen nul bij onvolledige dekking. |
 | Groei | Mutatie = nieuw / vorig − 1 voor aansluitende perioden bij een positieve basis. Bij verlies naar winst toon de omslag in woorden. Voor marges gebruik procentpunten. Winst per aandeel op jaareinde = nettowinst gewone aandeelhouders / uitstaande aandelen op jaareinde. Geen vermenging met gemiddelde verwaterde aantallen. |

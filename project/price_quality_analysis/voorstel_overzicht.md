@@ -4,7 +4,7 @@
 
 **Zet de financiële feiten direct onder de koers.** De belegger moet bij een eerste bezoek zelf kunnen beoordelen hoe het bedrijf presteert en wat hij voor die prestaties betaalt. Bij een volgend bezoek wil hij vooral weten wat er sinds zijn beslissing is veranderd. Beide vragen passen op één pagina.
 
-Dit voorstel bouwt voort op het [herontwerp van kwaliteit en prijs](herontwerp_kwaliteit_prijs.md) en de [geplande overzichtspagina](../../.ai/features/05-overzicht-kwaliteit-prijs/design.md). De belangrijkste wijziging is dat de kengetallen een vaste plaats krijgen, ook voordat de eerste analyse is gemaakt.
+Dit voorstel bouwt voort op het [herontwerp van kwaliteit en prijs](herontwerp_kwaliteit_prijs.md) en de [geplande overzichtspagina](../../.ai/features/.archive/05-overzicht-kwaliteit-prijs/design.md). De belangrijkste wijziging is dat de kengetallen een vaste plaats krijgen, ook voordat de eerste analyse is gemaakt.
 
 ## 1. Wat de belegger als eerste ziet
 
@@ -110,7 +110,7 @@ De snapshotdatum, de laatste verslagperiode en de koersdatum hebben elk een eige
 
 ## 6. Wat kan eerst?
 
-De [huidige analyse-uitvoer](../../backend/src/aimm/analytics/run_output.py) bevat historische multiples, banden voor K/W en EV/EBITDA, jaarmaatstaven en multiples bij de analysekoers. De [bestaande opdracht](../../.ai/features/05-overzicht-kwaliteit-prijs/spec.md) richt zich op het tonen van opgeslagen gegevens. De uitvoering valt uiteen in drie stappen.
+De [huidige analyse-uitvoer](../../backend/src/aimm/analytics/run_output.py) bevat historische multiples, banden voor K/W en EV/EBITDA, jaarmaatstaven en multiples bij de analysekoers. De [bestaande opdracht](../../.ai/features/.archive/05-overzicht-kwaliteit-prijs/spec.md) richt zich op het tonen van opgeslagen gegevens. De uitvoering valt uiteen in drie stappen.
 
 1. **Bestaande gegevens tonen.** Vóór de eerste analyse toont de pagina de beschikbare snapshotbedragen. Met een analyse komen de opgeslagen maatstaven erbij, waaronder omzetgroei, ROIC, kasconversie, FCF per aandeel en de cyclusgegevens. Gebruik de koers van de analyse bij de opgeslagen multiples. De mutaties in het ASML-voorbeeld illustreren het eindontwerp. Groei van bedrijfsresultaat en nettowinst is nog niet opgeslagen.
 2. **Kengetallen onafhankelijk van de analyse berekenen.** Laat de backend de bestaande rekenfuncties hergebruiken en voeg de ontbrekende groeicijfers toe. Gebruik K/W op TTM zodra aansluitende tussentijdse cijfers beschikbaar zijn. Houd de actuele lokale gegevens gescheiden van het oorspronkelijke analysesnapshot. Nieuwe berekeningen en grenssignalen vallen buiten de huidige opdracht 05.
