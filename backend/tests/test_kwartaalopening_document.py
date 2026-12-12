@@ -87,9 +87,10 @@ def test_alleen_ontbrekende_posten_van_een_deels_geldige_balans_worden_gevraagd(
 def test_documentwaarde_binnen_31_dagen_vult_de_opening_aan(einde: date) -> None:
     documenten = [_documentstand(c, einde, AHOLD_Q3[c]) for c in ONTBREKEND]
     waarden, uitspraken = opening_values((Y2025,), _deels(), P, currency="EUR", manual=documenten)
-    if einde == VORIG_KWARTAAL:  # een ander kwartaal vult niet aan: de opening valt terug
-        assert waarden == ()
-        assert all("schulden_aan_leveranciers ontbreekt" in u.reason for u in uitspraken)
+    if einde == VORIG_KWARTAAL:  # een ander kwartaal vult niet aan: de opening slaat over
+        assert uitspraken == ()
+        assert {s.on_date for v in waarden for s in v.sources} == {VORIG_KWARTAAL}
+        assert all("schulden_aan_leveranciers ontbreekt" in str(v.notice) for v in waarden)
         return
     assert uitspraken == ()
     assert {v.concept: v.value for v in waarden} == AHOLD_Q3
@@ -112,8 +113,9 @@ def test_een_nul_in_het_document_vult_de_opening_aan() -> None:
     rijen = [*_deels(), _kwartaalrij("schulden_aan_leveranciers", KWARTAAL, D(0))]
     alleen_kas = documenten[:1]
     waarden, uitspraken = opening_values((Y2025,), rijen, P, currency="EUR", manual=alleen_kas)
-    assert waarden == ()
-    assert "leveranciersnul" in uitspraken[0].reason
+    assert uitspraken == ()
+    assert {s.on_date for v in waarden for s in v.sources} == {VORIG_KWARTAAL}
+    assert all("leveranciersnul" in str(v.notice) for v in waarden)
 
 
 @pytest.mark.parametrize(

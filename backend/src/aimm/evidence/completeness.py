@@ -1330,7 +1330,9 @@ def opening_values(  # noqa: PLR0913 — de invoer blijft expliciet
     year_values: Iterable[SnapshotValue] = (),
 ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
     """De openingsdatum (spec 33): de nieuwste EODHD-kwartaalsleutel meer dan 31 dagen na het
-    laatste boekjaareinde en uiterlijk op de peildatum; een eerdere sleutel (de Q4-sleutel
+    laatste boekjaareinde en uiterlijk op de peildatum met een volledige opening
+    (opening-op-nieuwste-bruikbare-kwartaalbalans); elke nieuwere, onbruikbare sleutel staat
+    met haar reden in de `notice` van de openingswaarden. Een eerdere sleutel (de Q4-sleutel
     31 december na een einde op 28 december) beschrijft dat boekjaareinde; de jaaruitlijning
     van `_eodhd_links` blijft ongewijzigd. Zijn de vijf
     `OPENING_CONCEPTS` daar alle geldig (dezelfde regels als de volledigheidscontrole), dan
@@ -1342,36 +1344,50 @@ def opening_values(  # noqa: PLR0913 — de invoer blijft expliciet
     Ontbreekt daarna nog een werkkapitaalpost terwijl kas en bruto schuld er zijn, dan neemt de
     opening de eenduidige snapshotwaarde van die post op het boekjaareinde uit `year_values`
     (werkkapitaalpost-uit-jaarbalans): op de peildatum, met het boekjaareinde als datum in elke
-    bron. Anders geen waarden en per begrip een uitspraak `ontbrekend` met de oorzaak: de analyse
-    opent dan op het boekjaareinde. Zonder boekjaar vóór de peildatum, of met de peildatum op
-    een boekjaareinde, niets.
+    bron. Zonder volledige sleutel geen waarden en per begrip een uitspraak `ontbrekend` met de
+    oorzaak op de nieuwste sleutel: de analyse opent dan op het boekjaareinde. Zonder boekjaar
+    vóór de peildatum, of met de peildatum op een boekjaareinde, niets.
 
     `balance_keys` zijn de kwartaalsleutels van de balans in de levering, ook van rijen zonder
     genormaliseerde post: een nieuwere rij met alleen `totalAssets` telt dus als laatste balans."""
-    balance = _opening_balance(calendar, values, reference_date, balance_keys, currency)
-    if balance is None:
+    calendar, manual, year_values = tuple(calendar), tuple(manual), tuple(year_values)
+    balances = _opening_balances(calendar, values, reference_date, balance_keys, currency)
+    if balances is None:
         return (), ()
-    if isinstance(balance, str):
-        return (), tuple(Ruling(c, reference_date, "ontbrekend", balance) for c in OPENING_CONCEPTS)
-    key, found, invalid = balance
-    if len(invalid) < len(OPENING_CONCEPTS):
-        for concept in tuple(invalid):
-            document = _opening_document(manual, concept, key, reference_date, currency)
-            if document is not None:
-                found[concept] = document
-                del invalid[concept]
-    if invalid and not invalid.keys() & set(OPENING_CONCEPTS[:2]):
-        for concept in tuple(invalid):
-            fallback = _opening_year_value(year_values, concept, reference_date, calendar)
-            if fallback is not None:
-                found[concept] = fallback
-                del invalid[concept]
-    if not invalid:
-        return tuple(
+    if isinstance(balances, str):
+        return (), tuple(
+            Ruling(c, reference_date, "ontbrekend", balances) for c in OPENING_CONCEPTS
+        )
+    # Van nieuw naar oud: de eerste volledige balans opent; een overgeslagen balans is een melding.
+    skipped: list[tuple[date, str]] = []
+    for key, found, invalid in balances:
+        if len(invalid) < len(OPENING_CONCEPTS):
+            for concept in tuple(invalid):
+                document = _opening_document(manual, concept, key, reference_date, currency)
+                if document is not None:
+                    found[concept] = document
+                    del invalid[concept]
+        if invalid and not invalid.keys() & set(OPENING_CONCEPTS[:2]):
+            for concept in tuple(invalid):
+                fallback = _opening_year_value(year_values, concept, reference_date, calendar)
+                if fallback is not None:
+                    found[concept] = fallback
+                    del invalid[concept]
+        if invalid:
+            skipped.append((key, "; ".join(invalid.values())))
+            continue
+        taken = tuple(
             found[c] for c in (*OPENING_CONCEPTS, "kortlopende_beleggingen") if c in found
-        ), ()
-    shown = "; ".join(invalid.values())
-    reason = f"de EODHD-kwartaalbalans van {key} is niet bruikbaar ({shown})"
+        )
+        if skipped:
+            shown = "; ".join(f"kwartaalbalans {k} niet bruikbaar ({r})" for k, r in skipped)
+            notice = f"{shown}; opening op {key}"
+            taken = tuple(
+                replace(v, notice="; ".join(filter(None, (v.notice, notice)))) for v in taken
+            )
+        return taken, ()
+    newest, shown = skipped[0]
+    reason = f"de EODHD-kwartaalbalans van {newest} is niet bruikbaar ({shown})"
     return (), tuple(Ruling(c, reference_date, "ontbrekend", reason) for c in OPENING_CONCEPTS)
 
 
@@ -1386,24 +1402,24 @@ def opening_gaps(
     die balans één tot vier geldige `OPENING_CONCEPTS` levert; anders None
     (kwartaalopening-uit-kwartaalbericht): alleen die posten vraagt de cijferrun aan een
     kwartaalbericht."""
-    balance = _opening_balance(calendar, values, reference_date, balance_keys, currency)
-    if balance is None or isinstance(balance, str):
+    balances = _opening_balances(calendar, values, reference_date, balance_keys, currency)
+    if balances is None or isinstance(balances, str):
         return None
-    key, _, invalid = balance
+    key, _, invalid = balances[0]
     if not invalid or len(invalid) == len(OPENING_CONCEPTS):
         return None
     return key, tuple(invalid)
 
 
-def _opening_balance(
+def _opening_balances(
     calendar: Iterable[FiscalPeriod],
     values: Iterable[SourceValue],
     reference_date: date,
     balance_keys: Iterable[date],
     currency: str | None,
-) -> tuple[date, dict[str, SnapshotValue], dict[str, str]] | str | None:
-    """De nieuwste toegestane EODHD-kwartaalbalans: haar sleutel, de geldige posten als
-    snapshotwaarde en per ontbrekende of ongeldige verplichte post de oorzaak. Een reden als
+) -> list[tuple[date, dict[str, SnapshotValue], dict[str, str]]] | str | None:
+    """De toegestane EODHD-kwartaalbalansen van nieuw naar oud: per sleutel de geldige posten
+    als snapshotwaarde en per ontbrekende of ongeldige verplichte post de oorzaak. Een reden als
     er geen balans is; None zonder boekjaar vóór de peildatum of met de peildatum op een
     boekjaareinde."""
     ends = [p.end for p in calendar if p.kind == "boekjaar" and p.end <= reference_date]
@@ -1411,8 +1427,6 @@ def _opening_balance(
         return None
     year_end = max(ends)
 
-    # Eerst de nieuwste sleutel van de hele kwartaalbalans, dan pas de vijf posten daarop: een
-    # onvolledige laatste balans valt terug, ook als een eerder kwartaal compleet is.
     def allowed(key: date) -> bool:
         return year_end + Q4_MARGE < key <= reference_date
 
@@ -1427,7 +1441,13 @@ def _opening_balance(
     keys = {v.observation.provider_key for v in rows} | {k for k in balance_keys if allowed(k)}
     if not keys:
         return f"geen EODHD-kwartaalbalans later dan 31 dagen na {year_end} tot en met de peildatum"
-    key = max(keys)
+    return [_balance_at(rows, key, reference_date, currency) for key in sorted(keys, reverse=True)]
+
+
+def _balance_at(
+    rows: list[SourceValue], key: date, reference_date: date, currency: str | None
+) -> tuple[date, dict[str, SnapshotValue], dict[str, str]]:
+    """De EODHD-kwartaalbalans op `key`: haar geldige posten en de oorzaak per ongeldige."""
     at = {
         v.observation.concept: v
         for v in rows

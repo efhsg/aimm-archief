@@ -63,3 +63,28 @@ en een melding over het kwartaal van 31 oktober, in plaats van een opening op 1 
 - Een kwartaalrij zonder `currency_symbol` alsnog gebruiken (bijvoorbeeld met de valuta van de levering).
 - De vraag aan de lezer voor ontbrekende posten (`opening_gaps`), die naar de nieuwste balans blijft kijken.
 - Schaalfouten in verse EODHD-rijen.
+
+## Reparatie
+
+**Oorzaak.** `_opening_balance` in `evidence/completeness.py` gaf alleen de nieuwste toegestane kwartaalsleutel terug;
+`opening_values` vulde die aan (document, jaarbalans) en viel bij een onvolledige balans direct terug op het
+boekjaareinde, ook als een eerdere sleutel volledig was.
+
+**Wijziging.** `_opening_balances` geeft alle toegestane sleutels van nieuw naar oud, elk met dezelfde postregels
+(`_balance_at`, de oude kern ongewijzigd). `opening_values` past per sleutel de bestaande aanvulling uit document en
+jaarbalans toe en opent op de eerste volledige sleutel. Is een nieuwere sleutel overgeslagen, dan krijgt elke
+openingswaarde de `notice` "kwartaalbalans <sleutel> niet bruikbaar (<reden>); opening op <sleutel>". Zonder volledige
+sleutel blijft de uitspraak `ontbrekend` met de reden van de nieuwste sleutel, zoals voorheen. `ttm_values` volgt de
+openingssleutel al; `opening_gaps` kijkt nog naar de nieuwste balans. Posten zonder rijvaluta of met een ongeldige
+waarde blijven geweigerd.
+
+**Bewijs.** `backend/tests/test_opening_peildatum.py`: `test_bronregel_kwartaalbalans_of_terugval` (volledige nieuwste:
+opening daarop zonder melding; geweigerde leveranciersnul op 30 september met volledige 30 juni: opening op 30 juni met
+melding; geen bruikbare kwartaalbalans: boekjaareinde), `test_onbruikbare_laatste_kwartaalbalans_in_de_levering_slaat_over`
+(levering met complete juni-balans opent op juni, zonder die op het boekjaareinde) en de nieuwe
+`test_ttm_volgt_de_nieuwste_bruikbare_kwartaalbalans` (zonder kas op 30 september: opening en TTM op 30 juni met
+melding; volledige balans: 30 september zonder melding). `backend/tests/test_kwartaalopening_document.py` verwacht bij
+de twee terugvalgevallen nu de opening op het complete eerdere kwartaal met de reden in de melding. Zonder de wijziging
+in `completeness.py` falen vier van deze gevallen; met de wijziging slagen de 66 niet-integratietests in de bestanden
+die `opening_values` of `opening_gaps` gebruiken, en `sh scripts/check.sh` (exit 0, LAAG 1 GESLAAGD). De
+integratietests uit `sh scripts/verify-select.sh main` heb ik niet zelf gedraaid.
