@@ -1597,6 +1597,7 @@ export interface components {
             valuta: string | null;
             signaal: components["schemas"]["AnalyseDocument"];
             groei: components["schemas"]["AnalyseDocument"];
+            vorige?: components["schemas"]["AnalyseDocument"] | null;
         };
         /** BackupFileResponse */
         BackupFileResponse: {

@@ -315,7 +315,8 @@ export function ValuationCard({ overview }: { overview: Overview }) {
       <span className="muted">{slot ? `bij slot ${formatDate(slot.datum)}` : "geen slotkoers"}</span></div>
     {overview.waardering === null ? <div className="card-b"><p>Nog geen snapshot met boekjaren. <a href="#snapshots">Naar Snapshots</a></p></div> : <>
       <p className="card-note band-note">Band: laatste {count || "vijf"} afgesloten boekjaren, één waarneming per jaareinde.
-        {typeof basis.periode === "string" && <> K/W op boekjaar {basis.periode}, aandelen per {formatDate(String(basis.aandelen_datum))}.</>}</p>
+        {typeof basis.periode === "string" && <> K/W op boekjaar {basis.periode}, aandelen per {formatDate(String(basis.aandelen_datum))}.</>}
+        {doc(basis.ev_periode).kind === "ttm" && <> EV/EBIT en EV/EBITDA op twaalf maanden tot {formatDate(String(doc(basis.ev_periode).end))}.</>}</p>
       <ul className="bands" aria-label="Waardering tegenover de historische band">
         {MEASURES.map((measure) => <Band key={measure.key} measure={measure} item={doc(all[measure.key])} basis={basis} slot={slot} />)}
       </ul>
@@ -621,7 +622,7 @@ export function ScenarioCard({ run }: { run: Analysis }) {
   </section>;
 }
 
-export function SinceCard({ run, previous }: { run: Analysis; previous: Analysis | null }) {
+export function SinceCard({ run, previous, point }: { run: Analysis; previous: Analysis | null; point: OverviewPoint | undefined }) {
   if (!previous) {
     return <section aria-labelledby="since-heading" className="card">
       <div className="card-h"><h3 id="since-heading">Sinds de vorige analyse</h3></div>
@@ -631,14 +632,22 @@ export function SinceCard({ run, previous }: { run: Analysis; previous: Analysis
   const a = previous.samenvatting, b = run.samenvatting;
   const basisChanged = previous.h !== run.h ? "andere horizon" : a.q !== b.q ? "andere rendementseis" :
     a.rekenversie !== b.rekenversie ? "andere rekenversie" : a.valuta !== b.valuta ? "andere valuta" : null;
+  // Koers en koopgrens van de vorige analyse komen van de API op de aandelenbasis en in de
+  // valuta van deze analyse; zonder die basis geen vergelijking.
+  const basis = doc(point?.vorige);
+  const comparable = basis.vergelijkbaar === true;
+  const priceNote = comparable ? null : "andere basis";
+  const split = comparable && numberText(basis.factor) !== null && Number(basis.factor) !== 1;
   const rows = [
-    { name: "Analysekoers", old: a.p0, now: b.p0, format: (v: string) => money(v, b.valuta, 0), note: null },
-    { name: "Koopgrens", old: usable(previous.opgeslagen_koopgrens ?? a.koopgrens), now: usable(run.opgeslagen_koopgrens ?? b.koopgrens), format: (v: string) => money(v, b.valuta, 0), note: basisChanged },
+    { name: "Analysekoers", old: comparable ? numberText(basis.p0) : null, now: b.p0, format: (v: string) => money(v, b.valuta, 0), note: priceNote },
+    { name: "Koopgrens", old: comparable ? usable(basis.koopgrens) : null, now: usable(run.opgeslagen_koopgrens ?? b.koopgrens), format: (v: string) => money(v, b.valuta, 0), note: basisChanged ?? priceNote },
     { name: "Jaarrendement", old: usable(a.irr), now: usable(b.irr), format: (v: string) => pct(v), note: basisChanged },
   ];
   return <section aria-labelledby="since-heading" className="card">
     <div className="card-h"><h3 id="since-heading">Sinds de vorige analyse</h3>
       <span className="muted">nr. {a.nummer} · {formatDate(a.koersdatum)} → nr. {b.nummer} · {formatDate(b.koersdatum)}</span></div>
+    {!comparable && <p className="card-b muted">{typeof basis.reden === "string" ? basis.reden : "Geen vergelijking op dezelfde aandelenbasis."}</p>}
+    {split && <p className="card-b muted">Koers en koopgrens van analyse {a.nummer} staan op de aandelenbasis na de splitsing.</p>}
     <ul className="since card-b" aria-label="Vergelijking met de vorige analyse">{rows.map((row) => {
       const top = Math.max(Math.abs(Number(row.old ?? 0)), Math.abs(Number(row.now ?? 0))) || 1;
       return <li key={row.name}>
@@ -728,7 +737,7 @@ export function useOverviewInsight({ securityId, name, revision, enabled, onLock
   ];
   if (latest) {
     rows.push([<ThesisCard key="thesis" run={latest} />, <GrowthCard key="growth" run={latest} point={point} overview={overview} />]);
-    rows.push([<ScenarioCard key="scenario" run={latest} />, <SinceCard key="since" run={latest} previous={previous} />]);
+    rows.push([<ScenarioCard key="scenario" run={latest} />, <SinceCard key="since" run={latest} previous={previous} point={point} />]);
   }
   return { decision, rows, price: setupPrice };
 }

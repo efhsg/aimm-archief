@@ -311,7 +311,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
       {part("analyse", <SecurityAnalyses key={security.id} securityId={security.id} name={security.name}
         runId={active === "analyse" ? hash.split("/").slice(1).join("/") : ""} active={active === "analyse"}
         snapshotRevision={snapshotRevision} reselection={analysisReselection} onLocked={lock}
-        onDeleted={analysisChanged} onFirstCompleted={analysisChanged} />)}
+        onDeleted={analysisChanged} onFirstCompleted={analysisChanged} onChanged={analysisChanged} />)}
       {part("bedrijfsdata", <CompanyData key={`data-${security.id}`} security={security} onLocked={lock}
         rente={rente?.begrip === "risicovrije_rente" ? formatMarketValue(rente) : null}
         onReport={report.bedrijfsdata} onChanged={() => setDataRevision((value) => value + 1)} start={importRequest}

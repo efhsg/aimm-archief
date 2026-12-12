@@ -12,13 +12,14 @@ from decimal import Context, Decimal, localcontext
 from statistics import median
 from typing import cast
 
-from aimm.analytics._run_input import _decimaal, document_van
+from aimm.analytics._run_input import _decimaal, _ev_bij_p0, document_van
+from aimm.analytics.basislijn import openingsdatum
 from aimm.analytics.contracts import EvPosten, Maat
 from aimm.analytics.decision import grensafstand
 from aimm.analytics.leesbehoefte import Jaarwaarden
 from aimm.analytics.projection import EEN, NUL
 from aimm.analytics.returns import niet_van_toepassing
-from aimm.analytics.run_contracts import Document, Json
+from aimm.analytics.run_contracts import Document, Json, SnapshotInvoer
 from aimm.analytics.run_output import (
     _jaarmaatstaven,
     _quotient,
@@ -58,31 +59,66 @@ def _maat(waarde: Decimal | None, reden: str) -> Maat:
     return Maat(waarde, "bruikbaar", ()) if waarde is not None else niet_van_toepassing(reden)
 
 
+# De standen van de ondernemingswaarde, zoals `historische_multiples` ze vraagt.
+EV_STANDEN = (
+    "aandelen_uitstaand",
+    "bruto_schuld_totaal",
+    "liquide_middelen",
+    "kortlopende_beleggingen",
+    "minderheidsbelangen",
+)
+
+
+def ondernemingswaarde(koers: Decimal | None, waarden: dict[str, Decimal]) -> Maat:
+    """Beurswaarde plus `ev_correctie`, met dezelfde verplichte posten als EV/EBITDA in
+    `historische_multiples`: een ontbrekende post (ook minderheidsbelangen) is geen nul."""
+    if koers is None:
+        return Maat(None, "onbeschikbaar", ("slotkoers ontbreekt",))
+    ontbreekt = tuple(f"{post} ontbreekt" for post in EV_STANDEN if post not in waarden)
+    if ontbreekt:
+        return Maat(None, "onbeschikbaar", ontbreekt)
+    with localcontext(Context(prec=34)):
+        ev = koers * waarden["aandelen_uitstaand"] + ev_correctie(
+            waarden["bruto_schuld_totaal"],
+            waarden["liquide_middelen"],
+            EvPosten(
+                kortlopende_beleggingen=waarden["kortlopende_beleggingen"],
+                minderheidsbelangen=waarden["minderheidsbelangen"],
+            ),
+        )
+    return Maat(ev, "bruikbaar", ())
+
+
+def ttm_grondslag(invoer: SnapshotInvoer) -> tuple[dict[str, Decimal], Document] | None:
+    """Operationeel resultaat over de twaalf maanden tot de kwartaalopening met de
+    kwartaalbalans, zoals de multiples bij P0 van een run (`_ev_bij_p0`), en die periode;
+    None zonder bewezen aansluitende kwartalen (dan geldt het laatste boekjaar)."""
+    grond = _ev_bij_p0(invoer, openingsdatum(invoer))
+    waarden = grond.get("waarden")
+    if not isinstance(waarden, dict):
+        return None
+    return {k: _decimaal(v, k) for k, v in waarden.items()}, cast(Document, grond["periode"])
+
+
 def multiples_op_koers(koers: Decimal | None, basis: Jaarbasis) -> dict[str, Maat]:
-    """K/W en EV/EBITDA uit `historische_multiples`; EV/EBIT deelt dezelfde EV door het
-    IFRS-bedrijfsresultaat; FCF-rendement = gerealiseerde vrije kasstroom / beurswaarde.
-    Bij een niet-positieve winst geen multiple."""
+    """K/W en EV/EBITDA uit `historische_multiples`; EV/EBIT deelt dezelfde
+    `ondernemingswaarde` door het IFRS-bedrijfsresultaat; FCF-rendement = gerealiseerde vrije
+    kasstroom / beurswaarde. Bij een niet-positieve winst geen multiple."""
     waarden = basis.waarden
     multiples = historische_multiples(koers, Jaarwaarden(waarden))
     aandelen = waarden.get("aandelen_uitstaand")
+    ev = ondernemingswaarde(koers, waarden)
     with localcontext(Context(prec=34)):
         beurswaarde = koers * aandelen if koers is not None and aandelen is not None else None
-        posten = ("bruto_schuld_totaal", "liquide_middelen", "kortlopende_beleggingen")
-        ev: Decimal | None = None
-        if beurswaarde is not None and all(p in waarden for p in posten):
-            ev = beurswaarde + ev_correctie(
-                waarden["bruto_schuld_totaal"],
-                waarden["liquide_middelen"],
-                EvPosten(
-                    kortlopende_beleggingen=waarden["kortlopende_beleggingen"],
-                    minderheidsbelangen=waarden.get("minderheidsbelangen", NUL),
-                ),
+        ev_ebit = (
+            ev
+            if ev.waarde is None
+            else _quotient(
+                ev.waarde,
+                waarden.get("bedrijfsresultaat_ifrs"),
+                "bedrijfsresultaat_ifrs ontbreekt",
+                "EBIT is niet positief.",
             )
-        ev_ebit = _quotient(
-            ev,
-            waarden.get("bedrijfsresultaat_ifrs"),
-            "Koers, aandelen, EV-posten of EBIT ontbreken.",
-            "EBIT is niet positief.",
         )
         fcf_rendement = _quotient(
             basis.fcf,
@@ -376,6 +412,45 @@ def grenssignaal(  # noqa: PLR0913 — slot, analyse en splitsingen blijven expl
             "afstand_houdprijs": document_van(grensafstand(houd, slot)),
             "positie": positie,
             "passage": passage,
+        }
+
+
+def op_basis_van(  # noqa: PLR0913 — twee analyses en splitsingen blijven expliciet
+    *,
+    p0: Decimal,
+    koopgrens: Maat,
+    van: date,
+    tot: date,
+    valuta_van: str | None,
+    valuta_tot: str | None,
+    splitsingen: Iterable[Splitsing],
+) -> Document:
+    """P0 en koopgrens van een eerdere analyse (koersdatum `van`) op de aandelenbasis en in de
+    valuta van een latere (koersdatum `tot`), zodat beide op dezelfde basis te vergelijken zijn;
+    niet vergelijkbaar bij een andere valuta of een splitsing zonder bewezen verhouding."""
+    if valuta_van != valuta_tot:
+        return {
+            "vergelijkbaar": False,
+            "reden": f"Vorige analyse in {valuta_van or 'onbekende valuta'}, "
+            f"deze in {valuta_tot or 'onbekende valuta'}: omrekening ontbreekt.",
+        }
+    factor = splitsingsfactor(splitsingen, van, tot)
+    if factor is None:
+        return {
+            "vergelijkbaar": False,
+            "reden": "Splitsing tussen beide analyses zonder bewezen verhouding.",
+        }
+    with localcontext(Context(prec=34)):
+        koop = Maat(
+            koopgrens.waarde * factor if koopgrens.waarde is not None else None,
+            koopgrens.status,
+            koopgrens.redenen,
+        )
+        return {
+            "vergelijkbaar": True,
+            "factor": factor,
+            "p0": p0 * factor,
+            "koopgrens": document_van(koop),
         }
 
 

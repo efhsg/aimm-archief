@@ -6168,6 +6168,16 @@
           },
           "groei": {
             "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "vorige": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",

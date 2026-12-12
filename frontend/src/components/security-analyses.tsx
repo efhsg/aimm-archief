@@ -1898,6 +1898,12 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
     return () => controller.abort();
   }, [securityId, runId, onLocked, attempt, listed]);
   const orderStatus = detail && "data" in detail ? detail.data.aanbevelingsopdracht?.status : null;
+  // Een afgerond advies verandert de nieuwste aanbeveling: Overzicht leest opnieuw.
+  const lastOrder = useRef(orderStatus);
+  useEffect(() => {
+    if (lastOrder.current === "bezig" && orderStatus && orderStatus !== "bezig") onChanged();
+    lastOrder.current = orderStatus;
+  }, [orderStatus, onChanged]);
   useEffect(() => {
     if (orderStatus !== "bezig") return;
     const timer = window.setInterval(() => setAttempt((value) => value + 1), 2000);
@@ -2174,9 +2180,11 @@ export function FirstAnalysisCard({ securityId, name, onLocked, onCompleted }: {
 
 type Unread = { list: "Analyses" | "Toegelaten snapshots"; failure: unknown };
 
-export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevision, reselection, onLocked, onDeleted, onFirstCompleted }: {
+// `onChanged` meldt elke vastgelegde wijziging (beslissing, advies, nieuwe analyse), zodat
+// Overzicht dezelfde stand toont.
+export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevision, reselection, onLocked, onDeleted, onFirstCompleted, onChanged }: {
   securityId: string; name: string; runId: string; active: boolean; snapshotRevision: number; reselection: number;
-  onLocked: () => void; onDeleted?: () => void; onFirstCompleted?: () => void;
+  onLocked: () => void; onDeleted?: () => void; onFirstCompleted?: () => void; onChanged?: () => void;
 }) {
   const [runs, setRuns] = useState<State<AnalysisSummary[]>>(null);
   const [first, setFirst] = useState<State<FirstAnalysisState>>(null);
@@ -2338,12 +2346,13 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
     </LoadError>}
     {known ? <AnalysisRequest key={chosen} securityId={securityId} name={name} runId={chosen} runs={runs.data}
       snapshots={snapshots.data} newer={newer} created={created} reselection={reselection} visit={visit} onLocked={onLocked}
-      onChanged={() => setAttempt((value) => value + 1)} onPanel={(open) => setHeld(open ? chosen : null)}
+      onChanged={() => { setAttempt((value) => value + 1); onChanged?.(); }} onPanel={(open) => setHeld(open ? chosen : null)}
       onDeleted={deleted} onRevise={(vertrekpunt) => void startFirst(5, vertrekpunt)}
       onCreated={(made) => {
         setCreated(made);
         setSnapshots({ data: made.snapshots });
         setAttempt((value) => value + 1);
+        onChanged?.();
         window.location.hash = `analyse/${made.id}`;
       }} /> : <UnknownRun name={name} />}
     {/* Een eigen key: AnalysisRequest is een broer met key `chosen`; gelijke keys dupliceren de kaart. */}

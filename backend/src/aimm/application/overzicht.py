@@ -4,7 +4,7 @@ koersen, en de grenzen van elke analyse op de aandelenbasis van de laatste slotk
 Alleen lezen: geen import, webrequest, LLM of run; de berekeningen komen uit
 `aimm.analytics.overzicht`."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
@@ -61,6 +61,9 @@ class Analysepunt:
     signaal: AnalyseDocument
     # Eigen omzetgroei van Basis en de groei die de koers vraagt, over dezelfde N jaar.
     groei: AnalyseDocument
+    # P0 en koopgrens van de voorgaande analyse op de aandelenbasis en valuta van deze; None
+    # bij de eerste analyse.
+    vorige: AnalyseDocument | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -165,6 +168,11 @@ def _feiten(
         aandelen = _peildatumaandelen(snapshot)
         stand = aandelen[1] if aandelen else date.fromisoformat(str(laatste["einde"]))
         waarden = dict(actueel.waarden)
+        # EV/EBIT en EV/EBITDA op TTM zodra de aansluitende kwartalen bewezen zijn, met de
+        # kwartaalbalans; K/W en FCF blijven op het boekjaar (design.md, Rekenbasis).
+        ttm = reken.ttm_grondslag(invoer)
+        if ttm is not None:
+            waarden.update(ttm[0])
         if aandelen is not None:
             waarden["aandelen_uitstaand"] = aandelen[0]
         if slot is None:
@@ -178,7 +186,11 @@ def _feiten(
             elif "aandelen_uitstaand" in waarden:
                 waarden["aandelen_uitstaand"] = waarden["aandelen_uitstaand"] / factor
         actueel = reken.Jaarbasis(waarden, actueel.fcf, actueel.fcf_reden)
-        basisdoc = {"periode": str(laatste["jaar"]), "aandelen_datum": stand.isoformat()}
+        basisdoc = {
+            "periode": str(laatste["jaar"]),
+            "ev_periode": ttm[1] if ttm else {"kind": "boekjaar", "label": str(laatste["jaar"])},
+            "aandelen_datum": stand.isoformat(),
+        }
     dividend = _dividendjaren(markt, slot.valuta) if markt and slot else []
     waardering = reken.waardering(
         historie, basis, slot.koers if slot else None, actueel, dividend, reden
@@ -192,12 +204,43 @@ def _feiten(
     )
 
 
+def _koersdatum(run: Run) -> date:
+    dag = _object(_object(run.opgeloste_invoer["waarden"])["peildatum"])
+    return date(*(int(_getal(dag[veld])) for veld in ("jaar", "maand", "dag")))
+
+
+def _vorige(run: Run, vorige: Run, splitsingen: tuple[reken.Splitsing, ...]) -> AnalyseDocument:
+    return reken.op_basis_van(
+        p0=_getal(_object(vorige.opgeloste_invoer["waarden"])["p0"]),
+        koopgrens=_maat(_koopgrens(_object(vorige.uitvoer["gewogen"])["koopgrens"])),
+        van=_koersdatum(vorige),
+        tot=_koersdatum(run),
+        valuta_van=_valuta(vorige),
+        valuta_tot=_valuta(run),
+        splitsingen=splitsingen,
+    )
+
+
+def _analysepunten(
+    runs: tuple[Run, ...], slot: Slot | None, splitsingen: tuple[reken.Splitsing, ...]
+) -> tuple[Analysepunt, ...]:
+    """Per analyse het punt; `vorige` vergelijkt met de analyse met het voorgaande nummer."""
+    nummers = analysenummers(runs)
+    op_nummer = sorted(runs, key=lambda run: nummers[run.id])
+    return tuple(
+        replace(
+            _analysepunt(run, nummers[run.id], slot, splitsingen),
+            vorige=_vorige(run, op_nummer[i - 1], splitsingen) if i else None,
+        )
+        for i, run in enumerate(op_nummer)
+    )
+
+
 def _analysepunt(
     run: Run, nummer: int, slot: Slot | None, splitsingen: tuple[reken.Splitsing, ...]
 ) -> Analysepunt:
     waarden = _object(run.opgeloste_invoer["waarden"])
-    dag = _object(waarden["peildatum"])
-    koersdatum = date(*(int(_getal(dag[veld])) for veld in ("jaar", "maand", "dag")))
+    koersdatum = _koersdatum(run)
     valuta = _valuta(run)
     signaal: AnalyseDocument = {"vergelijkbaar": False, "reden": "Geen lokale slotkoers."}
     if slot is not None:
@@ -261,8 +304,7 @@ def overzicht(open_dossier: OpenDossier, security_id: UUID, now: datetime) -> Ov
         info, jaren, cyclus, waardering, basis = _feiten(
             dossier, security, slot, markt, splitsingen
         )
-        runs = dossier.analytics.voor_effect(security_id)
-        nummers = analysenummers(runs)
+        runs = tuple(dossier.analytics.voor_effect(security_id))
         koersen = (
             tuple(Slotkoers(c.trade_date, c.close) for c in markt.prices.closes) if markt else ()
         )
@@ -276,5 +318,5 @@ def overzicht(open_dossier: OpenDossier, security_id: UUID, now: datetime) -> Ov
             reken.gemiddelden(jaren) if jaren else None,
             waardering,
             basis,
-            tuple(_analysepunt(run, nummers[run.id], slot, splitsingen) for run in runs),
+            _analysepunten(runs, slot, splitsingen),
         )

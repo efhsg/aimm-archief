@@ -4802,8 +4802,9 @@ must proefadvies "$variant_id" "Aanhouden ondanks een lager margepad." "EBIT-mar
 # Overzicht (spec 05-overzicht-kwaliteit-prijs). Ahold krijgt na de twee analyses een nieuwer
 # toegelaten snapshot met 3% hogere omzet in het nieuwste boekjaar (proefkopie via de
 # opslagroute van Evidence); de browser vergelijkt op 1280 en 375 px met GET …/analyses/{id}.
-# Een tweede dossier krijgt een synthetische slotkoers (nep-EODHD, geen netwerk) en een
-# snapshot, zonder run: openen start niets, de knop één eerste analyse.
+# Twee dossiers krijgen een synthetische slotkoers (nep-EODHD, geen netwerk) en een snapshot,
+# zonder run: openen start niets; de knop start één eerste analyse in de startproef, zodat
+# het tweede dossier voor de eigenaar vóór de eerste analyse blijft.
 overzicht_klaar='
 import sys
 from dataclasses import replace
@@ -4883,6 +4884,28 @@ overzicht_tellingen='SELECT (SELECT count(*) FROM application.eerste_analyses) |
     (SELECT count(*) FROM application.aanbevelingsopdrachten) || '"'"'/'"'"' ||
     (SELECT count(*) FROM analytics.runs) || '"'"'/'"'"' || (SELECT count(*) FROM evidence.imports) ||
     '"'"'/'"'"' || (SELECT count(*) FROM evidence.snapshots)'
+# Een dossier zonder run met synthetische slotkoersen en een snapshot; zet overzicht_dossier_id.
+overzicht_dossier() {
+    begin "$1: dossier zonder run, met synthetische slotkoers en snapshot"
+    must dc exec -T api python -c '
+import json, os, sys, urllib.request
+naam, isin, symbool = sys.argv[1:4]
+req = urllib.request.Request("http://127.0.0.1:8000/api/v1/securities", method="POST",
+    data=json.dumps({"company_name": naam, "name": naam,
+        "isin": isin, "share_class": "Gewoon", "listings": [{
+            "exchange": "XAMS", "symbol": symbool, "currency": "EUR", "quote_unit": "1",
+            "provider_identifiers": [{"provider": "eodhd", "code": symbool + ".AS",
+                                      "valid_from": "2020-01-01"}]}]}).encode(),
+    headers={"Authorization": "Bearer " + os.environ["AIMM_API_KEY"],
+             "Content-Type": "application/json"})
+with urllib.request.urlopen(req, timeout=60) as answer:
+    print(json.load(answer)["id"])
+' "$1" "$2" "$3"
+    overzicht_dossier_id=$(tail -n 1 "$out")
+    must dc exec -T api python -c "$overzicht_tweede" "$overzicht_dossier_id"
+    expect "SYNTHETISCHE SLOTKOERSEN GELADEN"
+    must call_api "$overzicht_dossier_id" usd-snapshot
+}
 stap_overzicht() {
     begin "Overzicht: nieuwer snapshot met afwijkende omzet na twee Ahold-analyses"
     must dc exec -T api python -c "$overzicht_klaar" "$security_id"
@@ -4891,24 +4914,12 @@ stap_overzicht() {
     overzicht_jaar=$(awk '/^NIEUWER SNAPSHOT/ {print $5}' "$out")
     overzicht_omzet=$(awk '/^NIEUWER SNAPSHOT/ {print $6}' "$out")
 
-    begin "Tweede dossier zonder run, met synthetische slotkoers en snapshot"
-    must dc exec -T api python -c '
-import json, os, urllib.request
-req = urllib.request.Request("http://127.0.0.1:8000/api/v1/securities", method="POST",
-    data=json.dumps({"company_name": "Overzicht-proefdossier", "name": "Overzicht-proefdossier",
-        "isin": "NL0000009165", "share_class": "Gewoon", "listings": [{
-            "exchange": "XAMS", "symbol": "OVZ", "currency": "EUR", "quote_unit": "1",
-            "provider_identifiers": [{"provider": "eodhd", "code": "OVZ.AS",
-                                      "valid_from": "2020-01-01"}]}]}).encode(),
-    headers={"Authorization": "Bearer " + os.environ["AIMM_API_KEY"],
-             "Content-Type": "application/json"})
-with urllib.request.urlopen(req, timeout=60) as answer:
-    print(json.load(answer)["id"])
-'
-    overzicht_tweede_id=$(tail -n 1 "$out")
-    must dc exec -T api python -c "$overzicht_tweede" "$overzicht_tweede_id"
-    expect "SYNTHETISCHE SLOTKOERSEN GELADEN"
-    must call_api "$overzicht_tweede_id" usd-snapshot
+    # Twee dossiers zonder run: het tweede blijft zonder analyse staan voor de eigenaar; de
+    # startproef draait op een derde, zodat het tweede na afloop nog vóór de eerste analyse is.
+    overzicht_dossier "Overzicht-proefdossier" NL0000009165 OVZ
+    overzicht_tweede_id=$overzicht_dossier_id
+    overzicht_dossier "Overzicht-startproef" NL0000235190 OVS
+    overzicht_start_id=$overzicht_dossier_id
 
     begin "Overzicht in de browser op 1280 en 375 px"
     must dc --profile tools build e2e
@@ -4930,9 +4941,9 @@ with urllib.request.urlopen(req, timeout=60) as answer:
     AIMM_AI_PROVIDER=claude
     export CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
     must dc up -d --wait --no-deps --force-recreate api
-    overzicht_browser start "{\"modus\":\"start\",\"effect\":\"$overzicht_tweede_id\"}"
+    overzicht_browser start "{\"modus\":\"start\",\"effect\":\"$overzicht_start_id\"}"
     expect "OVERZICHT start GESLAAGD"
-    db_sql "SELECT count(*) || ' ' || min(status) FROM application.eerste_analyses WHERE effect_id = '$overzicht_tweede_id'"
+    db_sql "SELECT count(*) || ' ' || min(status) FROM application.eerste_analyses WHERE effect_id = '$overzicht_start_id'"
     expect "1 bezig"
     must dc exec -T api python -c '
 import json, os, sys, time, urllib.request
@@ -4947,18 +4958,21 @@ while time.monotonic() < deadline:
         sys.exit(0)
     time.sleep(15)
 sys.exit("Eerste analyse overschreed 45 minuten")
-' "$overzicht_tweede_id"
+' "$overzicht_start_id"
     sluit_toegang
     # Gereed hangt van de modelbeurt af (rules/testing.md): anders een melding, geen stop.
     if grep -q "^EERSTE ANALYSE gereed" "$out"; then
         must dc up -d --wait --no-deps --force-recreate api
-        overzicht_browser klaar "{\"modus\":\"klaar\",\"effect\":\"$overzicht_tweede_id\"}"
+        overzicht_browser klaar "{\"modus\":\"klaar\",\"effect\":\"$overzicht_start_id\"}"
         expect "OVERZICHT klaar GESLAAGD"
     else
         report_regex "^EERSTE ANALYSE gereed"
         must dc up -d --wait --no-deps --force-recreate api
     fi
-    say "Overzicht Ahold: $origin/aandelen/$security_id · zonder run vooraf: $origin/aandelen/$overzicht_tweede_id"
+    # Het tweede dossier is na de startproef nog zonder analyse en opdracht.
+    db_sql "SELECT (SELECT count(*) FROM application.eerste_analyses WHERE effect_id = '$overzicht_tweede_id') || '/' || (SELECT count(*) FROM analytics.runs WHERE security_id = '$overzicht_tweede_id')"
+    expect "0/0"
+    say "Overzicht Ahold: $origin/aandelen/$security_id · zonder run vooraf: $origin/aandelen/$overzicht_tweede_id · startproef: $origin/aandelen/$overzicht_start_id"
 }
 
 # GOOGL zoals Erwin het dossier opbouwt: EODHD (koersen, dividend, splitsingen, fundamentals),

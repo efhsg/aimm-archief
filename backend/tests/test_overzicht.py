@@ -11,6 +11,7 @@ from aimm.analytics.overzicht import (
     ingeprijsde_groei,
     koersverandering,
     multiples_op_koers,
+    op_basis_van,
     waarderingsband,
 )
 from aimm.analytics.run_contracts import Document, Json
@@ -31,6 +32,27 @@ def test_waardering_bij_slot_volgt_het_rekenvoorbeeld() -> None:
     zonder = multiples_op_koers(Decimal(1185), Jaarbasis(basis.waarden, None, "kasbasis onbewezen"))
     assert zonder["fcf_rendement"].waarde is None
     assert zonder["fcf_rendement"].redenen == ("kasbasis onbewezen",)
+
+
+def test_ev_ebit_en_ev_ebitda_delen_dezelfde_ondernemingswaarde() -> None:
+    waarden = {
+        "aandelen_uitstaand": 100 * MLN,
+        "bruto_schuld_totaal": 500 * MLN,
+        "liquide_middelen": 200 * MLN,
+        "kortlopende_beleggingen": 100 * MLN,
+        "minderheidsbelangen": 50 * MLN,
+        "bedrijfsresultaat_ifrs": 250 * MLN,
+        "afschrijvingen_amortisatie": 250 * MLN,
+    }
+    maten = multiples_op_koers(Decimal(10), Jaarbasis(waarden, None, ""))
+    # EV = 1.000 + 500 - 200 - 100 + 50 = 1.250 mln.
+    assert maten["ev_ebit"].waarde == Decimal(5)
+    assert maten["ev_ebitda"].waarde == Decimal("2.5")
+    # Zonder minderheidsbelangen geen EV en dus geen van beide multiples, geen nul.
+    zonder = {k: v for k, v in waarden.items() if k != "minderheidsbelangen"}
+    beide = multiples_op_koers(Decimal(10), Jaarbasis(zonder, None, ""))
+    assert beide["ev_ebit"].waarde is None and beide["ev_ebitda"].waarde is None
+    assert beide["ev_ebit"].redenen == ("minderheidsbelangen ontbreekt",)
 
 
 def test_band_met_mediaan_en_aantal() -> None:
@@ -85,6 +107,28 @@ def test_onbewezen_splitsing_geeft_geen_vergelijking() -> None:
     signaal = _signaal((Splitsing(date(2026, 9, 1), None, Decimal(1)),))
     assert signaal["vergelijkbaar"] is False
     assert "positie" not in signaal and "afstand_koopgrens" not in signaal
+
+
+def test_vorige_analyse_op_de_aandelenbasis_van_de_nieuwste() -> None:
+    def vorige(splitsingen: tuple[Splitsing, ...], valuta: str = "EUR") -> Document:
+        return op_basis_van(
+            p0=Decimal(100),
+            koopgrens=Maat(Decimal(80), "bruikbaar", ()),
+            van=date(2026, 3, 1),
+            tot=date(2026, 11, 1),
+            valuta_van=valuta,
+            valuta_tot="EUR",
+            splitsingen=splitsingen,
+        )
+
+    # Splitsing 1 → 2 tussen beide analyses: een onveranderde koers van € 100 is nu € 50.
+    gesplitst = vorige((Splitsing(date(2026, 6, 1), Decimal(2), Decimal(1)),))
+    koopgrens = gesplitst["koopgrens"]
+    assert gesplitst["p0"] == Decimal(50)
+    assert isinstance(koopgrens, dict) and koopgrens["waarde"] == Decimal(40)
+    # Onbewezen verhouding of andere valuta: geen vergelijking.
+    assert vorige((Splitsing(date(2026, 6, 1), None, Decimal(1)),))["vergelijkbaar"] is False
+    assert vorige((), valuta="USD")["vergelijkbaar"] is False
 
 
 def test_eigen_groei_over_dezelfde_looptijd_als_de_omgekeerde_toets() -> None:
