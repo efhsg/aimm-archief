@@ -93,3 +93,25 @@ gaat voor; alleen EODHD, een ESEF-CFO na de koersdatum en een SEC-nulpost na de 
 Met de oude `rapportinvoer.py` falen de gevallen IFRS en SEC (2 failed, 13 passed); met de fix slaagt het
 bestand (15 passed). `sh scripts/check.sh` gaf exit 0 (LAAG 1 GESLAAGD). De integratietests en de live-proef
 heeft deze stap niet gedraaid.
+
+### Herstel R1-F1
+
+**Geschonden regel.** Een kasbasis die AIMM uit het eigen snapshot vult, is snapshotinvoer en vraagt geen reden
+van de agent (`_valideer_variant`: "alleen wat AIMM nu uit het eigen snapshot vult … is automatisch verklaard").
+
+**Oorzaak.** `_KasbrugContext.voorbereiden` in `application/eerste_analyse.py` zette de aanvulling met
+`aannames.update(aanvulling(...))` in de aannames zelf, vóór `Runs.maak`. Daar gaf `aanvulling` dan niets meer
+terug, dus herkende `_valideer_variant` de kasbasis niet als AIMM-aanvulling. Een vertrekpunt zonder kasbasis op
+hetzelfde snapshot gaf zo bij elke poging "Gewijzigde variantvelden vereisen een reden: historische_kasbasis…".
+Vóór deze fix gaf `kasbasis` bij ASML niets, dus trad het daar niet op.
+
+**Wijziging.** `voorbereiden` toetst de kasbrug op een gevulde kopie (`{**aannames, **aanvulling(...)}`) en laat
+de aannames zelf ongemoeid; `Runs.maak` vult en verklaart de aanvulling zoals bij elke run. Dit geldt ook voor
+dividend en indexrij, die dezelfde route volgen. Geen ander pad zet de aanvulling vóór `Runs.maak`.
+
+**Bewijs.** `backend/tests/test_eerste_analyse.py::test_herziening_bewaart_de_kasbasis_uit_het_eigen_snapshot`:
+vertrekpunt zonder kasbasis, daarna een herziening op hetzelfde snapshot met een ESEF-CFO onder `ifrs-full:`. Zonder
+de wijziging mislukt de opdracht na drie pogingen op de variantvelden van `historische_kasbasis`; met de wijziging is
+ze gereed en draagt de nieuwe run de kasbasis met "IFRS 16.50(a)". `test_eerste_analyse.py`, `test_rapportinvoer.py`
+en `test_kasbrug.py`: 89 passed. `sh scripts/check.sh`: exit 0 (LAAG 1 GESLAAGD). Integratietests en live-proef heeft
+deze stap niet gedraaid.
