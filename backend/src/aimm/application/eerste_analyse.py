@@ -20,7 +20,7 @@ from aimm.analytics.run_contracts import (
     Run,
     SnapshotInvoer,
 )
-from aimm.analytics.run_output import bereken_kasbrug
+from aimm.analytics.run_output import bereken_kasbrug, kasbrugbasis
 from aimm.analytics.runs import (
     NORMEN,
     IdentiekeVariantError,
@@ -331,11 +331,6 @@ def _kasbrugherstel(run: Run) -> str | None:
     )
 
 
-def _kasbrugbasis(toets: Document) -> Document:
-    """Vergelijk berekening én bronnen; de vrije toelichting bepaalt de basis niet."""
-    return {k: v for k, v in toets.items() if k not in ("duiding", "redenen")}
-
-
 @dataclass(slots=True)
 class _KasbrugContext:
     feedback: Document | None = None
@@ -355,17 +350,17 @@ class _KasbrugContext:
         if self.feedback is None:
             self.vooraf = verklaring.get("reden") if isinstance(verklaring, dict) else None
         elif _met_reden(verklaring) and _waarde(verklaring) is True:
-            actueel = _kasbrugbasis(bereken_kasbrug(invoer, opgelost))
+            actueel = kasbrugbasis(bereken_kasbrug(invoer, opgelost))
             reden = cast(Document, verklaring)["reden"]
             vorige_reden = vorige.get("reden") if isinstance(vorige, dict) else None
-            if reden not in (vorige_reden, self.vooraf) and actueel == _kasbrugbasis(self.feedback):
+            if reden not in (vorige_reden, self.vooraf) and actueel == kasbrugbasis(self.feedback):
                 self.bevestigd = actueel, deepcopy(verklaring)
         # Een bevestigde verklaring, ook die van het vertrekpunt, blijft alleen bij dezelfde
         # berekening staan.
         if self.bevestigd is None and self.vertrekpunt is None:
             return
         toets = bereken_kasbrug(invoer, opgelost)
-        actueel = _kasbrugbasis(toets)
+        actueel = kasbrugbasis(toets)
         if self.bevestigd is not None and self.bevestigd == (actueel, verklaring):
             aannames["kasbrugafwijking"] = verklaring
             return
@@ -501,7 +496,7 @@ def _vertrekbasis(ouder: Run | None, horizon: Horizon) -> tuple[Json, _KasbrugCo
     verklaring = ouder.aannames.get("kasbrugafwijking")
     toets = ouder.uitvoer.get("kasbrugtoets")
     if verklaring is not None and isinstance(toets, dict):
-        kasbrug.bevestigd = kasbrug.vertrekpunt = _kasbrugbasis(toets), deepcopy(verklaring)
+        kasbrug.bevestigd = kasbrug.vertrekpunt = kasbrugbasis(toets), deepcopy(verklaring)
     return ouder.aannames.get("h", horizon), kasbrug
 
 

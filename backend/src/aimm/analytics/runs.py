@@ -35,7 +35,7 @@ from aimm.analytics.run_contracts import (
     SnapshotInvoer,
     Verschil,
 )
-from aimm.analytics.run_output import alle_normen, bereken_run
+from aimm.analytics.run_output import alle_normen, bereken_kasbrug, bereken_run, kasbrugbasis
 from aimm.analytics.snapshotvariant import gelijke_kans, snapshotvariant, uitgangspunten
 
 __all__ = (
@@ -280,6 +280,28 @@ def _uitvoerverschillen(oud: Json, nieuw: Json, pad: str = "") -> Iterator[Versc
         yield Verschil(pad, oud, nieuw)
 
 
+def _gevuld(
+    aannames: Document, snapshot: SnapshotInvoer, ouder: Run | None
+) -> tuple[Document, Document]:
+    """De aannames met de aanvulling uit dit snapshot, en die aanvulling zelf."""
+    if ouder is not None and ouder.snapshot_id != snapshot.id:
+        # Een aanvulling uit het snapshot van de ouder geldt niet voor dit snapshot.
+        aannames = zonder_aanvulling(aannames)
+    extra = aanvulling(aannames, snapshot)
+    return {**aannames, **extra}, extra
+
+
+def _zelfde_kasbrug(ouder: Run, snapshot: SnapshotInvoer, aannames: Document) -> bool:
+    """Is de kasbrugberekening van deze variant gelijk aan die van de ouder? Dezelfde
+    vergelijking als bij een herziening (`_KasbrugContext`): zonder de verklaring zelf."""
+    toets = ouder.uitvoer.get("kasbrugtoets")
+    if not isinstance(toets, dict):
+        return False
+    zonder = {pad: waarde for pad, waarde in aannames.items() if pad != "kasbrugafwijking"}
+    invoer, opgelost = los_op(_gevuld(zonder, snapshot, ouder)[0], snapshot, ouder)
+    return kasbrugbasis(bereken_kasbrug(invoer, opgelost)) == kasbrugbasis(toets)
+
+
 def ev_posten_ontbreken(snapshot: SnapshotInvoer) -> list[str]:
     """De EV-posten die het snapshot voor een EV/EBITDA-verkoop niet draagt (spec 34)."""
     return _los_ev_posten_op({}, snapshot, openingsdatum(snapshot), {})
@@ -303,7 +325,7 @@ class Runs:
             raise ValueError("houdgrens mag niet hoger zijn dan q")
         return self._store.bewaar_profiel(profiel)
 
-    def maak(
+    def maak(  # noqa: PLR0913 — vervallen hoort bij de variant van `nieuwe_analyse`
         self,
         effect_id: UUID,
         snapshot: SnapshotInvoer,
@@ -311,20 +333,19 @@ class Runs:
         ouder: Run | None,
         *,
         eerste_analyse_id: UUID | None = None,
+        vervallen: tuple[str, ...] = (),
     ) -> RunMade:
         if ouder is not None and ouder.effect_id != effect_id:
             raise ValueError("Een variant hoort bij het effect van de ouderrun")
-        if ouder is not None and ouder.snapshot_id != snapshot.id:
-            # Een aanvulling uit het snapshot van de ouder geldt niet voor dit snapshot.
-            aannames = zonder_aanvulling(aannames)
         # Spec 34: de aanvulling uit het snapshot telt mee in de identiteit van de run.
-        extra = aanvulling(aannames, snapshot)
-        aannames = {**aannames, **extra}
+        aannames, extra = _gevuld(aannames, snapshot, ouder)
         invoer, opgelost = los_op(aannames, snapshot, self.profiel() if ouder is None else ouder)
         normen = alle_normen(_waarden(opgelost))
         identiteit: Document = {"aannames": aannames, "normen": normen}
         if ouder is not None:
-            _valideer_variant(ouder, snapshot.id, aannames, normen, aangevuld(extra))
+            # Wat `nieuwe_analyse` liet vervallen, is net als de aanvulling door AIMM verklaard.
+            gevuld = aangevuld(extra) + list(vervallen)
+            _valideer_variant(ouder, snapshot.id, aannames, normen, gevuld)
             opgelost["oudernormen"] = alle_normen(_waarden(ouder.opgeloste_invoer))
             identiteit = variant_invoer(aannames, opgelost)
         uitvoer = bereken_run(invoer, opgelost)
@@ -362,7 +383,16 @@ class Runs:
             if reden is None or not reden.strip():
                 raise ValueError("reden: eigen kansen of normen vragen een reden")
             uitgangspunten(aannames, ouder, kansen, normen or {}, reden.strip())
-        return self.maak(effect_id, snapshot, aannames, ouder)
+        # Beslissende lacunes horen bij hun snapshot; die van AIMM vult `los_op` per run.
+        vervallen = []
+        if snapshot.id != ouder.snapshot_id and "beslissende_lacunes" in aannames:
+            del aannames["beslissende_lacunes"]
+            vervallen.append("beslissende_lacunes")
+        # Een kasbrugverklaring hoort bij haar berekening, zoals bij een herziening.
+        if "kasbrugafwijking" in aannames and not _zelfde_kasbrug(ouder, snapshot, aannames):
+            del aannames["kasbrugafwijking"]
+            vervallen.append("kasbrugafwijking")
+        return self.maak(effect_id, snapshot, aannames, ouder, vervallen=tuple(vervallen))
 
     def toon(self, run_id: UUID) -> Run:
         run = self._store.get(run_id)
