@@ -1,69 +1,41 @@
 # Overzicht rond kwaliteit en prijs
 
-**Doel** — Drie kaarten per aandeel tonen bedrijfskwaliteit (Kwaliteit), wat de koers vraagt (Prijs)
-en of het aandeel bij mij past (Persoonlijke beslissing). [Herontwerp](../../../project/price_quality_analysis/herontwerp_kwaliteit_prijs.md#1-de-uitkomst-voor-de-belegger).
+**Status:** accepted
 
-**Vereiste kwaliteit** — Lees opgeslagen gegevens zonder nieuwe berekening, rekenversie of run.
-Elk getal staat op één plek. Volg [design.md](design.md) en [ui.md](../../../.claude/rules/ui.md).
-Start na release van [Eerste analyse opstellen](../.archive/02-eerste-analyse-opstellen/spec.md#resultaat).
+**Doel** — De belegger ziet wat het bedrijf verdient, welke groei de koers vraagt en wat sinds zijn vorige analyse veranderde. Ook vóór de eerste analyse kan hij de financiële ontwikkeling beoordelen.
+
+**Vereiste kwaliteit** — Volg [design.md](design.md) en de [huisstijl](../../../.claude/rules/ui.md). Grafieken en getallen komen uit dezelfde lokale gegevens. Elk cijfer heeft een herleidbare periode, eenheid, peildatum, definitie en bron. Een ontbrekend gegeven raakt alleen de afhankelijke uitkomst.
+
+**Visuele referentie** — Gebruik [prototype.html](prototype.html) bij de bouw en de visuele acceptatie. Bij verschillen geldt eerst deze specificatie, daarna [design.md](design.md) en tot slot het prototype. Neem de voorbeeldgegevens, berekeningen en demonstratielogica niet over in de applicatie.
+
+**Methode en bron** — Hergebruik [historie en ROIC](../../../backend/src/aimm/analytics/run_output.py), [multiples](../../../backend/src/aimm/analytics/valuation.py), [kasbrug](../../../backend/src/aimm/analytics/kasbrug.py) en [beslisregels](../../../backend/src/aimm/analytics/decision.py). De aanvullende verhoudingen en vergelijkingsregels staan in [Rekenbasis](design.md#rekenbasis).
 
 ## Resultaat
 
-1. **Bron.** Lees via `GET …/analyses` en `GET …/analyses/{run_id}` de analyse met het hoogste nummer, haar
-   nieuwste aanbeveling en beslissing. Jaarcijfers uit het runsnapshot (`snapshot_id`). Meld een nieuwer toegelaten
-   snapshot met link naar Analyse. De kop toont de laatste lokale slotkoers met datum uit Bedrijfsdata.
-   Toon dividend per aandeel uit `market-summary` buiten de boekjaarcijfers, per kalenderjaar (ex-datum) en
-   valuta, met bronlabel ‘Bedrijfsdata’. Zonder analyse: jaarcijfers uit het nieuwste snapshot en hergebruik van
-   de eerste-analysestand met knop bij een snapshot, dezelfde POST, opdrachtstatus en herstelreden bij ontbrekende marktgegevens.
-2. **Lees-API.** Drie projecties in `Analyse`: `omzetgroei_historie` uit
-   `historie.boekjaren[].maatstaven.omzetgroei` (runs zonder historie: status ‘niet in deze versie’);
-   `beslissende_lacunes` uit de opgeloste invoer; `volgmoment` via de gedeelde rapportfunctie op de lokale
-   boekjaarkalender en run ([volgmoment-model](../.archive/volgmoment-model/spec.md#resultaat)), met periode,
-   volgdatum en drempel met richting en gevolg, of status met reden.
-3. **Kwaliteitskop.** De kop van `kwaliteitsoordeel` (vóór ‘: ’, maximaal 40 tekens) begint met Uitstekend,
-   Goed, Redelijk, Zwak of Onzeker, gevolgd door het einde, een spatie of een komma. Opdrachtinstructie en schema
-   vragen dit. `geldigheid()` weigert met reden, ook bij `aimm aanbeveling vastleggen`. Geen automatische
-   herstelbeurt: ‘mislukt’ met reden en herpoging in Analyse. Toon opgeslagen vrije koppen letterlijk.
-4. **Kaarten.** Toon `stress.verlies_p0` volgens de [rapportvoorpagina](../.archive/rapport-voorpagina/spec.md#resultaat), resultaat 2.
-   Kerncijfers, Koers, Dividend, Te doen, Laatste notitie en Dekking vervallen als kaarten. Open punten hergebruikt
-   ‘Te doen’ als groep voor alle punten uit Documenten, Bevestiging en Bedrijfsdata.
-5. **Toestanden.** Per kaart laden en fouten volgens ui.md, status en reden bij een maat zonder waarde, nooit een oude stand.
-6. **Grafieken.** Vaste tekstgrootte, geen horizontaal scrollen op 375 px en elke referentielijn binnen haar as.
-7. **Proefaanbeveling.** `scripts/aanbeveling-proef.py` bewaart een kwaliteitskop volgens 3.
-
-## Buiten deze opdracht
-
-Prijsoordeel goedkoop/fair/duur, bewijskracht, oordeel per kwaliteitsonderwerp, effect per dragende
-aanname en positie (stap 2, nieuwe velden). Donkere variant van het canvas. Wijzigingen aan tabblad Analyse.
+1. **Beslissing.** Toon de laatste lokale slotkoers en daarnaast de analyse met het hoogste nummer, haar eigen koers, datum, nieuwste aanbeveling en vastgelegde keuze. Toon rendement, eis, horizon, koopgrens, houdprijs en stressverlies. Een grenspassage leidt naar herbeoordeling. Behoud de links naar Analyse, beslissing en rapport.
+2. **Feiten.** Toon koersverloop, waarderingsbanden, jaarreeksen en financiële kwaliteit volgens het ontwerp. Gebruik het nieuwste toegelaten snapshot voor actuele cijfers. Ontsluit de gedeelde berekeningen ook zonder run via de backend. Zonder analyse blijft [Eerste analyse opstellen](../.archive/02-eerste-analyse-opstellen/spec.md) beschikbaar met dezelfde toelating, opdracht en herstelroute.
+3. **Onderbouwing.** Houd de these, omgekeerde toets, scenario’s, doorslaggevende aannames, lacunes en het [volgmoment](../.archive/volgmoment-model/spec.md) bij het runsnapshot. Toon een nieuwer snapshot apart. Vergelijk met de voorgaande analyse op dezelfde basis. Behoud open punten uit Documenten, Bevestiging en Bedrijfsdata.
+4. **Bestaande kaarten.** Integreer Kerncijfers, Koers en Te doen volgens het ontwerp en schrap de losse kaarten Laatste notitie, Dekking en Dividend.
 
 ## Meetbare acceptatie
 
-- **Eenheidstests.** ‘Goed, sterke schaal: …’ geldig, ‘Sterke schaal: …’ geweigerd met reden, opgeslagen vrije kop teruggelezen.
-  Omzetgroeireeks één-op-één, zonder historie ‘niet in deze versie’. Volgmoment komt per run overeen met het rapport.
-- **Lacune.** Nieuwste proefrun bevat ‘Kredietvoorwaarden ontbreken.’, zichtbaar in lees-API en Open punten.
-- **Browserproef.** Klik **Eerste analyse opstellen** in Overzicht met startsnapshot en testprovider.
-  Toets één gestarte opdracht, ‘bezig’ en daarna de opgeslagen analyse in de drie kaarten.
-- `sh scripts/check.sh` slaagt. Frontendtypen uit OpenAPI.
-- **Ahold-ketenstap `overzicht`** (map `05-overzicht-kwaliteit-prijs`, na `advies`). Maak een nieuwer toegelaten
-  snapshot met een zichtbaar afwijkend jaarcijfer. Open Overzicht met e2e op 1280 en 375 px bij het hoogste analysenummer.
-  Vergelijk op weergaveprecisie gewogen IRR, omgekeerde omzetgroei, vier koopgrenzen, volgdatum en drempel met
-  `GET …/analyses/{run_id}`, en jaarcijfers met het runsnapshot. Toets de melding met link naar Analyse,
-  de kwaliteitskop volgens 3 en `scrollWidth` = `innerWidth`. Screenshots in `artifacts/acceptatie/`.
+- `sh scripts/check.sh` slaagt. Genereer gewijzigde frontendtypen uit OpenAPI. Toets in de backend de [rekenvoorbeelden](design.md#rekenvoorbeelden) en een splitsing tussen analyse en slot.
+- Registreer bij implementatie map `05-overzicht-kwaliteit-prijs` voor stap `overzicht` na `advies` in de [Ahold-keten](../../../scripts/verify-ahold-keten-live.sh). Zet twee analyses en daarna een nieuwer toegelaten snapshot met afwijkende omzet klaar. Vergelijk op 1280 en 375 px de actuele omzet met dat snapshot, P0, gewogen IRR, vier scenariogrenzen, omgekeerde groei en volgmoment met de betreffende `GET …/analyses/{run_id}`. Waarden gelijk na weergaveafronding, periode en valuta exact. Geen pagina-overloop. Bewaar schermbeelden in `artifacts/acceptatie/`.
+- Open een tweede dossier zonder run. Openen start nul opdrachten, **Eerste analyse opstellen** start één opdracht met testprovider. Controleer de overgang van bezig naar opgeslagen analyse.
+- Actualiseer [invoerbehoud](../../../scripts/invoerbehoud.mjs) en toets dat **Naar Activiteit** `#overzicht/activiteit` opent.
 
 ## Beoordeelbare acceptatie
 
-Volg de artboards op 1280 en 375 px. Motiveer afwijkingen in het verslag. De drie oordelen zijn in één blik
-te onderscheiden. Open punten toont een punt uit Documenten of Bedrijfsdata met reden en link. Dividend
-staat apart met kalenderjaar, valuta en bronlabel.
+Op desktop en telefoon zijn actuele koers, oordeel van toen en reden voor herbeoordeling uit elkaar te houden. Een belegger kan groei, kasconversie en historische waardering vergelijken zonder uitleg open te klappen. Ontbrekende waarden ogen nergens als nul.
 
 ## Beschermde invarianten
 
-- Rekenkern, runs, rekenversie, snapshots en tabblad Analyse blijven gelijk; geen webrequest of LLM bij lezen.
-- Jaarcijfers en verloop tonen alleen snapshotwaarden; het scherm leidt geen getal af.
-- Rapport behoudt zijn volgmoment, getoetst met de onafhankelijke controle uit `voorpagina`.
-- Bevestiging en de Te doen-punten per oorzaak blijven gelden. Geen nieuwe dependency of grafiekbibliotheek.
+Lezen start geen import, externe aanvraag, LLM of analyserun en wijzigt geen snapshot, rekenversie, aanbeveling of beslissing. De browser rekent geen financiële waarden uit. Geen nieuwe afkeurregel voor bestaande kwaliteitsoordelen. Analistenramingen blijven buiten de fundamentele analyse. Geen nieuwe grafiekbibliotheek.
+
+## Buiten deze opdracht
+
+Open vervolg na [06 Analistenvisie](../06-analistenvisie/spec.md) — Aparte analistenkaart met rekenregels en controles (besluit 12 december 2026).
 
 ## Acceptatietest eigenaar
 
-`sh scripts/verify-ahold-keten-live.sh --acceptatie` draait `overzicht` met afhankelijkheden en zet een dossier zonder analyse klaar.
-Erwin bekijkt Overzicht voor Ahold op desktop en telefoon en voor het dossier zonder analyse.
+`sh scripts/verify-ahold-keten-live.sh --acceptatie` zet beide dossiers klaar. Erwin opent Overzicht op desktop en telefoon, wijst de laatste wijziging aan en bekijkt het dossier vóór de eerste analyse. De proef leest `artifacts/acceptatie/verify-ahold-keten-live.log`.
