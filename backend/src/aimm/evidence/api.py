@@ -305,6 +305,7 @@ from aimm.evidence.normalization import (
     sec_debt_notice,
     sec_filings,
     sec_financials,
+    sec_quarter_financials,
 )
 from aimm.lokale_tijd import LOKALE_ZONE
 
@@ -3318,6 +3319,18 @@ class Evidence:
                 notices["bruto_schuld_totaal", link.period.end] = notice
         return notices
 
+    def _sec_quarter_values(
+        self, fundamentals: ImportRecord | None, reference_date: date
+    ) -> tuple[SourceValue, ...]:
+        """De 10-Q-feiten van de actuele SEC-levering, ingediend uiterlijk op de peildatum
+        (kwartaal-uit-sec-10q)."""
+        delivery_id = self._sec_delivery(fundamentals)
+        quarters = self._extract(delivery_id, "sec").sec_quarters
+        return tuple(
+            SourceValue("sec", str(delivery_id), fact)
+            for fact in sec_quarter_financials(quarters, reference_date)
+        )
+
     def _sec_delivery(self, fundamentals: ImportRecord | None) -> UUID | None:
         if fundamentals is None:
             return None
@@ -3481,6 +3494,7 @@ class Evidence:
         # De openingsdatum (spec 33) vult de vijf balansposten alleen samen op de peildatum.
         extra_on_date: set[str] = set()
         if not occupied.intersection(OPENING_CONCEPTS):
+            quarterly = self._sec_quarter_values(fundamentals, reference_date)
             opening, opening_missing = opening_values(
                 state.calendar,
                 state.values,
@@ -3489,6 +3503,7 @@ class Evidence:
                 calculation.currency,
                 manual=state.manual,
                 year_values=values,
+                quarterly=quarterly,
             )
             opening, values, missing = _document_shares(
                 opening, values, missing, market, occupied, reference_date
@@ -3502,6 +3517,7 @@ class Evidence:
                 calculation.currency,
                 year_values=values,
                 manual=state.manual,
+                quarterly=quarterly,
             )
             if opening:
                 extra_on_date.add("kortlopende_beleggingen")
@@ -5286,9 +5302,10 @@ class Evidence:
                 # De aanvulling hangt af van de actuele jaarsleutels en EODHD-waarden.
                 # Bewaar de 10-K-feiten en normaliseer die bij het lokale lezen.
                 filings = sec_filings(payload)
-                self._store.add_delivery_extract(
-                    delivery_id, SEC_NORMALIZATION_VERSION, DeliveryExtract(sec_filings=filings)
+                extract = DeliveryExtract(
+                    sec_filings=filings, sec_quarters=sec_filings(payload, "10-Q")
                 )
+                self._store.add_delivery_extract(delivery_id, SEC_NORMALIZATION_VERSION, extract)
                 current = self._store.last_import(target.listing_id, dataset, successful=True)
                 outcome: ImportOutcome = (
                     "unchanged" if current and current.delivery_id == delivery_id else "published"

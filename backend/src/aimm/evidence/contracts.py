@@ -51,7 +51,8 @@ NORMALIZATION_VERSION = 7
 # Versie 2 (bugfix werkkapitaal-contractverplichtingen): kortlopende contractverplichtingen.
 # Versie 3 (bugfix eodhd-sec-schuld-en-rentebaten): rentebaten en bruto schuld met leases.
 # Versie 4 (bugfix peildatum-uitkeringsrendement-en-index): betaald dividend uit de 10-K.
-SEC_NORMALIZATION_VERSION = 4
+# Versie 5 (bugfix kwartaal-uit-sec-10q): 10-Q-feiten, handelsvorderingen en kas.
+SEC_NORMALIZATION_VERSION = 5
 # Hetzelfde voor de normalisatie van een rapportage (de mappingtabel per taxonomie).
 # Versie 8 (spec 41): betaalde rente buiten CFO uit ESEF.
 # Versie 9 (bugfix valuta-als-woord-en-omzet-zonder-accijns): netto-omzet zonder accijns.
@@ -239,7 +240,7 @@ SEC_YEAR_DAYS = range(350, 381)
 
 @dataclass(frozen=True, slots=True)
 class SecFact:
-    """Eén dimensieloos us-gaap-feit uit een oorspronkelijke 10-K."""
+    """Eén dimensieloos us-gaap-feit uit een oorspronkelijke 10-K of 10-Q."""
 
     tag: str
     unit: str
@@ -252,7 +253,7 @@ class SecFact:
         return self.start is None or (self.end - self.start).days + 1 in SEC_YEAR_DAYS
 
 
-# Per oorspronkelijke 10-K (indieningsdag, accession) haar feiten.
+# Per oorspronkelijk bericht (indieningsdag, accession) haar feiten.
 type SecFilings = dict[tuple[date, str], list[SecFact]]
 # Een ESEF-schuldwaarde met de feiten waarop zij rust.
 type EsefDebt = tuple[Decimal, tuple["SnapshotSource", ...]]
@@ -285,6 +286,7 @@ class DeliveryExtract:
     esef_debt: Mapping[date, Mapping[str, EsefDebt]] = field(default_factory=dict)
     contract_signals: frozenset[date] = frozenset()
     sec_filings: SecFilings = field(default_factory=dict)
+    sec_quarters: SecFilings = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
