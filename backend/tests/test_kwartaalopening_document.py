@@ -29,16 +29,23 @@ from test_waarneming_integration import _HEADERS, _client, _documents, _record, 
 
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
+from aimm.evidence.actualiteit import periods_until, search_labels
 from aimm.evidence.api import _period_mismatch
-from aimm.evidence.completeness import _CONCEPTS, opening_gaps, opening_values
+from aimm.evidence.completeness import _CONCEPTS, opening_gaps, opening_values, ttm_values
 from aimm.evidence.contracts import (
     FigureProposal,
     FigureQuestion,
     FiscalPeriod,
     ManualObservation,
+    ReportCandidateResult,
+    ReportPeriod,
+    ReportSearch,
+    SnapshotSource,
+    SnapshotValue,
     SourceValue,
 )
 from aimm.evidence.figures import check_cells, column_dates
+from aimm.evidence.normalization import quarter_filing_dates
 
 __all__ = ("reader", "runtime")
 
@@ -308,3 +315,200 @@ def test_cijferrun_vraagt_ontbrekende_posten_en_snapshot_opent_op_het_kwartaal(
     assert leveranciers.sources[0].quote and "Accounts payable" in leveranciers.sources[0].quote
     assert opening["liquide_middelen"].value == D(56334000000)
     assert opening["netto_omzet"].sources[0].source == "eodhd"
+
+
+# --- Nieuwste kwartaal uit het kwartaalbericht (bugfix nieuwste-kwartaal-uit-kwartaalbericht) ---
+# Risico's: een zoekrun die een gepubliceerd kwartaal pas na 60 dagen vraagt, een snapshot dat
+# bij een onbruikbare of ontbrekende EODHD-rij een kwartaal achter blijft, en een TTM die het
+# bericht niet volgens boekjaar + YTD - vorig YTD optelt.
+
+BERICHT = date(2026, 9, 27)  # 2026-Q3 van het 52/53-weekse boekjaar na Y2025
+YTD = (date(2025, 12, 29), BERICHT)
+VORIG_YTD = (Y2025.start, date(2025, 9, 28))
+
+
+def _lulu_zoekrun(gedekt: tuple[str, ...], gepubliceerd: tuple[date, ...]) -> set[str]:
+    lulu = FiscalPeriod("boekjaar", "2025", date(2025, 2, 3), date(2026, 2, 1), "EODHD:proef")
+    peildatum = date(2026, 12, 9)  # Q3 eindigt 1 november: 38 dagen, binnen de 60
+    perioden = {p.label: p for p in periods_until((lulu,), peildatum)}
+    dekking = {perioden[label]: uuid4() for label in gedekt}
+    return search_labels((lulu,), dekking, peildatum, gepubliceerd)
+
+
+def test_zoekrun_vraagt_een_gepubliceerd_kwartaal_voor_dag_60_alleen_zonder_bericht() -> None:
+    gedekt = ("2025-Q3", "2026-Q2")
+    assert "2026-Q3" not in _lulu_zoekrun(gedekt, ())
+    # EODHD-rij 31 oktober met filing_date 8 december: het 10-Q van 1 november is er.
+    assert "2026-Q3" in _lulu_zoekrun(gedekt, (date(2026, 10, 31),))
+    # Een signaal van lang geleden haalt geen oud kwartaal terug.
+    assert "2024-Q3" not in _lulu_zoekrun(gedekt, (date(2024, 10, 31),))
+    assert "2026-Q3" not in _lulu_zoekrun((*gedekt, "2026-Q3"), (date(2026, 10, 31),))
+
+
+def test_filing_date_is_het_publicatiesignaal_van_een_kwartaalrij() -> None:
+    levering = {
+        "Financials": {
+            "Balance_Sheet": {"quarterly": {"2026-10-31": {"filing_date": "2026-12-08"}}},
+            "Income_Statement": {"quarterly": {"2026-10-31": {"filing_date": "2026-12-09"}}},
+            "Cash_Flow": {"quarterly": {"2026-08-02": {"filing_date": None}}},
+        }
+    }
+    assert quarter_filing_dates(json.dumps(levering)) == {date(2026, 10, 31): date(2026, 12, 8)}
+
+
+def _bericht(
+    concept: str,
+    waarde: Decimal,
+    periode: tuple[date | None, date] = (None, BERICHT),
+) -> ManualObservation:
+    start, einde = periode
+    stand = replace(_documentstand(concept, einde, waarde), period_start=start)
+    if concept == "aandelen_uitstaand":
+        return replace(stand, unit="aantal", currency=None)
+    return stand
+
+
+def _berichtbalans(posten: int = 5) -> list[ManualObservation]:
+    balans = [_bericht(c, v) for c, v in list(AHOLD_Q3.items())[:posten]]
+    return [*balans, _bericht("aandelen_uitstaand", D(104_000_000))]
+
+
+@pytest.mark.parametrize("sleutels", [(), (KWARTAAL,)], ids=["zonder rij", "nul geldig"])
+def test_kwartaalbericht_opent_zonder_bruikbare_eodhd_balans(sleutels: tuple[date, ...]) -> None:
+    vorig = [_kwartaalrij(c, VORIG_KWARTAAL, v) for c, v in AHOLD_Q3.items()]
+    waarden, uitspraken = opening_values(
+        (Y2025,), vorig, P, sleutels, "EUR", manual=_berichtbalans()
+    )
+    assert uitspraken == ()
+    aandelen = {"aandelen_uitstaand": D(104_000_000)}
+    assert {v.concept: v.value for v in waarden} == AHOLD_Q3 | aandelen
+    assert {(s.source, s.on_date) for v in waarden for s in v.sources} == {("document", BERICHT)}
+    # Met vier berichtposten blijft de terugval van run 490: opening op het vorige kwartaal.
+    waarden, _ = opening_values((Y2025,), vorig, P, sleutels, "EUR", manual=_berichtbalans(4))
+    assert {(s.source, s.on_date) for v in waarden for s in v.sources} == {
+        ("eodhd", VORIG_KWARTAAL)
+    }
+
+
+def test_ttm_uit_het_kwartaalbericht_is_boekjaar_plus_ytd_min_vorig_ytd() -> None:
+    jaaromzet = SnapshotValue(
+        "netto_omzet", Y2025.period, None, D(100), "bedrag", "EUR", "bevestigd",
+        (SnapshotSource("esef", "F1", "Revenue", D(100)),), document_confirmed=True,
+    )  # fmt: skip
+    ytd = [_bericht("netto_omzet", D(80), YTD), _bericht("netto_omzet", D(70), VORIG_YTD)]
+    bericht = _berichtbalans() + ytd
+    opening, _ = opening_values((Y2025,), [], P, (), "EUR", manual=bericht)
+    ttm, uitspraken = ttm_values(
+        (Y2025,), [], P, opening, "EUR", year_values=(jaaromzet,), manual=bericht
+    )
+    (omzet,) = ttm
+    assert omzet.value == D(110) and omzet.on_date == P
+    assert [s.source for s in omzet.sources] == ["document", "document", "esef"]
+    assert {s.on_date for s in omzet.sources} == {BERICHT}
+    assert "netto_omzet" not in {u.concept for u in uitspraken}
+
+    zonder_vorig = _berichtbalans() + ytd[:1]
+    ttm, uitspraken = ttm_values(
+        (Y2025,), [], P, opening, "EUR", year_values=(jaaromzet,), manual=zonder_vorig
+    )
+    assert ttm == ()
+    reden = {u.concept: u.reason for u in uitspraken}["netto_omzet"]
+    assert reden == "TTM ontbreekt: YTD 2025-Q3-YTD ontbreekt in het kwartaalbericht."
+
+
+@pytest.mark.integration
+def test_kwartaalbericht_draagt_opening_ttm_en_aandelen_zonder_bruikbare_eodhd_rij(
+    runtime: Runtime, reader: ScriptedReader
+) -> None:
+    """De EODHD-balansrij van 30 september heeft geen rijvaluta, zoals die van Lululemon. Een
+    zoekrun vond het kwartaalbericht voor 2026-Q3; de cijferrun vraagt het de vijf posten,
+    kortlopende beleggingen, aandelen en de omzet-YTD van beide jaren. Het snapshot opent op
+    30 september uit het bericht, met de TTM-omzet als boekjaar + YTD - vorig YTD en de
+    aandelenstand uit het bericht vóór de EODHD-kwartaalstand."""
+    aandeel = replace(AHOLD, listings=(replace(AHOLD.listings[0], currency="USD"),))
+    effect = _security(runtime, aandeel, ("eodhd", "VRZN.AS"))
+    levering, _ = _ttm_levering("ttm")
+    payload = json.loads(levering)
+    payload["Financials"]["Balance_Sheet"]["quarterly"][str(KWARTAAL)].pop("currency_symbol")
+    fake = FakeEodhd()
+    fake.answers["fundamentals"] = (200, json.dumps(payload).encode())
+    _import(runtime, fake, effect, "fundamentals")
+
+    tekst = (
+        b"Quarterly report Q3 2026, synthetisch.\n\n"
+        b"US$ million                   Sep 30, 2026\n"
+        b"Cash and cash equivalents   5,000\nShort-term investments   50\n"
+        b"Accounts receivable   200\nInventories   300\nAccounts payable   100\n"
+        b"Total debt   7,000\nCommon shares outstanding (million)   104\n\n"
+        b"US$ million     Nine months ended Sep 30, 2026     Nine months ended Sep 30, 2025\n"
+        b"Net revenue   900   800\n"
+    )
+    reader.script.append(_values())
+    response = _client(runtime).post(
+        _documents(effect),
+        params={"filename": "q3.txt", "source_type": "kwartaalbericht"},
+        content=tekst,
+        headers=_HEADERS | {"Content-Type": "text/plain"},
+    )
+    assert response.status_code in {200, 201}, response.text
+    document_id = UUID(response.json()["id"])
+    now = datetime.now(UTC)
+    kwartaal = ReportPeriod("kwartaal", "2026-Q3", date(2026, 7, 1), KWARTAAL)
+    with runtime.evidence() as evidence:
+        evidence._store.start_report_search(  # een afgeronde zoekrun als proefdata
+            ReportSearch(
+                uuid4(), effect, "gereed", now, "codex", (kwartaal,), finished_at=now,
+                candidates=(
+                    ReportCandidateResult(
+                        "https://example.org/q3", "2026-Q3", "al aanwezig", document_id=document_id
+                    ),
+                ),
+            )
+        )  # fmt: skip
+
+    def cel(concept: str, label: str, getoond: str, periode: str = "2026-Q3") -> FigureProposal:
+        jaar = {"2026-Q3": "2026", "2026-Q3-YTD": "2026", "2025-Q3-YTD": "2025"}[periode]
+        kop = f"{'' if periode == '2026-Q3' else 'Nine months ended '}Sep 30, {jaar}"
+        valuta = None if concept == "aandelen_uitstaand" else "USD"
+        positie = 2 if periode == "2026-Q3" else 3  # passages, gescheiden door een lege regel
+        return FigureProposal(concept, periode, positie, label, kop, getoond, 1_000_000, valuta)
+
+    reader.script.append(
+        _values(
+            cel("liquide_middelen", "Cash and cash equivalents", "5,000"),
+            cel("kortlopende_beleggingen", "Short-term investments", "50"),
+            cel("handelsvorderingen", "Accounts receivable", "200"),
+            cel("voorraden", "Inventories", "300"),
+            cel("schulden_aan_leveranciers", "Accounts payable", "100"),
+            cel("bruto_schuld_totaal", "Total debt", "7,000"),
+            cel("aandelen_uitstaand", "Common shares outstanding (million)", "104"),
+            cel("netto_omzet", "Net revenue", "900", "2026-Q3-YTD"),
+            cel("netto_omzet", "Net revenue", "800", "2025-Q3-YTD"),
+        )
+    )
+    run = use_cases.start_figure_run(runtime.evidence, effect, document_id, "claude", now)
+    klaar = use_cases.run_figure_run(
+        runtime.securities, runtime.evidence, reader, effect, document_id, run.id,
+        lambda: datetime.now(UTC), recovery=runtime.figure_run_recovery,
+    )  # fmt: skip
+    gevraagd = {(q.concept, q.period, q.start, q.end) for q in reader.requests[-1].questions}
+    assert ("aandelen_uitstaand", "2026-Q3", None, KWARTAAL) in gevraagd
+    assert ("netto_omzet", "2026-Q3-YTD", date(2026, 1, 1), KWARTAAL) in gevraagd
+    assert ("netto_omzet", "2025-Q3-YTD", date(2025, 1, 1), date(2025, 9, 30)) in gevraagd
+    assert klaar is not None and klaar.status == "gereed", klaar
+    assert klaar.rejections == (), klaar.rejections
+
+    snapshot = use_cases.make_snapshot(
+        runtime.securities, runtime.evidence, effect, now.date(), now
+    ).snapshot
+    op_peildatum = {v.concept: v for v in snapshot.values if v.on_date == now.date()}
+    kas = op_peildatum["liquide_middelen"]
+    assert kas.value == D(5_000_000_000)
+    assert (kas.sources[0].source, kas.sources[0].on_date) == ("document", KWARTAAL)
+    aandelen = op_peildatum["aandelen_uitstaand"]
+    assert aandelen.value == D(104_000_000) and aandelen.sources[0].source == "document"
+    (jaar,) = [v for v in snapshot.values if v.concept == "netto_omzet" and v.period is not None]
+    omzet = op_peildatum["netto_omzet"]
+    assert omzet.value == jaar.value + D(100_000_000)
+    assert [s.source for s in omzet.sources[:2]] == ["document", "document"]
+    assert all(s.quote for s in omzet.sources[:2])
