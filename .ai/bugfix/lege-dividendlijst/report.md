@@ -56,3 +56,15 @@ splitsingen, die wel slagen. Een lege lijst bij zo'n verzoek betekent dus geen d
 ## Buiten deze opdracht
 
 - Dividendgegevens uit andere bronnen (10-K, fundamentals) vergelijken met de EODHD-lijst.
+
+## Reparatie
+
+- **Oorzaak:** `_dividends` (`backend/src/aimm/evidence/normalization.py`) riep `_rows(payload, "div", allow_empty=False)`
+  aan, zodat een lege EODHD-lijst als ongeldige levering ("div: lege lijst") werd geweigerd.
+- **Wijziging:** `allow_empty=True`, zoals bij `_splits`; het commentaar zegt nu dat een lege lijst bij de vaste
+  `from`-datum geen dividend betekent. Geen lijst, een rij zonder object of een ongeldige waarde blijft een
+  `InvalidDeliveryError` via `_rows` en de bestaande rijcontroles. Een levering met nul acties gaat door hetzelfde
+  publicatiepad als een lege splitsingenlijst; daar is niets aan gewijzigd.
+- **Bewijs:** `test_empty_dividend_list_is_no_dividend` in `backend/tests/test_evidence_normalization.py`:
+  `"[]"` geeft nul acties, `"{}"` blijft een ongeldige levering. Zonder de wijziging faalt de test; met de wijziging
+  slaagt het testbestand (11 passed). Er was geen bestaande test die een lege dividendlijst als fout verwachtte.

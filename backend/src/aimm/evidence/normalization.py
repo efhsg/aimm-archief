@@ -159,10 +159,10 @@ def quote_subunit(raw: str) -> tuple[str, Decimal] | None:
 
 
 def _dividends(payload: object, listing_currency: str, quote_unit: Decimal) -> NormalizedFacts:
-    # Een lege dividendlijst betekent bij EODHD meestal "niet gevonden" of een verkeerde
-    # from-datum, niet "geen dividend" (canonical-validatie §3).
+    # Een lege lijst bij een geldig verzoek (vaste from-datum) betekent geen dividend sinds
+    # die datum, net als bij splitsingen (besluit Erwin, canonical-validatie §3).
     actions: list[CapitalAction] = []
-    for index, row in enumerate(_rows(payload, "div", allow_empty=False)):
+    for index, row in enumerate(_rows(payload, "div", allow_empty=True)):
         where = f"div[{index}]"
         amount = _decimal(row, "unadjustedValue", where)
         currency = row.get("currency")
