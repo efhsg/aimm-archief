@@ -1,0 +1,62 @@
+# Snapshot op actuele bedrijfsdata
+
+**Status:** open
+**Methode met bron:** Een waardering rekent met de laatst gepubliceerde cijfers op de peildatum, de twaalf maanden
+tot en met het laatste kwartaal (McKinsey *Valuation*, Koller e.a., H. 18, multiples op actuele trailing cijfers;
+Damodaran, *Investment Valuation*, H. 7, actuele in plaats van boekjaarcijfers). Een kwartaalbericht dat vóór de
+peildatum verscheen, hoort in het snapshot.
+**Doel:** Een snapshot rekent met de fundamentals, SEC-feiten en koersen die de leverancier op het moment van vastleggen
+heeft. Dat geldt voor elk aandeel. Nu kan een snapshot tot 30 dagen oude fundamentals vastleggen terwijl er een nieuw
+kwartaal is gepubliceerd, zonder dat het dossier daarom vraagt.
+**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes), [codestandaard](../../../.claude/rules/coding-standards.md)
+en [testing.md](../../../.claude/rules/testing.md); het bestaande mechanisme hergebruiken (`MAX_AGE` in
+`evidence/contracts.py`, `use_cases.import_eodhd` en `use_cases.import_sec_facts`, `make_snapshot`);
+geen HTTP binnen een open transactie; een mislukte import houdt het snapshot niet tegen; geen UI-wijziging.
+**Vastgelegd:** 12 december 2026, uit bevinding H1 van de controle van Lululemon (analyse nr. 3, `944d2b1f`,
+snapshot `367f81b0`; [verslag](../../../artifacts/controle/LULU-2026-12-12/verslag.md), lokaal).
+
+## Symptoom
+
+Lululemon publiceerde Q3 FY2026 op 9 december na sluiting (omzet −8,7%, bedrijfsresultaat −39%, jaarprognose omlaag).
+De fundamentals waren die dag om 15:19 geïmporteerd. Bedrijfsdata toonde ze op 12 december als "actueel tot
+8 jan 2027", dus niets vroeg om een nieuwe import. Het snapshot van 12 december legde TTM-omzet USD 11.094 mln vast
+(t/m 31 juli 2026); EODHD had toen al het kwartaal t/m 31 oktober (TTM USD 10.871 mln, `MostRecentQuarter`
+2026-10-31).
+
+## Oorzaak
+
+`MAX_AGE` houdt fundamentals en SEC-feiten 30 dagen na de laatste import actueel. `make_snapshot` leest alleen wat
+lokaal staat; het importeert niets. Een kwartaalbericht binnen die 30 dagen komt dus pas in een snapshot als iemand
+de import zelf met de hand forceert.
+
+## Gewenst gedrag
+
+1. **Fundamentals en SEC-feiten één dag actueel.** `MAX_AGE` voor `fundamentals` en `sec` wordt één dag, zoals
+   slotkoersen. Bedrijfsdata toont ze daarna als verouderd tot een nieuwe import.
+2. **Import vóór het vastleggen.** De snapshotroute (HTTP en CLI) importeert alleen datasets met status verouderd of
+   afwezig: `eod` en `fundamentals` van de EODHD-notering zonder `force`, en `sec` bij een aandeel met een CIK.
+   Elke import is een eigen transactie vóór die van het snapshot. Mislukt een import, dan legt het snapshot vast wat
+   lokaal staat en blijft de mislukking zichtbaar in Activiteit, zoals nu.
+
+*Erwin ziet na "Snapshot maken" bij Lululemon een snapshot met de twaalf maanden t/m 31 oktober 2026, zonder eerst
+zelf te importeren.*
+
+## Acceptatie
+
+- Tests in `backend/tests`, door bestaande tests aan te passen of aan te vullen, per regel één normaal en één
+  faalgeval, met een nepleverancier: een snapshot met verouderde fundamentals importeert die eerst en legt de nieuwe
+  waarde vast; een snapshot met actuele datasets (inclusief `sec`) doet geen leveranciersrequest; een mislukte import
+  geeft toch een snapshot op de lokale data, en de mislukking staat als import geregistreerd.
+- `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
+
+## Beschermde invarianten
+
+- Bestaande snapshots veranderen niet; dezelfde inhoud geeft het bestaande snapshot.
+- Geen lees- of analysepad doet een webrequest; alleen het vastleggen van een snapshot importeert.
+- Dividenden, splitsingen, ESEF-rapporten en documenten worden bij een snapshot niet geïmporteerd.
+
+## Buiten deze opdracht
+
+- Documenten zoeken en lezen bij een nieuw kwartaalbericht (guidance uit 8-K of 10-Q).
+- Een lege dividendlijst als geldige levering (controle LULU, L1).
+- De publicatiedatum uit een earningskalender als actualiteitsregel.
