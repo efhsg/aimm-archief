@@ -13,8 +13,8 @@ hebben; afgevinkte regels gaan bij de volgende opruiming naar het [archief](aimm
 waar ook de lijst tot 12 december staat. Specs op schijf (05, 06, 13 en verder) komen hier pas
 als Erwin ze kiest.
 
-**Stand op `main` (12 december):** aimm-dev draait op `601a768b`
-(`artifacts/release-20261212T010834Z.log`). Migratie 0050, catalogusversie 26,
+**Stand op `main` (12 december):** aimm-dev draait op `0e62c6a4`
+(`artifacts/release-20261212T020255Z.log`). Migratie 0050, catalogusversie 26,
 normalisatieversie 7, rekenversie 23, contractversie 3.0.
 
 ## Open
@@ -23,4 +23,4 @@ normalisatieversie 7, rekenversie 23, contractversie 3.0.
 - [x] **Controle ASML (M3): kasbasis uit de verslaggevingsstandaard.** De kasbasis volgt uit IFRS 16.50(a) of ASC 842-20-45-5; daarmee rekenen vrije kasstroom, kasconversie en kasbrugtoets. ASML 2025 in de proef: vrije kasstroom €10.912,9 mln, kasconversie 1,069, kasbrugtoets afwijkend (jaar 1 Basis wijkt meer dan 10% af van 2025). Run 480, proef AKKOORD, live op 12 december (`1bf69445`). [Rapport](../.ai/bugfix/.archive/kasbasis-uit-de-standaard/report.md)
 - [x] **Stap 4b — analyse alleen uit het snapshot.** Eerste analyse en aanbeveling krijgen alleen de passages die het snapshot citeert; `aanbevelingspassages`, de 300.000-grens en de extra zoekbeurt zijn weg, en de brontoets weigert een bron buiten het snapshot. ASML in de proef: 15 passages voor 15 vindplaatsen, geen zoekrun, vier bronnen met snapshotcitaat. Run 481, proef AKKOORD, live op 12 december (`601a768b`). [Verslag](../.ai/features/.archive/documentketen-4b-analyse-uit-snapshot/implementation/report.md) · [Spec](../.ai/features/.archive/documentketen-4b-analyse-uit-snapshot/spec.md) · [B4](evaluaties/documentketen.md#besluiten)
 - [ ] **Controle ASML 12 dec (M1): de aanbeveling kent P0 niet.** Het advies schrijft "P0 ontbreekt"; `M` in `application/aanbeveling_prompt.py` geeft K(q), houdprijs en IRR, maar niet P0. Oplossing: P0 met koersdatum en valuta in `M`. Verandert het oordeel naar verwachting niet. [Verslag ASML](../artifacts/controle/ASML-2026-12-12/verslag.md) (lokaal)
-- [ ] **Controle ASML 12 dec (M2): een variant draagt achterhaalde lacunes mee.** Analyse nr. 2 nam de negen lacunes van nr. 1 woordelijk over, ook twee die run 471 en 477 oplosten. Oplossing: een variant toetst elke lacune opnieuw aan het nieuwe snapshot. Verandert het oordeel naar verwachting niet. [Verslag ASML](../artifacts/controle/ASML-2026-12-12/verslag.md) (lokaal)
+- [x] **Controle LULU 12 dec (H2) en ASML 12 dec (M2): variant zonder verouderde verklaringen.** Een variant houdt de kasbrugverklaring van haar ouder alleen bij dezelfde kasbrugberekening en neemt op een ander snapshot geen lacunes van de agent over; Lululemon nr. 3 adviseerde HOUDEN op een verklaring uit nr. 1 en 2. Run 483, live op 12 december (`0e62c6a4`). [Rapport](../.ai/bugfix/.archive/variant-zonder-oude-verklaringen/report.md) · [Verslag LULU](../artifacts/controle/LULU-2026-12-12/verslag.md) (lokaal)
