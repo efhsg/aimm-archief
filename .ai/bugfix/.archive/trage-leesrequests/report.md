@@ -3,9 +3,9 @@
 **Status:** open
 **Doel:** Een dossier opent vlot, ook terwijl imports lopen en bij elk aantal aandelen, omdat een leesrequest alleen
 leest wat de normalisatie al opsloeg.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes): elke stap werkt op wat de vorige opsloeg. Eén
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes): elke stap werkt op wat de vorige opsloeg. Eén
 vaste regel in de structuur; geen cache, geen extra werkproces, geen nieuwe infrastructuur. Prestaties horen niet bij
-de testkern ([testing.md](../../../.claude/rules/testing.md)): het bewijs is een structuurcontrole en een meting.
+de testkern ([testing.md](../../../../.claude/rules/testing.md)): het bewijs is een structuurcontrole en een meting.
 **Vastgelegd:** 12 december 2026, na Erwins melding "wel wat traag" op de iPad. Metingen op aimm-dev (`fc7c620c`,
 7 aandelen, 55 leveringen), alleen lezend: GET-requests, het API-log (`aimm.http`) en een profiel in het API-proces.
 **Besluit Erwin, 12 december 2026:** opslaan bij normaliseren, niet onthouden in het proces.
@@ -87,8 +87,8 @@ keer zo lang als in het profiel.
 - De vele kleine queries per aandeel in de activiteitenlijst (ongeveer 40). De bouwer meldt wat na deze reparatie
   overblijft; groeit dat hinderlijk mee met het aantal aandelen, dan is dat een nieuwe bevinding.
 - Meer werkprocessen, een cache en hoe vaak de pagina herlaadt.
-- De structuurspecs [07](../../features/07-evidence-opslag-interfaces/spec.md) tot en met
-  [11](../../features/11-evidence-facades/spec.md): zij blijven gedragsneutraal en verplaatsen de code zoals die na
+- De structuurspecs [07](../../../features/07-evidence-opslag-interfaces/spec.md) tot en met
+  [11](../../../features/11-evidence-facades/spec.md): zij blijven gedragsneutraal en verplaatsen de code zoals die na
   deze reparatie staat.
 - De private ingang, Tailscale en de duur van de imports zelf.
 
@@ -214,3 +214,61 @@ branch zonder het veld komen alleen uit testdatabases; de tabel is nieuw op deze
 `Evidence._payload`. `sh scripts/check.sh main` exit 0 ("LAAG 1 GESLAAGD"); 747 unittests geslaagd;
 `tests/test_kwartaalopening_document.py` en `tests/test_evidence_integration.py` in de testcontainer
 exit 0 (9 geslaagd).
+
+<!-- promptmanager-loop-run-trace run=498 -->
+### Runspoor looprun #498
+
+Dit runspoor vat het opgeslagen bewijs van looprun #498 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 498
+- Keten: `Bugfix`
+- Branch: `delivery/run-498-trage-leesrequests` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `d691690e870a`, spec `da2c4627ba65`
+
+#### Release
+
+- Releasecommit: `5f0181a72c5e`
+- Mergecommit: `8fb15334f32b`
+- Gedeployde commit: `8fb15334f32b`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `docker compose run --build --rm test`, `sh scripts/verify-f2.6.sh`
+- Testdienst hergebruikt van item #8800 (basis `923aa1c05114`): `sh scripts/verify-deploy.sh`, `sh scripts/verify-release.sh`
+- Opdracht `sh scripts/check.sh 923aa1c05114dcc94249eb4ae8a623cf258bf950`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d691690e870a`, spec `da2c4627ba65`
+- Opdracht `docker compose run --build --rm test`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d691690e870a`, spec `da2c4627ba65`
+- Opdracht `sh scripts/verify-f2.6.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d691690e870a`, spec `da2c4627ba65`
+- Eerdere controlerondes: 1
+
+#### Hoofdbranch
+
+- Hoofdbranch `9fd063078b45` samengevoegd vóór de review: merge `e52bf1594148`
+- Controles op het samengevoegde resultaat (item #8800): uitkomst red
+- Conflict met hoofdbranch `38a46beb8d82` vóór de review in `backend/src/aimm/evidence/api.py`, `backend/src/aimm/evidence/normalization.py`
+- Hoofdbranch `b3d225badba6` samengevoegd na de acceptatie: merge `5f0181a72c5e`
+- Controles op het samengevoegde resultaat (item #8819): overgenomen van item #8811, de hoofdbranch bracht alleen Markdown
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel FAIL, score 7, gecontroleerde versie inhoud `307f67831701`, spec `da2c4627ba65`, bevindingen: 2
+  - hoog: Ook de leesroutes krijgen via Runtime.evidence en Runtime.dossier een Evidence-instantie met de volledige payloadlezer, waardoor bijvoorbeeld confirmation rechtstreeks self.\_payload kan gebruiken en de vereiste structurele scheiding uit punt 2 ontbreekt ondanks de nulmetingen.
+  - middel: De normalisatieversies blijven voor fundamentals, SEC en ESEF respectievelijk 7, 4 en 11, waardoor bestaande en nieuwe leveringen dezelfde versie dragen ondanks de gewijzigde normalisatie en de expliciet vereiste versieovergang uit punt 4 ontbreekt.
+  - Tegelijk met de controles (item #8800): controles red in 167 s, review in 48 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel PASS, score 8, gecontroleerde versie inhoud `d691690e870a`, spec `da2c4627ba65`, bevindingen: 1
+  - middel: De reparatie laat de normalisatieversies voor fundamentals, SEC en ESEF op 7, 4 en 11 staan, waardoor de release bestaande leveringen onder dezelfde versie aanvult en de expliciet vereiste versieovergang uit punt 4 nog steeds ontbreekt, zoals ook de integratietest met uitkomst (0, 0, 3) bevestigt.
+  - Tegelijk met de controles (item #8811): controles green in 75 s, review in 32 s
+
+#### Acceptatieproeven
+
+- Versie `6f093a8d7511`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-12 12:54:58: beschermde paden geaccepteerd: `scripts/deploy.sh`
+- 2026-12-12 17:19:35: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
