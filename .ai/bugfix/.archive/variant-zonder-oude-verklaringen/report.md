@@ -8,13 +8,13 @@ agent volgt dezelfde regel.
 **Doel:** Een nieuwe analyse als variant (zonder agent) neemt geen kasbrugverklaring en geen beslissende lacunes van
 haar ouder over die bij een andere berekening of een ander snapshot horen. Zo leest de aanbeveling geen tegenstrijdigheid
 die niet bestaat. Dat geldt voor elk aandeel.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes), [codestandaard](../../../.claude/rules/coding-standards.md)
-en [testing.md](../../../.claude/rules/testing.md); het bestaande mechanisme hergebruiken (`snapshotvariant` in
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes), [codestandaard](../../../../.claude/rules/coding-standards.md)
+en [testing.md](../../../../.claude/rules/testing.md); het bestaande mechanisme hergebruiken (`snapshotvariant` in
 `analytics/snapshotvariant.py`, `Runs.nieuwe_analyse`, de vergelijking `_kasbrugbasis` en de kasbrugtoets in
 `analytics/kasbrug.py`); één regel voor herziening en variant; geen nieuw veld, geen UI-wijziging.
 **Vastgelegd:** 12 december 2026, uit bevinding H2 van de controle van Lululemon (analyse nr. 3, `944d2b1f`,
-snapshot `367f81b0`; [verslag](../../../artifacts/controle/LULU-2026-12-12/verslag.md), lokaal) en M2 van de controle
-van ASML (analyse nr. 2, `7e4d29b6`; [verslag](../../../artifacts/controle/ASML-2026-12-12/verslag.md), lokaal).
+snapshot `367f81b0`; [verslag](../../../../artifacts/controle/LULU-2026-12-12/verslag.md), lokaal) en M2 van de controle
+van ASML (analyse nr. 2, `7e4d29b6`; [verslag](../../../../artifacts/controle/ASML-2026-12-12/verslag.md), lokaal).
 
 ## Symptoom
 
@@ -99,3 +99,45 @@ Zonder de wijziging in `runs.py` faalt de test op de lacune. Met alleen de lacun
 "onverklaard". `sh scripts/check.sh` gaf exit 0 (LAAG 1 GESLAAGD). `test_nieuwe_analyse_integration.py`,
 `test_eerste_analyse_integration.py` en `test_runopslag_integration.py` gaven samen 17 passed. De overige
 integratietests uit `verify-select.sh main` heb ik niet zelf gedraaid.
+
+<!-- promptmanager-loop-run-trace run=483 -->
+### Runspoor looprun #483
+
+Dit runspoor vat het opgeslagen bewijs van looprun #483 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 483
+- Keten: `Bugfix`
+- Branch: `delivery/run-483-variant-zonder-oude-verklaringen` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `8aff986cb556`, spec `a6d4c9ac5c99`
+
+#### Release
+
+- Releasecommit: `964351a7868c`
+- Mergecommit: `0e62c6a4cd87`
+- Gedeployde commit: `0e62c6a4cd87`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_kwartaalopening_document.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_opening_peildatum.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_sensitivity_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_tekstbegrippen.py`, `tests/test_waarneming_integration.py`
+- Opdracht `sh scripts/check.sh a9f2337e0ba92f1bdeb759ed521f5dad81909ad2`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `8aff986cb556`, spec `a6d4c9ac5c99`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_activiteit.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_ur…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `8aff986cb556`, spec `a6d4c9ac5c99`
+- Eerdere controlerondes: 0
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel PASS, score 10, gecontroleerde versie inhoud `8aff986cb556`, spec `a6d4c9ac5c99`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #8625): controles green in 83 s, review in 35 s
+
+#### Acceptatieproeven
+
+- Versie `964351a7868c`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-12 03:02:52: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
