@@ -90,3 +90,24 @@ snapshot op de lokale data en een `fundamentals`-import met uitkomst `failed`. Z
 dat de afwezige SEC-feiten ophaalt; het tweede snapshot doet geen SEC-request.
 Gedraaid: `sh scripts/check.sh` (exit 0, "LAAG 1 GESLAAGD") en de integratieset uit
 `sh scripts/verify-select.sh main` (124 passed, exit 0).
+
+### Herstel R1-F1
+
+**Oorzaak.** De HTTP-route en `aimm snapshot maken` gaven `make_snapshot` het tijdstip van vóór
+`import_before_snapshot`. Een import die daarna nieuwe cijfers publiceerde, kreeg zo een later
+`recorded_at` dan het snapshot, en Activiteit noemde het zojuist gemaakte snapshot verouderd.
+
+**Wijziging.** Beide routes geven `make_snapshot` een nieuw `datetime.now(UTC)` na de imports
+(`http.py`, `cli.py`); de imports zelf houden hun eigen tijdstip.
+
+**Bewijs.** `test_snapshot_importeert_eerst_verouderde_bedrijfsdata` controleert nu na het snapshot met
+de opnieuw geïmporteerde fundamentals dat `GET …/activiteit` `snapshot_verouderd` false geeft. Zonder de
+wijziging faalt die controle (`assert True is False`); met de wijziging slagen
+`test_sec_feiten_integration.py`, `test_snapshot_http_integration.py` en `test_activiteit.py` (14 passed)
+en `sh scripts/check.sh` (exit 0).
+
+**R1-F2 (niet blokkerend) niet gewijzigd.** Bij een bezet importslot slaat het snapshot de import over
+zonder registratie, zoals een expliciete import bij een bezet slot nu ook niets registreert (409). Het
+rapport vraagt dat een *mislukte* import zichtbaar blijft "zoals nu"; een bezet slot is geen importpoging.
+Moet ook dat zichtbaar worden, dan is de eenvoudigste regel: de snapshotroute weigert met 409 als het
+slot bezet is, zoals de importroute. Dat is een besluit voor de eigenaar.

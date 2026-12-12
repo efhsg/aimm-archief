@@ -2785,7 +2785,6 @@ def _snapshot_router(runtime: Runtime, access: _Access) -> APIRouter:
     ) -> SnapshotResponse:
         """Maakt een snapshot op de peildatum (standaard vandaag): 201 als het nieuw is, 200
         met het bestaande snapshot bij dezelfde inhoud."""
-        now = datetime.now(UTC)
         try:
             # Eerst de verouderde bedrijfsdata, elk in een eigen transactie.
             use_cases.import_before_snapshot(
@@ -2795,14 +2794,15 @@ def _snapshot_router(runtime: Runtime, access: _Access) -> APIRouter:
                 runtime.importer,
                 runtime.sec_company_facts.fetch,
                 security_id=security_id,
-                now=now,
+                now=datetime.now(UTC),
             )
+            # Vastgelegd na de imports, zodat geen import nieuwer lijkt dan het snapshot.
             made = use_cases.make_snapshot(
                 runtime.securities,
                 runtime.evidence,
                 security_id,
                 body.reference_date,
-                now,
+                datetime.now(UTC),
             )
         except SecurityNotFoundError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None

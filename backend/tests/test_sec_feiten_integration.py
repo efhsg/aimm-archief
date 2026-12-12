@@ -432,6 +432,8 @@ def test_snapshot_importeert_eerst_verouderde_bedrijfsdata(
     fresh = snapshot(201)
     assert (len(eodhd.urls), inventory(fresh)) == (3, Decimal(70))
     assert "/fundamentals/" in eodhd.urls[-1]
+    # Het snapshot is vastgelegd na de import: Activiteit noemt het niet verouderd.
+    assert http.get(f"{base}/activiteit").json()["snapshot_verouderd"] is False
 
     # Een mislukte import: toch het snapshot op de lokale data, de mislukking geregistreerd.
     age_fundamentals()
