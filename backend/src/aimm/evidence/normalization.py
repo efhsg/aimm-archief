@@ -1013,13 +1013,18 @@ def _sec_quarter_fact(
     )
 
 
-def sec_quarter_financials(quarters: SecFilings) -> tuple[FinancialObservation, ...]:
+def sec_quarter_financials(
+    quarters: SecFilings, published_by: date
+) -> tuple[FinancialObservation, ...]:
     """Per oorspronkelijk 10-Q (kwartaal-uit-sec-10q): de openingsposten, kortlopende
     beleggingen en `CommonStockSharesOutstanding` op haar eigen balansdatum, bruto schuld
     inclusief leases als bij de 10-K (AF-14), en per `TTM_CONCEPTS`-stroom elk getagd tijdvak
-    van de eerste tag die het bericht heeft. Soort `kwartaal`, met begin, einde en accession."""
+    van de eerste tag die het bericht heeft. Soort `kwartaal`, met begin, einde en accession.
+    Alleen een 10-Q dat uiterlijk op `published_by` (de peildatum) is ingediend telt."""
     found: list[FinancialObservation] = []
     for (filed, accession), facts in sorted(quarters.items()):
+        if filed > published_by:
+            continue
         end = max((f.end for f in facts if f.start is None and f.end <= filed), default=None)
         if end is None:
             continue

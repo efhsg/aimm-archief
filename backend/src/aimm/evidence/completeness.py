@@ -1486,7 +1486,7 @@ def _opening_sec(
     )
     for candidate in candidates:
         row = candidate.observation
-        if _opening_value_problem(row, reference_date, currency) is not None:
+        if _opening_value_problem(row, reference_date, currency, "sec") is not None:
             continue
         return SnapshotValue(
             concept,
@@ -1840,11 +1840,12 @@ def ttm_values(  # noqa: PLR0913 — de invoer blijft expliciet
 ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
     """Eén TTM-regel per `TTM_CONCEPTS`-stroom op het openingskwartaal (kwartaal-uit-sec-10q;
     LTM, Damodaran en CFA). YTD-route: de getelde boekjaarwaarde (D2) + YTD - vorige YTD, beide
-    uit het bericht dat de kas van de opening geeft (10-Q: `_sec_ttm`; document:
-    `_document_ttm`). EODHD-route: vier EODHD-kwartalen op het openingskwartaal, met de
-    jaarsomtoets en de grondslagtoets (`_eodhd_ttm`). De YTD-route gaat vóór (bronvolgorde);
-    wijkt de EODHD-route meer dan 0,5% af, dan is dat een melding. Zonder beide ontbreekt de
-    TTM met de reden van de YTD-route, anders die van EODHD. Leeg zonder opening."""
+    uit één bericht met YTD tot het openingskwartaal; per stroom het eerste bericht met beide,
+    een 10-Q (`_sec_ttm`) vóór een document (`_document_ttm`). EODHD-route: vier
+    EODHD-kwartalen op het openingskwartaal, met de jaarsomtoets en de grondslagtoets
+    (`_eodhd_ttm`). De YTD-route gaat vóór (bronvolgorde); wijkt de EODHD-route meer dan
+    0,5% af, dan is dat een melding. Zonder beide ontbreekt de TTM met de reden van de
+    YTD-route, anders die van EODHD. Leeg zonder opening."""
     calendar, year_values = tuple(calendar), tuple(year_values)
     cash = next((v for v in opening if v.concept == OPENING_CONCEPTS[0]), None)
     source = None if cash is None else cash.sources[0]
@@ -1852,18 +1853,18 @@ def ttm_values(  # noqa: PLR0913 — de invoer blijft expliciet
     if source is None or key is None:
         return (), ()
     eodhd = _eodhd_ttm(calendar, values, (key, reference_date), currency, year_values)
-    ytd: Mapping[str, SnapshotValue | str] = {}
-    if source.source == "sec":
-        ytd = _sec_ttm(calendar, quarterly, source, reference_date, currency, year_values)
-    elif source.source == "document":
-        ytd = _document_ttm(
-            calendar, manual, (key, source.origin), reference_date, currency, year_values
-        )
+    # Bronvolgorde van de YTD-routes: 10-Q vóór document.
+    routes = (
+        _sec_ttm(calendar, quarterly, key, reference_date, currency, year_values),
+        _document_ttm(calendar, manual, key, reference_date, currency, year_values),
+    )
     found: list[SnapshotValue] = []
     missing: list[Ruling] = []
     for concept in TTM_CONCEPTS:
-        route, quarters = ytd.get(concept), eodhd[concept]
-        if isinstance(route, SnapshotValue):
+        options = [route[concept] for route in routes if concept in route]
+        route = next((o for o in options if isinstance(o, SnapshotValue)), None)
+        quarters = eodhd[concept]
+        if route is not None:
             if not isinstance(quarters, str):
                 route = _by_source_order(route, quarters[0])
                 found.extend(quarters[1:])
@@ -1871,7 +1872,7 @@ def ttm_values(  # noqa: PLR0913 — de invoer blijft expliciet
         elif not isinstance(quarters, str):
             found.extend(quarters)
         else:
-            reason = route if isinstance(route, str) else quarters
+            reason = next((o for o in options if isinstance(o, str)), quarters)
             missing.append(
                 Ruling(concept, reference_date, "ontbrekend", f"TTM ontbreekt: {reason}.")
             )
@@ -1889,8 +1890,10 @@ def _eodhd_ttm(
     de jaarsomtoets bewijst de kwartalen. Bij de omzet ook dezelfde vier kwartalen een jaar
     eerder, als die de toetsen doorstaan. De grondslagtoets (ttm-op-grondslag-boekjaar) zet
     elke TTM op de grondslag van de boekjaarwaarde die in `year_values` telt (`_ttm_basis`).
-    Per stroom de waarden op de peildatum (`dates`: openingsdatum en peildatum) of de reden."""
-    key, reference_date = dates
+    Per stroom de waarden op de peildatum (`dates`: openingsdatum en peildatum) of de reden;
+    de bron van de TTM draagt de openingsdatum, zoals de opening zelf."""
+    opening, reference_date = dates
+    key = opening
     values = tuple(values)
     near = sorted(
         (
@@ -1932,6 +1935,9 @@ def _eodhd_ttm(
                 _prior_ttm(calendar, rows, quarters, origin, currency)
                 if concept == PRIOR_TTM_CONCEPT
                 else ()
+            )
+            value = replace(
+                value, sources=tuple(replace(s, on_date=opening) for s in value.sources)
             )
             found[concept] = [_rebased(v, basis) for v in (value, *prior)]
     return found
@@ -1979,71 +1985,67 @@ def _year_value(
 def _sec_ttm(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     calendar: tuple[FiscalPeriod, ...],
     quarterly: Iterable[SourceValue],
-    cash: SnapshotSource,
+    key: date,
     reference_date: date,
     currency: str | None,
     year_values: tuple[SnapshotValue, ...],
 ) -> dict[str, SnapshotValue | str]:
-    """De YTD-route uit het 10-Q dat de kas van de opening geeft: per stroom de YTD tot het
-    10-Q-einde vanaf het begin van het lopende boekjaar en dezelfde YTD een jaar eerder, beide
-    uit dat 10-Q (begin binnen een week van de kalender, even lang binnen een week)."""
-    quarterly = tuple(quarterly)
-    report = next(
-        (
-            v.observation.report_id
-            for v in quarterly
-            if v.observation.source_path == cash.source_path
-        ),
-        None,
-    )
-    key = cash.on_date
-    years = [p for p in calendar if p.kind == "boekjaar" and key is not None and p.end < key]
-    if report is None or key is None or not years:
+    """De YTD-route uit een 10-Q: per stroom de YTD tot een einde hooguit `Q4_MARGE` van de
+    openingsdatum `key`, vanaf het begin van het lopende boekjaar, en dezelfde YTD een jaar
+    eerder uit hetzelfde 10-Q (begin binnen een week van de kalender, even lang binnen een
+    week); het nieuwste 10-Q met beide telt. Een stroom zonder 10-Q-YTD ontbreekt hier."""
+    years = [p for p in calendar if p.kind == "boekjaar" and p.end < key]
+    if not years:
         return {}
     year = max(years, key=lambda p: p.end)
     week = timedelta(days=7)
     flows = [
         v
         for v in quarterly
-        if v.observation.report_id == report
-        and v.observation.period_start is not None
-        and _opening_value_problem(v.observation, reference_date, currency) is None
+        if v.observation.period_start is not None
+        and _opening_value_problem(v.observation, reference_date, currency, "sec") is None
     ]
+    reports = sorted({v.observation.report_id or "" for v in flows}, reverse=True)
     found: dict[str, SnapshotValue | str] = {}
     for concept in TTM_CONCEPTS:
-        own = [v for v in flows if v.observation.concept == concept]
-        current = next(
-            (
+        for report in reports:
+            own = [
                 v
-                for v in own
-                if v.observation.provider_key == key
-                and abs(_start(v) - (year.end + timedelta(days=1))) <= week
-            ),
-            None,
-        )
-        prior = (
-            None
-            if current is None
-            else next(
+                for v in flows
+                if v.observation.concept == concept and v.observation.report_id == report
+            ]
+            current = next(
+                (
+                    v
+                    for v in own
+                    if abs(v.observation.provider_key - key) <= Q4_MARGE
+                    and abs(_start(v) - (year.end + timedelta(days=1))) <= week
+                ),
+                None,
+            )
+            if current is None:
+                continue
+            length = current.observation.provider_key - _start(current)
+            prior = next(
                 (
                     v
                     for v in own
                     if abs(_start(v) - year.start) <= week
-                    and abs((v.observation.provider_key - _start(v)) - (key - _start(current)))
-                    <= week
+                    and abs((v.observation.provider_key - _start(v)) - length) <= week
                 ),
                 None,
             )
-        )
-        annual = _year_value(year_values, concept, year, currency)
-        if isinstance(annual, str):
-            found[concept] = annual
-        elif current is None or prior is None:
-            missing = "YTD" if current is None else "vorige YTD"
-            found[concept] = f"{missing} tot {key} ontbreekt in 10-Q {report}"
-        else:
-            ytd = (_snapshot_source(current), _snapshot_source(prior))
-            found[concept] = _ytd_total(annual, ytd, key, reference_date, currency, confirmed=False)
+            annual = _year_value(year_values, concept, year, currency)
+            if prior is None:
+                found.setdefault(concept, f"vorige YTD ontbreekt in 10-Q {report}")
+            elif isinstance(annual, str):
+                found.setdefault(concept, annual)
+            else:
+                ytd = (_snapshot_source(current), _snapshot_source(prior))
+                found[concept] = _ytd_total(
+                    annual, ytd, key, reference_date, currency, confirmed=False
+                )
+                break
     return found
 
 
@@ -2057,18 +2059,16 @@ def _start(value: SourceValue) -> date:
 def _document_ttm(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     calendar: tuple[FiscalPeriod, ...],
     manual: Iterable[ManualObservation],
-    cash: tuple[date, str],
+    key: date,
     reference_date: date,
     currency: str | None,
     year_values: tuple[SnapshotValue, ...],
 ) -> dict[str, SnapshotValue | str]:
-    """De YTD-route uit het kwartaalbericht dat de kas van de opening geeft (`cash`: einde en
-    waarneming): per stroom de YTD tot het kwartaaleinde en dezelfde YTD een jaar eerder
-    (`year_to_date`), beide uit dat bericht; een YTD uit een ander bericht telt niet."""
-    key, origin = cash
+    """De YTD-route uit een kwartaalbericht: per stroom de YTD tot het kwartaaleinde `key` en
+    dezelfde YTD een jaar eerder (`year_to_date`), beide uit hetzelfde bericht; een YTD uit een
+    ander bericht telt niet. Het laatst vastgelegde bericht met beide telt. Een stroom zonder
+    documentwaarde over een van beide tijdvakken ontbreekt hier."""
     manual = tuple(manual)
-    report = next((o.document_id for o in manual if str(o.id) == origin), None)
-    manual = tuple(o for o in manual if o.document_id == report)
     spans = year_to_date(periods_until(calendar, key), key)
     year = (
         None
@@ -2076,23 +2076,32 @@ def _document_ttm(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         else next((p for p in calendar if p.kind == "boekjaar" and p.start == spans[1].start), None)
     )
     if spans is None or year is None:
-        reason = f"geen afgesloten boekjaar en kwartaal tot {key} in de kalender"
-        return dict.fromkeys(TTM_CONCEPTS, reason)
+        return {}
+    reports: list[UUID | None] = []
+    for observation in sorted(manual, key=lambda o: o.recorded_at, reverse=True):
+        if observation.document_id not in reports:
+            reports.append(observation.document_id)
     found: dict[str, SnapshotValue | str] = {}
     for concept in TTM_CONCEPTS:
-        annual = _year_value(year_values, concept, year, currency)
-        current, prior = (
-            _ytd_document(manual, concept, span, reference_date, currency) for span in spans
-        )
-        if isinstance(annual, str):
-            found[concept] = annual
-        elif current is None or prior is None:
-            found[concept] = (
-                f"YTD {spans[current is not None].label} ontbreekt in het kwartaalbericht"
+        for report in reports:
+            own = tuple(o for o in manual if o.document_id == report)
+            current, prior = (
+                _ytd_document(own, concept, span, reference_date, currency) for span in spans
             )
-        else:
-            ytd = (current.sources[0], prior.sources[0])
-            found[concept] = _ytd_total(annual, ytd, key, reference_date, currency, confirmed=True)
+            annual = _year_value(year_values, concept, year, currency)
+            if current is None and prior is None:
+                continue
+            if current is None or prior is None:
+                label = spans[current is not None].label
+                found.setdefault(concept, f"YTD {label} ontbreekt in het kwartaalbericht")
+            elif isinstance(annual, str):
+                found.setdefault(concept, annual)
+            else:
+                ytd = (current.sources[0], prior.sources[0])
+                found[concept] = _ytd_total(
+                    annual, ytd, key, reference_date, currency, confirmed=True
+                )
+                break
     return found
 
 

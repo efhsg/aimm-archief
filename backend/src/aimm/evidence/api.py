@@ -3319,12 +3319,16 @@ class Evidence:
                 notices["bruto_schuld_totaal", link.period.end] = notice
         return notices
 
-    def _sec_quarter_values(self, fundamentals: ImportRecord | None) -> tuple[SourceValue, ...]:
-        """De 10-Q-feiten van de actuele SEC-levering (kwartaal-uit-sec-10q)."""
+    def _sec_quarter_values(
+        self, fundamentals: ImportRecord | None, reference_date: date
+    ) -> tuple[SourceValue, ...]:
+        """De 10-Q-feiten van de actuele SEC-levering, ingediend uiterlijk op de peildatum
+        (kwartaal-uit-sec-10q)."""
         delivery_id = self._sec_delivery(fundamentals)
         quarters = self._extract(delivery_id, "sec").sec_quarters
         return tuple(
-            SourceValue("sec", str(delivery_id), fact) for fact in sec_quarter_financials(quarters)
+            SourceValue("sec", str(delivery_id), fact)
+            for fact in sec_quarter_financials(quarters, reference_date)
         )
 
     def _sec_delivery(self, fundamentals: ImportRecord | None) -> UUID | None:
@@ -3490,7 +3494,7 @@ class Evidence:
         # De openingsdatum (spec 33) vult de vijf balansposten alleen samen op de peildatum.
         extra_on_date: set[str] = set()
         if not occupied.intersection(OPENING_CONCEPTS):
-            quarterly = self._sec_quarter_values(fundamentals)
+            quarterly = self._sec_quarter_values(fundamentals, reference_date)
             opening, opening_missing = opening_values(
                 state.calendar,
                 state.values,

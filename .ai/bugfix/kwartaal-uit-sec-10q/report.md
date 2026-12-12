@@ -180,3 +180,48 @@ Uitgevoerd:
 - De integratietests uit `sh scripts/verify-select.sh main`: 130 passed, exit 0.
 - Niet uitgevoerd: de live-proef. Hij gebruikt betaalde bronnen en draait bij de acceptatie. Onbekend is dus nog of
   Lululemon echte tags gebruikt die hiervan afwijken. Bijvoorbeeld een leningtag in het 10-Q of een andere omzettag.
+
+### Herstel R1-F1, R1-F2, R1-F3 en R1-F5
+
+**R1-F1 (methode: point-in-time).**
+- **Oorzaak:** `sec_quarter_financials` nam elk 10-Q, ook een 10-Q dat na de peildatum was ingediend.
+- **Wijziging:** `sec_quarter_financials(quarters, published_by)` slaat een 10-Q over dat na `published_by` is
+  ingediend. `Evidence._sec_quarter_values` geeft de peildatum van het snapshot mee.
+
+**R1-F2 (regel 3, YTD-route per stroom).**
+- **Oorzaak:** `ttm_values` zocht de YTD-route alleen in het bericht dat de kas gaf. Een volledig YTD-paar in een ander
+  bericht telde dan niet.
+- **Wijziging:** per stroom telt het eerste bericht met beide YTD-waarden, een 10-Q vóór een document.
+  - `_sec_ttm` zoekt in elk 10-Q met een YTD binnen `Q4_MARGE` van de openingsdatum, het nieuwste eerst.
+  - `_document_ttm` zoekt in elk bericht, het laatst vastgelegde eerst.
+  - Beide YTD-waarden komen nog steeds uit één bericht.
+  - Een route geeft alleen een reden voor een stroom waarvan het bericht een YTD-waarde heeft. Anders blijft de reden
+    van EODHD.
+
+**R1-F3 (regel 2 en 3, één openingsdatum).**
+- **Oorzaak:** de EODHD-TTM hield de EODHD-sleutel als bronsdatum, ook bij een opening uit het 10-Q op een andere dag
+  binnen `Q4_MARGE`.
+- **Wijziging:** `_eodhd_ttm` zet de bron van de TTM op de openingsdatum. De omzet-TTM van een jaar eerder houdt haar
+  eigen datum. Bij een EODHD-opening zijn beide datums gelijk, dus daar verandert niets.
+
+**R1-F5 (regel 1, schuld nul met melding).**
+- **Oorzaak:** `_opening_sec` en `_sec_ttm` toetsten 10-Q-waarden als leverancierswaarde. Een gerapporteerde nul gold
+  dan als "leveranciersnul zonder bevestiging".
+- **Wijziging:** beide toetsen nu met bronsoort `sec`, zoals de 10-K in de volledigheidscontrole.
+
+**Bewijs** (`backend/tests/test_kwartaal_uit_sec_10q.py`):
+- R1-F1: in `test_regel1_…` telt het 10-Q niet op een peildatum vóór de indiening (4 november tegenover ingediend op
+  5 november). De proefdata dienen het 10-Q nu in vóór de peildatum P.
+- R1-F5: in `test_regel2_…` geeft een 10-Q zonder lening- en leasetag bruto schuld 0 uit `sec`. De opening blijft op
+  27 september.
+- R1-F3: `test_regel3_eodhd_route_draagt_de_openingsdatum_van_het_10q`: 10-Q-opening op 27 september zonder omzet-YTD.
+  De EODHD-TTM van 471.098 mln staat op 27 september.
+- R1-F2: `test_regel3_document_ytd_telt_bij_een_10q_opening_zonder_omzet_ytd`: een 10-Q-opening en een kwartaalbericht
+  met beide YTD's geven 100 + 80 − 70 = 110, met bronnen document, document en esef.
+- Met de `completeness.py` van vóór dit herstel falen de tests voor R1-F2, R1-F3 en R1-F5. De test voor R1-F1 faalt
+  zonder het nieuwe argument `published_by`.
+
+Uitgevoerd:
+- `sh scripts/check.sh`: exit 0 (LAAG 1 GESLAAGD).
+- De integratietests uit `sh scripts/verify-select.sh main`: 130 passed, exit 0.
+- R1-F6 en R1-F7 (niet blokkerend) zijn in deze stap niet gewijzigd.
