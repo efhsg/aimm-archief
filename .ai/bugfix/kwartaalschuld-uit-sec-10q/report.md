@@ -118,6 +118,6 @@ leveranciers uit de jaarbalans, geen EODHD-rij opent op 27 september; zonder kas
 de broncodewijziging falen de zeven faalgevallen; met de wijziging slagen alle 14. Verwachte nieuwe meldingen:
 "geen tag voor langlopende leningen" in twee bestaande asserts van dezelfde file, en bruto schuld 0 of 5 in
 `test_sec_feiten.py::test_ongemapt_bewijs_van_aanwezigheid_blokkeert_een_nul`. Waargenomen: alle unittests zonder
-integratie slagen (754), `sh scripts/check.sh` exit 0, en de integratietests van `test_kwartaalopening_document.py`,
+integratie slagen (762), `sh scripts/check.sh` exit 0, en de integratietests van `test_kwartaalopening_document.py`,
 `test_opening_peildatum.py`, `test_sec_feiten_integration.py`, `test_evidence_integration.py` en
 `test_esef_leidend_integration.py` slagen (20). De live-proef is niet gedraaid.
