@@ -106,3 +106,25 @@ bronvolgorde telt. Bij ASML staan kwartalen en EODHD-jaar beide in US GAAP, dus 
 integratietests van `test_opening_peildatum`, `test_kwartaalopening_document`, `test_eerste_analyse_integration`,
 `test_esef_leidend_integration`, `test_snapshot_http_integration`, `test_evidence_integration` en
 `test_nieuwe_analyse_integration` (24 passed). De live-proef is niet gedraaid.
+
+### Herstel R1-F1 en R1-F2
+
+**R1-F1 (regel 1 in de live-proef).** De snapshottoets liet een ontbrekende TTM door, accepteerde elke melding en
+nam de "telt"-waarde uit de bevestiging. Nu toetst `ttm_toets` in de proef per TTM-begrip: een ontbrekende TTM,
+jaarwaarde 2025 die telt (uit het snapshot) of EODHD-jaarwaarde 2025 (uit de bevestiging) is een afwijking. Telt
+EODHD of ligt het verschil binnen 0,5%, dan moet de TTM gelijk zijn aan de kwartaalsom en zonder melding. Anders
+moet hij binnen 0,5% van `kwartaalsom × telt / EODHD-jaar` liggen. De melding moet dan de bron die telt
+(`SOURCE_NAMES`) noemen, beide jaarwaarden (0,5%) en de factor (0,0001). De shell eist voor alle vijf begrippen
+een regel `TTM <begrip> … ok`; het alternatief `ontbreekt` is weg.
+
+**R1-F2 (EV/EBITDA bij P0 op TTM).** De toets vulde ontbrekende TTM-posten aan met boekjaarcijfers en keek niet naar
+de periode. Nu is het een afwijking als de periode van `bij_p0.ev_ebitda` geen `ttm` is, als TTM-EBIT of
+TTM-afschrijvingen in het snapshot van de run of in de kwartaalgrondslag van de run (`ev_bij_p0.waarden`) ontbreken,
+of als een EV-post ontbreekt. De noemer komt uit de TTM-waarden van het snapshot, en de run moet die waarden
+overnemen (0,5%). De shell eist `EV-EBITDA-P0 <waarde> periode ttm … ok`.
+
+**Bewijs.** Een lokale replay van `ttm_toets` met de ASML-getallen uit Symptoom (EBIT 15.217,8 × 12.054,0 /
+11.301,4) gaf `ok` voor de juiste herschaling met ESEF-melding en voor omzet binnen 0,5%. Het gaf `afwijking` voor
+een verkeerde bron (document), een willekeurige melding, een niet-herschaalde som en een ontbrekende TTM. De
+EV-toets is niet lokaal herhaald; zij draait alleen in de live-proef, die hier niet is gedraaid.
+`sh scripts/check.sh`: exit 0, LAAG 1 GESLAAGD.
