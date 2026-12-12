@@ -323,6 +323,7 @@ def test_cijferrun_vraagt_ontbrekende_posten_en_snapshot_opent_op_het_kwartaal(
 # bericht niet volgens boekjaar + YTD - vorig YTD optelt.
 
 BERICHT = date(2026, 9, 27)  # 2026-Q3 van het 52/53-weekse boekjaar na Y2025
+BERICHT_ID = uuid4()
 YTD = (date(2025, 12, 29), BERICHT)
 VORIG_YTD = (Y2025.start, date(2025, 9, 28))
 
@@ -362,7 +363,9 @@ def _bericht(
     periode: tuple[date | None, date] = (None, BERICHT),
 ) -> ManualObservation:
     start, einde = periode
-    stand = replace(_documentstand(concept, einde, waarde), period_start=start)
+    stand = replace(
+        _documentstand(concept, einde, waarde), period_start=start, document_id=BERICHT_ID
+    )
     if concept == "aandelen_uitstaand":
         return replace(stand, unit="aantal", currency=None)
     return stand
@@ -396,7 +399,8 @@ def test_ttm_uit_het_kwartaalbericht_is_boekjaar_plus_ytd_min_vorig_ytd() -> Non
         (SnapshotSource("esef", "F1", "Revenue", D(100)),), document_confirmed=True,
     )  # fmt: skip
     ytd = [_bericht("netto_omzet", D(80), YTD), _bericht("netto_omzet", D(70), VORIG_YTD)]
-    bericht = _berichtbalans() + ytd
+    balans = _berichtbalans()
+    bericht = balans + ytd
     opening, _ = opening_values((Y2025,), [], P, (), "EUR", manual=bericht)
     ttm, uitspraken = ttm_values(
         (Y2025,), [], P, opening, "EUR", year_values=(jaaromzet,), manual=bericht
@@ -407,29 +411,38 @@ def test_ttm_uit_het_kwartaalbericht_is_boekjaar_plus_ytd_min_vorig_ytd() -> Non
     assert {s.on_date for s in omzet.sources} == {BERICHT}
     assert "netto_omzet" not in {u.concept for u in uitspraken}
 
-    zonder_vorig = _berichtbalans() + ytd[:1]
-    ttm, uitspraken = ttm_values(
-        (Y2025,), [], P, opening, "EUR", year_values=(jaaromzet,), manual=zonder_vorig
-    )
-    assert ttm == ()
-    reden = {u.concept: u.reason for u in uitspraken}["netto_omzet"]
-    assert reden == "TTM ontbreekt: YTD 2025-Q3-YTD ontbreekt in het kwartaalbericht."
+    # Ontbreekt de vergelijkingskolom in dit bericht, dan telt een YTD uit een ander bericht niet.
+    ander = replace(ytd[1], document_id=uuid4())
+    for zonder_vorig in ([*balans, ytd[0]], [*balans, ytd[0], ander]):
+        ttm, uitspraken = ttm_values(
+            (Y2025,), [], P, opening, "EUR", year_values=(jaaromzet,), manual=zonder_vorig
+        )
+        assert ttm == ()
+        reden = {u.concept: u.reason for u in uitspraken}["netto_omzet"]
+        assert reden == "TTM ontbreekt: YTD 2025-Q3-YTD ontbreekt in het kwartaalbericht."
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("q3", ["zonder rijvaluta", "zonder rij, q2 met vier posten"])
 def test_kwartaalbericht_draagt_opening_ttm_en_aandelen_zonder_bruikbare_eodhd_rij(
-    runtime: Runtime, reader: ScriptedReader
+    runtime: Runtime, reader: ScriptedReader, q3: str
 ) -> None:
     """De EODHD-balansrij van 30 september heeft geen rijvaluta, zoals die van Lululemon. Een
     zoekrun vond het kwartaalbericht voor 2026-Q3; de cijferrun vraagt het de vijf posten,
     kortlopende beleggingen, aandelen en de omzet-YTD van beide jaren. Het snapshot opent op
     30 september uit het bericht, met de TTM-omzet als boekjaar + YTD - vorig YTD en de
-    aandelenstand uit het bericht vóór de EODHD-kwartaalstand."""
+    aandelenstand uit het bericht vóór de EODHD-kwartaalstand. Ook zonder Q3-rij, als de
+    Q2-balans vier geldige posten heeft: het Q3-bericht gaat vóór de aanvulling van Q2."""
     aandeel = replace(AHOLD, listings=(replace(AHOLD.listings[0], currency="USD"),))
     effect = _security(runtime, aandeel, ("eodhd", "VRZN.AS"))
     levering, _ = _ttm_levering("ttm")
     payload = json.loads(levering)
-    payload["Financials"]["Balance_Sheet"]["quarterly"][str(KWARTAAL)].pop("currency_symbol")
+    balansen = payload["Financials"]["Balance_Sheet"]["quarterly"]
+    if q3 == "zonder rijvaluta":
+        balansen[str(KWARTAAL)].pop("currency_symbol")
+    else:
+        balansen[str(VORIG_KWARTAAL)] = balansen.pop(str(KWARTAAL))
+        balansen[str(VORIG_KWARTAAL)].pop("accountsPayable")
     fake = FakeEodhd()
     fake.answers["fundamentals"] = (200, json.dumps(payload).encode())
     _import(runtime, fake, effect, "fundamentals")

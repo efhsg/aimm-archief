@@ -136,3 +136,31 @@ Uitgevoerd:
 - De integratietests uit `sh scripts/verify-select.sh main`: 121 passed, exit 0.
 - Onbekend: of de EODHD-rij van Lululemon van 31 oktober een `filing_date` heeft. Zonder dat signaal en zonder
   dossierbericht vraagt de zoekrun Q3 pas na 60 dagen.
+
+### Herstel R1-F1 en R1-F3
+
+**R1-F1 (regel 2).**
+- **Oorzaak:** `_opening_questions` vroeg eerst `opening_gaps`. Zonder Q3-rij en met een Q2-balans met vier geldige
+  posten koos dat Q2. Het Q3-bericht kreeg geen enkele vraag.
+- **Wijziging:** `_opening_questions` vraagt nu eerst `_document_questions`. Draagt het bericht de opening van zijn
+  kwartaal, dan gaat dat vóór de aanvulling van een ouder kwartaal. Anders blijft het pad van run 490 ongewijzigd.
+
+**R1-F3 (regel 3).**
+- **Oorzaak:** `_ytd_document` nam elke YTD met de juiste datums, ook uit een ander bericht.
+- **Wijziging:** `_document_ttm` neemt alleen YTD's uit het document waarvan de kas van de opening komt. Ontbreekt daar
+  de vergelijkingskolom, dan ontbreekt de TTM met reden.
+
+**Bewijs** (`backend/tests/test_kwartaalopening_document.py`):
+- `test_ttm_uit_het_kwartaalbericht_is_boekjaar_plus_ytd_min_vorig_ytd`: het faalgeval heeft nu ook een vorig YTD uit
+  een ander bericht. Dat geeft de reden, geen TTM van 110.
+  - Zonder het documentfilter faalt de test.
+  - De berichtwaarden in de unittests delen nu één document-ID.
+- De integratietest `test_kwartaalbericht_draagt_opening_ttm_en_aandelen_zonder_bruikbare_eodhd_rij` heeft een
+  tweede geval: geen Q3-rij en een Q2-rij zonder `accountsPayable`. De cijferrun vraagt het Q3-bericht, en het snapshot
+  opent op 30 september uit het bericht.
+  - Met de oude volgorde faalt dit geval.
+
+Uitgevoerd:
+- `sh scripts/check.sh`: exit 0.
+- De integratietests uit `sh scripts/verify-select.sh main`: 122 passed, exit 0.
+- R1-F4 (melding over een ontbrekende Q3-post bij terugval) is in deze stap niet gewijzigd.

@@ -1820,21 +1820,24 @@ def _document_ttm(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
 ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
     """De TTM bij een opening uit het kwartaalbericht (LTM; Damodaran, CFA): per stroom de
     getelde snapshotwaarde van het laatste afgesloten boekjaar (besluit D2) plus de YTD tot het
-    kwartaaleinde min dezelfde YTD een jaar eerder, beide uit het bericht (`year_to_date`).
+    kwartaaleinde min dezelfde YTD een jaar eerder, beide uit het bericht dat de kas van de
+    opening geeft (`year_to_date`); een YTD uit een ander bericht telt niet.
     Bron `document`, met een bron per YTD-waarde en de bronnen van de jaarwaarde, alle op het
     kwartaaleinde. Ontbreekt een van de drie, dan ontbreekt die TTM met reden. Geen grondslag-
     toets: die geldt alleen voor de EODHD-TTM. Leeg zonder documentopening."""
-    ends = {
-        s.on_date
+    cash = {
+        (s.on_date, s.origin)
         for v in opening
         if v.concept == OPENING_CONCEPTS[0]
         for s in v.sources
         if s.source == "document"
     }
-    if len(ends) != 1:
+    if len(cash) != 1:
         return (), ()
-    (key,) = ends
+    ((key, origin),) = cash
     manual = tuple(manual)
+    report = next((o.document_id for o in manual if str(o.id) == origin), None)
+    manual = tuple(o for o in manual if o.document_id == report)
     spans = None if key is None else year_to_date(periods_until(calendar, key), key)
     year = (
         None

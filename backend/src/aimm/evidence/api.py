@@ -4316,15 +4316,17 @@ class Evidence:
         een kwartaalbericht dat bij dat kwartaal hoort. Alleen een zoekrun sluit een
         kwartaalbericht uit (`document_periods`): een eerder gelezen jaarstand, zoals de
         vergelijkende kolom van het boekjaareinde, doet dat niet. Leeg als de balans volledig
-        is. Zonder geldige post of zonder EODHD-rij de opening uit het bericht
-        (`_document_questions`). Alleen lokaal."""
+        is. Eerst de opening uit het bericht (`_document_questions`): heeft het kwartaal van het
+        bericht geen EODHD-rij of geen geldige post, dan gaat dat vóór de aanvulling van een
+        ouder kwartaal. Alleen lokaal."""
         if document.source_type != "kwartaalbericht":
             return ()
         balance_keys = self._balance_keys(inputs.values)
         currency = inputs.calculation.currency
+        documented = self._document_questions(inputs, day, document, balance_keys)
         gaps = opening_gaps(inputs.calendar, inputs.values, day, balance_keys, currency)
-        if gaps is None:
-            return self._document_questions(inputs, day, document, balance_keys)
+        if documented or gaps is None:
+            return documented
         key, concepts = gaps
         quarters = sorted(
             (
