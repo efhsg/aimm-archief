@@ -1073,7 +1073,8 @@ async function listingChoice(page) {
     await secondPage.getByRole("main").getByRole("link", { name: "Naar Activiteit" }).click();
     await expect(secondPage).toHaveURL(/#overzicht\/activiteit$/);
     await expect(microsoftActivity).toBeInViewport(timeout);
-    await microsoftActivity.getByRole("button", { name: /^Activiteit/ }).click();
+    // De link opent Activiteit uitgeklapt.
+    await expect(microsoftActivity.getByRole("button", { name: /^Activiteit/ })).toHaveAttribute("aria-expanded", "true");
     await expect(microsoftActivity.getByText("Bedrijfsdata importeren", { exact: true })).toBeVisible();
   } finally {
     releaseAsml.resolve();
