@@ -193,6 +193,7 @@ aangesloten". De tests en `scripts/aanbeveling-live-proef.py` volgen dezelfde ve
 **Bewijs.** `test_releasestap_slaat_afleiding_van_bestaande_leveringen_verliesvrij_op` controleert nu
 eerst dat `runtime.evidence()` geen ruwe levering kan lezen (`RuntimeError`). Zonder deze herstelronde
 slaagt die aanroep en faalt de test. Lokaal: `sh scripts/check.sh main` exit 0 ("LAAG 1 GESLAAGD") en
-`docker compose run --build --rm test` exit 0 (130 geslaagd). `grep -rn delivery_payload
+`docker compose run --build --rm test` exit 0 (130 geslaagd). Na de commit ook
+`sh scripts/verify-release.sh` exit 0 ("ALLE CONTROLES GESLAAGD"). `grep -rn delivery_payload
 backend/src/aimm` vindt alleen de adapter, de opslaginterface van de normalisatie en `Evidence._payload`.
 R1-F2 (normalisatieversie) is in deze ronde niet gewijzigd; dat besluit ligt bij de eigenaar.
