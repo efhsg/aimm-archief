@@ -35,6 +35,12 @@ class Slot:
 
 
 @dataclass(frozen=True, slots=True)
+class Slotkoers:
+    datum: date
+    koers: Decimal
+
+
+@dataclass(frozen=True, slots=True)
 class OverzichtSnapshot:
     id: UUID
     peildatum: date
@@ -53,11 +59,16 @@ class Analysepunt:
     koersdatum: date
     valuta: str | None
     signaal: AnalyseDocument
+    # Eigen omzetgroei van Basis en de groei die de koers vraagt, over dezelfde N jaar.
+    groei: AnalyseDocument
 
 
 @dataclass(frozen=True, slots=True)
 class Overzicht:
     slot: Slot | None
+    # Slotkoersen op de aandelenbasis van de laatste, oplopend; per periode de verandering.
+    koersen: tuple[Slotkoers, ...]
+    koersverandering: AnalyseDocument
     snapshot: OverzichtSnapshot | None
     # Per afgesloten boekjaar, oudste eerst, hoogstens zeven: begrippen en maatstaven.
     jaren: tuple[AnalyseDocument, ...]
@@ -207,7 +218,22 @@ def _analysepunt(
             houdgrens_actief=waarden.get("houdgrens") is not None,
             splitsingen=splitsingen,
         )
-    return Analysepunt(run.id, nummer, run.tijdstip, koersdatum, valuta, signaal)
+    scenarios = run.uitvoer.get("scenarios")
+    basis = next(
+        (
+            s
+            for s in (scenarios if isinstance(scenarios, list) else [])
+            if isinstance(s, dict) and s.get("rol") == "basis"
+        ),
+        None,
+    )
+    toets = run.uitvoer.get("omgekeerde_toets")
+    groei = reken.ingeprijsde_groei(
+        basis,
+        int(_getal(waarden["n"])),
+        toets.get("omzetgroei") if isinstance(toets, dict) else None,
+    )
+    return Analysepunt(run.id, nummer, run.tijdstip, koersdatum, valuta, signaal, groei)
 
 
 def _maat(document: AnalyseDocument) -> Maat:
@@ -237,8 +263,13 @@ def overzicht(open_dossier: OpenDossier, security_id: UUID, now: datetime) -> Ov
         )
         runs = dossier.analytics.voor_effect(security_id)
         nummers = analysenummers(runs)
+        koersen = (
+            tuple(Slotkoers(c.trade_date, c.close) for c in markt.prices.closes) if markt else ()
+        )
         return Overzicht(
             slot,
+            koersen,
+            reken.koersverandering([(k.datum, k.koers) for k in koersen]),
             info,
             tuple(jaren),
             cyclus,

@@ -1596,6 +1596,7 @@ export interface components {
             /** Valuta */
             valuta: string | null;
             signaal: components["schemas"]["AnalyseDocument"];
+            groei: components["schemas"]["AnalyseDocument"];
         };
         /** BackupFileResponse */
         BackupFileResponse: {
@@ -3482,6 +3483,9 @@ export interface components {
         /** Overzicht */
         Overzicht: {
             slot: components["schemas"]["Slot"] | null;
+            /** Koersen */
+            koersen: components["schemas"]["Slotkoers"][];
+            koersverandering: components["schemas"]["AnalyseDocument"];
             snapshot: components["schemas"]["OverzichtSnapshot"] | null;
             /** Jaren */
             jaren: components["schemas"]["AnalyseDocument"][];
@@ -4058,6 +4062,16 @@ export interface components {
             koers: string;
             /** Valuta */
             valuta: string;
+        };
+        /** Slotkoers */
+        Slotkoers: {
+            /**
+             * Datum
+             * Format: date
+             */
+            datum: string;
+            /** Koers */
+            koers: string;
         };
         /**
          * SnapshotCurrencyResponse

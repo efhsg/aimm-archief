@@ -1423,7 +1423,7 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
   </form>;
 }
 
-function useReport(run: Analysis, securityId: string, onLocked: () => void) {
+export function useReport(run: Analysis, securityId: string, onLocked: () => void) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [made, setMade] = useState<string | null>(null);
@@ -2113,6 +2113,63 @@ function NoAnalysis({ state, name, starting, failure, revising, onStart, onLocke
 // de toestand van het onderdeel.
 function keep<T>(failure: unknown) {
   return (current: State<T>): State<T> => current !== null && "data" in current ? current : { failure };
+}
+
+// Eerste analyse vanuit Overzicht: dezelfde toelating, opdracht en herstelroute als Analyse.
+// Leest alleen de opdrachtstand; pas de knop start een opdracht. Een afgeronde opdracht meldt
+// zich via `onCompleted`, waarna Overzicht de opgeslagen analyse leest.
+export function FirstAnalysisCard({ securityId, name, onLocked, onCompleted }: {
+  securityId: string; name: string; onLocked: () => void; onCompleted: () => void;
+}) {
+  const [first, setFirst] = useState<State<FirstAnalysisState>>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [starting, setStarting] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const running = useRef(false);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    const controller = new AbortController();
+    getFirstAnalysis(securityId, controller.signal).then((data) => {
+      if (controller.signal.aborted) return;
+      setFirst({ data });
+      const busy = data.opdracht?.status === "bezig";
+      if (running.current && !busy) onCompleted();
+      running.current = busy;
+    }, (error: unknown) => {
+      if (controller.signal.aborted) return;
+      if (isUnauthorized(error)) onLocked();
+      else setFirst(keep(error));
+    });
+    return () => controller.abort();
+  }, [securityId, attempt, onLocked, onCompleted]);
+  const busy = first !== null && "data" in first && first.data.opdracht?.status === "bezig";
+  useEffect(() => {
+    if (!busy) return;
+    const timer = window.setInterval(() => setAttempt((value) => value + 1), 2000);
+    return () => window.clearInterval(timer);
+  }, [busy]);
+  async function start(horizon: Horizon) {
+    if (starting) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setStarting(true); setFailure(null);
+    try {
+      const { order, peildatum } = await startFirstAnalysis(securityId, horizon, controller.signal);
+      running.current = order.status === "bezig";
+      setFirst((current) => current && "data" in current ? { data: { ...current.data, opdracht: order, stappen: [],
+        verwacht: null, snapshot_id: order.snapshot_id, peildatum, opdracht_peildatum: peildatum } } : current);
+      setAttempt((value) => value + 1);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (isUnauthorized(error)) onLocked();
+      else setFailure(errorMessage(error));
+    } finally { if (!controller.signal.aborted) setStarting(false); }
+  }
+  if (first === null) return <div className="card card-b"><Loading>Eerste analyse laden…</Loading></div>;
+  if ("failure" in first) return <LoadError onRetry={() => setAttempt((value) => value + 1)}>{errorMessage(first.failure)}</LoadError>;
+  return <NoAnalysis state={first.data} name={name} starting={starting} failure={failure} revising={false}
+    onStart={(horizon) => void start(horizon)} onLocked={onLocked} />;
 }
 
 type Unread = { list: "Analyses" | "Toegelaten snapshots"; failure: unknown };

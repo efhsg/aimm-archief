@@ -6165,6 +6165,9 @@
           },
           "signaal": {
             "$ref": "#/components/schemas/AnalyseDocument"
+          },
+          "groei": {
+            "$ref": "#/components/schemas/AnalyseDocument"
           }
         },
         "type": "object",
@@ -6174,7 +6177,8 @@
           "tijdstip",
           "koersdatum",
           "valuta",
-          "signaal"
+          "signaal",
+          "groei"
         ],
         "title": "Analysepunt",
         "description": "Eén analyse met koers en grenzen op de aandelenbasis van de laatste slotkoers;\n`signaal` vergelijkt die slotkoers met haar grenzen."
@@ -11221,6 +11225,16 @@
               }
             ]
           },
+          "koersen": {
+            "items": {
+              "$ref": "#/components/schemas/Slotkoers"
+            },
+            "type": "array",
+            "title": "Koersen"
+          },
+          "koersverandering": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
           "snapshot": {
             "anyOf": [
               {
@@ -11289,6 +11303,8 @@
         "type": "object",
         "required": [
           "slot",
+          "koersen",
+          "koersverandering",
           "snapshot",
           "jaren",
           "cyclus",
@@ -12727,6 +12743,25 @@
           "valuta"
         ],
         "title": "Slot"
+      },
+      "Slotkoers": {
+        "properties": {
+          "datum": {
+            "type": "string",
+            "format": "date",
+            "title": "Datum"
+          },
+          "koers": {
+            "type": "string",
+            "title": "Koers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "datum",
+          "koers"
+        ],
+        "title": "Slotkoers"
       },
       "SnapshotCurrencyResponse": {
         "properties": {

@@ -3,14 +3,13 @@
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
 
 import type { CompanyFacts } from "@/components/dossier-setup";
-import { Badge, LoadError, MARKS, MarkSign, SourceGate, formatDate, formatDateTime, formatPercent, formatMultiple, groupDigits, type Source } from "@/components/ui";
+import { Badge, SourceGate, formatPercent, formatMultiple, groupDigits, type Source } from "@/components/ui";
 import begrippen from "@/generated/begrippen.json";
 import {
   errorMessage,
   getSnapshot,
   isUnauthorized,
   type SnapshotInfo,
-  type SnapshotValueInfo,
 } from "@/lib/api-client";
 
 // De onderdelen van het dossier in de volgorde van de tabbladen; het id is ook de hash.
@@ -229,47 +228,6 @@ export const FIGURES = [
   "leasebetalingen",
 ] as const;
 
-function figureName(concept: string): string {
-  return conceptName(concept) ?? concept;
-}
-
-const SOURCE_LABEL: Record<SnapshotValueInfo["sources"][number]["source"], string> = {
-  esef: "ESEF", sec: "SEC", eodhd: "EODHD", document: "document",
-};
-
-type Period = NonNullable<SnapshotValueInfo["period"]>;
-
-function samePeriod(a: Period | null, b: Period): boolean {
-  return a !== null && a.kind === b.kind && a.label === b.label && a.start === b.start && a.end === b.end;
-}
-
-// De boekjaren van het snapshot, nieuwste eerst. De volledigheidscontrole volgt de actuele
-// kalender; een opgenomen waarde voor een boekjaar met hetzelfde label maar andere data (een
-// historische keuze na een kalendercorrectie) geeft geen eigen kolom.
-function snapshotYears(snapshot: SnapshotInfo): Period[] {
-  const checked = snapshot.completeness.flatMap((item) => item.period?.kind === "boekjaar" ? [item.period] : []);
-  const labels = new Set(checked.map((period) => period.label));
-  const others = snapshot.values.flatMap((item) =>
-    item.period?.kind === "boekjaar" && !labels.has(item.period.label) ? [item.period] : []);
-  const years = new Map<string, Period>();
-  for (const period of [...checked, ...others]) years.set(period.label, period);
-  return [...years.values()].sort((a, b) => b.end.localeCompare(a.end));
-}
-
-// De waarde van een begrip in een boekjaar zoals de volledigheidscontrole van het snapshot
-// hem aanmerkt, op de hele periode (label, begin en einde): een opgenomen waarde is alleen
-// bruikbaar als die controle de combinatie niet anders markeert (ontbrekend, conflicterend,
-// ongeldig); anders "—" met die status.
-type Cell = { value: SnapshotValueInfo } | { value: null; status: string | null };
-
-function cellFor(snapshot: SnapshotInfo, concept: string, period: Period): Cell {
-  const status = snapshot.completeness.find((item) => item.concept === concept
-    && samePeriod(item.period, period))?.status ?? null;
-  const value = snapshot.values.find((item) => item.concept === concept && samePeriod(item.period, period));
-  if (value && (status === null || status === "beschikbaar")) return { value };
-  return { value: null, status };
-}
-
 // Een bedrag als tekst: in miljoenen alleen als de decimale tekst exact op hele miljoenen
 // eindigt (zes nullen, een fractie van alleen nullen); anders volledig. Geen afronding.
 // Kerncijfers en Bevestiging gebruiken dezelfde weergave.
@@ -282,124 +240,6 @@ export function figure(value: { value: string; currency: string | null; unit?: s
   const trimmed = value.value.replace(/^(-?\d+)\.(\d*?)0+$/, (_, int: string, fraction: string) =>
     fraction ? `${int}.${fraction}` : int);
   return { text: groupDigits(trimmed), unit: currency };
-}
-
-function origin(value: SnapshotValueInfo): string {
-  if (value.origin === "keuze" || value.origin === "afgeleid") return value.origin;
-  const source = value.sources[0]?.source;
-  return source ? SOURCE_LABEL[source] : value.origin;
-}
-
-// Verloop: per boekjaar een staafje, oudste links, het nieuwste donker. Staven beginnen bij
-// nul; de hoogte volgt de waarde ten opzichte van de grootste absolute waarde in de rij, een
-// negatieve waarde staat onder de nullijn. Alleen tekenen: de waarden komen uit het snapshot.
-const BAR = 8;
-const GAP = 3;
-const HEIGHT = 20;
-
-function Trend({ name, years, cells }: { name: string; years: Period[]; cells: Cell[] }) {
-  const shown = cells.map((cell) => cell.value ? figure(cell.value) : null);
-  const units = new Set(shown.flatMap((item) => item ? [item.unit] : []));
-  const oneUnit = units.size === 1 ? [...units][0] ?? "" : null;
-  const words = years.map((year, index) => {
-    const item = shown[index];
-    if (!item) return `${year.label} geen waarde`;
-    return `${year.label} ${item.text}${oneUnit === null && item.unit ? ` ${item.unit}` : ""}`;
-  }).join(", ");
-  const label = `Verloop ${name.charAt(0).toLowerCase()}${name.slice(1)}: ${words}${oneUnit ? ` ${oneUnit}` : ""}`;
-  if (units.size === 0) return <span role="img" aria-label={label}>—</span>;
-  const numbers = cells.map((cell) => cell.value ? Number(cell.value.value) : null);
-  const up = Math.max(0, ...numbers.map((value) => value ?? 0));
-  const down = Math.max(0, ...numbers.map((value) => -(value ?? 0)));
-  const scale = up + down > 0 ? HEIGHT / (up + down) : 0;
-  const zero = up * scale;
-  const width = years.length * (BAR + GAP) - GAP;
-  return (
-    <svg className="trend" role="img" aria-label={label} width={width} height={HEIGHT} viewBox={`0 0 ${width} ${HEIGHT}`}>
-      {numbers.map((value, index) => {
-        if (value === null) return null;
-        const size = Math.abs(value) * scale;
-        return <rect key={years[index]?.label ?? index} x={index * (BAR + GAP)} y={value < 0 ? zero : zero - size}
-          width={BAR} height={size} className={index === years.length - 1 ? "trend-last" : undefined} />;
-      })}
-      {down > 0 && <line x1={0} x2={width} y1={zero} y2={zero} />}
-    </svg>
-  );
-}
-
-// Op een telefoon staat het nieuwste boekjaar na Verloop; de cel staat daarom twee keer in de
-// rij, elk alleen zichtbaar op zijn eigen breedte.
-function FigureCell({ cell, unit, className }: { cell: Cell; unit: string | null; className: string }) {
-  if (!cell.value) return <td className={className}>—</td>;
-  const shown = figure(cell.value);
-  return <td className={className}>{shown.text}
-    {unit === null && <span className="cell-sub">{shown.unit}</span>}</td>;
-}
-
-function KeyFigureTable({ snapshot }: { snapshot: SnapshotInfo }) {
-  const all = snapshotYears(snapshot);
-  const columns = all.slice(0, 2);
-  const trendYears = [...all].reverse();
-  const rows = FIGURES.map((concept) => ({
-    concept, name: figureName(concept),
-    columns: columns.map((year) => cellFor(snapshot, concept, year)),
-    trend: trendYears.map((year) => cellFor(snapshot, concept, year)),
-  }));
-  // De eenheid één keer in de kop als alle getoonde waarden haar hebben; anders per cel.
-  const units = new Set(rows.flatMap((row) => row.columns.flatMap((cell) => cell.value ? [figure(cell.value).unit] : [])));
-  const unit = units.size === 1 ? [...units][0] ?? null : null;
-  const first = trendYears[0]?.label;
-  const last = trendYears.at(-1)?.label;
-  return <>
-    <div className="card-h"><h3 id="key-figures-heading">Kerncijfers</h3>{unit && <span className="muted">{unit}</span>}</div>
-    <div className="table-box">
-      <table className="table key-figures" aria-label="Kerncijfers">
-        <thead><tr>
-          <th scope="col">Begrip</th>
-          {columns.map((year) => <th key={year.label} scope="col" className="num phone-hide">{year.label}</th>)}
-          <th scope="col">Verloop {first === last ? first : `${first ?? ""}–${last ?? ""}`}</th>
-          {columns[0] && <th scope="col" className="num phone-only">{columns[0].label}</th>}
-          <th scope="col" className="phone-hide">Herkomst</th>
-        </tr></thead>
-        <tbody>{rows.map((row) => {
-          const newest = row.columns[0];
-          const status = newest && !newest.value ? newest.status : null;
-          return (
-            <tr key={row.concept}>
-              <th scope="row">{row.name}{status && <span className="phone-only"><Badge>{status}</Badge></span>}</th>
-              {row.columns.map((cell, index) =>
-                <FigureCell key={columns[index]?.label ?? index} cell={cell} unit={unit} className="num phone-hide" />)}
-              <td><Trend name={row.name} years={trendYears} cells={row.trend} /></td>
-              {newest && <FigureCell cell={newest} unit={unit} className="num phone-only" />}
-              <td className="phone-hide">{newest?.value ? origin(newest.value) : status ? <Badge>{status}</Badge> : "—"}</td>
-            </tr>
-          );
-        })}</tbody>
-      </table>
-    </div>
-    <div className="card-note card-foot">
-      <span>Snapshot met peildatum {formatDate(snapshot.reference_date)}
-        {snapshot.outcome === "onvolledig" && <Badge>onvolledig</Badge>}</span>
-      <a href="#snapshots">Naar Snapshots</a>
-    </div>
-  </>;
-}
-
-function KeyFigures({ state, onRetry }: { state: SnapshotState; onRetry: () => void }) {
-  const source: Source = { name: "Snapshots", see: "Snapshots",
-    state: state.status === "unknown" || state.status === "error" ? "failed" : state.status === "loading" ? "loading" : "ready" };
-  return (
-    <section aria-labelledby="key-figures-heading" className="card">
-      {state.status === "ready" ? <KeyFigureTable snapshot={state.snapshot} /> : <>
-        <div className="card-h"><h3 id="key-figures-heading">Kerncijfers</h3></div>
-        <SourceGate card="Kerncijfers" sources={[source]} loading="Kerncijfers laden…">
-          {() => null}
-        </SourceGate>
-        {state.status === "error" && <div className="card-b"><div role="alert"><p>{state.message}</p>
-          <button type="button" onClick={onRetry}>Opnieuw proberen</button></div></div>}
-      </>}
-    </section>
-  );
 }
 
 // Boekjaren als tekst: aaneengesloten jaren als reeks ("2021–2025"), anders opgesomd.
@@ -495,102 +335,27 @@ function Todo({ reports, setup, stalePoint, setupParts }: {
   );
 }
 
-// De laatst gewijzigde notitie uit de lijst van Notities. Openen gaat via de route van een
-// klik in die lijst, met de vraag bij onopgeslagen tekst.
-function LatestNoteCard({ report, onOpen }: { report: PartReport | undefined; onOpen: (id: string) => void }) {
-  const state = sourceState(report);
-  const note = state === "ready" ? report?.latest ?? null : null;
-  return (
-    <section aria-labelledby="latest-note-heading" className="card">
-      <div className="card-h"><h3 id="latest-note-heading">Laatste notitie</h3>
-        {note && <a href="#notities" className="btn btn-sm" onClick={() => onOpen(note.id)}>Openen</a>}</div>
-      <SourceGate card="Laatste notitie" sources={[{ name: "Notities", see: "Notities", state }]} loading="Laatste notitie laden…">
-        {() => <div className="card-b">{note ? <>
-          <p className="latest-title"><strong>{note.title}</strong></p>
-          <p className="muted">Gewijzigd {formatDateTime(note.updated_at)}</p>
-        </> : <p>Nog geen notities. <a href="#notities">Naar Notities</a></p>}</div>}
-      </SourceGate>
-    </section>
-  );
-}
-
-// Per begrip en boekjaar: bruikbaar (✓) of telt niet (–), zoals Bevestiging het nu ziet. Een
-// ontbrekende of ongeldige waarde en een combinatie zonder regel tellen niet.
-const COVERAGE_MARKS = ["ok", "none"] as const;
-type Mark = (typeof COVERAGE_MARKS)[number];
-
-function markFor(facts: CoverageFacts, concept: string, year: CoverageYear): Mark {
-  const cell = facts.cells.find((item) => item.concept === concept && item.label === year.label
-    && item.start === year.start && item.end === year.end);
-  return cell?.usable ? "ok" : "none";
-}
-
-function Coverage({ report, hideEmpty, retainDuringRead }: {
-  report: PartReport | undefined; hideEmpty: boolean; retainDuringRead: boolean;
-}) {
-  // Bevestiging geeft ook bij een lopende of mislukte herlezing de laatst geladen dekking mee.
-  const state = retainDuringRead && report?.coverage ? "ready" : sourceState(report);
-  const failure = retainDuringRead ? report?.coverageError : undefined;
-  const facts = state === "ready" ? report?.coverage ?? null : null;
-  const years = facts ? [...facts.years].sort((a, b) => a.end.localeCompare(b.end)).slice(-5) : [];
-  const grid = facts ? FIGURES.map((concept) => ({ concept, marks: years.map((year) => markFor(facts, concept, year)) })) : [];
-  const total = grid.length * years.length;
-  const usable = grid.reduce((count, row) => count + row.marks.filter((mark) => mark === "ok").length, 0);
-  if (hideEmpty && !grid.some((row) => row.marks.some((mark) => mark !== "none"))) return null;
-  return (
-    <section aria-labelledby="coverage-heading" className="card">
-      <div className="card-h"><h3 id="coverage-heading">Dekking van de gegevens</h3>
-        {total > 0 && <span className="muted">{usable} van {total} bruikbaar</span>}</div>
-      {failure && <LoadError onRetry={failure.onRetry}>Bevestiging opnieuw lezen mislukt. {failure.message}</LoadError>}
-      <SourceGate card="Dekking" sources={[{ name: "Bevestiging", see: "Bevestiging", state }]} loading="Dekking laden…">
-        {() => total === 0 ? <div className="card-b"><p className="muted">Importeer ESEF-rapportages of EODHD-fundamentals via <a href="#bedrijfsdata">Bedrijfsdata</a> om boekjaren te laden.</p></div> : <>
-          <div className="table-box">
-            <table className="table coverage" aria-label="Dekking van de gegevens">
-              <thead><tr>
-                <th scope="col">Begrip</th>
-                {years.map((year) => <th key={year.label} scope="col">{year.label}</th>)}
-              </tr></thead>
-              <tbody>{grid.map((row) => (
-                <tr key={row.concept}>
-                  <th scope="row">{figureName(row.concept)}</th>
-                  {row.marks.map((mark, index) => <td key={years[index]?.label ?? index}><MarkSign mark={mark} /></td>)}
-                </tr>
-              ))}</tbody>
-            </table>
-          </div>
-          <div className="card-note">
-            <p className="legend">{COVERAGE_MARKS.map((mark) => <span key={mark}>
-              <span className={`mark mark-${mark}`} aria-hidden="true">{MARKS[mark].sign}</span> {MARKS[mark].text}</span>)}</p>
-            <p>Huidige stand; een nieuw snapshot legt deze vast.</p>
-          </div>
-        </>}
-      </SourceGate>
-    </section>
-  );
-}
-
-// Inrichten staat vooraan op een telefoon. Met een snapshot komt de rechterkolom eerst.
-export function DossierOverview({ snapshot, onRetry, reports, setup: setupCard, market, onOpenNote, activity, activityFirst, stalePoint, setupParts }: {
-  snapshot: SnapshotState; onRetry: () => void; reports: Reports; setup: ReactNode;
+// Overzicht rond kwaliteit en prijs (spec 05). Zonder snapshot: Inrichten en de lokale koers.
+// Met snapshot: beslisstrook of eerste analyse, daarna rij voor rij de kaarten uit het ontwerp
+// en onderaan Te doen met Activiteit.
+export function DossierOverview({ snapshot, reports, setup: setupCard, activity, activityFirst, stalePoint, setupParts, insight }: {
+  snapshot: SnapshotState; reports: Reports; setup: ReactNode;
   activity: ReactNode; activityFirst: boolean; stalePoint: TodoPoint | null; setupParts: Part[];
-  market: ReactNode; onOpenNote: (id: string) => void;
+  insight: { decision: ReactNode; rows: ReactNode[]; price: ReactNode };
 }) {
   const setup = snapshot.status === "none";
-  const awaitingFirstSnapshot = setup || snapshot.status === "loading";
-  const cards = [
-    <Todo key="todo" reports={reports} setup={setup} stalePoint={stalePoint} setupParts={setupParts} />,
-    <LatestNoteCard key="note" report={reports.notities} onOpen={onOpenNote} />,
-    <Coverage key="coverage" report={reports.bevestiging} hideEmpty={awaitingFirstSnapshot} retainDuringRead={setup} />,
-  ];
-  const side = <div key="side" className="overview-side">
-    {activityFirst ? [activity, ...cards] : [...cards, activity]}
-  </div>;
-  const main = <div key="main" className="overview-main">
-    {setup ? setupCard : <KeyFigures state={snapshot} onRetry={onRetry} />}
-    {market}
-  </div>;
-  return <section aria-label="Overzicht" className={setup ? "overview overview-setup" : "overview"}>
-    {setup ? [main, side] : [side, main]}
+  const todo = <Todo key="todo" reports={reports} setup={setup} stalePoint={stalePoint} setupParts={setupParts} />;
+  const bottom = activityFirst ? [activity, todo] : [todo, activity];
+  if (setup) {
+    return <section aria-label="Overzicht" className="overview overview-setup">
+      <div key="main" className="overview-main">{setupCard}{insight.price}</div>
+      <div key="side" className="overview-side">{bottom}</div>
+    </section>;
+  }
+  return <section aria-label="Overzicht" className="overview overview-insight">
+    {insight.decision}
+    {insight.rows.map((row, index) => <div key={index} className="overview-row">{row}</div>)}
+    <div className="overview-row overview-bottom">{bottom}</div>
   </section>;
 }
 

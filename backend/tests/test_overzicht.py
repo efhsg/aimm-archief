@@ -8,10 +8,12 @@ from aimm.analytics.overzicht import (
     Jaarbasis,
     Splitsing,
     grenssignaal,
+    ingeprijsde_groei,
+    koersverandering,
     multiples_op_koers,
     waarderingsband,
 )
-from aimm.analytics.run_contracts import Document
+from aimm.analytics.run_contracts import Document, Json
 
 MLN = Decimal(1_000_000)
 
@@ -83,3 +85,34 @@ def test_onbewezen_splitsing_geeft_geen_vergelijking() -> None:
     signaal = _signaal((Splitsing(date(2026, 9, 1), None, Decimal(1)),))
     assert signaal["vergelijkbaar"] is False
     assert "positie" not in signaal and "afstand_koopgrens" not in signaal
+
+
+def test_eigen_groei_over_dezelfde_looptijd_als_de_omgekeerde_toets() -> None:
+    midden: Json = {"eind": {"omzet": Decimal(0)}}
+    jaren: list[Json] = [
+        {"begin": {"omzet": Decimal(100)}, "eind": {"omzet": Decimal(110)}},
+        midden,
+        midden,
+        midden,
+        {"eind": {"omzet": Decimal("161.051")}},
+    ]
+    vereist: Json = {"waarde": Decimal("0.17"), "status": "bruikbaar", "redenen": []}
+    groei = ingeprijsde_groei({"jaren": jaren}, 5, vereist)
+    eigen = groei["eigen"]
+    assert isinstance(eigen, dict) and f"{eigen['waarde']:.6f}" == "0.100000"
+    assert f"{groei['verschil']:.6f}" == "-0.070000"
+    # Te weinig modeljaren: geen eigen groei en geen verschil.
+    kort = ingeprijsde_groei({"jaren": jaren[:2]}, 5, vereist)
+    assert kort["verschil"] is None
+
+
+def test_koersverandering_per_periode_met_feitelijk_bereik() -> None:
+    koersen = [(date(2022, 1, 3), Decimal(80)), (date(2025, 12, 10), Decimal(90))]
+    koersen.append((date(2026, 12, 10), Decimal(100)))
+    verandering = koersverandering(koersen)
+    een, tien = verandering["1"], verandering["10"]
+    assert isinstance(een, dict) and f"{een['waarde']:.4f}" == "0.1111"
+    # Kortere historie dan tien jaar: de eerste handelsdag is het begin.
+    assert (
+        isinstance(tien, dict) and tien["waarde"] == Decimal("0.25") and tien["van"] == "2022-01-03"
+    )

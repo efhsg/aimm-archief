@@ -377,3 +377,61 @@ def grenssignaal(  # noqa: PLR0913 — slot, analyse en splitsingen blijven expl
             "positie": positie,
             "passage": passage,
         }
+
+
+def ingeprijsde_groei(scenario: Json, n: int, vereist: Json) -> Document:
+    """De eigen omzetgroei per jaar van Basis over dezelfde N jaar als de omgekeerde toets
+    (samengestelde groei uit opening- en eindomzet) naast de groei die de koers vraagt; het
+    verschil in procentpunt alleen als beide bruikbaar zijn."""
+    jaren = scenario.get("jaren") if isinstance(scenario, dict) else None
+    begin = eind = None
+    if isinstance(jaren, list) and len(jaren) >= n >= 1:
+        eerste, laatste = jaren[0], jaren[n - 1]
+        if isinstance(eerste, dict) and isinstance(laatste, dict):
+            begin = _waarde({"status": "bruikbaar", "waarde": _veld(eerste, "begin", "omzet")})
+            eind = _waarde({"status": "bruikbaar", "waarde": _veld(laatste, "eind", "omzet")})
+    with localcontext(Context(prec=34)):
+        eigen = (
+            Maat((eind / begin) ** (EEN / n) - EEN, "bruikbaar", ())
+            if begin is not None and eind is not None and begin > NUL and eind > NUL
+            else niet_van_toepassing("Omzet van Basis aan begin of eind ontbreekt.")
+        )
+        prijs = _waarde(vereist)
+        return {
+            "jaren": n,
+            "eigen": document_van(eigen),
+            "vereist": vereist,
+            "verschil": eigen.waarde - prijs
+            if eigen.waarde is not None and prijs is not None
+            else None,
+        }
+
+
+def _veld(document: Document, *pad: str) -> Json:
+    waarde: Json = document
+    for veld in pad:
+        waarde = waarde.get(veld) if isinstance(waarde, dict) else None
+    return waarde
+
+
+KOERSPERIODEN = (1, 3, 5, 10)
+
+
+def koersverandering(slotkoersen: Sequence[tuple[date, Decimal]]) -> Document:
+    """Per periode van 1, 3, 5 of 10 jaar: laatste / eerste slotkoers - 1 op dezelfde
+    aandelenbasis, exclusief dividend; `van` is de eerste handelsdag, ook bij kortere historie."""
+    if not slotkoersen:
+        return {}
+    laatste_dag, laatste = slotkoersen[-1]
+    uitkomst: Document = {}
+    for jaren in KOERSPERIODEN:
+        grens = laatste_dag - timedelta(days=round(365.25 * jaren))
+        dag, eerste = next((d, k) for d, k in slotkoersen if d >= grens)
+        with localcontext(Context(prec=34)):
+            maat = (
+                Maat(laatste / eerste - EEN, "bruikbaar", ())
+                if eerste > NUL
+                else niet_van_toepassing("Eerste slotkoers is niet positief.")
+            )
+        uitkomst[str(jaren)] = {**document_van(maat), "van": dag.isoformat()}
+    return uitkomst

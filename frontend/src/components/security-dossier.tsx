@@ -8,7 +8,7 @@ import {
   type LatestSnapshot, type Part, type PartReport, type Reports,
 } from "@/components/dossier-overview";
 import { ACTIVITY_HREF, ActivityCard, ActivityStatus, activityBusy, activityOverview, formatMarketValue, useActivityRead } from "@/components/dossier-activity";
-import { MarketCards } from "@/components/dossier-market";
+import { useOverviewInsight } from "@/components/overview-insight";
 import { DossierSetup, setupSteps } from "@/components/dossier-setup";
 import { ReportingIdentity } from "@/components/reporting-identity";
 import { SecurityConfirmation } from "@/components/security-confirmation";
@@ -77,8 +77,6 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
   }, [startSetup]);
   const [reports, setReports] = useState<Reports>({});
   const [latest, setLatest] = useState<LatestSnapshot>({ status: "loading" });
-  // Openen in Laatste notitie: een nieuw verzoek aan Notities bij elke klik.
-  const [noteRequest, setNoteRequest] = useState<{ id: string; seq: number } | null>(null);
   const [hash, setHash] = useState("");
   const [analysisReselection, setAnalysisReselection] = useState(0);
   // Snapshot bekijken uit Analyse: Snapshots opent dat snapshot.
@@ -182,6 +180,12 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
     };
   }, []);
   const snapshot = useLatestSnapshot(id, latest, lock);
+  // Overzicht leest opnieuw na een import, een nieuw snapshot of een gewijzigde analyse.
+  const insight = useOverviewInsight({
+    securityId: id, name: state.status === "ready" ? state.security.name : "", onLocked: lock,
+    enabled: !locked && state.status === "ready", onFirstCompleted: analysisChanged,
+    revision: `${dataRevision}|${snapshotRevision}|${analysisRevision}|${latest.status === "ready" ? latest.id : ""}`,
+  });
   const localCompany = reports.bedrijfsdata?.data;
   const readActivity = useCallback((signal: AbortSignal) => getActivity(id, signal), [id]);
   const activity = useActivityRead(readActivity, activityBusy, {
@@ -265,7 +269,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
   const notes = <div key="notities" id="notities" className="dossier-part" tabIndex={-1}
     hidden={!locked && active !== "notities"}>
     <SecurityNotes key={`notes-${security.id}`} securityId={security.id} locked={locked} onLocked={lock}
-      open={noteRequest} onReport={report.notities} />
+      open={null} onReport={report.notities} />
   </div>;
   // Dezelfde keys in beide takken: React houdt zo de Notities-instantie vast.
   if (locked) return <><UnlockForm /><div key="parts" className="dossier-parts">{notes}</div></>;
@@ -282,8 +286,8 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
     </div>}
     <DossierTabs ref={tabs} reports={visibleReports} failedParts={failedParts} stalePoint={stalePoint} active={active} onClick={(event) => follow(event, false)} />
     <div key="parts" className="dossier-parts" onClick={(event) => follow(event, true)}>
-      {part("overzicht", <DossierOverview snapshot={snapshot.state} onRetry={snapshot.retry} reports={visibleReports}
-        setupParts={setupParts} stalePoint={stalePoint} activityFirst={attention}
+      {part("overzicht", <DossierOverview snapshot={snapshot.state} reports={visibleReports}
+        setupParts={setupParts} stalePoint={stalePoint} activityFirst={attention} insight={insight}
         activity={<ActivityCard key={`${active}|${activityVisit}`} {...activity} company={localCompany} setup={setupOpen}
           securityId={id} onLocked={lock} requested={hash === ACTIVITY_HREF}
           onImport={(parts) => startImport(parts.map((part) => part === "wisselkoers" ? "markt" : part))} />}
@@ -295,10 +299,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
             setState({ status: "ready", security: saved });
             if (source(saved, "eodhd") !== null) startImport(IMPORT_PARTS, withoutEsef(saved), true);
           }}
-          onImport={startImport} />}
-        market={<MarketCards key={`market-${security.id}`} security={security} revision={dataRevision} onLocked={lock}
-          setup={setupOpen} retainDuringRead={snapshot.state.status === "none"} />}
-        onOpenNote={(noteId) => setNoteRequest((current) => ({ id: noteId, seq: (current?.seq ?? 0) + 1 }))} />)}
+          onImport={startImport} />} />)}
       {part("documenten", <SecurityDocuments key={`documents-${security.id}-${openKey}`}
         securityId={security.id} open={documentOpen} visit={documentsVisit} activityRevision={documentsActivity} onLocked={lock} onReport={report.documenten} />)}
       {notes}
