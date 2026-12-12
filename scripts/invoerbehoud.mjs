@@ -536,7 +536,7 @@ async function listingChoice(page) {
     const ownImports = id === asmlId ? asmlImports : id === microsoftId ? microsoftImports : imports;
     const firstImport = id === securityId && current.isin === matches[0].isin && choiceRound === 0;
     if (path === `${path0}/activiteit`) {
-      const failed = firstImport && splitFailed && !published.has("splits");
+      const failed = (firstImport && splitFailed && !published.has("splits")) || (id === microsoftId && microsoftSnapshot !== null);
       return route.fulfill({ json: { ...idleActivity, taken: [{
         soort: "Bedrijfsdata importeren", status: failed ? "mislukt" : ownImports.length > 0 ? "klaar" : "nog niet gestart",
         gestart: ownImports.length > 0 ? now : null, geeindigd: null, reden: failed ? splitError : null, datasets: [],
@@ -939,10 +939,7 @@ async function listingChoice(page) {
   try {
     await manualData.getByRole("row", { name: /^Koersen/ }).getByRole("button", { name: "Importeren", exact: true }).click();
     await expect.poll(() => imports, timeout).toEqual(["eod"]);
-    // Naar Activiteit op een ander tabblad opent Activiteit in Overzicht.
-    await main.getByRole("link", { name: "Naar Activiteit" }).click();
-    await expect(page).toHaveURL(/#overzicht\/activiteit$/);
-    await expect(activityCard).toBeInViewport();
+    await tabs.getByRole("link", { name: "Overzicht" }).click();
     await expect(setup.locator('[aria-current="step"]')).toContainText("Rapportage-identiteit bevestigen");
     const importStep = step(2).locator("..");
     await expect(step(2)).toContainText("bezig");
@@ -1071,6 +1068,11 @@ async function listingChoice(page) {
       await expect(secondPage.getByRole("region", { name: removed, exact: true })).toHaveCount(0);
     }
     const microsoftActivity = secondPage.getByRole("region", { name: "Activiteit", exact: true });
+    // Naar Activiteit op een ander tabblad opent Activiteit in Overzicht.
+    await secondPage.getByRole("navigation", { name: "Onderdelen van het dossier" }).getByRole("link", { name: /^Notities/ }).click();
+    await secondPage.getByRole("main").getByRole("link", { name: "Naar Activiteit" }).click();
+    await expect(secondPage).toHaveURL(/#overzicht\/activiteit$/);
+    await expect(microsoftActivity).toBeInViewport(timeout);
     await microsoftActivity.getByRole("button", { name: /^Activiteit/ }).click();
     await expect(microsoftActivity.getByText("Bedrijfsdata importeren", { exact: true })).toBeVisible();
   } finally {
