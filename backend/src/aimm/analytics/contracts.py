@@ -115,7 +115,6 @@ class Jaarinvoer:
 class Terminaal:
     groei: Decimal
     rendement_nieuw_eigen_vermogen: Decimal
-    eigenvermogenskosten: Decimal
     cashbeloningsratio: Decimal
 
 

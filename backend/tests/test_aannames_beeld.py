@@ -245,8 +245,6 @@ _NETTO_INKOOP = replace(
     ("teken", "strook", "wel", "niet"),
     [
         (beeld.KANS_ZONDER_BRON, "kans", _KANS_ZONDER, _KANS_MET_BRON),
-        (beeld.KE_BOVEN_CAPM, "k_e", lambda r: _ke(r, ".12", ".12", ".12", ".12"),
-         lambda r: _ke(r, ".12", ".1", ".12", ".12")),
         (beeld.GELIJKE_INVESTERINGEN, "investeringen", _groei, lambda r: None),
         (beeld.GEEN_INKOOP, None, lambda r: None, lambda r: None),
     ],
@@ -266,6 +264,19 @@ def test_waarschuwing_wel_en_niet(teken: str, strook: str | None, wel: Any, niet
             else next(s for s in beeldrun.stroken if s.sleutel == strook).waarschuwingen
         )
         assert (teken in tekens) == aanwezig, (teken, aanwezig)
+
+
+@pytest.mark.parametrize(("versie", "op_capm"), [(CALCULATION_VERSION, True), (23, False)])
+def test_ke_stippen_op_de_capm_lijn_vanaf_rekenversie_24(versie: int, op_capm: bool) -> None:
+    """Een nieuwe run rekent de eindwaarde met de kₑ van de run: elke stip op CAPM, geen
+    waarschuwing, ook met een oude terminale kₑ in het bestand. Een oudere run toont haar
+    eigen kₑ."""
+    run = _run()
+    run = replace(run, opgeloste_invoer=deepcopy(run.opgeloste_invoer), calculation_version=versie)
+    _ke(run, ".12", ".12", ".12", ".12")
+    strook = next(s for s in aannames_in_beeld(run, SNAPSHOT, set()).stroken if s.sleutel == "k_e")
+    assert all(s.waarde == strook.anker for s in strook.stippen) == op_capm
+    assert (beeld.KE_BOVEN_CAPM in strook.waarschuwingen) != op_capm
 
 
 def test_bestaande_run_toont_de_sectie_zonder_nieuwe_rekenversie() -> None:

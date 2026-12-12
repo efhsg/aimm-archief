@@ -74,3 +74,31 @@ scenariostippen op de CAPM-lijn en geen waarschuwing over de kₑ.*
 - De hoogte van rf, ERP en bèta, en de keuze van de studie (todo, controle Ahold M2).
 - De strook "kₑ in de eindwaarde" weghalen of anders vormgeven.
 - Hoe de aanbeveling V0 en omslag-kₑ weegt tegenover de modelzone.
+
+## Reparatie
+
+**Oorzaak.** `fcfe_perpetuiteit` (`analytics/valuation.py`) deelde de terminale FCFE door
+`terminaal.eigenvermogenskosten − g`, een aanname per scenario, en disconteerde daarna met de kₑ van de run.
+
+**Wijziging.**
+- `valuation.py`: eindwaarde, voorwaarde "k_e terminaal moet groter zijn dan g." (bestaande reden) en de
+  A.13-aansluiting "eindwaarde op N" rekenen met de meegegeven kₑ van de run.
+- `contracts.py`: `Terminaal.eigenvermogenskosten` vervalt; daardoor vraagt de aannamevorm (afgeleid van `Invoer`) er
+  niet meer om. `eerste_analyse_prompt.py` noemt het veld niet meer.
+- `_run_input.rekeninvoer`: een `terminaal.eigenvermogenskosten` in een bestaand aannamebestand of van een ouder valt
+  weg vóór het inlezen; een variant van een bestaande run slaagt zonder fout.
+- `api.py`: `_omslag_k_e` geeft de kₑ alleen nog als argument mee (zelfde rekenwerk); `CALCULATION_VERSION = 24`.
+- `aannames_beeld._kestrook`: vanaf rekenversie 24 staat elke scenariostip op de kₑ van de run (reden
+  "kₑ van de run (CAPM)"), dus zonder kₑ-waarschuwing; oudere runs tonen hun opgeslagen terminale kₑ zoals nu.
+- `project/aimm_mvp.md` A.7, A.8 en voorbeeld 2: één kₑ, die van de run, met bron.
+- `scripts/verify-ahold-keten-live.sh`: de rente-variant zet geen terminale kₑ meer (telde niet meer mee).
+
+**Bewijs.**
+- `test_a12_voorbeeld_2_eindwaarde`: twee aannamebestanden die alleen in `terminaal.eigenvermogenskosten` (9% en 13%)
+  verschillen, geven dezelfde waardering (eindwaarde, P[N], P[H], V0), met eindwaarde 85 / (9% − 2%) = 1.214,29 bij
+  kₑ van de run 3% + 1,2 × 5%.
+- `test_ongeldige_eindfase_blokkeert_waarde_en_koopgrens`: nieuw geval g = 10% = kₑ van de run geeft "onbeschikbaar"
+  met de reden "k_e terminaal moet groter zijn dan g.".
+- `test_ke_stippen_op_de_capm_lijn_vanaf_rekenversie_24`: rekenversie 24 met terminale kₑ 12% in het bestand: alle
+  stippen op CAPM, geen waarschuwing; rekenversie 23: eigen kₑ en de waarschuwing.
+- `test_omslag_k_e_zoekt_boven_g_en_rekent_terug` aangepast: terugrekenen loopt alleen via rf.
