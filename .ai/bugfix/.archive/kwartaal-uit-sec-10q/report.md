@@ -9,12 +9,12 @@ EODHD (besluit D2); het verschil is een melding.
 **Doel:** Elk snapshot opent op het nieuwste gepubliceerde kwartaal met een complete balans volgens regel 2
 en rekent de TTM tot dat kwartaal. Voor VS-filers gebruikt AIMM de al geïmporteerde 10-Q. Opening en TTM
 volgen voor SEC, document en EODHD dezelfde regels. De analyse kent geen bron.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes), [codestandaard](../../../.claude/rules/coding-standards.md)
-en [testing.md](../../../.claude/rules/testing.md). Hergebruik de SEC-import
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes), [codestandaard](../../../../.claude/rules/coding-standards.md)
+en [testing.md](../../../../.claude/rules/testing.md). Hergebruik de SEC-import
 (`SEC_COMPANYFACTS_URL`), `OPENING_CONCEPTS`, `TTM_CONCEPTS` en `Q4_MARGE`.
 Geen nieuwe bron, geen nieuw begrip, geen UI-wijziging.
-**Vastgelegd:** 12 december 2026, [controle Lululemon ronde 3, H1](../../../artifacts/controle/LULU-2026-12-12/verslag-ronde3.md)
-(lokaal). Vervolg op [nieuwste-kwartaal-uit-kwartaalbericht](../.archive/nieuwste-kwartaal-uit-kwartaalbericht/report.md)
+**Vastgelegd:** 12 december 2026, [controle Lululemon ronde 3, H1](../../../../artifacts/controle/LULU-2026-12-12/verslag-ronde3.md)
+(lokaal). Vervolg op [nieuwste-kwartaal-uit-kwartaalbericht](../nieuwste-kwartaal-uit-kwartaalbericht/report.md)
 (run 500), dat 10-Q-XBRL buiten de opdracht liet.
 
 ## Symptoom
@@ -225,3 +225,57 @@ Uitgevoerd:
 - `sh scripts/check.sh`: exit 0 (LAAG 1 GESLAAGD).
 - De integratietests uit `sh scripts/verify-select.sh main`: 130 passed, exit 0.
 - R1-F6 en R1-F7 (niet blokkerend) zijn in deze stap niet gewijzigd.
+
+<!-- promptmanager-loop-run-trace run=505 -->
+### Runspoor looprun #505
+
+Dit runspoor vat het opgeslagen bewijs van looprun #505 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 505
+- Keten: `Bugfix`
+- Branch: `delivery/run-505-kwartaal-uit-sec-10q` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `b44e35c5d9cb`, spec `555652df13b5`
+
+#### Release
+
+- Releasecommit: `bf137a9d17f5`
+- Mergecommit: `f711f9c655b1`
+- Gedeployde commit: `f711f9c655b1`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_kwartaalopening_document.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_opening_peildatum.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_tekstbegrippen.py`, `tests/test_waarneming_integration.py`
+- Testdienst hergebruikt van item #8855 (basis `8fba4064f6a4`): `tests/test_bevestiging_http_integration.py`, `tests/test_herstel.py`, `tests/test_migrations.py`, `tests/test_notes_integration.py`, `tests/test_onderbouwing_integration.py`, `tests/test_overzicht_integration.py`
+- Opdracht `sh scripts/check.sh 8fba4064f6a4480d26730185ec7cee7d6cd3eb32`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `b44e35c5d9cb`, spec `555652df13b5`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_activiteit.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_ur…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `b44e35c5d9cb`, spec `555652df13b5`
+- Eerdere controlerondes: 1
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel FAIL, score 4, gecontroleerde versie inhoud `13c91c511da2`, spec `555652df13b5`, bevindingen: 7
+  - hoog: De reparatie verliest de indieningsdatum bij het normaliseren en gebruikt daardoor ongepubliceerde cijfers voor opening en TTM, zoals reproduceerbaar met de nieuwe test die op 28 november 2026 al de op 8 december ingediende 10-Q meetelt, terwijl alleen op de peildatum gepubliceerde cijfers mogen me…
+  - hoog: De reparatie koppelt de YTD-route aan de kasbron, waardoor bij een SEC-opening zonder volledige omzet-YTD de bestaande documentroute verloren gaat, zoals gereproduceerd met de documenttest waarin 100 + 80 − 70 zonder SEC correct 110 geeft en met de SEC-balans ten onrechte ontbreekt, terwijl regel 3…
+  - hoog: De EODHD-terugval behoudt de leveranciersdatum binnen Q4\_MARGE in plaats van de openingsdatum, waardoor bij de gereproduceerde SEC-opening van 27 september de berekende EODHD-omzet van 471.098 miljoen op 30 september door analytics/basislijn.py:189 wordt verworpen en de analyse een beschikbare TTM …
+  - hoog: De nieuwe SEC-aandelenstand omzeilt de bestaande splitsingscontrole doordat \_document\_shares een door \_snapshot\_shares wegens een latere splitsing afgewezen stand en de bijbehorende melding zonder nieuwe controle vervangt door de stand uit de 10-Q van vóór de splitsing, waardoor de waardering per a…
+  - hoog: De reparatie valideert SEC-feiten als onbevestigde leverancierswaarden, waardoor een 10-Q zonder lening- en leasetags wel de voorgeschreven bruto schuld van nul met bronvermelding oplevert maar die nul vervolgens aantoonbaar als ontbrekend wordt afgewezen en een verder complete kwartaalopening verv…
+  - middel: Zonder EODHD-rij worden documenten met een onvolledige balans en SEC-balansen zonder kas niet als kandidaat onderzocht, waardoor ook een document met kas en schuld dat via de jaarbalans compleet kan worden ten onrechte wordt overgeslagen en bij volledige terugval alleen het nieuwste afgewezen kwart…
+  - middel: De bronvergelijking slaat de documentwaarde over zodra SEC een post levert en verwijdert de afzonderlijke EODHD-aandelenstand zonder vergelijking, zodat afwijkingen boven 0,5% stil verdwijnen terwijl de hogere bron moet tellen mét een melding van het verschil.
+  - Tegelijk met de controles (item #8855): controles green in 56 s, review in 112 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel PASS, score 7, gecontroleerde versie inhoud `b44e35c5d9cb`, spec `555652df13b5`, bevindingen: 2
+  - middel: De reparatie slaat zonder EODHD-rij een aanvulbare documentbalans over doordat zij vooraf alle vijf posten vereist, waardoor de bestaande proef met vier documentposten en leveranciersschulden uit de jaarbalans op 30 juni opent in plaats van 27 september, terwijl dezelfde invoer met een lege EODHD-r…
+  - middel: De reparatie kiest de hogere bron zonder alle afwijkingen te melden, zoals gereproduceerd met SEC-kas 3.559 miljoen tegenover documentkas 3.630,18 miljoen, SEC-TTM 115 tegenover document-TTM 110 en SEC-aandelen 104.013.000 tegenover EODHD 112.900.000, waarbij alle drie de gekozen waarden zonder mel…
+  - Tegelijk met de controles (item #8863): controles green in 58 s, review in 60 s
+
+#### Acceptatieproeven
+
+- Versie `bf137a9d17f5`: AFKEUREN
+
+#### Eigenaarsbesluiten
+
+- 2026-12-12 19:36:27: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
