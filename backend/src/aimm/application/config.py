@@ -85,9 +85,16 @@ class AuthSettings(BaseModel):
     def _require_https_origin(cls, value: str | None) -> str | None:
         if not value:
             return None
-        if urlsplit(value).scheme != "https":
+        parts = urlsplit(_origin(value))
+        if parts.scheme != "https":
             raise ValueError("moet een https-origin zijn")
-        return _origin(value)
+        try:
+            port = parts.port
+        except ValueError:
+            raise ValueError("vereist een geldige poort") from None
+        # Zoals de browser de Origin-header schrijft: host in kleine letters, zonder 443.
+        host = f"[{parts.hostname}]" if ":" in (parts.hostname or "") else parts.hostname
+        return f"https://{host}" + ("" if port in {None, 443} else f":{port}")
 
     @field_validator("local_trust", mode="before")
     @classmethod

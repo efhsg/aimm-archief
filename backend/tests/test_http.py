@@ -195,7 +195,8 @@ def test_local_browser_access_requires_its_own_host_and_fetch_site(
 
 
 def test_private_origin_unlocks_with_a_secure_cookie_and_mutates() -> None:
-    client = TestClient(_app(private_origin=_PRIVATE_ORIGIN))
+    # Via HTTPS, zoals achter de ingang: alleen dan stuurt de client een Secure-cookie mee.
+    client = TestClient(_app(private_origin=_PRIVATE_ORIGIN), base_url="https://testserver")
 
     def unlock(origin: str) -> tuple[int, str]:
         response = client.post(
@@ -203,19 +204,25 @@ def test_private_origin_unlocks_with_a_secure_cookie_and_mutates() -> None:
         )
         return response.status_code, response.headers.get("set-cookie", "").lower()
 
-    status, cookie = unlock(_PRIVATE_ORIGIN)
-    assert status == 204
-    assert "; secure" in cookie
     status, cookie = unlock(_ORIGIN)
     assert status == 204
     assert "secure" not in cookie
     assert unlock("https://evil.example")[0] == 403
     assert _unlock(_client(), origin=_PRIVATE_ORIGIN) == 403
+    status, cookie = unlock(_PRIVATE_ORIGIN)
+    assert status == 204
+    assert "; secure" in cookie
 
+    # Wijzigen met de sessiecookie van de private origin: alleen met een toegestane Origin.
     path = f"{_SECURITIES}/{uuid4()}"
-    for origin, status in ((_PRIVATE_ORIGIN, 503), ("https://evil.example", 403)):
-        headers = {"Authorization": f"Bearer {_KEY}", "Origin": origin}
-        assert client.patch(path, json={"name": "Ander"}, headers=headers).status_code == status
+    for origin, expected in ((_PRIVATE_ORIGIN, 503), ("https://evil.example", 403)):
+        response = client.patch(path, json={"name": "Ander"}, headers={"Origin": origin})
+        assert response.status_code == expected
+
+
+def test_private_origin_with_default_port_matches_the_browser_origin() -> None:
+    client = TestClient(_app(private_origin="https://aimm.example.com:443"))
+    assert _unlock(client, origin="https://aimm.example.com") == 204
 
 
 def test_first_analysis_without_body_reaches_the_use_case() -> None:
