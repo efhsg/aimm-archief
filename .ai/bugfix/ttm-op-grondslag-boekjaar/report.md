@@ -76,3 +76,80 @@ Het snapshot noemt de herschaling bij de herkomst van de aangepaste TTM-waarden.
 - Of de afschrijvingen uit het document (1.432,8, de kasstroompost) financieringsamortisatie bevatten.
 - IFRS-tussentijdse cijfers uit halfjaar- of kwartaalberichten als TTM-bron.
 - De keuze van de verkoopmultiple door de agent; die ziet alleen de gecorrigeerde multiple bij P0.
+
+## Reparatie
+
+**Oorzaak.** `ttm_values` kende alleen de EODHD-levering: `_ttm_year_check` legt de kwartalen naast de
+EODHD-jaarwaarde uit dezelfde levering en geen stap legt die jaarwaarde naast de boekjaarwaarde die volgens de
+bronvolgorde telt. Bij ASML staan kwartalen en EODHD-jaar beide in US GAAP, dus de TTM bleef US GAAP.
+
+**Wijziging.**
+- `evidence/completeness.py`: `_ttm_year_check` geeft de bewezen EODHD-jaarrij terug en `_ttm_quarters` levert
+  die naast de vier kwartalen. `ttm_values` krijgt `year_values` (de snapshotwaarden, zoals `opening_values`) en
+  toetst per begrip in `TTM_CONCEPTS` met `_ttm_basis`: zonder eenduidige boekjaarwaarde of als EODHD telt (eerste
+  bron), of binnen 0,5% van de waarde die telt, blijft de som zonder melding. Anders wordt de TTM
+  `som × (telt / EODHD-jaar)` met een `notice` die de bron, beide jaarwaarden en de factor noemt; de
+  EODHD-bron houdt de kwartaalsom. Andere valuta, een jaarwaarde nul of verschillende tekens van de jaarwaarden,
+  of een kwartaalsom met een teken tegengesteld aan beide, geeft een `Ruling` "ontbrekend" met de reden. De
+  TTM-omzet een jaar eerder krijgt dezelfde factor. Bij een ontbrekende TTM-EBIT of -afschrijving rekent
+  `_ev_bij_p0` al volledig op het laatste boekjaar; daar is niets veranderd.
+- `evidence/api.py`: de snapshotbouw geeft `year_values=values` door.
+- `scripts/verify-kwartaalopening-uit-kwartaalbericht-live.sh`: het log noemt per TTM-begrip waarde,
+  kwartaalsom, jaarwaarde 2025 die telt, EODHD-jaarwaarde en melding met de toets volgens regel 1 (`TTM … ok`),
+  en EV/EBITDA bij P0 naast EV / (TTM-EBIT + TTM-afschrijvingen) uit dezelfde runinvoer (`EV-EBITDA-P0 … ok`).
+
+**Bewijs.** `backend/tests/test_opening_peildatum.py`:
+`test_ttm_op_de_grondslag_van_het_boekjaar` (ESEF 484 tegen EODHD 440: TTM 485 → 533,5 en een jaar eerder
+430 → 473 met melding; ESEF 441: 485 zonder melding; nul en tegengesteld teken: ontbrekend) en
+`test_ttm_zonder_grond_bij_een_kwartaalsom_tegen_beide_jaarwaarden`. Zonder de wijziging falen beide (geen
+`year_values`, geen herschaling). Uitgevoerd: `sh scripts/check.sh` (exit 0, LAAG 1 GESLAAGD) en de
+integratietests van `test_opening_peildatum`, `test_kwartaalopening_document`, `test_eerste_analyse_integration`,
+`test_esef_leidend_integration`, `test_snapshot_http_integration`, `test_evidence_integration` en
+`test_nieuwe_analyse_integration` (24 passed). De live-proef is niet gedraaid.
+
+### Herstel R1-F1 en R1-F2
+
+**R1-F1 (regel 1 in de live-proef).** De snapshottoets liet een ontbrekende TTM door, accepteerde elke melding en
+nam de "telt"-waarde uit de bevestiging. Nu toetst `ttm_toets` in de proef per TTM-begrip: een ontbrekende TTM,
+jaarwaarde 2025 die telt (uit het snapshot) of EODHD-jaarwaarde 2025 (uit de bevestiging) is een afwijking. Telt
+EODHD of ligt het verschil binnen 0,5%, dan moet de TTM gelijk zijn aan de kwartaalsom en zonder melding. Anders
+moet hij binnen 0,5% van `kwartaalsom × telt / EODHD-jaar` liggen. De melding moet dan de bron die telt
+(`SOURCE_NAMES`) noemen, beide jaarwaarden (0,5%) en de factor (0,0001). De shell eist voor alle vijf begrippen
+een regel `TTM <begrip> … ok`; het alternatief `ontbreekt` is weg.
+
+**R1-F2 (EV/EBITDA bij P0 op TTM).** De toets vulde ontbrekende TTM-posten aan met boekjaarcijfers en keek niet naar
+de periode. Nu is het een afwijking als de periode van `bij_p0.ev_ebitda` geen `ttm` is, als TTM-EBIT of
+TTM-afschrijvingen in het snapshot van de run of in de kwartaalgrondslag van de run (`ev_bij_p0.waarden`) ontbreken,
+of als een EV-post ontbreekt. De noemer komt uit de TTM-waarden van het snapshot, en de run moet die waarden
+overnemen (0,5%). De shell eist `EV-EBITDA-P0 <waarde> periode ttm … ok`.
+
+**Bewijs.** Een lokale replay van `ttm_toets` met de ASML-getallen uit Symptoom (EBIT 15.217,8 × 12.054,0 /
+11.301,4) gaf `ok` voor de juiste herschaling met ESEF-melding en voor omzet binnen 0,5%. Het gaf `afwijking` voor
+een verkeerde bron (document), een willekeurige melding, een niet-herschaalde som en een ontbrekende TTM. De
+EV-toets is niet lokaal herhaald; zij draait alleen in de live-proef, die hier niet is gedraaid.
+`sh scripts/check.sh`: exit 0, LAAG 1 GESLAAGD.
+
+### Herstel R2-F1
+
+**Geschonden regel.** De beschermde invariant "de jaarsomtoets tegen de EODHD-jaarwaarde blijft". De proef eiste
+een TTM voor alle vijf begrippen. Bij ASML wijst de jaarsomtoets TTM-capex en TTM-aandelenbeloning terecht af,
+omdat de kwartaalsom 2025 meer dan 0,5% van de EODHD-jaarwaarde afwijkt. Daardoor stopte de proef vóór de eerste
+analyse.
+
+**Wijziging** (`scripts/verify-kwartaalopening-uit-kwartaalbericht-live.sh`). Een ontbrekende TTM is in `ttm_toets` alleen `ok`
+als de reden de afwijzing door de jaarsomtoets is en de proef die zelf narekent. Daarvoor leest `levering_kwartalen`
+de nieuwste EODHD-fundamentalslevering van ASML.AS uit `evidence.deliveries` en normaliseert die met `normalize`,
+zoals de import. De proef telt de vier kwartalen binnen de boekjaarperiode 2025 van het snapshot op. Die jaarsom
+moet meer dan 0,5% afwijken van de EODHD-jaarwaarde 2025 uit de bevestiging. Het log noemt jaarsom, aantal
+kwartalen en EODHD-jaarwaarde. Elke andere ontbrekende TTM blijft een afwijking: een andere reden, geen vier
+kwartalen, een jaarsom binnen 0,5% of een ontbrekende jaarwaarde. De shell accepteert `TTM <begrip> ontbreekt … ok`
+naast `TTM <begrip> <waarde> kwartaalsom … ok`. Daarna loopt de proef door naar de eerste analyse. Daar blijven
+TTM-EBIT en TTM-afschrijvingen verplicht voor `EV-EBITDA-P0 … periode ttm … ok`.
+
+**Bewijs.** Lokale replay van `ttm_toets`:
+- `ok` bij een jaarsomafwijzing waarbij de jaarsom 1.700 is en EODHD 1.573,6.
+- `afwijking` bij dezelfde reden met een jaarsom binnen 0,5%.
+- `afwijking` bij een ontbrekende TTM met een andere reden.
+- De replay van R1 gaf dezelfde uitkomsten als eerder.
+
+De live-proef is niet gedraaid. `sh scripts/check.sh`: exit 0, LAAG 1 GESLAAGD.

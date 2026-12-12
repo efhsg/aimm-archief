@@ -22,13 +22,17 @@
 #    2025, ook naast het nieuwere kwartaalbericht zonder vooruitblik (GUIDANCE, besluit D2). Een
 #    tekstbegrip zonder citaat uit stap 1b is een melding (MELDING ontbreekt), geen afwijking. Het
 #    log noemt belastinglast en afschrijvingen 2025 met de bron die telt en de melding bij een
-#    verschil (BRON). Zonder documentwaarde logt de
+#    verschil (BRON), en per TTM-begrip de waarde, de EODHD-kwartaalsom, de jaarwaarde 2025 die
+#    telt, de EODHD-jaarwaarde en de melding, getoetst op de grondslag van het boekjaar (TTM,
+#    ttm-op-grondslag-boekjaar, 0,5%); een TTM die de jaarsomtoets afwijst, met de nagerekende
+#    jaarsom van de EODHD-kwartalen 2025 en de EODHD-jaarwaarde. Zonder documentwaarde logt de
 #    proef de BRONBEPERKING en opent het snapshot toch op 2026-09-30 (werkkapitaalpost-uit-
 #    jaarbalans): kas 8.030,9 mln van de EODHD-kwartaalbalans en schulden aan leveranciers
 #    3.521,8 mln per 2025-12-31 uit de jaarbalans (elk 0,5%), met TTM-omzet.
 # 4. Start een eerste analyse op dat snapshot (route van `eersteanalyse` in de Ahold-keten,
 #    echt model) en logt de opening, de herkomst van het werkkapitaal en de link; het
-#    werkkapitaal is werkkapitaalratio * opening.omzet uit dezelfde runinvoer (0,5%).
+#    werkkapitaal is werkkapitaalratio * opening.omzet uit dezelfde runinvoer (0,5%), en
+#    EV/EBITDA bij P0 is EV / (TTM-EBIT + TTM-afschrijvingen) uit dezelfde runinvoer (0,5%).
 # Met --acceptatie blijft de omgeving draaien voor de eigenaar: ASML → Analyses.
 #
 # Gebruik:
@@ -187,6 +191,85 @@ if modus == "lees":
     runtime.dispose()
     sys.exit()
 
+TTM = ("netto_omzet", "bedrijfsresultaat_ifrs", "afschrijvingen_amortisatie",
+       "capex_totaal", "aandelengebaseerde_beloning")
+
+def ttm_waarde(snapshot, begrip, dag):
+    """De TTM van `begrip` in het snapshot: op de peildatum, zonder periode, uit EODHD."""
+    ttm = [v for v in snapshot["values"] if v["concept"] == begrip and v["on_date"] == dag
+           and v["period"] is None and v["sources"][0]["source"] == "eodhd"]
+    return ttm[0] if len(ttm) == 1 else None
+
+def binnen(waarde, verwacht):
+    return abs(waarde - verwacht) <= abs(verwacht) * 0.005
+
+JAARSOM = "kwartaalsom wijkt meer dan 0,5% af van boekjaar 2025 in dezelfde levering"
+
+def levering_kwartalen():
+    """De EODHD-kwartaalstromen uit de nieuwste fundamentals-levering van ASML.AS, genormaliseerd
+    zoals de import: per begrip (kwartaalsleutel, waarde)."""
+    from sqlalchemy import text
+    from aimm.evidence.normalization import normalize
+    with runtime._engine.connect() as verbinding:
+        payload = verbinding.execute(text(
+            "SELECT payload::text FROM evidence.deliveries WHERE provider = 'eodhd' AND "
+            "provider_code = 'ASML.AS' AND dataset = 'fundamentals' "
+            "ORDER BY fetched_at DESC LIMIT 1")).scalar_one()
+    kwartalen = {}
+    for f in normalize("fundamentals", payload, "EUR").financials:
+        if f.period_kind == "kwartaal":
+            kwartalen.setdefault(f.concept, []).append((f.provider_key.isoformat(), float(f.value)))
+    return kwartalen
+
+def ttm_toets(begrip, snapshot, rows, dag, kwartalen):
+    """Regel 1: de TTM is de kwartaalsom maal telt / EODHD-jaar 2025 met een melding die bron,
+    beide jaarwaarden en de factor noemt; binnen 0,5% of als EODHD telt de som zonder melding.
+    Een TTM ontbreekt alleen terecht als de jaarsomtoets haar afwijst: de som van de vier
+    EODHD-kwartalen van boekjaar 2025 wijkt dan meer dan 0,5% af van de EODHD-jaarwaarde.
+    Elke andere ontbrekende TTM of jaarwaarde is een afwijking."""
+    from aimm.evidence.contracts import SOURCE_NAMES
+    ttm = ttm_waarde(snapshot, begrip, dag)
+    jaar = [v for v in snapshot["values"] if v["concept"] == begrip and v["period"] is not None
+            and v["period"]["label"] == "2025"]
+    bevestiging = next((r for r in rows if r["concept"] == begrip and r["period"] is not None
+                        and r["period_label"] == "2025"), None)
+    eodhd = [v for v in (bevestiging or {}).get("values") or [] if v["source"] == "eodhd"]
+    if ttm is None:
+        redenen = [r for c in snapshot["completeness"] if c["concept"] == begrip
+                   and c["on_date"] == dag for r in c.get("reasons") or []]
+        regel = ("ontbreekt", "; ".join(redenen) or "-")
+        if not any(JAARSOM in r for r in redenen) or len(jaar) != 1 or len(eodhd) != 1:
+            return (*regel, "afwijking: TTM ontbreekt zonder afwijzing door de jaarsomtoets")
+        periode = jaar[0]["period"]
+        binnen_jaar = [w for k, w in kwartalen.get(begrip, [])
+                       if periode["start"] <= k <= periode["end"]]
+        jaar_eodhd = float(eodhd[0]["value"])
+        jaarsom = sum(binnen_jaar)
+        goed = len(binnen_jaar) == 4 and not binnen(jaarsom, jaar_eodhd)
+        return (*regel, "· jaarsom", jaarsom, "kwartalen", len(binnen_jaar), "eodhd", jaar_eodhd,
+                "ok" if goed else "afwijking: de jaarsomtoets wijst deze TTM niet terecht af")
+    waarde, som = float(ttm["value"]), float(ttm["sources"][0]["value"])
+    melding = ttm.get("notice")
+    regel = (waarde, "kwartaalsom", som)
+    if len(jaar) != 1 or len(eodhd) != 1:
+        return (*regel, "· MELDING", melding or "-",
+                "afwijking: jaarwaarde 2025 die telt of EODHD-jaarwaarde 2025 ontbreekt")
+    bron, telt, jaar_eodhd = jaar[0]["sources"][0]["source"], float(jaar[0]["value"]), float(eodhd[0]["value"])
+    regel = (*regel, "telt", telt, bron, "eodhd", jaar_eodhd, "· MELDING", melding or "-")
+    factor = telt / jaar_eodhd
+    if bron == "eodhd" or binnen(jaar_eodhd, telt):
+        goed = melding is None and waarde == som
+        return (*regel, "ok" if goed else "afwijking: verwacht de kwartaalsom zonder melding")
+    genoemd = re.search(r"(\S+) telt (-?[0-9.E+-]+), EODHD-jaarwaarde (-?[0-9.E+-]+), "
+                        r"factor (-?[0-9]+(?:\.[0-9]+)?)", melding or "")
+    goed = (binnen(waarde, som * factor) and genoemd is not None
+            and genoemd.group(1) == SOURCE_NAMES[bron]
+            and binnen(float(genoemd.group(2)), telt)
+            and binnen(float(genoemd.group(3)), jaar_eodhd)
+            and abs(float(genoemd.group(4)) - factor) <= 0.0001)
+    return (*regel, "factor", round(factor, 4),
+            "ok" if goed else f"afwijking: verwacht {som * factor} met melding van {SOURCE_NAMES[bron]}")
+
 if modus == "snapshot":
     dag = now().date().isoformat()
     made = call(base + "/snapshots", {"reference_date": dag})
@@ -235,13 +318,21 @@ if modus == "snapshot":
         if c["concept"] == "guidance":
             print("GUIDANCE", c["status"], "; ".join(c.get("reasons") or []) or "-", flush=True)
     # Besluit D2: per begrip de bron die telt (de eerste waarde) en de melding bij een verschil.
-    for row in call(base + "/confirmation")["rows"]:
+    rows = call(base + "/confirmation")["rows"]
+    for row in rows:
         if row["concept"] in ("belastinglast", "afschrijvingen_amortisatie") and (
             row["period_label"] == "2025" and row["period"] is not None and row["values"]
         ):
             telt = row["values"][0]
             print("BRON", row["concept"], "2025", telt["value"], telt["currency"], "bron",
                   telt["source"], "· MELDING", row["notice"] or "-", flush=True)
+    # ttm-op-grondslag-boekjaar: per TTM-begrip de waarde, de EODHD-kwartaalsom, de jaarwaarde
+    # 2025 die telt (snapshot), de EODHD-jaarwaarde (bevestiging) en de melding, getoetst
+    # volgens regel 1 (0,5%). Bij ASML heeft elk jaarpaar dezelfde valuta en hetzelfde teken:
+    # een TTM ontbreekt alleen terecht door de beschermde jaarsomtoets.
+    kwartalen = levering_kwartalen()
+    for begrip in TTM:
+        print("TTM", begrip, *ttm_toets(begrip, snapshot, rows, dag, kwartalen), flush=True)
     runtime.dispose()
     sys.exit()
 
@@ -281,6 +372,42 @@ if modus == "analyse":
         afwijking = abs(float(werkkapitaal) - verwacht) / abs(verwacht)
         print("WERKKAPITAAL-RATIO", ratio, "x", omzet, "=", verwacht,
               "ok" if afwijking <= 0.005 else f"afwijking {afwijking:.4f}", flush=True)
+    # ttm-op-grondslag-boekjaar: EV/EBITDA bij P0 rekent op TTM (periode ttm) en is EV /
+    # (TTM-EBIT + TTM-afschrijvingen) met de TTM-waarden uit het snapshot van de run; de run
+    # neemt diezelfde waarden over (0,5%). EV = P0 x aandelen + bruto schuld - kas - beleggingen
+    # + minderheidsbelangen uit dezelfde runinvoer.
+    ev = (run.uitvoer.get("historie") or {}).get("bij_p0", {}).get("ev_ebitda") or {}
+    periode = (ev.get("periode") or {}).get("kind")
+    p0 = opgelost["waarden"].get("p0")
+    bij_p0 = opgelost["aanvullend"].get("ev_bij_p0") or {}
+    kwartaal = bij_p0.get("waarden") or {}
+    rijen = opgelost["aanvullend"].get("historie") or []
+    grondslag = {**(rijen[-1]["waarden"] if rijen else {}), **kwartaal,
+                 "aandelen_uitstaand": bij_p0.get("aandelen")}
+    snapshot = call(base + "/snapshots/" + args[1])
+    dag = opgelost["snapshot_peildatum"]
+    ttm = {b: ttm_waarde(snapshot, b, dag)
+           for b in ("bedrijfsresultaat_ifrs", "afschrijvingen_amortisatie")}
+    posten = ("aandelen_uitstaand", "bruto_schuld_totaal", "liquide_middelen",
+              "kortlopende_beleggingen", "minderheidsbelangen")
+    gebrek = ([f"periode {periode}, verwacht ttm"] if periode != "ttm" else []) + [
+        f"{b} ontbreekt als TTM in het snapshot" for b, v in ttm.items() if v is None] + [
+        f"{b} ontbreekt in de kwartaalgrondslag van de run" for b in ttm if b not in kwartaal] + [
+        f"{p} ontbreekt in de runinvoer" for p in posten if grondslag.get(p) is None] + (
+        ["EV/EBITDA bij P0 ontbreekt"] if ev.get("waarde") is None or p0 is None else [])
+    if gebrek:
+        print("EV-EBITDA-P0", ev.get("waarde"), "periode", periode, "· redenen",
+              ev.get("redenen") or "-", "afwijking:", "; ".join(gebrek), flush=True)
+    else:
+        ebit, afschr = (float(v["value"]) for v in ttm.values())
+        overgenomen = all(binnen(float(kwartaal[b]), float(v["value"])) for b, v in ttm.items())
+        a, schuld, kas, beleg, belang = (float(grondslag[p]) for p in posten)
+        waarde = float(p0) * a + schuld - kas - beleg + belang
+        verwacht = waarde / (ebit + afschr)
+        goed = overgenomen and binnen(float(ev["waarde"]), verwacht)
+        print("EV-EBITDA-P0", ev["waarde"], "periode", periode, "· EV", waarde,
+              "TTM-EBIT", ebit, "TTM-afschrijvingen", afschr, "verwacht", verwacht,
+              "ok" if goed else "afwijking", flush=True)
     runtime.dispose()
 PYTHON
 proef() { dc exec -T api python - "$@" <"$scratch/proef.py"; }
@@ -435,6 +562,11 @@ esac
 for begrip in belastinglast afschrijvingen_amortisatie; do
     expect_regex "^BRON $begrip 2025 -?[0-9.]+ EUR bron (esef|sec|document|eodhd) · MELDING .+"
 done
+# ttm-op-grondslag-boekjaar: elke TTM-stroom op de grondslag van boekjaar 2025 (regel 1).
+for begrip in netto_omzet bedrijfsresultaat_ifrs afschrijvingen_amortisatie capex_totaal aandelengebaseerde_beloning; do
+    expect_regex "^TTM $begrip (-?[0-9.e+-]+ kwartaalsom|ontbreekt) .* ok$"
+done
+if grep -qE '^TTM [a-z_]+ .*afwijking' "$out"; then fail "een TTM-waarde volgt regel 1 niet"; fi
 uitkomst="$uitkomst; tekstbegrippen met citaat:${met_citaat:- geen}; als melding zonder citaat:${zonder_citaat:- geen}; belastinglast en afschrijvingen 2025 tellen volgens de bronvolgorde, met elk verschil als melding"
 snapshot_id=$(sed -n 's/^SNAPSHOT \([0-9a-f-]\{36\}\) .*/\1/p' "$out")
 [ -n "$snapshot_id" ] || fail "geen snapshot-ID"
@@ -449,6 +581,10 @@ expect "RUN-OPENING 2026-09-30 kwartaal"
 expect_regex '^WERKKAPITAAL -?[0-9].* REGEL werkkapitaalratio \* opening\.omzet'
 expect_regex '^WERKKAPITAAL-RATIO .* ok$'
 uitkomst="$uitkomst; het openingswerkkapitaal is werkkapitaalratio maal openingsomzet"
+# EV/EBITDA bij P0 op de TTM van de grondslag van het boekjaar (0,5%).
+expect_regex '^EV-EBITDA-P0 [0-9.]+ periode ttm .* ok$'
+ev_ebitda=$(sed -n 's/^EV-EBITDA-P0 \([0-9.]*\) .*/\1/p' "$out")
+uitkomst="$uitkomst; EV/EBITDA bij P0 is $ev_ebitda op TTM-stromen met de grondslag van het boekjaar"
 
 begin "Token nergens in log of containerlogs"
 dc logs --no-color api db >"$out" 2>&1 || fail_without_logs "containerlogs niet leesbaar"
