@@ -104,3 +104,17 @@ in `NoAnalysis`; `_volgmoment` keek alleen naar de koersdatum.
   één adviestaak en één run.
 - Waargenomen: `sh scripts/check.sh main` exit 0 ("LAAG 1 GESLAAGD"); de integratietests uit
   `sh scripts/verify-select.sh main` (26 tests) exit 0.
+
+### Herstel R1-F1
+
+**Geschonden regel.** Gewenst gedrag 1: geeft dezelfde invoer een bestaande analyse, dan opent die. Na een eigen
+tussenrun (poging 1, herstel nodig) koos `uitvoer` met `max()` de nieuwere tussenrun boven de bestaande analyse die
+poging 2 teruggaf, en rondde die tussenrun zonder advies af.
+
+**Wijziging.** `eerste_analyse.py`: bij `bestaand` vergelijkt `uitvoer` niet meer met de tussenrun; de opdracht
+rondt af met de bestaande run. De tussenrun blijft bewaard (er verdwijnt niets).
+
+**Bewijs.** `test_eerste_analyse.py::test_opnieuw_opstellen_opent_bestaande_analyse_na_eigen_tussenrun`: na een
+analyse geeft een nieuwe opdracht in poging 1 een geblokkeerde tussenrun en in poging 2 de invoer van de bestaande
+run; de opdracht is gereed met `run_id` van de bestaande run, zonder advies. Faalt zonder de wijziging (waargenomen).
+`ruff`, `mypy` en `pytest tests/test_eerste_analyse.py` (67 passed) slagen.

@@ -586,9 +586,10 @@ def uitvoer(  # noqa: PLR0915 — de herstellus houdt pogingen, opslag en afrond
                     stapreden = kasbrugreden(run) if herstel else None
                     bijgewerkt = replace(opdracht, cli_versie=versie, model=model)
                     # Bij identieke invoer kan Analytics een eerder opgeslagen run teruggeven.
-                    # Bewaar dan de nieuwste run die deze uitvoering heeft opgeleverd.
+                    # Bewaar dan de nieuwste run die deze uitvoering heeft opgeleverd; een
+                    # bestaande analyse wint van een eigen tussenrun.
                     laatste_run = run
-                    if laatste_tussenrun is not None:
+                    if laatste_tussenrun is not None and not bestaand:
                         laatste_run = max(
                             (laatste_run, laatste_tussenrun), key=lambda r: (r.tijdstip, r.id)
                         )
