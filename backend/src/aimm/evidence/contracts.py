@@ -38,8 +38,10 @@ MAX_AGE: Mapping[StoredDataset, timedelta] = {
     "wisselkoers": timedelta(days=1),  # wisselkoersen: Marktgegevens haalt telkens op
     "div": timedelta(days=7),  # dividenden worden weken vooraf aangekondigd
     "splits": timedelta(days=30),  # splitsingen zijn zeldzaam
-    "fundamentals": timedelta(days=30),  # jaar- en kwartaalcijfers: per kwartaal
-    "sec": timedelta(days=30),  # dezelfde actualiteitsweergave als fundamentals
+    # Jaar- en kwartaalcijfers: één dag, zodat een snapshot een nieuw kwartaal meeneemt
+    # (bugfix snapshot-op-actuele-bedrijfsdata).
+    "fundamentals": timedelta(days=1),
+    "sec": timedelta(days=1),  # dezelfde actualiteitsweergave als fundamentals
 }
 
 # Verhoog bij een inhoudelijke wijziging van de normalisatie: bestaande ruwe leveringen
@@ -62,7 +64,7 @@ NET_REVENUE_VERSION = 9
 # De melding van het snapshot als ESEF of de 10-K contractverplichtingen tagt zonder
 # kortlopend totaal (bugfix werkkapitaal-contractverplichtingen).
 CONTRACT_NOTICE = "contractverplichtingen getagd, maar niet als kortlopend totaal"
-# Actualiteitsregel per rapportage, zoals `fundamentals`; `--force` haalt opnieuw op.
+# Actualiteitsregel per rapportage; `--force` haalt opnieuw op.
 REPORT_MAX_AGE = timedelta(days=30)
 
 

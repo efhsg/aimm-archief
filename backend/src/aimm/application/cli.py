@@ -34,7 +34,9 @@ from aimm.application.config import (
     ConfigurationError,
     EodhdSettings,
     load_ai_settings,
+    load_contact,
     load_eodhd_settings,
+    load_search_settings,
     load_settings,
 )
 from aimm.application.http import openapi_document
@@ -230,7 +232,7 @@ def _analyse_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser
 
 def _snapshot_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     snapshot = commands.add_parser(
-        "snapshot", help="onveranderlijke snapshots met volledigheidscontrole (alleen lokaal)"
+        "snapshot", help="onveranderlijke snapshots met volledigheidscontrole"
     )
     actions = snapshot.add_subparsers(dest="action", required=True)
     make = actions.add_parser(
@@ -282,11 +284,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         settings = load_settings()
         eodhd = load_eodhd_settings() if importing_eodhd else None
         ai = load_ai_settings() if args.command == "cijfers" else None
+        # "Snapshot maken" importeert eerst verouderde bedrijfsdata; zonder sleutel legt het
+        # vast wat lokaal staat.
+        snapshotting = args.command == "snapshot" and args.action == "maken"
+        snapshot_key = load_search_settings() if snapshotting else None
+        contact = load_contact() if snapshotting else ""
     except ConfigurationError as error:
         print(error, file=sys.stderr)
         return 2
 
-    runtime = Runtime(settings, ai=ai)
+    runtime = Runtime(
+        settings,
+        ai=ai,
+        importer=None if snapshot_key is None else eodhd_client(snapshot_key),
+        contact=contact,
+    )
     try:
         return _run(runtime, args, eodhd)
     except OperationalError:
@@ -828,7 +840,7 @@ def _on_date(item: Confirmation | OverviewRow | SnapshotValue) -> date:
 
 
 def _run_snapshot(runtime: Runtime, args: argparse.Namespace) -> int:
-    """`snapshot`: alleen lokaal; een fout geeft exit 1 met de reden."""
+    """`snapshot`: `maken` importeert eerst verouderde bedrijfsdata; een fout geeft exit 1."""
     try:
         print(_snapshot_command(runtime, args, datetime.now(UTC)))
     except (
@@ -843,8 +855,22 @@ def _run_snapshot(runtime: Runtime, args: argparse.Namespace) -> int:
 
 def _snapshot_command(runtime: Runtime, args: argparse.Namespace, now: datetime) -> str:
     if args.action == "maken":
+        use_cases.import_before_snapshot(
+            runtime.securities,
+            runtime.evidence,
+            runtime.import_lock,
+            runtime.importer,
+            runtime.sec_company_facts.fetch,
+            security_id=args.security_id,
+            now=now,
+        )
+        # Vastgelegd na de imports, zodat geen import nieuwer lijkt dan het snapshot.
         made = use_cases.make_snapshot(
-            runtime.securities, runtime.evidence, args.security_id, args.peildatum, now
+            runtime.securities,
+            runtime.evidence,
+            args.security_id,
+            args.peildatum,
+            datetime.now(UTC),
         )
         snapshot = made.snapshot
         deviations = snapshot.completeness.deviations
