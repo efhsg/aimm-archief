@@ -7,10 +7,10 @@ Bruto schuld is leningen plus leases (AF-14). Bij verschil beslist de bronvolgor
 **Doel:** Een VS-filer opent op het nieuwste gepubliceerde 10-Q, ook als dat 10-Q geen langlopende lening tagt.
 Elke bron telt als kandidaat voor de opening, met of zonder EODHD-rij. Een gekozen hogere bron noemt elke lagere bron
 die meer dan 0,5% afwijkt.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes), [codestandaard](../../../.claude/rules/coding-standards.md)
-en [testing.md](../../../.claude/rules/testing.md). Hergebruik `_sec_debt_total`, `_filled`, `_by_source_order` en het
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes), [codestandaard](../../../../.claude/rules/coding-standards.md)
+en [testing.md](../../../../.claude/rules/testing.md). Hergebruik `_sec_debt_total`, `_filled`, `_by_source_order` en het
 bestaande script `scripts/verify-kwartaal-uit-sec-10q-live.sh`. Geen nieuwe bron, geen nieuw begrip, geen UI-wijziging.
-**Vastgelegd:** 12 december 2026. Vervolg op [kwartaal-uit-sec-10q](../.archive/kwartaal-uit-sec-10q/report.md)
+**Vastgelegd:** 12 december 2026. Vervolg op [kwartaal-uit-sec-10q](../kwartaal-uit-sec-10q/report.md)
 (run 505): de acceptatieproef faalde, de reviewbevindingen R1-F6 en R1-F7 bleven open en Erwin accepteerde de release.
 
 ## Symptoom
@@ -121,3 +121,47 @@ de broncodewijziging falen de zeven faalgevallen; met de wijziging slagen alle 1
 integratie slagen (762), `sh scripts/check.sh` exit 0, en de integratietests van `test_kwartaalopening_document.py`,
 `test_opening_peildatum.py`, `test_sec_feiten_integration.py`, `test_evidence_integration.py` en
 `test_esef_leidend_integration.py` slagen (20). De live-proef is niet gedraaid.
+
+<!-- promptmanager-loop-run-trace run=509 -->
+### Runspoor looprun #509
+
+Dit runspoor vat het opgeslagen bewijs van looprun #509 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 509
+- Keten: `Bugfix`
+- Branch: `delivery/run-509-kwartaalschuld-uit-sec-10q` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `f328254fba76`, spec `ae86d7ef3adb`
+
+#### Release
+
+- Releasecommit: `7e3ec05eea3e`
+- Mergecommit: `d0783f53e742`
+- Gedeployde commit: `d0783f53e742`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_kwartaalopening_document.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_opening_peildatum.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_tekstbegrippen.py`, `tests/test_waarneming_integration.py`
+- Opdracht `sh scripts/check.sh d4010d92d079c7629ce5a3b780eec446fd239b58`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `f328254fba76`, spec `ae86d7ef3adb`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_activiteit.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_ur…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `f328254fba76`, spec `ae86d7ef3adb`
+- Eerdere controlerondes: 0
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel PASS, score 8, gecontroleerde versie inhoud `f328254fba76`, spec `ae86d7ef3adb`, bevindingen: 2
+  - middel: Regel 2 blijft onvolledig doordat alleen de vijf verplichte balansposten een kwartaal kandidaat maken, waardoor een document met uitsluitend de bestaande omzet-YTD van 27 september en zonder EODHD-rij bij mijn controle stil terugviel op 30 juni met notice=None, terwijl het overgeslagen kwartaal gem…
+  - middel: De afwijkingsmelding bevat alleen de lagere waarde en het bronpad van de gekozen waarde, waardoor bij de gecontroleerde R1-F7-gevallen de SEC-kas van 3.559.000.000 en de SEC-TTM van 115 in de melding ontbreken, terwijl de acceptatie expliciet beide waarden vereist en de nieuwe tests alleen de lager…
+  - Tegelijk met de controles (item #8910): controles green in 56 s, review in 58 s
+
+#### Acceptatieproeven
+
+- Versie `7e3ec05eea3e`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-12-12 21:24:09: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
