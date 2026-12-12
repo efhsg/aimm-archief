@@ -131,6 +131,57 @@ async function measure(page, scope, item, format, currency, what) {
   else await contains(scope, format(value), what);
 }
 
+// Sinds de vorige analyse tegenover beide opgeslagen analyses: de gewogen uitkomsten altijd, en
+// elke scenariowaarde die na weergaveafronding verschilt als eigen rij met nummer en datum van
+// beide analyses; gelijk gebleven waarden staan in de samenvatting. Een conditionele waarde
+// staat met het label conditioneel, een ontbrekende als ontbreekt, beide met zichtbare reden.
+async function since(page, main, runs, run, overzicht, width) {
+  const gesorteerd = [...runs].sort((a, b) => b.nummer - a.nummer);
+  const vorige = await read(page, `/analyses/${gesorteerd[1].id}`);
+  const [oud, nieuw] = [vorige.samenvatting, run.samenvatting];
+  const currency = nieuw.valuta;
+  const kaart = main.getByRole("region", { name: "Sinds de vorige analyse" });
+  await kaart.waitFor({ timeout: 10000 });
+  const waarde = (item) => item?.status === "bruikbaar" || item?.status === "conditioneel" ? item.waarde ?? null : null;
+  const sleutel = (item, format) => `${waarde(item) === null ? "—" : format(String(waarde(item)))}|${item?.status === "conditioneel"}|${item?.status === "bruikbaar" ? "" : reasonsOf(item)}`;
+  async function rij(naam, voor, na, format) {
+    const li = kaart.locator(".since-item").filter({ has: page.locator("strong", { hasText: new RegExp(`^${naam}$`) }) });
+    await li.waitFor({ timeout: 10000 }).catch(() => { throw new Error(`${width} sinds: rij ${naam} ontbreekt`); });
+    const tekst = await li.innerText();
+    for (const [item, samenvatting] of [[voor, oud], [na, nieuw]]) {
+      const label = `nr. ${samenvatting.nummer} · ${date(samenvatting.koersdatum)}`;
+      const getoond = waarde(item) === null ? "ontbreekt" : format(String(waarde(item)));
+      check(tekst.includes(label) && tekst.includes(getoond) && (item?.status !== "conditioneel" || tekst.includes("conditioneel")),
+        `${width} sinds ${naam}: ${label} ${getoond}${item?.status === "conditioneel" ? " conditioneel" : ""}`);
+      if (item?.status !== "bruikbaar") {
+        await reasonShown(page, li.locator(".since-reason").first(), item, currency, `${width} sinds ${naam} nr. ${samenvatting.nummer}`);
+      }
+    }
+  }
+  const procent = (v) => pct(v);
+  const prijs = (v) => money(v, currency, 0);
+  await rij("Jaarrendement gewogen", oud.irr, nieuw.irr, procent);
+  const punt = overzicht.analyses.find((p) => p.id === nieuw.id);
+  const zelfdeAandelen = punt?.vorige?.vergelijkbaar === true && Number(punt.vorige.factor) === 1 && oud.valuta === nieuw.valuta;
+  const samenvatting = await kaart.locator(".since-same").innerText().catch(() => "");
+  const gewijzigd = [];
+  for (const rol of Object.keys(ROLES)) {
+    const voor = vorige.scenarios.find((s) => s.rol === rol), na = run.scenarios.find((s) => s.rol === rol);
+    if (!voor || !na) continue;
+    const paren = [[`Rendement ${ROLES[rol]}`, voor.irr, na.irr, procent]];
+    if (zelfdeAandelen) paren.push([`Koopgrens ${ROLES[rol]}`, voor.koopgrens, na.koopgrens, prijs]);
+    for (const [naam, oudItem, nieuwItem, format] of paren) {
+      if (sleutel(oudItem, format) === sleutel(nieuwItem, format)) {
+        check(samenvatting.includes(naam), `${width} sinds: ${naam} gelijk gebleven`);
+      } else {
+        gewijzigd.push(naam);
+        await rij(naam, oudItem, nieuwItem, format);
+      }
+    }
+  }
+  check(gewijzigd.length > 0, `${width} sinds: werkelijke wijziging aanwijsbaar (${gewijzigd.join(", ")})`);
+}
+
 async function feiten(page, width) {
   const main = await unlocked(page, `/aandelen/${opdracht.effect}`);
   const runs = await read(page, "/analyses");
@@ -163,6 +214,32 @@ async function feiten(page, width) {
   await contains(ontwikkeling, `mln ${currency}`, `${width} omzetvaluta`);
   check(await ontwikkeling.getByRole("columnheader", { name: String(opdracht.omzet.jaar) }).count() > 0,
     `${width} omzetperiode boekjaar ${opdracht.omzet.jaar}`);
+  // Kengetal, laatste waarde, volledige mutatie en verloop staan samen in het tabelvak: geen
+  // horizontaal scrollen, elke zichtbare kop en cel binnen het vak en geen afgeknipte tekst.
+  const maat = await ontwikkeling.getByRole("table", { name: "Kerncijfers" }).evaluate((tabel) => {
+    const vak = tabel.parentElement.getBoundingClientRect();
+    const zichtbaar = (el) => getComputedStyle(el).display !== "none";
+    const binnen = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.left >= vak.left - 1 && r.right <= vak.right + 1; };
+    return {
+      scroll: tabel.parentElement.scrollWidth, breedte: tabel.parentElement.clientWidth,
+      koppen: [...tabel.querySelectorAll("thead th")].filter(zichtbaar).map((th) => [th.innerText.trim(), binnen(th)]),
+      rijen: [...tabel.querySelectorAll("tbody tr")].map((tr) => [...tr.children].filter(zichtbaar).map((cel) => ({
+        tekst: cel.innerText.replace(/\s+/g, " ").trim(), binnen: binnen(cel), geknipt: cel.scrollWidth > cel.clientWidth + 1,
+        verloop: cel.querySelector(".minibars") !== null && binnen(cel.querySelector(".minibars")) }))),
+    };
+  });
+  check(maat.scroll <= maat.breedte, `${width}: Kerncijfers zonder horizontaal scrollen (${maat.scroll} ≤ ${maat.breedte} px)`);
+  const koppen = maat.koppen.map(([naam]) => naam);
+  check(koppen[0] === "Kengetal" && koppen[1] === String(opdracht.omzet.jaar) && koppen.includes("Mutatie")
+    && koppen.at(-1).startsWith("Verloop") && maat.koppen.every(([, binnen]) => binnen),
+  `${width}: kengetal, ${opdracht.omzet.jaar}, mutatie en verloop binnen het tabelvak (${koppen.join(" · ")})`);
+  check(maat.rijen.every((cellen) => cellen.every((cel) => cel.binnen && !cel.geknipt) && cellen.at(-1).verloop),
+    `${width}: elke rij volledig binnen het tabelvak, met verloop`);
+  const mutatie = usable(jaar.mutatie?.netto_omzet);
+  const omzetrij = maat.rijen.find((cellen) => cellen[0].tekst.startsWith("Netto-omzet"));
+  const mutatieKolom = koppen.indexOf("Mutatie");
+  check(mutatie !== null && omzetrij?.[mutatieKolom]?.tekst === `${Number(mutatie) > 0 ? "+" : ""}${pct(mutatie)}`,
+    `${width}: volledige omzetmutatie ${omzetrij?.[mutatieKolom]?.tekst} gelijk aan de API`);
 
   const scenario = main.getByRole("region", { name: "Rendement per scenario" });
   const rendement = scenario.getByRole("group", { name: "Jaarlijks rendement per scenario" });
@@ -185,6 +262,8 @@ async function feiten(page, width) {
   const vereist = run.omgekeerde_toets?.omzetgroei;
   await measure(page, await row(groei.getByRole("group", { name: "Omzetgroei per jaar" }), "Koers"), vereist, (v) => pct(v),
     currency, `${width} omgekeerde groei`);
+
+  await since(page, main, runs, run, overzicht, width);
 
   const these = main.getByRole("region", { name: "Beleggingsthese" });
   check(typeof run.volgmoment === "string" && run.volgmoment.length > 0, `${width}: volgmoment in de API`);

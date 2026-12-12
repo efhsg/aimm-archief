@@ -4571,3 +4571,46 @@ button.assume-share-part[aria-pressed="true"] {
 .scenario-reason {
   margin-top: var(--s1);
 }
+
+/* Sinds de vorige analyse: nummer en datum per analyse, waarde met label conditioneel. */
+.since-row {
+  grid-template-columns: max-content minmax(2em, 1fr) auto;
+}
+
+.since-value {
+  text-align: right;
+}
+
+.since-same {
+  padding-top: 0;
+}
+
+/* Financiële ontwikkeling op een telefoon: kengetal, laatste waarde, volledige mutatie en
+   verloop staan samen in het tabelvak, zonder horizontaal scrollen; de mutatie breekt zo nodig
+   af tussen getal en eenheid. */
+@media (max-width: 480px) {
+  .card > .table-box .table.development :is(th, td) {
+    padding-left: var(--s1);
+    padding-right: var(--s1);
+  }
+
+  .card > .table-box .table.development :is(th, td):first-child {
+    padding-left: var(--s2);
+  }
+
+  .card > .table-box .table.development :is(th, td):last-child {
+    padding-right: var(--s2);
+  }
+
+  .table.development {
+    font-size: var(--fs-2);
+  }
+
+  .table.development .num.mutation {
+    white-space: normal;
+  }
+
+  .development .minibars {
+    min-width: 40px;
+  }
+}

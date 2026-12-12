@@ -541,7 +541,7 @@ export function DevelopmentCard({ overview, window, onWindow, currency }: {
               <th scope="row">{row.name}<span className="muted">{unit}</span></th>
               <td className="num"><Shown value={newest?.[row.key]} format={format} /></td>
               <td className="num phone-hide">{previous ? <Shown value={previous[row.key]} format={format} /> : "—"}</td>
-              <td className="num">{change(doc(newest?.mutatie)[row.key])}</td>
+              <td className="num mutation">{change(doc(newest?.mutatie)[row.key])}</td>
               <td><MiniBars name={row.name} years={years.map((y) => String(y.jaar))} values={years.map((y) => usable(y[row.key]))} format={format} /></td>
             </tr>;
           })}</tbody>
@@ -763,6 +763,26 @@ export function ScenarioCard({ run }: { run: Analysis }) {
   </section>;
 }
 
+// Een opgeslagen uitkomst zoals de analyse haar bewaarde: bruikbaar, conditioneel (waarde met
+// voorbehoud) of ontbrekend, met de reden compact.
+type Stored = { value: string | null; conditional: boolean; reason: string | null };
+function stored(item: unknown, currency: string | null): Stored {
+  const measure = doc(item);
+  const value = numberText(measure.waarde);
+  if (measure.status === "bruikbaar" && value !== null) return { value, conditional: false, reason: null };
+  if (measure.status === "conditioneel" && value !== null) {
+    return { value, conditional: true, reason: readableReason(texts(measure.redenen).join(" ") || "conditioneel", currency) };
+  }
+  return { value: null, conditional: false, reason: why(item, currency) ?? "ontbreekt" };
+}
+
+type SinceRow = { name: string; old: Stored; now: Stored; format: (value: string) => string; note: string | null };
+const shownAs = (side: Stored, format: (value: string) => string) =>
+  `${side.value === null ? "—" : format(side.value)}|${side.conditional}|${side.reason ?? ""}`;
+
+// Sinds de vorige analyse: de gewogen uitkomsten altijd, daarna per scenario de opgeslagen
+// rendementen en koopgrenzen die tussen beide analyses verschillen. Een conditionele uitkomst
+// staat met haar waarde, het label conditioneel en de reden; een ontbrekende met haar reden.
 export function SinceCard({ run, previous, point }: { run: Analysis; previous: Analysis | null; point: OverviewPoint | undefined }) {
   if (!previous) {
     return <section aria-labelledby="since-heading" className="card">
@@ -771,37 +791,63 @@ export function SinceCard({ run, previous, point }: { run: Analysis; previous: A
     </section>;
   }
   const a = previous.samenvatting, b = run.samenvatting;
+  const currency = b.valuta;
   const basisChanged = previous.h !== run.h ? "andere horizon" : a.q !== b.q ? "andere rendementseis" :
     a.rekenversie !== b.rekenversie ? "andere rekenversie" : a.valuta !== b.valuta ? "andere valuta" : null;
   // Koers en koopgrens van de vorige analyse komen van de API op de aandelenbasis en in de
   // valuta van deze analyse; zonder die basis geen vergelijking.
   const basis = doc(point?.vorige);
   const comparable = basis.vergelijkbaar === true;
+  const otherBasis: Stored = { value: null, conditional: false, reason: typeof basis.reden === "string" ? basis.reden : "andere aandelenbasis" };
   const priceNote = comparable ? null : "andere basis";
   const split = comparable && numberText(basis.factor) !== null && Number(basis.factor) !== 1;
-  const rows = [
-    { name: "Analysekoers", old: comparable ? numberText(basis.p0) : null, now: b.p0, format: (v: string) => money(v, b.valuta, 0), note: priceNote },
-    { name: "Koopgrens", old: comparable ? usable(basis.koopgrens) : null, now: usable(run.opgeslagen_koopgrens ?? b.koopgrens), format: (v: string) => money(v, b.valuta, 0), note: basisChanged ?? priceNote },
-    { name: "Jaarrendement", old: usable(a.irr), now: usable(b.irr), format: (v: string) => pct(v), note: basisChanged },
+  // Een koopgrens per scenario staat in de opgeslagen analyse op haar eigen aandelenbasis: alleen
+  // zonder splitsing en in dezelfde valuta is ze direct te vergelijken.
+  const sameShares = comparable && numberText(basis.factor) !== null && Number(basis.factor) === 1 && a.valuta === b.valuta;
+  const price = (v: string) => money(v, currency, 0);
+  const rows: SinceRow[] = [
+    { name: "Analysekoers", old: comparable ? { value: numberText(basis.p0), conditional: false, reason: null } : otherBasis,
+      now: { value: b.p0, conditional: false, reason: null }, format: price, note: priceNote },
+    { name: "Koopgrens gewogen", old: comparable ? stored(basis.koopgrens, currency) : otherBasis,
+      now: stored(run.opgeslagen_koopgrens ?? b.koopgrens, currency), format: price, note: basisChanged ?? priceNote },
+    { name: "Jaarrendement gewogen", old: stored(a.irr, currency), now: stored(b.irr, currency), format: (v) => pct(v), note: basisChanged },
   ];
+  const unchanged: string[] = [];
+  for (const rol of ORDER) {
+    const before = previous.scenarios.find((s) => s.rol === rol), after = run.scenarios.find((s) => s.rol === rol);
+    if (!before || !after) continue;
+    const pairs: SinceRow[] = [{ name: `Rendement ${role(rol)}`, old: stored(before.irr, currency), now: stored(after.irr, currency), format: (v) => pct(v), note: basisChanged }];
+    if (sameShares) pairs.push({ name: `Koopgrens ${role(rol)}`, old: stored(before.koopgrens, currency), now: stored(after.koopgrens, currency), format: price, note: basisChanged });
+    for (const row of pairs) {
+      if (shownAs(row.old, row.format) === shownAs(row.now, row.format)) unchanged.push(row.name);
+      else rows.push(row);
+    }
+  }
+  const sides = (row: SinceRow) => [{ side: row.old, summary: a, cls: "since-old" }, { side: row.now, summary: b, cls: "since-new" }];
   return <section aria-labelledby="since-heading" className="card">
     <div className="card-h"><h3 id="since-heading">Sinds de vorige analyse</h3>
       <span className="muted">nr. {a.nummer} · {formatDate(a.koersdatum)} → nr. {b.nummer} · {formatDate(b.koersdatum)}</span></div>
     {!comparable && <p className="card-b muted">{typeof basis.reden === "string" ? basis.reden : "Geen vergelijking op dezelfde aandelenbasis."}</p>}
     {split && <p className="card-b muted">Koers en koopgrens van analyse {a.nummer} staan op de aandelenbasis na de splitsing.</p>}
     <ul className="since card-b" aria-label="Vergelijking met de vorige analyse">{rows.map((row) => {
-      const top = Math.max(Math.abs(Number(row.old ?? 0)), Math.abs(Number(row.now ?? 0))) || 1;
-      return <li key={row.name}>
+      const top = Math.max(Math.abs(Number(row.old.value ?? 0)), Math.abs(Number(row.now.value ?? 0))) || 1;
+      const same = row.old.reason !== null && row.old.reason === row.now.reason && row.old.conditional === row.now.conditional;
+      return <li key={row.name} className="since-item">
         <p><strong>{row.name}</strong>{row.note && <> <Badge tone="warn">{row.note}</Badge></>}</p>
-        {[{ value: row.old, date: a.koersdatum, cls: "since-old" }, { value: row.now, date: b.koersdatum, cls: "since-new" }].map((bar) =>
-          <p key={bar.cls} className="since-row">
-            <span className="muted mono">{formatDate(bar.date)}</span>
-            <span className="since-track">{bar.value !== null && !row.note &&
-              <span className={`since-bar ${bar.cls}`} style={{ width: `${Math.max(0, Number(bar.value)) / top * 100}%` }} />}</span>
-            <span className="mono">{bar.value === null ? <Missing reason="niet bruikbaar" /> : row.format(bar.value)}</span>
+        {sides(row).map(({ side, summary, cls }) =>
+          <p key={cls} className="since-row">
+            <span className="muted mono">nr. {summary.nummer} · {formatDate(summary.koersdatum)}</span>
+            <span className="since-track">{side.value !== null && !row.note &&
+              <span className={`since-bar ${cls}`} style={{ width: `${Math.max(0, Number(side.value)) / top * 100}%` }} />}</span>
+            <span className="mono since-value">{side.value === null ? <Dash /> : row.format(side.value)}
+              {side.conditional && <> <Badge tone="warn">conditioneel</Badge></>}</span>
           </p>)}
+        {same ? <span className="missing-reason since-reason">nr. {a.nummer} en {b.nummer} {row.now.value === null ? "ontbreekt" : "conditioneel"}: {row.now.reason}</span>
+          : sides(row).filter(({ side }) => side.reason !== null).map(({ side, summary, cls }) =>
+            <span key={cls} className="missing-reason since-reason">nr. {summary.nummer} {side.value === null ? "ontbreekt" : "conditioneel"}: {side.reason}</span>)}
       </li>;
     })}</ul>
+    {unchanged.length > 0 && <p className="card-b muted since-same">Gelijk gebleven: {unchanged.join(", ")}.</p>}
   </section>;
 }
 
