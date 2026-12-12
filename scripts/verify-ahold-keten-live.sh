@@ -87,6 +87,7 @@ kasblokken      nee rapport-kasblokken                                          
 tekstruimte nee 27-rapport-zonder-placeholders,rapport-tekstruimte,rapport-bronnenlijst,rapport-herkomsten,rapport-kasblokken,rapport-lacunes,rapport-voorpagina,aanbeveling-opdracht r2advies,kasblokken
 voorpagina nee rapport-voorpagina,voorpagina-opmaak,aanbeveling-opdracht,volgmoment-model,56-eindfase-naast-verkoop r2rapport
 advies ja 19-beslissen,aanbeveling-opdracht ouderrun,marge
+overzicht nee 05-overzicht-kwaliteit-prijs ouderrun,marge,advies
 googl           nee ttm-zonder-documentbewijs                                             -
 usd             ja  18-analysescherm,analysescherm-ruwe-weergave,06-modelzone-geblokkeerd  -
 usdadvies ja 19-beslissen,aanbeveling-opdracht usd
@@ -4796,6 +4797,168 @@ must proefadvies "$run_id" "Aanhouden op basis van het margepad." "EBIT-marge 3,
     "De Basis-marge loopt op naar 4,0%; een structurele marge onder 3,4% ontkracht de these."
 must proefadvies "$variant_id" "Aanhouden ondanks een lager margepad." "EBIT-marge 3,4% in elk Basisjaar" \
     "De variant houdt rekening met vier jaar prijsinvesteringen; een blijvend lagere marge ontkracht de these."
+}
+
+# Overzicht (spec 05-overzicht-kwaliteit-prijs). Ahold krijgt na de twee analyses een nieuwer
+# toegelaten snapshot met 3% hogere omzet in het nieuwste boekjaar (proefkopie via de
+# opslagroute van Evidence); de browser vergelijkt op 1280 en 375 px met GET …/analyses/{id}.
+# Een tweede dossier krijgt een synthetische slotkoers (nep-EODHD, geen netwerk) en een
+# snapshot, zonder run: openen start niets, de knop één eerste analyse.
+overzicht_klaar='
+import sys
+from dataclasses import replace
+from datetime import UTC, datetime
+from decimal import Decimal
+from uuid import UUID, uuid4
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.evidence.adapters.postgres import PostgresEvidenceStore
+
+settings = load_settings()
+runtime = Runtime(settings)
+effect = UUID(sys.argv[1])
+try:
+    with runtime.dossier() as dossier:
+        company = dossier.securities.get_security(effect).company_id
+        bron = max(dossier.evidence.snapshots(company), key=lambda s: s.recorded_at)
+    jaar = max(v.period.label for v in bron.values if v.concept == "netto_omzet"
+               and v.period is not None and v.period.kind == "boekjaar")
+    nieuw = (Decimal("1.03") * next(v.value for v in bron.values if v.concept == "netto_omzet"
+             and v.period is not None and v.period.label == jaar)).quantize(Decimal(1))
+    waarden = tuple(replace(v, value=nieuw) if v.concept == "netto_omzet" and v.period is not None
+                    and v.period.label == jaar else v for v in bron.values)
+    engine = create_engine(settings.database_url)
+    try:
+        with Session(engine) as session, session.begin():
+            kopie = PostgresEvidenceStore(session).add_snapshot(replace(
+                bron, id=uuid4(), values=waarden, recorded_at=datetime.now(UTC))).snapshot
+    finally:
+        engine.dispose()
+    print("NIEUWER SNAPSHOT", kopie.id, "OMZET", jaar, nieuw, "BRON", bron.id)
+finally:
+    runtime.dispose()
+'
+overzicht_tweede='
+import sys
+from datetime import UTC, datetime
+from uuid import UUID
+from aimm.application.bootstrap import Runtime
+from aimm.application.config import load_settings
+from aimm.application.use_cases import import_eodhd
+from aimm.evidence.adapters.eodhd import EodhdClient
+
+payload = (b"[" + b",".join(
+    b"{\"date\":\"2026-10-%02d\",\"open\":20,\"close\":\"%d.50\",\"adjusted_close\":%d.5,\"volume\":10}"
+    % (dag, 20 + dag % 3, 20 + dag % 3) for dag in (27, 28, 29, 30))
+    + b",{\"date\":\"2026-11-02\",\"open\":20,\"close\":\"21.40\",\"adjusted_close\":21.4,\"volume\":10}]")
+runtime = Runtime(load_settings())
+try:
+    result = import_eodhd(runtime.securities, runtime.evidence, runtime.import_lock,
+        EodhdClient("synthetisch", "http://eodhd.test/api", lambda _: (200, payload)),
+        security_id=UUID(sys.argv[1]), dataset="eod", force=True,
+        now=datetime(2026, 11, 3, 12, tzinfo=UTC))
+    assert result.record and result.record.outcome == "published", result
+    print("SYNTHETISCHE SLOTKOERSEN GELADEN")
+finally:
+    runtime.dispose()
+'
+overzicht_browser() {
+    say "\$ dc run --rm -T e2e node --input-type=module - < scripts/overzicht-acceptatie.mjs ($1)"
+    { OVERZICHT=$2 dc run --rm -T -e OVERZICHT e2e node --input-type=module - \
+        <"$root/scripts/overzicht-acceptatie.mjs" 2>&1; echo $? >"$rc_file"; } >"$out"
+    rc=$(cat "$rc_file")
+    mkdir -p "$root/artifacts/acceptatie"
+    sed -n 's/^PNG \([a-z0-9-]*\) .*/\1/p' "$out" | while read -r naam; do
+        sed -n "s/^PNG $naam //p" "$out" | base64 -d >"$root/artifacts/acceptatie/$naam.png"
+        say "  schermbeeld artifacts/acceptatie/$naam.png"
+    done
+    sed -i '/^PNG /d' "$out"
+    stamp <"$out"
+    say "  exit $rc"
+    [ "$rc" -eq 0 ] || fail "Overzicht in de browser ($1) mislukt"
+}
+overzicht_tellingen='SELECT (SELECT count(*) FROM application.eerste_analyses) || '"'"'/'"'"' ||
+    (SELECT count(*) FROM application.aanbevelingsopdrachten) || '"'"'/'"'"' ||
+    (SELECT count(*) FROM analytics.runs) || '"'"'/'"'"' || (SELECT count(*) FROM evidence.imports) ||
+    '"'"'/'"'"' || (SELECT count(*) FROM evidence.snapshots)'
+stap_overzicht() {
+    begin "Overzicht: nieuwer snapshot met afwijkende omzet na twee Ahold-analyses"
+    must dc exec -T api python -c "$overzicht_klaar" "$security_id"
+    expect "NIEUWER SNAPSHOT"
+    overzicht_snapshot=$(awk '/^NIEUWER SNAPSHOT/ {print $3}' "$out")
+    overzicht_jaar=$(awk '/^NIEUWER SNAPSHOT/ {print $5}' "$out")
+    overzicht_omzet=$(awk '/^NIEUWER SNAPSHOT/ {print $6}' "$out")
+
+    begin "Tweede dossier zonder run, met synthetische slotkoers en snapshot"
+    must dc exec -T api python -c '
+import json, os, urllib.request
+req = urllib.request.Request("http://127.0.0.1:8000/api/v1/securities", method="POST",
+    data=json.dumps({"company_name": "Overzicht-proefdossier", "name": "Overzicht-proefdossier",
+        "isin": "NL0000009165", "share_class": "Gewoon", "listings": [{
+            "exchange": "XAMS", "symbol": "OVZ", "currency": "EUR", "quote_unit": "1",
+            "provider_identifiers": [{"provider": "eodhd", "code": "OVZ.AS",
+                                      "valid_from": "2020-01-01"}]}]}).encode(),
+    headers={"Authorization": "Bearer " + os.environ["AIMM_API_KEY"],
+             "Content-Type": "application/json"})
+with urllib.request.urlopen(req, timeout=60) as answer:
+    print(json.load(answer)["id"])
+'
+    overzicht_tweede_id=$(tail -n 1 "$out")
+    must dc exec -T api python -c "$overzicht_tweede" "$overzicht_tweede_id"
+    expect "SYNTHETISCHE SLOTKOERSEN GELADEN"
+    must call_api "$overzicht_tweede_id" usd-snapshot
+
+    begin "Overzicht in de browser op 1280 en 375 px"
+    must dc --profile tools build e2e
+    must dc up -d --wait web
+    db_sql "$overzicht_tellingen"
+    voor=$(cat "$out")
+    overzicht_browser feiten "{\"modus\":\"feiten\",\"effect\":\"$security_id\",\"snapshot\":\"$overzicht_snapshot\",\"omzet\":{\"jaar\":\"$overzicht_jaar\",\"waarde\":\"$overzicht_omzet\"}}"
+    expect "OVERZICHT feiten GESLAAGD"
+    overzicht_browser open "{\"modus\":\"open\",\"effect\":\"$overzicht_tweede_id\"}"
+    expect "OVERZICHT open GESLAAGD"
+    db_sql "$overzicht_tellingen"
+    [ "$(cat "$out")" = "$voor" ] || fail "Openen van Overzicht veranderde opdrachten, runs, imports of snapshots: $voor -> $(cat "$out")"
+    say "  lezen startte niets: eerste analyses/adviezen/runs/imports/snapshots $voor"
+
+    begin "Eerste analyse opstellen vanuit Overzicht"
+    # Alleen deze opdracht krijgt de AI-login van de proef, net als de eerste analyse;
+    # EODHD blijft dicht.
+    CLAUDE_CODE_OAUTH_TOKEN=$claude_token
+    AIMM_AI_PROVIDER=claude
+    export CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
+    must dc up -d --wait --no-deps --force-recreate api
+    overzicht_browser start "{\"modus\":\"start\",\"effect\":\"$overzicht_tweede_id\"}"
+    expect "OVERZICHT start GESLAAGD"
+    db_sql "SELECT count(*) || ' ' || min(status) FROM application.eerste_analyses WHERE effect_id = '$overzicht_tweede_id'"
+    expect "1 bezig"
+    must dc exec -T api python -c '
+import json, os, sys, time, urllib.request
+url = "http://127.0.0.1:8000/api/v1/securities/" + sys.argv[1] + "/eerste-analyse"
+headers = {"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]}
+deadline = time.monotonic() + 2700
+while time.monotonic() < deadline:
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as answer:
+        opdracht = json.load(answer)["opdracht"]
+    if opdracht["status"] != "bezig":
+        print("EERSTE ANALYSE", opdracht["status"], opdracht.get("run_id"), opdracht.get("reden") or "")
+        sys.exit(0)
+    time.sleep(15)
+sys.exit("Eerste analyse overschreed 45 minuten")
+' "$overzicht_tweede_id"
+    sluit_toegang
+    # Gereed hangt van de modelbeurt af (rules/testing.md): anders een melding, geen stop.
+    if grep -q "^EERSTE ANALYSE gereed" "$out"; then
+        must dc up -d --wait --no-deps --force-recreate api
+        overzicht_browser klaar "{\"modus\":\"klaar\",\"effect\":\"$overzicht_tweede_id\"}"
+        expect "OVERZICHT klaar GESLAAGD"
+    else
+        report_regex "^EERSTE ANALYSE gereed"
+        must dc up -d --wait --no-deps --force-recreate api
+    fi
+    say "Overzicht Ahold: $origin/aandelen/$security_id · zonder run vooraf: $origin/aandelen/$overzicht_tweede_id"
 }
 
 # GOOGL zoals Erwin het dossier opbouwt: EODHD (koersen, dividend, splitsingen, fundamentals),

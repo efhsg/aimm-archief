@@ -400,7 +400,7 @@ function MiniBars({ name, years, values, format }: {
   return <span className="minibars" role="img" aria-label={label} title={label}>
     {numbers.map((value, i) => <span key={years[i] ?? i} className="minibar-slot">
       {value !== null && <span className={i === numbers.length - 1 ? "minibar minibar-last" : "minibar"}
-        style={{ height: `${Math.abs(value) / total * 100}%`, [value < 0 ? "top" : "bottom"]: `${down / total * 100}%` }} />}
+        style={{ height: `${Math.abs(value) / total * 100}%`, ...(value < 0 ? { top: `${up / total * 100}%` } : { bottom: `${down / total * 100}%` }) }} />}
     </span>)}
     {down > 0 && <span className="minibar-zero" style={{ bottom: `${down / total * 100}%` }} />}
   </span>;

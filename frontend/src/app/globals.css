@@ -1573,6 +1573,7 @@ dd {
   min-width: 56px;
   max-width: 120px;
   height: 22px;
+  margin-bottom: var(--s1);
 }
 
 .minibar-slot {
