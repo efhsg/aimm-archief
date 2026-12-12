@@ -1245,14 +1245,18 @@ class _Access:
 
     def __init__(self, auth: AuthSettings) -> None:
         self._key = auth.api_key.get_secret_value()
-        self._origin = auth.web_origin
+        self._origins = {auth.web_origin} | (
+            {auth.private_origin} if auth.private_origin else set()
+        )
+        self._private_origin = auth.private_origin
         self._local_host = urlsplit(auth.web_origin).netloc if auth.local_trust else None
         self._secure = auth.secure_cookie
         self._session_seconds = auth.session_days * 86_400
 
     def check_mutation(self, request: Request, *, json_body: bool) -> None:
-        """Wijzigende browserrequests: alleen vanaf de web-origin, met het juiste mediatype."""
-        if request.headers.get("Origin") != self._origin:
+        """Wijzigende browserrequests: alleen vanaf de web- of private origin, met het juiste
+        mediatype."""
+        if request.headers.get("Origin") not in self._origins:
             raise HTTPException(status_code=403, detail="Origin niet toegestaan")
         media_type = request.headers.get("Content-Type", "").split(";")[0].strip().lower()
         if json_body and media_type != "application/json":
@@ -1270,8 +1274,11 @@ class _Access:
                 return
             raise _unauthorized()
         if session is None:
+            # Lokaal vertrouwen alleen rechtstreeks naar web: een ingang (tailscale serve)
+            # zet X-Forwarded-For, die web ongewijzigd doorgeeft.
             if (
                 self._local_host is None
+                or "X-Forwarded-For" in request.headers
                 or request.headers.get("X-Forwarded-Host") != self._local_host
                 or request.headers.get("Sec-Fetch-Site") != "same-origin"
                 or request.headers.get("Authorization", "").partition(" ")[0].lower() == "bearer"
@@ -1317,7 +1324,14 @@ class _Access:
         """Als dependency: vóór de bodyvalidatie, zodat 403/415 voorgaan op 422."""
         self.check_mutation(request, json_body=True)
 
-    def unlock(self, key: str, response: Response) -> None:
+    def _secure_for(self, request: Request) -> bool:
+        """`Secure` op een HTTPS-web-origin en via de private origin."""
+        return self._secure or (
+            self._private_origin is not None
+            and request.headers.get("Origin") == self._private_origin
+        )
+
+    def unlock(self, key: str, request: Request, response: Response) -> None:
         if not key_matches(self._key, key):
             raise _unauthorized()
         token = issue_session_token(
@@ -1328,14 +1342,18 @@ class _Access:
             token,
             max_age=self._session_seconds,
             path=_API_PREFIX,
-            secure=self._secure,
+            secure=self._secure_for(request),
             httponly=True,
             samesite="strict",
         )
 
-    def lock(self, response: Response) -> None:
+    def lock(self, request: Request, response: Response) -> None:
         response.delete_cookie(
-            SESSION_COOKIE, path=_API_PREFIX, secure=self._secure, httponly=True, samesite="strict"
+            SESSION_COOKIE,
+            path=_API_PREFIX,
+            secure=self._secure_for(request),
+            httponly=True,
+            samesite="strict",
         )
 
 
@@ -1541,9 +1559,9 @@ def _auth_router(access: _Access) -> APIRouter:
             415: {"description": "Geen application/json"},
         },
     )
-    def unlock(body: UnlockRequest, response: Response) -> None:
+    def unlock(body: UnlockRequest, request: Request, response: Response) -> None:
         """Controleert de sleutel en zet een HttpOnly-sessiecookie voor deze host."""
-        access.unlock(body.key, response)
+        access.unlock(body.key, request, response)
 
     @router.post(
         "/lock",
@@ -1551,9 +1569,9 @@ def _auth_router(access: _Access) -> APIRouter:
         dependencies=[Depends(access.require)],
         responses={401: {"description": "Niet ontgrendeld"}, 403: {"description": "Origin"}},
     )
-    def lock(response: Response) -> None:
+    def lock(request: Request, response: Response) -> None:
         """Wist de sessiecookie."""
-        access.lock(response)
+        access.lock(request, response)
 
     return router
 

@@ -50,6 +50,20 @@ def test_local_trust_requires_a_local_http_origin() -> None:
     ).local_trust
 
 
+def test_private_origin_requires_https() -> None:
+    environ = {"AIMM_API_KEY": "a" * 64, "AIMM_WEB_ORIGIN": "http://aimm-dev.localhost:8504"}
+    for refused in ("http://aimm.example.com", "https://aimm.example.com:84444"):
+        with pytest.raises(ConfigurationError, match="AIMM_PRIVATE_ORIGIN"):
+            load_auth_settings(environ | {"AIMM_PRIVATE_ORIGIN": refused})
+
+    origin = "https://aimm.example.com:8444"
+    assert load_auth_settings(environ | {"AIMM_PRIVATE_ORIGIN": origin}).private_origin == origin
+    assert load_auth_settings(environ | {"AIMM_PRIVATE_ORIGIN": ""}).private_origin is None
+    # De browser laat de standaardpoort weg uit de Origin-header.
+    default_port = {"AIMM_PRIVATE_ORIGIN": "https://aimm.example.com:443"}
+    assert load_auth_settings(environ | default_port).private_origin == "https://aimm.example.com"
+
+
 def test_contact_with_header_injection_is_refused_without_revealing_it() -> None:
     assert load_contact({"AIMM_CONTACT": "admin@example.org"}) == "admin@example.org"
 
