@@ -603,6 +603,9 @@ def test_nieuwste_snapshot_en_geen_actualiteitspoort() -> None:
     )
     env.dossier.evidence.snapshots.return_value = (env.snapshot, ouder)
     assert eerste_analyse.stand(env.open, env.effect).snapshot_id == env.snapshot.id
+    # Een na het snapshot toegevoegd document hoort niet bij de modelinvoer.
+    later = MagicMock(id=uuid4(), filename="later-toegevoegd.pdf")
+    env.dossier.evidence.documents.return_value = [*env.dossier.evidence.documents(), later]
     with patch.object(eerste_analyse._logger, "info") as log:
         env.voer_uit()
     assert env.opdracht is not None and env.opdracht.snapshot_id == env.snapshot.id
@@ -613,6 +616,7 @@ def test_nieuwste_snapshot_en_geen_actualiteitspoort() -> None:
     # Alleen de snapshotcitaten van het gelezen snapshot, niet de rest van de passage.
     env.dossier.evidence.snapshot_passages.assert_called_once_with(env.effect, env.snapshot)
     assert "Niet geciteerde rest" not in prompt
+    assert "later-toegevoegd.pdf" not in prompt and str(later.id) not in prompt
     # De acceptatieproef leest het werkelijk meegegeven aantal uit deze logregel.
     log.assert_any_call("Eerste analyse %s: %d snapshotpassages meegegeven", env.opdracht.id, 1)
     assert '"aannamevorm"' in prompt and '"beslisprofiel"' in prompt

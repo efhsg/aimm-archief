@@ -17,9 +17,10 @@ from rapport_fixture import rapportinvoer
 from aimm.application import aanbevelingsopdracht
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.aanbeveling_validatie import geldigheid
+from aimm.application.analysis_decisions import aanbeveling_vastleggen
 from aimm.application.prompts import prompt
 from aimm.equity_intelligence.api import EquityIntelligence
-from aimm.equity_intelligence.contracts import AanbevelingInput
+from aimm.equity_intelligence.contracts import AanbevelingInput, InvalidOnderbouwingError
 from aimm.evidence.contracts import (
     Citation,
     DocumentActualiteit,
@@ -582,4 +583,17 @@ def test_aanbeveling_zoekt_niet_en_meldt_een_verouderd_dossier(
         None if status == "actueel" else "Documenten niet actueel: 2026-Q3"
     )
     env.dossier.evidence.start_report_search.assert_not_called()
+    env.dossier.equity_intelligence.recommend.assert_called_once()
+
+
+def test_meegegeven_passage_buiten_het_runsnapshot_wordt_geweigerd() -> None:
+    """Meegegeven passages verruimen de bronregel niet: de bron moet ook een snapshotpassage
+    van de run zijn."""
+    env = Omgeving()
+    gelezen = {(DOC, 1): SnapshotPassage(PASSAGE, REV, (CITAAT,))}
+    aanbeveling_vastleggen(env.open, env.run.id, _advies(), passages=gelezen)
+    env.dossier.equity_intelligence.recommend.assert_called_once()
+    env.dossier.evidence.snapshot_passages.return_value = ()
+    with pytest.raises(InvalidOnderbouwingError, match="snapshotpassages van de run"):
+        aanbeveling_vastleggen(env.open, env.run.id, _advies(), passages=gelezen)
     env.dossier.equity_intelligence.recommend.assert_called_once()

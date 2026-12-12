@@ -470,7 +470,14 @@ def _invoer(
         _logger.info(
             "Eerste analyse %s: %d snapshotpassages meegegeven", opdracht.id, len(passages)
         )
-        documenten = {str(d.id): d.filename for d in dossier.evidence.documents(security.id)}
+        # Alleen de documenten van de snapshotpassages: een later toegevoegd document verandert
+        # de modelinvoer niet (documentketen 4b).
+        gebruikt = {p.passage.document_id for p in passages}
+        documenten = {
+            str(d.id): d.filename
+            for d in dossier.evidence.documents(security.id)
+            if d.id in gebruikt
+        }
         ouder = None if vertrekpunt_id is None else dossier.analytics.toon(vertrekpunt_id)
     prompt = vraag(
         snapshot,

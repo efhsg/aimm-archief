@@ -38,9 +38,10 @@ def aanbeveling_vastleggen(
 ) -> Aanbeveling:
     """Leg de aanbeveling vast in één transactie met de citaten van haar onderbouwing.
 
-    Elke bron moet een snapshotpassage van de run zijn (`Evidence.snapshot_passages`), met
-    dezelfde tekst en uitleesrevisie als de adviesbeurt las; Evidence legt tekst, vindplaats
-    en extractierevisie vast. Een ongeldige bron legt niets vast.
+    Elke bron moet een snapshotpassage van de run zijn (`Evidence.snapshot_passages`), ook
+    met meegegeven `passages`, en dezelfde tekst en uitleesrevisie hebben als de adviesbeurt
+    las; Evidence legt tekst, vindplaats en extractierevisie vast. Een ongeldige bron legt
+    niets vast.
     """
     delen = check_onderbouwing(advies.onderbouwing)
     now = datetime.now(UTC)
@@ -63,18 +64,19 @@ def aanbeveling_vastleggen(
             )
         )
         vereist = geldigheid(run, advies)
-        gebruikt = passages
-        if gebruikt is None:
-            onderneming = dossier.securities.get_security(run.effect_id).company_id
-            snapshot = dossier.evidence.snapshot(onderneming, run.snapshot_id)
-            gebruikt = {
-                (p.passage.document_id, p.passage.position): p
-                for p in dossier.evidence.snapshot_passages(run.effect_id, snapshot)
-            }
+        # De bronregel geldt altijd tegen het snapshot van de run; meegegeven passages (wat de
+        # adviesbeurt las) kunnen die alleen verder beperken, nooit verruimen.
+        onderneming = dossier.securities.get_security(run.effect_id).company_id
+        snapshot = dossier.evidence.snapshot(onderneming, run.snapshot_id)
+        van_run = {
+            (p.passage.document_id, p.passage.position): p
+            for p in dossier.evidence.snapshot_passages(run.effect_id, snapshot)
+        }
+        gebruikt = van_run if passages is None else passages
         citaten: dict[tuple[UUID, int], Citation] = {}
         for bron in vereist:
             key = (bron.document_id, bron.positie)
-            if key not in gebruikt:
+            if key not in van_run or key not in gebruikt:
                 raise InvalidOnderbouwingError("Bron komt niet uit de snapshotpassages van de run")
             try:
                 citaat = dossier.evidence.cite(run.effect_id, bron.document_id, bron.positie, now)
