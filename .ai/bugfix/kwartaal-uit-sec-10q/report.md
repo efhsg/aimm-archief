@@ -114,3 +114,69 @@ Geen nieuwe bron, geen nieuw begrip, geen UI-wijziging.
 - **De aandelenstand van het voorblad (`dei`):** die is recenter, maar ligt na de balansdatum.
 - **Exchangeable shares van Lulu Canadian Holding:** dat is een vraag van de volgende controle.
 - **Getagde tussentijdse cijfers van buitenlandse filers (6-K):** ASML opent al op het nieuwste kwartaal via EODHD.
+
+## Reparatie
+
+**Oorzaak.**
+- `sec_filings` las alleen `form == "10-K"`. De 10-Q-feiten stonden in de levering, maar kwamen niet in de extract.
+- `_filled` vulde een EODHD-balans zonder geldige post alleen aan als het document alle vijf posten gaf. Anders bleven
+  alle vijf oorzaken staan, ook die van de gelezen kas. Dat was de foute melding.
+- `ttm_values` koos de route naar de bron van de opening. Bij EODHD rekende ze vier kwartalen, anders `_document_ttm`.
+  Een SEC-route bestond niet.
+
+**Wijziging.**
+- Regel 1 (`normalization.py`, `contracts.py`, `adapters/postgres.py`, `api.py`):
+  - `sec_filings(payload, form)` groepeert ook 10-Q's; de extract bewaart ze als `sec_quarters`.
+  - `SEC_NORMALIZATION_VERSION` 4 → 5, zodat `renormalize_stored` lokale SEC-leveringen opnieuw afleidt.
+  - `_SEC_MAPPINGS` krijgt `handelsvorderingen` en `liquide_middelen`. De tweede kastag zet
+    "inclusief eventueel geblokkeerde kas" in het bronpad.
+  - `sec_quarter_financials` levert per 10-Q de posten op de eigen balansdatum: de openingsposten, kortlopende
+    beleggingen en `CommonStockSharesOutstanding`. Ook bruto schuld via `_sec_debt_total`, en per `TTM_CONCEPTS`-stroom
+    elk getagd tijdvak van de eerste tag. Soort `kwartaal`, met begin, einde en accession.
+  - Een 10-Q zonder leningtag telt de leningen als nul, met "geen tag voor leningen in het 10-Q" in het bronpad.
+    Bij Lululemon geeft dat de leases als bruto schuld (2.177,5).
+  - De 10-K-regel voor leningen blijft ongewijzigd: de invariant houdt de 10-K gelijk, behalve kas en handelsvorderingen.
+- Regel 2 (`completeness.py`):
+  - `opening_values` krijgt `quarterly`. Elk 10-Q-balanseinde is een kwartaal van de opening.
+  - `_filled` kiest per post het 10-Q (`_opening_sec`), anders het document, anders EODHD. Dat geldt ook voor kortlopende
+    beleggingen en de aandelenstand. Wijkt de EODHD-post meer dan 0,5% af, dan volgt een melding (`_by_source_order`).
+  - Alle posten krijgen één openingsdatum. Komt de kas uit het 10-Q, dan is dat het einde van het 10-Q. Geeft EODHD een
+    geldige post, dan de EODHD-sleutel. Anders het einde van het bericht.
+  - De aanvulling uit de jaarbalans blijft zoals ze was. De melding bij een overgeslagen kwartaal noemt nu alleen de
+    posten die na aanvulling ontbreken.
+- Regel 3 (`completeness.py`):
+  - `ttm_values` rekent per stroom de YTD-route uit het bericht dat de kas van de opening geeft. Bij een 10-Q is dat
+    `_sec_ttm`: begin binnen een week van de kalender, even lang binnen een week. Bij een document `_document_ttm`.
+  - Daarnaast de EODHD-route (`_eodhd_ttm`) op de EODHD-sleutel hooguit 31 dagen van de opening, met jaarsom- en
+    grondslagtoets.
+  - De YTD-route telt eerst. Bij meer dan 0,5% verschil volgt een melding. Zonder YTD-waarde telt EODHD, zonder beide de
+    reden.
+  - De omzet-TTM van een jaar eerder komt alleen uit de EODHD-route.
+- Regel 4: het volgmoment volgt uit de opening. Daarvoor is geen code gewijzigd.
+- `scripts/verify-kwartaal-uit-sec-10q-live.sh` voert de live-proef uit de Acceptatie uit (LULU.US en ASML.AS op
+  2026-12-12).
+
+**Bewijs** (`backend/tests/test_kwartaal_uit_sec_10q.py`):
+- `test_regel1_10q_normaliseert_met_datum_en_accession_zonder_segmentfeit`:
+  - Een 10-Q geeft voorraden met einde, accession en soort `kwartaal`, en de kasmelding.
+  - Bruto schuld is gelijk aan de leases, met de leningnul, en de aandelenstand is 104.013.000.
+  - De omzet-YTD heeft begin en einde. De vergelijkende jaarbalans telt niet.
+  - Een feit met `segment` telt niet. De 10-K-selectie blijft leeg.
+- `test_regel2_complete_10q_balans_opent_ook_bij_onbruikbare_eodhd_rij`:
+  - Een EODHD-sleutel van 30 september zonder geldige post en een 10-Q van 27 september: opening uit `sec` op
+    27 september, met de aandelenstand.
+  - Zonder `AccountsPayableCurrent` valt de opening terug op 30 juni. De melding is dan precies
+    "kwartaalbalans 2026-09-30 niet bruikbaar (schulden_aan_leveranciers ontbreekt)".
+- `test_regel3_ytd_uit_een_10q_is_boekjaar_plus_ytd_min_vorige_ytd`: de TTM-omzet is boekjaar + YTD − vorige YTD uit
+  één 10-Q, met bronnen sec, sec en document op het kwartaaleinde. Het losse kwartaalfeit telt niet.
+- `test_regel3_afwijkende_eodhd_route_is_een_melding_en_overschrijft_niets`: de EODHD-route wijkt 1,2% af. De YTD-waarde
+  telt, en de melding noemt EODHD 471098000000.
+- Zonder de wijziging falen alle vier: `sec_quarter_financials` en het argument `quarterly` bestonden niet.
+- De bestaande tests van run 490 en run 500 (`test_opening_peildatum.py`, `test_kwartaalopening_document.py`) slagen
+  ongewijzigd.
+
+Uitgevoerd:
+- `sh scripts/check.sh`: exit 0 (LAAG 1 GESLAAGD).
+- De integratietests uit `sh scripts/verify-select.sh main`: 130 passed, exit 0.
+- Niet uitgevoerd: de live-proef. Hij gebruikt betaalde bronnen en draait bij de acceptatie. Onbekend is dus nog of
+  Lululemon echte tags gebruikt die hiervan afwijken. Bijvoorbeeld een leningtag in het 10-Q of een andere omzettag.

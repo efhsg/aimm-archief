@@ -86,6 +86,7 @@ from aimm.evidence.contracts import (
     ReportSearch,
     ReportSearchStatus,
     SecFact,
+    SecFilings,
     Snapshot,
     SnapshotCurrency,
     SnapshotInUseError,
@@ -1001,14 +1002,20 @@ def _extract_json(extract: DeliveryExtract) -> dict[str, object]:
             for end, parts in extract.esef_debt.items()
         ],
         "contract_signals": sorted(end.isoformat() for end in extract.contract_signals),
-        "sec_filings": [
-            [
-                day(filed),
-                accession,
-                [[f.tag, f.unit, day(f.start), day(f.end), amount(f.value)] for f in facts],
+        **{
+            name: [
+                [
+                    day(filed),
+                    accession,
+                    [[f.tag, f.unit, day(f.start), day(f.end), amount(f.value)] for f in facts],
+                ]
+                for (filed, accession), facts in filings.items()
             ]
-            for (filed, accession), facts in extract.sec_filings.items()
-        ],
+            for name, filings in (
+                ("sec_filings", extract.sec_filings),
+                ("sec_quarters", extract.sec_quarters),
+            )
+        },
     }
 
 
@@ -1053,14 +1060,25 @@ def _extract_from(value: Any) -> DeliveryExtract:
             for end, parts in value["esef_debt"]
         },
         contract_signals=frozenset(date.fromisoformat(end) for end in value["contract_signals"]),
-        sec_filings={
-            (date.fromisoformat(filed), accession): [
-                SecFact(tag, unit, _date_or_none(start), date.fromisoformat(end), amount(raw))
-                for tag, unit, start, end, raw in facts
-            ]
-            for filed, accession, facts in value["sec_filings"]
-        },
+        sec_filings=_sec_filings_from(value["sec_filings"]),
+        sec_quarters=_sec_filings_from(value.get("sec_quarters", [])),
     )
+
+
+def _sec_filings_from(value: Any) -> SecFilings:
+    return {
+        (date.fromisoformat(filed), accession): [
+            SecFact(
+                tag,
+                unit,
+                _date_or_none(start),
+                date.fromisoformat(end),
+                None if raw is None else Decimal(raw),
+            )
+            for tag, unit, start, end, raw in facts
+        ]
+        for filed, accession, facts in value
+    }
 
 
 class PostgresDeliveryPayloads:

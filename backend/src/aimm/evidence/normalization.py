@@ -478,7 +478,10 @@ def delivery_extract(dataset: str, payload_text: str, report_id: str | None) -> 
         )
     if dataset == "sec":
         try:
-            return DeliveryExtract(sec_filings=sec_filings(payload_text))
+            return DeliveryExtract(
+                sec_filings=sec_filings(payload_text),
+                sec_quarters=sec_filings(payload_text, "10-Q"),
+            )
         except InvalidDeliveryError:
             return DeliveryExtract()
     return DeliveryExtract()
@@ -668,6 +671,18 @@ _SEC_MAPPINGS = (
         "kortlopende_beleggingen", ("ShortTermInvestments", "MarketableSecuritiesCurrent"), "stand"
     ),
     TaxonomyMapping(
+        "handelsvorderingen", ("AccountsReceivableNetCurrent", "ReceivablesNetCurrent"), "stand"
+    ),
+    # De tweede tag telt geblokkeerde kas mee: dan staat `_SEC_CASH_NOTE` in het bronpad.
+    TaxonomyMapping(
+        "liquide_middelen",
+        (
+            "CashAndCashEquivalentsAtCarryingValue",
+            "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+        ),
+        "stand",
+    ),
+    TaxonomyMapping(
         "contractverplichtingen",
         ("ContractWithCustomerLiabilityCurrent", "DeferredRevenueCurrent"),
         "stand",
@@ -697,6 +712,31 @@ _SEC_DEBT_PARTS = (
     ),
 )
 _SEC_SHORT_DEBT = ("CommercialPaper", "ShortTermBorrowings")
+_SEC_LOAN_TAGS = ("LongTermDebt", "LongTermDebtCurrent", "LongTermDebtNoncurrent", "DebtCurrent")
+_SEC_CASH_NOTE = " · inclusief eventueel geblokkeerde kas"
+
+# 10-Q (kwartaal-uit-sec-10q): de openingsposten, kortlopende beleggingen en de aandelenstand op
+# de eigen balansdatum en de stromen van `TTM_CONCEPTS` met begin- en einddatum (ook de YTD).
+_SEC_QUARTER_STOCKS = (
+    *(m for m in _SEC_MAPPINGS if m.concept in ("voorraden", "kortlopende_beleggingen")),
+    *(m for m in _SEC_MAPPINGS if m.concept in ("handelsvorderingen", "liquide_middelen")),
+    TaxonomyMapping("schulden_aan_leveranciers", ("AccountsPayableCurrent",), "stand"),
+)
+_SEC_QUARTER_FLOWS = (
+    TaxonomyMapping(
+        "netto_omzet",
+        ("RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues", "SalesRevenueNet"),
+        "stroom",
+    ),
+    TaxonomyMapping("bedrijfsresultaat_ifrs", ("OperatingIncomeLoss",), "stroom"),
+    TaxonomyMapping(
+        "afschrijvingen_amortisatie",
+        ("DepreciationDepletionAndAmortization", "DepreciationAndAmortization"),
+        "stroom",
+    ),
+    TaxonomyMapping("capex_totaal", ("PaymentsToAcquirePropertyPlantAndEquipment",), "stroom"),
+    TaxonomyMapping("aandelengebaseerde_beloning", ("ShareBasedCompensation",), "stroom"),
+)
 
 # Per begrip: welke tag bewijst aanwezigheid en waarom mag anders een nul worden opgenomen?
 _SEC_ZEROS: dict[str, tuple[Callable[[str], bool], str]] = {
@@ -758,8 +798,8 @@ def esef_contract_signals(payload_text: str) -> frozenset[date]:
     return frozenset(found)
 
 
-def sec_filings(payload_text: str) -> SecFilings:
-    """Groepeer dimensieloze us-gaap-feiten per oorspronkelijke 10-K."""
+def sec_filings(payload_text: str, form: str = "10-K") -> SecFilings:
+    """Groepeer dimensieloze us-gaap-feiten per oorspronkelijk bericht van `form`."""
     payload = parse_payload(payload_text)
     facts = payload.get("facts") if isinstance(payload, dict) else None
     if not isinstance(facts, dict):
@@ -774,13 +814,13 @@ def sec_filings(payload_text: str) -> SecFilings:
             raise InvalidDeliveryError(f"SEC {tag}: verwacht eenheden")
         for unit, rows in units.items():
             for row in _rows(rows, f"SEC {tag}.{unit}", allow_empty=True):
-                if row.get("form") != "10-K" or row.get("dimensions") or row.get("segment"):
+                if row.get("form") != form or row.get("dimensions") or row.get("segment"):
                     continue
                 filed = _date_value(row, "filed", tag)
                 end = _date_value(row, "end", tag)
                 accession = row.get("accn")
                 if filed is None or end is None or not isinstance(accession, str) or not accession:
-                    raise InvalidDeliveryError(f"SEC {tag}: 10-K mist datum of accession")
+                    raise InvalidDeliveryError(f"SEC {tag}: {form} mist datum of accession")
                 start = _date_value(row, "start", tag)
                 filings.setdefault((filed, accession), []).append(
                     SecFact(tag, unit, start, end, _decimal(row, "val", f"SEC {tag}"))
@@ -923,6 +963,7 @@ def sec_financials(
         ):
             fact, amount = match
             start = "" if fact.start is None else f"{fact.start}/"
+            note += _SEC_CASH_NOTE if fact.tag == _sec_restricted_cash(mapping) else ""
             path = f"10-K {report_id} · us-gaap:{fact.tag} · {start}{fact.end}{note}"
             unit = fact.unit
         elif mapping.concept in _SEC_ZEROS:
@@ -947,6 +988,96 @@ def sec_financials(
             )
         )
     found.extend(_sec_debt_observation(balance_filing, year, currency))
+    return tuple(found)
+
+
+def _sec_restricted_cash(mapping: TaxonomyMapping) -> str | None:
+    return mapping.sources[-1] if mapping.concept == "liquide_middelen" else None
+
+
+def _sec_quarter_fact(
+    accession: str, concept: str, fact: SecFact, value: Decimal, note: str = ""
+) -> FinancialObservation:
+    amount = fact.unit != "shares"
+    start = "" if fact.start is None else f"{fact.start}/"
+    return FinancialObservation(
+        concept,
+        "kwartaal",
+        fact.end,
+        value,
+        "bedrag" if amount else "aantal",
+        fact.unit if amount else None,
+        f"10-Q {accession} · us-gaap:{fact.tag} · {start}{fact.end}{note}",
+        fact.start,
+        accession,
+    )
+
+
+def sec_quarter_financials(quarters: SecFilings) -> tuple[FinancialObservation, ...]:
+    """Per oorspronkelijk 10-Q (kwartaal-uit-sec-10q): de openingsposten, kortlopende
+    beleggingen en `CommonStockSharesOutstanding` op haar eigen balansdatum, bruto schuld
+    inclusief leases als bij de 10-K (AF-14), en per `TTM_CONCEPTS`-stroom elk getagd tijdvak
+    van de eerste tag die het bericht heeft. Soort `kwartaal`, met begin, einde en accession."""
+    found: list[FinancialObservation] = []
+    for (filed, accession), facts in sorted(quarters.items()):
+        end = max((f.end for f in facts if f.start is None and f.end <= filed), default=None)
+        if end is None:
+            continue
+        balance = [f for f in facts if f.start is None and f.end == end]
+        stocks: dict[str, list[SecFact]] = {}
+        for fact in balance:
+            stocks.setdefault(fact.tag, []).append(fact)
+
+        currency = None
+        for mapping in _SEC_QUARTER_STOCKS:
+            match = _sec_amount(mapping, stocks, end, None)
+            if match is not None:
+                fact, value = match
+                currency = currency or fact.unit
+                note = _SEC_CASH_NOTE if fact.tag == _sec_restricted_cash(mapping) else ""
+                found.append(_sec_quarter_fact(accession, mapping.concept, fact, value, note))
+        shares = next(
+            (
+                f
+                for f in stocks.get("CommonStockSharesOutstanding", ())
+                if f.unit == "shares" and f.value is not None
+            ),
+            None,
+        )
+        if shares is not None and shares.value is not None:
+            found.append(_sec_quarter_fact(accession, "aandelen_uitstaand", shares, shares.value))
+        debt = _sec_debt_total((accession, facts, balance), currency, "10-Q")
+        if currency is not None and not isinstance(debt, str):
+            total, path = debt
+            found.append(
+                FinancialObservation(
+                    "bruto_schuld_totaal",
+                    "kwartaal",
+                    end,
+                    total,
+                    "bedrag",
+                    currency,
+                    path,
+                    report_id=accession,
+                )
+            )
+        for mapping in _SEC_QUARTER_FLOWS:
+            for tag in mapping.sources:
+                flows = {
+                    (f.start, f.end): f
+                    for f in reversed(facts)
+                    if f.tag == tag
+                    and f.start is not None
+                    and f.value is not None
+                    and _CURRENCY.fullmatch(f.unit)
+                }
+                if flows:
+                    found.extend(
+                        _sec_quarter_fact(accession, mapping.concept, f, f.value)
+                        for f in flows.values()
+                        if f.value is not None
+                    )
+                    break
     return tuple(found)
 
 
@@ -983,10 +1114,11 @@ def sec_debt_notice(filings: SecFilings, end: date, currency: str | None) -> str
 
 
 def _sec_debt_total(
-    filing: tuple[str, list[SecFact], list[SecFact]], currency: str | None
+    filing: tuple[str, list[SecFact], list[SecFact]], currency: str | None, form: str = "10-K"
 ) -> tuple[Decimal, str] | str:
     """Leningen plus leases op één balansdatum en in `currency`, met vindplaats; anders de
-    reden. Elke post telt één keer: het subtotaal, anders beide onderdelen."""
+    reden. Elke post telt één keer: het subtotaal, anders beide onderdelen. Een 10-Q zonder
+    leningtag telt de leningen als nul met melding, zoals een leasepost zonder tag."""
     accession, facts, balance = filing
     rows = [f for f in balance if f.unit == currency and f.value is not None]
     if not rows:
@@ -995,6 +1127,9 @@ def _sec_debt_total(
     amounts = {f.tag: f.value for f in rows if f.end == day and f.value is not None}
     tags = {f.tag for f in facts}
     loans = _sec_loans(amounts, day)
+    named = "de 10-K" if form == "10-K" else f"het {form}"
+    if form == "10-Q" and not tags & {*_SEC_LOAN_TAGS, *_SEC_SHORT_DEBT}:
+        loans = [(f"geen tag voor leningen in {named}", Decimal(0))]
     if isinstance(loans, str):
         return loans
     parts = loans
@@ -1004,11 +1139,12 @@ def _sec_debt_total(
         elif all(piece in amounts for piece in pieces):
             parts.extend((f"us-gaap:{piece}", amounts[piece]) for piece in pieces)
         elif not any(tag.startswith(lease) for tag in tags):
-            parts.append((f"geen tag voor {lease} in de 10-K", Decimal(0)))
+            parts.append((f"geen tag voor {lease} in {named}", Decimal(0)))
         else:
             return f"us-gaap:{total} of {' + '.join(pieces)} ontbreekt op {day}"
     shown = " + ".join(f"{name} {amount}" for name, amount in parts)
-    return sum((amount for _, amount in parts), Decimal(0)), f"10-K {accession} · {shown} · {day}"
+    total_debt = sum((amount for _, amount in parts), Decimal(0))
+    return total_debt, f"{form} {accession} · {shown} · {day}"
 
 
 def _sec_loans(amounts: Mapping[str, Decimal], day: date) -> list[tuple[str, Decimal]] | str:
