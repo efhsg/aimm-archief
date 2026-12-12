@@ -51,12 +51,12 @@ keer zo lang als in het profiel.
    levering en haar normalisatieversie. Dit geldt voor elke bron en elk aandeel.
 2. **De structuur dwingt de regel af.** De opslaginterface van het leespad heeft geen methode die een payload
    teruggeeft; alleen de normalisatiestap krijgt die lezer. Een nieuwe leesroute kan de regel dus niet breken.
-3. **Opslaan wat gelezen wordt.** De bouwer loopt de dertien plekken na en slaat de uitkomsten op die het leespad
-   gebruikt, zoals bedrijfscontext en CIK, de reden buiten modelvorm, valuta per boekjaar, kwartaalbalansdata en de
-   SEC-waarden en meldingen per filing met hun datum. Geen tweede kopie van de ruwe levering in een andere vorm.
-4. **Bestaande leveringen.** De normalisatieversie gaat omhoog. Opnieuw normaliseren uit de opgeslagen payload
-   bestaat al (`Evidence.renormalize`, `aimm import … --opgeslagen`), maar loopt nu pas bij de volgende import. De
-   release vult daarom elke bewaarde levering waaruit het leespad leest, ook die achter een ouder snapshot (`:3645`),
+3. **Opslaan wat gelezen wordt.** De bouwer loopt de dertien plekken na en slaat per levering op wat nodig is,
+   zoals bedrijfscontext en CIK, de reden buiten modelvorm, valuta per boekjaar, kwartaalbalansdata en
+   10-K-feiten per filing met hun datum. SEC-meldingen die ook van EODHD of de boekjaren afhangen, leidt het
+   leespad af uit opgeslagen gegevens. Geen tweede kopie van de ruwe levering in een andere vorm.
+4. **Bestaande leveringen.** De normalisatieversie gaat omhoog. De release vult elke bewaarde levering
+   waaruit het leespad leest, ook die achter een ouder snapshot (`:3645`),
    vóór de nieuwe API verzoeken beantwoordt en zonder leveranciersrequest. Het releaselog noemt het aantal.
 5. **Wat Erwin daarna ziet:** een dossier op de iPad opent merkbaar sneller en de panelen blijven binnenkomen terwijl
    imports lopen.
