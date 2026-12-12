@@ -255,6 +255,7 @@ from aimm.evidence.contracts import (
     SourceListings,
     SourceRule,
     SourceValue,
+    SplitDelivery,
     StoredDataset,
     TextExtractionError,
     WebPage,
@@ -5048,12 +5049,19 @@ class Evidence:
             else self._store.last_import(listing_id, "splits", successful=True)
         )
 
-    def splits(self, listing_id: UUID) -> tuple[CapitalAction, ...]:
-        """De splitsingen uit de laatste geslaagde splitsingsimport van de notering."""
-        return tuple(
-            action
-            for action in self._import_facts(self._split_import(listing_id)).capital_actions
-            if action.kind == "split"
+    def splits(self, listing_id: UUID) -> SplitDelivery | None:
+        """De splitsingen uit de laatste geslaagde splitsingsimport van de notering, of None
+        zonder zo'n import: dan is de aandelenbasis onbewezen, niet zonder splitsing."""
+        record = self._split_import(listing_id)
+        if record is None:
+            return None
+        return SplitDelivery(
+            record.fetched_at.astimezone(LOKALE_ZONE).date(),
+            tuple(
+                action
+                for action in self._import_facts(record).capital_actions
+                if action.kind == "split"
+            ),
         )
 
     def market_summary(self, listing_id: UUID, now: datetime) -> MarketSummary:

@@ -5,18 +5,24 @@ from decimal import Decimal
 
 from aimm.analytics.contracts import Maat
 from aimm.analytics.overzicht import (
+    Dividendjaar,
     Jaarbasis,
     Splitsing,
+    Splitsingen,
     grenssignaal,
     ingeprijsde_groei,
     koersverandering,
     multiples_op_koers,
     op_basis_van,
+    splitsingsfactor,
+    waardering,
     waarderingsband,
 )
 from aimm.analytics.run_contracts import Document, Json
 
 MLN = Decimal(1_000_000)
+# Een splitsingslevering opgehaald na alle datums in deze tests.
+GELEVERD = date(2026, 12, 11)
 
 
 def test_waardering_bij_slot_volgt_het_rekenvoorbeeld() -> None:
@@ -86,7 +92,7 @@ def _signaal(splitsingen: tuple[Splitsing, ...]) -> Document:
         koopgrens=Maat(Decimal(90), "bruikbaar", ()),
         houdprijs=Maat(Decimal(120), "bruikbaar", ()),
         houdgrens_actief=True,
-        splitsingen=splitsingen,
+        splitsingen=Splitsingen(GELEVERD, splitsingen),
     )
 
 
@@ -109,6 +115,28 @@ def test_onbewezen_splitsing_geeft_geen_vergelijking() -> None:
     assert "positie" not in signaal and "afstand_koopgrens" not in signaal
 
 
+def test_zonder_splitsingslevering_is_de_aandelenbasis_onbewezen() -> None:
+    # Slot € 50 na analyse op € 100 met koopgrens € 90, geen splitsingslevering: geen passage.
+    signaal = grenssignaal(
+        slot=Decimal(50),
+        slotdatum=date(2026, 12, 10),
+        slotvaluta="EUR",
+        koersdatum=date(2026, 6, 1),
+        valuta="EUR",
+        p0=Decimal(100),
+        koopgrens=Maat(Decimal(90), "bruikbaar", ()),
+        houdprijs=Maat(Decimal(120), "bruikbaar", ()),
+        houdgrens_actief=True,
+        splitsingen=Splitsingen(None),
+    )
+    assert signaal["vergelijkbaar"] is False and "passage" not in signaal
+    # Een levering van vóór het slot dekt het venster niet; zonder venster blijft factor één.
+    eerder = Splitsingen(date(2026, 11, 1))
+    assert splitsingsfactor(eerder, date(2026, 6, 1), date(2026, 12, 10)) is None
+    assert splitsingsfactor(eerder, date(2026, 6, 1), date(2026, 10, 1)) == Decimal(1)
+    assert splitsingsfactor(Splitsingen(None), date(2026, 12, 10), date(2026, 12, 10)) == 1
+
+
 def test_vorige_analyse_op_de_aandelenbasis_van_de_nieuwste() -> None:
     def vorige(splitsingen: tuple[Splitsing, ...], valuta: str = "EUR") -> Document:
         return op_basis_van(
@@ -118,7 +146,7 @@ def test_vorige_analyse_op_de_aandelenbasis_van_de_nieuwste() -> None:
             tot=date(2026, 11, 1),
             valuta_van=valuta,
             valuta_tot="EUR",
-            splitsingen=splitsingen,
+            splitsingen=Splitsingen(GELEVERD, splitsingen),
         )
 
     # Splitsing 1 → 2 tussen beide analyses: een onveranderde koers van € 100 is nu € 50.
@@ -160,3 +188,38 @@ def test_koersverandering_per_periode_met_feitelijk_bereik() -> None:
     assert (
         isinstance(tien, dict) and tien["waarde"] == Decimal("0.25") and tien["van"] == "2022-01-03"
     )
+
+
+def test_dividendrendement_alleen_over_het_laatste_volledige_kalenderjaar() -> None:
+    def bij_slot(dividend: list[Dividendjaar]) -> Document:
+        uitkomst = waardering([], None, Decimal(50), None, dividend, None, 2025)
+        maat = uitkomst["dividendrendement"]
+        assert isinstance(maat, dict)
+        bij = maat["bij_slot"]
+        assert isinstance(bij, dict)
+        return bij
+
+    # Slot in 2026, dividend alleen over 2024: geen rendement uit een verkeerd jaar.
+    oud = bij_slot([Dividendjaar(2024, Decimal(2), Decimal(40))])
+    assert oud["waarde"] is None
+    assert oud["redenen"] == ["Geen bekend dividend over kalenderjaar 2025."]
+    # Met 2025 en een lopend 2026: 2025 telt, 2026 niet.
+    jaren = [
+        Dividendjaar(2025, Decimal(2), Decimal(40)),
+        Dividendjaar(2026, Decimal(1), Decimal(50)),
+    ]
+    assert bij_slot(jaren)["waarde"] == Decimal("0.04")
+
+
+def test_waardering_noemt_teller_en_noemer_bij_het_slot() -> None:
+    basis = Jaarbasis(
+        {"aandelen_uitstaand": 389 * MLN, "nettowinst_gewone_aandeelhouders": 10_213 * MLN},
+        Decimal("10912.9") * MLN,
+        "",
+    )
+    kw = waardering([], None, Decimal(1185), basis, [], None, 2025)["kw"]
+    assert isinstance(kw, dict)
+    assert kw["grondslag"] == {
+        "teller": {"waarde": 1185 * 389 * MLN, "koers": Decimal(1185), "aandelen": 389 * MLN},
+        "noemer": 10_213 * MLN,
+    }

@@ -11308,6 +11308,17 @@
             },
             "type": "array",
             "title": "Analyses"
+          },
+          "koersen_reden": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Koersen Reden"
           }
         },
         "type": "object",

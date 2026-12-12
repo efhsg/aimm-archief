@@ -3496,6 +3496,8 @@ export interface components {
             waarderingsbasis: components["schemas"]["AnalyseDocument"] | null;
             /** Analyses */
             analyses: components["schemas"]["Analysepunt"][];
+            /** Koersen Reden */
+            koersen_reden?: string | null;
         };
         /** OverzichtSnapshot */
         OverzichtSnapshot: {

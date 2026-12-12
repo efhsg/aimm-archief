@@ -4861,6 +4861,12 @@ try:
         security_id=UUID(sys.argv[1]), dataset="eod", force=True,
         now=datetime(2026, 11, 3, 12, tzinfo=UTC))
     assert result.record and result.record.outcome == "published", result
+    # Een lege splitsingslevering: geen splitsing, dus een bewezen aandelenbasis.
+    splits = import_eodhd(runtime.securities, runtime.evidence, runtime.import_lock,
+        EodhdClient("synthetisch", "http://eodhd.test/api", lambda _: (200, b"[]")),
+        security_id=UUID(sys.argv[1]), dataset="splits", force=True,
+        now=datetime(2026, 11, 3, 12, tzinfo=UTC))
+    print("SPLITSINGSLEVERING", splits.record.outcome if splits.record else "geen")
     print("SYNTHETISCHE SLOTKOERSEN GELADEN")
 finally:
     runtime.dispose()
@@ -4907,6 +4913,16 @@ with urllib.request.urlopen(req, timeout=60) as answer:
     must call_api "$overzicht_dossier_id" usd-snapshot
 }
 stap_overzicht() {
+    begin "Overzicht: dividend en splitsingen van Ahold, zoals Bedrijfsdata ze importeert"
+    # Zonder splitsingslevering is de aandelenbasis onbewezen en toont Overzicht geen
+    # koersreeks of grenssignaal (spec 05); EODHD alleen voor deze twee leveringen.
+    EODHD_API_KEY=$eodhd_key
+    export EODHD_API_KEY
+    for dataset in div splits; do
+        must dc run --rm -T -e EODHD_API_KEY api aimm import eodhd "$security_id" --dataset "$dataset"
+    done
+    unset EODHD_API_KEY
+
     begin "Overzicht: nieuwer snapshot met afwijkende omzet na twee Ahold-analyses"
     must dc exec -T api python -c "$overzicht_klaar" "$security_id"
     expect "NIEUWER SNAPSHOT"

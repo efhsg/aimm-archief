@@ -5,7 +5,7 @@ kasbrug (`kasbrug`) en de grensafstand (`decision`); alleen de mediaan, de EV/EB
 FCF- en dividendrendement en de splitsingsvergelijking zijn hier nieuw (design.md, Rekenbasis).
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Context, Decimal, localcontext
@@ -157,6 +157,21 @@ def jaarbasis(rij: Document, kasbasis: Json) -> Jaarbasis:
     )
 
 
+# Tellers en noemers van de jaarmaatstaven, ongerond in de jaargegevens (design.md).
+GRONDSLAGBEGRIPPEN = (
+    "netto_omzet",
+    "brutomarge",
+    "bedrijfsresultaat_ifrs",
+    "afschrijvingen_amortisatie",
+    "nettowinst_gewone_aandeelhouders",
+    "operationele_kasstroom",
+    "capex_totaal",
+    "aandelen_uitstaand",
+    "bruto_schuld_totaal",
+    "liquide_middelen",
+    "eigen_vermogen",
+)
+
 # Mutatie = nieuw / vorig - 1 bij een positieve basis; marges en rendementen in procentpunt.
 GROEIBEGRIPPEN = (
     "netto_omzet",
@@ -252,6 +267,8 @@ def jaarcijfers(historie: Sequence[Document], kasbasis: Json) -> list[Document]:
                 ),
                 "roic": rendement_op_kapitaal(Jaarwaarden(waarden)),
                 **maatstaven,
+                # De ongeronde snapshotwaarden waarop de maatstaven van dit jaar rusten.
+                "grondslag": {b: waarden[b] for b in GRONDSLAGBEGRIPPEN if b in waarden},
             }
         )
         vorig = rijen[-2] if direct and len(rijen) > 1 else {}
@@ -298,9 +315,13 @@ def waardering(  # noqa: PLR0913, PLR0917 — historie, kasbasis, koers en divid
     actueel: Jaarbasis | None,
     dividend: Sequence[Dividendjaar],
     slot_reden: str | None = None,
+    dividendjaar: int | None = None,
 ) -> Document:
     """Per maat de band over de laatste vijf boekjaren (jaareindekoers) en de waarde bij de
-    laatste slotkoers op `actueel`. Dividendrendement per kalenderjaar op ex-datum."""
+    laatste slotkoers op `actueel`. Dividendrendement per kalenderjaar op ex-datum; bij het
+    slot alleen over `dividendjaar`, het laatste volledige kalenderjaar vóór het slot, en de
+    band alleen over volledige jaren tot en met dat jaar. Een ontbrekend jaar is geen nul en
+    geen eerder jaar."""
     reeksen: dict[str, list[tuple[str, Decimal]]] = {maat: [] for maat in MATEN}
     for rij in list(historie)[-BANDJAREN:]:
         maten = multiples_op_koers(_slotkoers(rij), jaarbasis(rij, kasbasis))
@@ -313,22 +334,50 @@ def waardering(  # noqa: PLR0913, PLR0917 — historie, kasbasis, koers en divid
         else dict.fromkeys(MATEN[:4], niet_van_toepassing(slot_reden or "Geen boekjaar."))
     )
     with localcontext(Context(prec=34)):
-        for item in list(dividend)[-BANDJAREN:]:
+        volledig = [d for d in dividend if dividendjaar is not None and d.jaar <= dividendjaar]
+        for item in volledig[-BANDJAREN:]:
             if item.dividend is not None and item.koers is not None and item.koers > NUL:
                 reeksen["dividendrendement"].append((str(item.jaar), item.dividend / item.koers))
-        laatste = dividend[-1] if dividend else None
+        laatste = next((d for d in volledig if d.jaar == dividendjaar), None)
+        grond = _grondslag(slot, actueel) if actueel is not None and slot_reden is None else {}
+        grond["dividendrendement"] = {
+            "teller": None if laatste is None else laatste.dividend,
+            "noemer": slot,
+            "jaar": dividendjaar,
+        }
         bij_slot["dividendrendement"] = _quotient(
             None if laatste is None else laatste.dividend,
             slot,
-            "Geen volledig kalenderjaar met bekend dividend.",
+            "Geen slotkoers."
+            if dividendjaar is None
+            else f"Geen bekend dividend over kalenderjaar {dividendjaar}.",
             "Slotkoers is niet positief.",
         )
     return {
         maat: {
             "band": waarderingsband(reeksen[maat]),
             "bij_slot": document_van(bij_slot[maat]),
+            "grondslag": grond.get(maat),
         }
         for maat in MATEN
+    }
+
+
+def _grondslag(koers: Decimal | None, actueel: Jaarbasis) -> dict[str, Document]:
+    """Teller en noemer van elke maat bij het slot, zoals `multiples_op_koers` ze deelt."""
+    w = actueel.waarden
+    aandelen = w.get("aandelen_uitstaand")
+    ebit, afschrijvingen = w.get("bedrijfsresultaat_ifrs"), w.get("afschrijvingen_amortisatie")
+    with localcontext(Context(prec=34)):
+        beurswaarde = koers * aandelen if koers is not None and aandelen is not None else None
+        ev = ondernemingswaarde(koers, w).waarde
+        ebitda = ebit + afschrijvingen if ebit is not None and afschrijvingen is not None else None
+    beurs: Document = {"waarde": beurswaarde, "koers": koers, "aandelen": aandelen}
+    return {
+        "kw": {"teller": beurs, "noemer": w.get("nettowinst_gewone_aandeelhouders")},
+        "ev_ebit": {"teller": ev, "noemer": ebit},
+        "ev_ebitda": {"teller": ev, "noemer": ebitda},
+        "fcf_rendement": {"teller": actueel.fcf, "noemer": beurs},
     }
 
 
@@ -339,12 +388,25 @@ class Splitsing:
     noemer: Decimal | None
 
 
-def splitsingsfactor(splitsingen: Iterable[Splitsing], van: date, tot: date) -> Decimal | None:
+@dataclass(frozen=True, slots=True)
+class Splitsingen:
+    """De geleverde splitsingen van een notering, bewezen tot en met `bekend_tot`; None als er
+    geen splitsingslevering is."""
+
+    bekend_tot: date | None
+    items: tuple[Splitsing, ...] = ()
+
+
+def splitsingsfactor(splitsingen: Splitsingen, van: date, tot: date) -> Decimal | None:
     """De factor die een koers van `van` op de aandelenbasis van `tot` zet (noemer / teller
-    van elke splitsing na `van` tot en met `tot`); None als een splitsing in dat venster
-    geen bewezen verhouding heeft."""
+    van elke splitsing na `van` tot en met `tot`); None als dat venster niet door een
+    splitsingslevering gedekt is of een splitsing erin geen bewezen verhouding heeft."""
+    if van >= tot:
+        return EEN
+    if splitsingen.bekend_tot is None or tot > splitsingen.bekend_tot:
+        return None
     factor = EEN
-    for splitsing in splitsingen:
+    for splitsing in splitsingen.items:
         if not van < splitsing.ex_datum <= tot:
             continue
         if not splitsing.teller or not splitsing.noemer:
@@ -364,7 +426,7 @@ def grenssignaal(  # noqa: PLR0913 — slot, analyse en splitsingen blijven expl
     koopgrens: Maat,
     houdprijs: Maat,
     houdgrens_actief: bool,
-    splitsingen: Iterable[Splitsing],
+    splitsingen: Splitsingen,
 ) -> Document:
     """De laatste slotkoers tegenover de grenzen van één analyse, op dezelfde notering, valuta
     en aandelenbasis. Een passage vraagt een vergelijkbare analysekoers aan de andere kant
@@ -378,7 +440,8 @@ def grenssignaal(  # noqa: PLR0913 — slot, analyse en splitsingen blijven expl
     if factor is None:
         return {
             "vergelijkbaar": False,
-            "reden": "Splitsing na de analyse zonder bewezen verhouding.",
+            "reden": "Aandelenbasis tussen analyse en slot onbewezen: splitsingslevering "
+            "ontbreekt of een splitsing heeft geen verhouding.",
         }
 
     def basis(maat: Maat) -> Maat:
@@ -423,7 +486,7 @@ def op_basis_van(  # noqa: PLR0913 — twee analyses en splitsingen blijven expl
     tot: date,
     valuta_van: str | None,
     valuta_tot: str | None,
-    splitsingen: Iterable[Splitsing],
+    splitsingen: Splitsingen,
 ) -> Document:
     """P0 en koopgrens van een eerdere analyse (koersdatum `van`) op de aandelenbasis en in de
     valuta van een latere (koersdatum `tot`), zodat beide op dezelfde basis te vergelijken zijn;
@@ -438,7 +501,8 @@ def op_basis_van(  # noqa: PLR0913 — twee analyses en splitsingen blijven expl
     if factor is None:
         return {
             "vergelijkbaar": False,
-            "reden": "Splitsing tussen beide analyses zonder bewezen verhouding.",
+            "reden": "Aandelenbasis tussen beide analyses onbewezen: splitsingslevering "
+            "ontbreekt of een splitsing heeft geen verhouding.",
         }
     with localcontext(Context(prec=34)):
         koop = Maat(

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 
 import { role } from "@/components/analysis-assumptions";
+import { conceptName } from "@/components/dossier-overview";
 import { FirstAnalysisCard, useReport } from "@/components/security-analyses";
 import { Badge, LoadError, Loading, formatAmount, formatDate, formatMultiple, formatPercent } from "@/components/ui";
 import {
@@ -168,14 +169,16 @@ function niceTicks(low: number, high: number): number[] {
 type Segment = { point: OverviewPoint; from: string; to: string; koop: string | null; houd: string | null; p0: string | null };
 
 // Per analyse de grenzen vanaf het moment dat ze beschikbaar was tot de volgende analyse of het
-// laatste slot; geen lijn terug in de tijd.
+// laatste slot; geen lijn terug in de tijd. Een analyse na het laatste slot begint en eindigt op
+// dat slot, zodat haar punt en grenzen op de as blijven.
 function segments(points: OverviewPoint[], last: string): Segment[] {
   const sorted = [...points].sort((a, b) => a.tijdstip.localeCompare(b.tijdstip));
+  const clamp = (day: string) => day > last ? last : day;
   return sorted.map((point, index) => {
     const signal = doc(point.signaal);
     const next = sorted[index + 1];
     return {
-      point, from: point.tijdstip.slice(0, 10), to: next ? next.tijdstip.slice(0, 10) : last,
+      point, from: clamp(point.tijdstip.slice(0, 10)), to: next ? clamp(next.tijdstip.slice(0, 10)) : last,
       koop: signal.vergelijkbaar ? usable(signal.koopgrens) : null,
       houd: signal.vergelijkbaar ? usable(signal.houdprijs) : null,
       p0: signal.vergelijkbaar ? numberText(signal.p0) : null,
@@ -190,7 +193,10 @@ export function PriceCard({ overview, header, failure }: { overview: Overview | 
     <div className="card-h"><h3 id="price-heading">Koers</h3>{header}
       {overview && <Choice label="Periode" options={PERIODS} value={years} onChange={setYears} suffix="jaar" />}</div>
     {failure && <div className="card-b">{failure}</div>}
-    {!overview ? null : !slot || overview.koersen.length === 0 ? <div className="card-b"><p>Nog geen koersen geïmporteerd. <a href="#bedrijfsdata">Naar Bedrijfsdata</a></p></div>
+    {!overview ? null : slot && overview.koersen_reden ? <div className="card-b">
+      <p className="mono">{money(slot.koers, slot.valuta)} <span className="muted">slot {formatDate(slot.datum)}</span></p>
+      <p role="status">{overview.koersen_reden} <a href="#bedrijfsdata">Naar Bedrijfsdata</a></p></div>
+      : !slot || overview.koersen.length === 0 ? <div className="card-b"><p>Nog geen koersen geïmporteerd. <a href="#bedrijfsdata">Naar Bedrijfsdata</a></p></div>
       : <PriceChart key={`${slot.notering_id}|${years}`} overview={overview} years={years} />}
   </section>;
 }
@@ -210,6 +216,8 @@ function PriceChart({ overview, years }: { overview: Overview; years: Years }) {
   const from = typeof change.van === "string" ? change.van : overview.koersen[0]?.datum ?? slot.datum;
   const closes = overview.koersen.filter((item) => item.datum >= from);
   const [cursor, setCursor] = useState(closes.length - 1);
+  // Een gekozen analysepunt; aanwijzen of toetsen op de lijn kiest weer de koers.
+  const [picked, setPicked] = useState<string | null>(null);
   const shown = closes[Math.min(cursor, closes.length - 1)];
   const lines = segments(overview.analyses, slot.datum)
     .map((segment) => ({ ...segment, from: segment.from < from ? from : segment.from }))
@@ -229,7 +237,7 @@ function PriceChart({ overview, years }: { overview: Overview; years: Years }) {
   const step = Math.max(1, Math.ceil((lastYear - firstYear + 1) / Math.max(1, Math.floor(plot / 60))));
   const yearMarks: number[] = [];
   for (let year = firstYear + 1; year <= lastYear; year += step) yearMarks.push(year);
-  const pick = (index: number) => setCursor(Math.max(0, Math.min(closes.length - 1, index)));
+  const pick = (index: number) => { setPicked(null); setCursor(Math.max(0, Math.min(closes.length - 1, index))); };
   function pointer(event: PointerEvent<HTMLDivElement>) {
     const left = event.currentTarget.getBoundingClientRect().left;
     const at = event.clientX - left;
@@ -252,7 +260,9 @@ function PriceChart({ overview, years }: { overview: Overview; years: Years }) {
     lines.map((segment) => `; analyse ${segment.point.nummer} op ${formatDate(segment.point.koersdatum)}` +
       (segment.p0 ? ` P0 ${money(segment.p0, slot.valuta)}` : "") + (segment.koop ? `, koopgrens ${money(segment.koop, slot.valuta)}` : "") +
       (segment.houd ? `, houdprijs ${money(segment.houd, slot.valuta)}` : "")).join("");
-  const near = lines.find((segment) => shown && segment.from <= shown.datum && shown.datum <= segment.to);
+  const dotDay = (segment: Segment) => segment.point.koersdatum > slot.datum ? slot.datum : segment.point.koersdatum;
+  const chosen = lines.find((segment) => segment.point.id === picked);
+  const near = chosen ?? [...lines].reverse().find((segment) => shown && segment.from <= shown.datum && shown.datum <= segment.to);
   return <>
     <div className="card-b">
       <div className="price-head">
@@ -274,7 +284,7 @@ function PriceChart({ overview, years }: { overview: Overview; years: Years }) {
           {lines.map((segment) => <g key={segment.point.id}>
             {segment.koop && <line className="limit-buy" x1={x(segment.from)} x2={x(segment.to)} y1={y(Number(segment.koop))} y2={y(Number(segment.koop))} />}
             {segment.houd && <line className="limit-hold" x1={x(segment.from)} x2={x(segment.to)} y1={y(Number(segment.houd))} y2={y(Number(segment.houd))} />}
-            {segment.p0 && segment.point.koersdatum >= from && <circle className="analysis-dot" r={4} cx={x(segment.point.koersdatum)} cy={y(Number(segment.p0))} />}
+            {segment.p0 && dotDay(segment) >= from && <circle className="analysis-dot" r={segment.point.id === picked ? 6 : 4} cx={x(dotDay(segment))} cy={y(Number(segment.p0))} />}
           </g>)}
           {shown && <line className="price-cursor" x1={x(shown.datum)} x2={x(shown.datum)} y1={TOP} y2={HEIGHT - BOTTOM} />}
         </svg>}
@@ -284,8 +294,14 @@ function PriceChart({ overview, years }: { overview: Overview; years: Years }) {
           {near.p0 && <> · P0 {money(near.p0, slot.valuta)}</>}
           {near.koop ? <> · koopgrens {money(near.koop, slot.valuta)}</> : null}
           {near.houd ? <> · houdprijs {money(near.houd, slot.valuta)}</> : null}
+          {near.point.koersdatum > slot.datum && <> · koersdatum na het laatste lokale slot</>}
           {!doc(near.point.signaal).vergelijkbaar && <> · {String(doc(near.point.signaal).reden ?? "niet vergelijkbaar")}</>}</> : "Geen analyse in deze periode."}
       </p>
+      {lines.length > 0 && <div className="choice" role="group" aria-label="Analysepunt kiezen">
+        {lines.map((segment) => <button key={segment.point.id} type="button" className="btn" aria-pressed={segment.point.id === picked}
+          onClick={() => setPicked(segment.point.id === picked ? null : segment.point.id)}>
+          Analyse {segment.point.nummer} · {formatDate(segment.point.koersdatum)}</button>)}
+      </div>}
       <p className="legend"><span><span className="legend-line legend-buy" aria-hidden="true" /> koopgrens</span>
         <span><span className="legend-line legend-hold" aria-hidden="true" /> houdprijs</span>
         <span><span className="legend-dot" aria-hidden="true" /> analyse (P0)</span></p>
@@ -318,15 +334,39 @@ export function ValuationCard({ overview }: { overview: Overview }) {
         {typeof basis.periode === "string" && <> K/W op boekjaar {basis.periode}, aandelen per {formatDate(String(basis.aandelen_datum))}.</>}
         {doc(basis.ev_periode).kind === "ttm" && <> EV/EBIT en EV/EBITDA op twaalf maanden tot {formatDate(String(doc(basis.ev_periode).end))}.</>}</p>
       <ul className="bands" aria-label="Waardering tegenover de historische band">
-        {MEASURES.map((measure) => <Band key={measure.key} measure={measure} item={doc(all[measure.key])} basis={basis} slot={slot} />)}
+        {MEASURES.map((measure) => <Band key={measure.key} measure={measure} item={doc(all[measure.key])} basis={basis} slot={slot} overview={overview} />)}
       </ul>
     </>}
   </section>;
 }
 
-function Band({ measure, item, basis, slot }: {
-  measure: (typeof MEASURES)[number]; item: Doc; basis: Doc; slot: Overview["slot"];
+// Teller en noemer bij het slot zoals de API ze deelt, met eenheid, periode en datum.
+function terms(key: string, grond: Doc, basis: Doc, overview: Overview): { teller: ReactNode; noemer: ReactNode } {
+  const currency = overview.snapshot?.valuta ?? overview.slot?.valuta ?? null;
+  const symbol = currency ? SYMBOLS[currency] ?? currency : "";
+  const mln = (value: unknown) => numberText(value) === null ? "ontbreekt" : `${symbol} ${millions(numberText(value)!)} mln`.trim();
+  const year = typeof basis.periode === "string" ? `boekjaar ${basis.periode}` : "laatste boekjaar";
+  const evPeriod = doc(basis.ev_periode);
+  const evYear = evPeriod.kind === "ttm" ? `twaalf maanden tot ${formatDate(String(evPeriod.end))}` : year;
+  const shares = typeof basis.aandelen_datum === "string" ? ` per ${formatDate(basis.aandelen_datum)}` : "";
+  const beurs = doc(grond.teller ?? grond.noemer);
+  const market = <>beurswaarde {mln(beurs.waarde)} = slot {numberText(beurs.koers) ? money(numberText(beurs.koers)!, overview.slot?.valuta) : "ontbreekt"} × {numberText(beurs.aandelen) ? `${formatAmount(String(Number(beurs.aandelen) / 1e6), 1)} mln` : "onbekend aantal"} aandelen{shares}</>;
+  switch (key) {
+    case "kw": return { teller: market, noemer: <>nettowinst gewone aandeelhouders {mln(grond.noemer)}, {year}</> };
+    case "ev_ebit": return { teller: <>ondernemingswaarde {mln(grond.teller)} (beurswaarde + bruto schuld − kas − kortlopende beleggingen + minderheidsbelangen), balans {evYear}</>, noemer: <>IFRS-bedrijfsresultaat {mln(grond.noemer)}, {evYear}</> };
+    case "ev_ebitda": return { teller: <>ondernemingswaarde {mln(grond.teller)}, balans {evYear}</>, noemer: <>EBIT + afschrijvingen {mln(grond.noemer)}, {evYear}</> };
+    case "fcf_rendement": return { teller: <>gerealiseerde vrije kasstroom (kasbrug) {mln(grond.teller)}, {year}</>, noemer: market };
+    default: return {
+      teller: <>dividend per aandeel {numberText(grond.teller) ? money(numberText(grond.teller)!, overview.slot?.valuta) : "ontbreekt"}, kalenderjaar {String(grond.jaar ?? "—")} (ex-datum)</>,
+      noemer: <>slotkoers {numberText(grond.noemer) ? money(numberText(grond.noemer)!, overview.slot?.valuta) : "ontbreekt"}{overview.slot ? ` op ${formatDate(overview.slot.datum)}` : ""}</>,
+    };
+  }
+}
+
+function Band({ measure, item, basis, slot, overview }: {
+  measure: (typeof MEASURES)[number]; item: Doc; basis: Doc; slot: Overview["slot"]; overview: Overview;
 }) {
+  const { teller, noemer } = terms(measure.key, doc(item.grondslag), basis, overview);
   const band = doc(item.band);
   const format = (value: string) => measure.unit === "multiple" ? formatMultiple(value, 1) : pct(value, 2);
   const now = usable(item.bij_slot);
@@ -361,7 +401,9 @@ function Band({ measure, item, basis, slot }: {
         <div><dt>Definitie</dt><dd>{measure.def}</dd></div>
         <div><dt>Bij slot</dt><dd>{now ? format(now) : reasonOf(item.bij_slot)}
           {measure.key === "dividendrendement" ? " · laatste volledige kalenderjaar" : typeof basis.periode === "string" ? ` · boekjaar ${basis.periode}` : ""}</dd></div>
-        <div><dt>Bron</dt><dd>{slot ? `lokale slotkoers ${formatDate(slot.datum)}` : "geen slotkoers"}; jaarcijfers uit het nieuwste snapshot</dd></div>
+        <div><dt>Teller</dt><dd className="mono">{teller}</dd></div>
+        <div><dt>Noemer</dt><dd className="mono">{noemer}</dd></div>
+        <div><dt>Bron</dt><dd>{slot ? `lokale slotkoers ${formatDate(slot.datum)}` : "geen slotkoers"}; jaarcijfers uit snapshot{overview.snapshot ? ` met peildatum ${formatDate(overview.snapshot.peildatum)}` : ""}; band uit de jaareindekoersen per boekjaar</dd></div>
       </dl>
     </details>
   </li>;
@@ -382,6 +424,11 @@ const DEVELOPMENT: Row[] = [
   { key: "fcf_per_aandeel", name: "FCF per aandeel", kind: "share" },
   { key: "ebitmarge", name: "EBIT-marge", kind: "pct" },
 ];
+
+// De snapshotwaarden onder de jaarmaatstaven, in de volgorde van de API (GRONDSLAGBEGRIPPEN).
+const SOURCES = ["netto_omzet", "brutomarge", "bedrijfsresultaat_ifrs", "afschrijvingen_amortisatie",
+  "nettowinst_gewone_aandeelhouders", "operationele_kasstroom", "capex_totaal", "aandelen_uitstaand",
+  "bruto_schuld_totaal", "liquide_middelen", "eigen_vermogen"];
 
 function formatter(kind: Row["kind"]): (value: string) => string {
   if (kind === "mln") return millions;
@@ -455,7 +502,21 @@ export function DevelopmentCard({ overview, window, onWindow, currency }: {
               {overview.jaren.map((y) => <td key={String(doc(y).jaar)} className="num"><Shown value={doc(y)[row.key]} format={formatter(row.kind)} /></td>)}</tr>)}</tbody>
           </table>
         </div>
-        <p>Snapshot {overview.snapshot ? `met peildatum ${formatDate(overview.snapshot.peildatum)}` : ""}; winst per aandeel = nettowinst / uitstaande aandelen op jaareinde. Vrije kasstroom volgens de kasbrug. <a href="#snapshots">Naar Snapshots</a></p>
+        <div className="table-box">
+          <table className="table" aria-label="Brongegevens per boekjaar">
+            <thead><tr><th scope="col">Brongegeven{currency ? ` (${currency}; aandelen in stuks)` : ""}</th>{overview.jaren.map((y) => <th key={String(doc(y).jaar)} scope="col" className="num">{String(doc(y).jaar)}</th>)}</tr></thead>
+            <tbody>
+              <tr><th scope="row">Periode</th>{overview.jaren.map((y) => <td key={String(doc(y).jaar)} className="num">{formatDate(String(doc(y).begin))} – {formatDate(String(doc(y).einde))}</td>)}</tr>
+              {SOURCES.map((concept) => <tr key={concept}><th scope="row">{conceptName(concept) ?? concept}</th>
+                {overview.jaren.map((y) => { const value = numberText(doc(doc(y).grondslag)[concept]);
+                  return <td key={String(doc(y).jaar)} className="num">{value === null ? <Missing reason="niet in het snapshot" /> : formatAmount(value, 0)}</td>; })}</tr>)}
+            </tbody>
+          </table>
+        </div>
+        <p>Snapshot {overview.snapshot ? `met peildatum ${formatDate(overview.snapshot.peildatum)}` : ""}; ongeronde snapshotwaarden per boekjaar.
+          Winst per aandeel = nettowinst gewone aandeelhouders / uitstaande aandelen op jaareinde; EBIT-marge = bedrijfsresultaat / netto-omzet;
+          brutomarge = brutomarge / netto-omzet; kasconversie = vrije kasstroom (kasbrug) / nettowinst; nettoschuld/EBITDA = (bruto schuld − kas) / (EBIT + afschrijvingen);
+          ROIC = bedrijfsresultaat na belasting / (eigen vermogen + minderheidsbelangen + nettoschuld). <a href="#snapshots">Naar Snapshots</a></p>
       </details>
     </>}
   </section>;
@@ -488,6 +549,16 @@ export function QualityCard({ overview, window }: { overview: Overview; window: 
           <p className="muted">{numberText(mean.waarde) ? `gem. ${format(numberText(mean.waarde)!)}` : "geen gemiddelde"} · {String(mean.aantal ?? 0)} van {years.length} jaar</p>
         </div>;
       })}</div>
+      <details className="card-note">
+        <summary>Jaarwaarden kwaliteit</summary>
+        <div className="table-box">
+          <table className="table" aria-label="Jaarwaarden kwaliteit">
+            <thead><tr><th scope="col">Kengetal</th>{years.map((y) => <th key={String(y.jaar)} scope="col" className="num">{String(y.jaar)}</th>)}</tr></thead>
+            <tbody>{QUALITY.map((row) => <tr key={row.key}><th scope="row">{row.name}</th>
+              {years.map((y) => <td key={String(y.jaar)} className="num"><Shown value={y[row.key]} format={formatter(row.kind)} /></td>)}</tr>)}</tbody>
+          </table>
+        </div>
+      </details>
       <details className="card-note">
         <summary>Cyclus en kasstroom</summary>
         {cycle.status === "bruikbaar" ? <dl className="band-detail">
@@ -596,6 +667,16 @@ export function GrowthCard({ run, point, overview }: { run: Analysis; point: Ove
 
 const ORDER = ["negatief", "tegenvaller", "bescheiden tegenvaller", "basis", "positief"];
 
+// Rendementsvarianten van laag naar hoog; een variant zonder uitkomst onderaan met haar reden.
+function sensitivities(items: unknown[]): { name: ReactNode; value: string | null; reason: string }[] {
+  const rows = items.map((item) => {
+    const row = doc(item);
+    return { name: typeof row.naam === "string" ? row.naam : "—", value: usable(row.irr), reason: reasonOf(row.irr) };
+  });
+  return [...rows.filter((r) => r.value !== null).sort((a, b) => Number(a.value) - Number(b.value)),
+    ...rows.filter((r) => r.value === null)];
+}
+
 export function ScenarioCard({ run }: { run: Analysis }) {
   const scenarios = [...run.scenarios].sort((a, b) => ORDER.indexOf(a.rol) - ORDER.indexOf(b.rol));
   const currency = run.samenvatting.valuta;
@@ -618,6 +699,10 @@ export function ScenarioCard({ run }: { run: Analysis }) {
         reference={{ value: run.samenvatting.p0, name: `P0 ${money(run.samenvatting.p0, currency, 0)}` }}
         rows={[...sorted.map((s) => ({ name: role(s.rol), value: usable(s.koopgrens), reason: reasonOf(s.koopgrens) })),
           { name: "Gewogen", value: usable(run.opgeslagen_koopgrens ?? run.samenvatting.koopgrens), reason: reasonOf(run.opgeslagen_koopgrens ?? run.samenvatting.koopgrens) }]} />
+      {Array.isArray(run.gevoeligheden) ? <HBars label="Gewogen rendement per gevoeligheid, laag naar hoog" format={(v) => pct(v)}
+        reference={{ value: run.samenvatting.q, name: `eis ${pct(run.samenvatting.q, 0)}` }}
+        rows={sensitivities(run.gevoeligheden)} />
+        : <p className="card-b">Gevoeligheden: {reasonOf(run.gevoeligheden)}</p>}
     </details>
   </section>;
 }
