@@ -215,7 +215,7 @@ def _tegenhouder(
     if soort == "snapshot":
         # Het snapshot neemt de leasewaarde uit het document op.
         snapshot = use_cases.make_snapshot(
-            runtime.securities, runtime.evidence, ahold.id, _NOW.date(), _NOW
+            runtime.securities, runtime.normalization, ahold.id, _NOW.date(), _NOW
         ).snapshot
         # Spec 34: de documentwaarde (oorsprong is de waarneming) is beschikbaar op
         # de toevoegdatum van haar document, dat geen publicatiedatum heeft.

@@ -599,7 +599,7 @@ def test_documentketen_2a_verschoven_regel_houdt_waarneming_en_een_documentbron(
     assert (shown["source_path"], shown["observation"]["reason"]) == (kept.location, kept.reason)
 
     made = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, security_id, None, datetime.now(UTC)
+        runtime.securities, runtime.normalization, security_id, None, datetime.now(UTC)
     )
     (value,) = [v for v in made.snapshot.values if v.concept == "netto_omzet"]
     assert value.origin == "bevestigd"
@@ -714,7 +714,7 @@ def test_documentketen_2b_een_link_vindt_de_bewaarde_tekst_of_meldt_dat_het_cita
     assert _found(client, security_id) == {str(figure.id): 3, str(manual.id): 3}
     assert _note_found(client, security_id, note_id) == 3
     made = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, security_id, None, datetime.now(UTC)
+        runtime.securities, runtime.normalization, security_id, None, datetime.now(UTC)
     )
     response = client.get(
         f"/api/v1/securities/{security_id}/snapshots/{made.snapshot.id}", headers=_HEADERS
@@ -1169,7 +1169,7 @@ def test_automatisch_nalezen_vraagt_een_omzet_met_een_bron_en_bevestigt_binnen_e
     assert documentwaarde.observation.value == Decimal(1_230_000_000)
     assert documentwaarde.observation.quote and "1,230" in documentwaarde.observation.quote
     snapshot = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, security_id, now.date(), now
+        runtime.securities, runtime.normalization, security_id, now.date(), now
     ).snapshot
     (omzet,) = [
         v

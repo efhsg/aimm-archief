@@ -9,11 +9,16 @@ from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import create_engine, text
+from sqlalchemy.orm import Session
+from test_esef_normalization import END, xbrl
+from test_esef_normalization import fact as esef_fact
 from test_evidence_normalization import fundamentals_payload
+from test_sec_feiten import companyfacts
+from test_sec_feiten import fact as sec_fact
 from test_security_identity import AHOLD
 
 from aimm.application import use_cases
@@ -21,6 +26,7 @@ from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
+from aimm.evidence.api import EXTRACT_VERSIONS
 from aimm.evidence.contracts import (
     NORMALIZATION_VERSION,
     Dataset,
@@ -29,7 +35,7 @@ from aimm.evidence.contracts import (
     ImportResult,
     NormalizedFacts,
 )
-from aimm.evidence.normalization import normalize
+from aimm.evidence.normalization import delivery_extract, normalize
 from aimm.securities.contracts import ListingInput, ProviderIdentifierInput
 
 pytestmark = pytest.mark.integration
@@ -80,7 +86,7 @@ def _import(
 ) -> ImportResult:
     return use_cases.import_eodhd(
         runtime.securities,
-        runtime.evidence,
+        runtime.normalization,
         runtime.import_lock,
         EodhdClient("synthetische-sleutel", "http://eodhd.test/api", fake),
         security_id=security_id,
@@ -268,6 +274,75 @@ def test_versieovergang_zonder_force_normaliseert_zonder_request(
     )  # de hernormalisatie maakt ook de kwartaalschuld, zonder request
 
 
+def test_releasestap_slaat_afleiding_van_bestaande_leveringen_verliesvrij_op(
+    runtime: Runtime, test_database_url: str
+) -> None:
+    """Bugfix trage-leesrequests: een levering van vóór de afleiding krijgt die bij de
+    release, zonder request; het leespad leest dan precies wat de ruwe levering gaf."""
+    fake = FakeEodhd()
+    fake.answers["fundamentals"] = (200, _FUNDAMENTALS)
+    first = _import(runtime, fake, _security(runtime), "fundamentals")
+    assert first.record is not None and first.record.delivery_id is not None
+    esef = xbrl(
+        esef_fact("Assets", "900", END),
+        esef_fact("ProfitLoss", "50"),
+        esef_fact("Revenue", "100"),
+        esef_fact("CostOfSales", "-60"),
+        esef_fact("GrossProfit", "40"),
+        esef_fact("Borrowings", "70", END),
+        esef_fact("LeaseLiabilities", "5", END),
+        esef_fact("ContractLiabilities", "3", END),
+    )
+    sec = companyfacts(Assets=[sec_fact(100)], Revenues=[sec_fact(7, start="2025-01-01")])
+    payloads = {
+        first.record.delivery_id: ("fundamentals", _FUNDAMENTALS.decode(), None),
+        uuid4(): ("esef", esef, "F1"),
+        uuid4(): ("sec", sec, None),
+    }
+    engine = create_engine(test_database_url, hide_parameters=True)
+    try:
+        with engine.begin() as connection:
+            for delivery_id, (dataset, payload, report_id) in payloads.items():
+                if dataset == "fundamentals":
+                    continue
+                connection.execute(
+                    text(
+                        "INSERT INTO evidence.deliveries (id, provider, listing_id, "
+                        "provider_code, dataset, content_hash, payload, fetched_at, report_id) "
+                        "SELECT :id, :dataset, listing_id, provider_code, :dataset, :hash, "
+                        "CAST(:payload AS jsonb), fetched_at, :report_id "
+                        "FROM evidence.deliveries WHERE id = :fundamentals"
+                    ),
+                    {
+                        "id": delivery_id,
+                        "dataset": dataset,
+                        "hash": f"{delivery_id.int:064x}",
+                        "payload": payload,
+                        "report_id": report_id,
+                        "fundamentals": first.record.delivery_id,
+                    },
+                )
+            # Zoals vóór deze reparatie: geen afleiding bij de levering.
+            connection.execute(text("DELETE FROM evidence.delivery_extracts"))
+
+        # Het leespad krijgt geen lezer van ruwe leveringen; alleen de normalisatiestap.
+        with pytest.raises(RuntimeError), runtime.evidence() as evidence:
+            evidence.renormalize_stored()
+        counts = use_cases.renormalize_stored(runtime.normalization, runtime.import_lock)
+        again = use_cases.renormalize_stored(runtime.normalization, runtime.import_lock)
+
+        with Session(engine) as session:
+            store = PostgresEvidenceStore(session)
+            for delivery_id, (dataset, payload, report_id) in payloads.items():
+                version = EXTRACT_VERSIONS[dataset]
+                expected = delivery_extract(dataset, payload, report_id)
+                assert store.delivery_extract(delivery_id, version) == expected
+    finally:
+        engine.dispose()
+    assert expected.sec_filings and counts == (0, 0, 3) and again == (0, 0, 0)
+    assert len(fake.urls) == 1  # alleen de import vroeg de leverancier
+
+
 _KOERS_EN_DIVIDEND: tuple[Dataset, ...] = ("eod", "div")
 
 
@@ -297,7 +372,7 @@ def test_versie_5_hernormaliseert_pencedividend_en_behoudt_het_koersbereik(
     for dataset in _KOERS_EN_DIVIDEND:
         _import(runtime, fake, security_id, dataset)
     oud = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, security_id, date(2026, 11, 2), _NOW
+        runtime.securities, runtime.normalization, security_id, date(2026, 11, 2), _NOW
     ).snapshot
     monkeypatch.undo()
     listing = use_cases.get_security(runtime.securities, security_id).listings[0].id

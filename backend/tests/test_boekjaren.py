@@ -23,7 +23,7 @@ from aimm.evidence.contracts import (
     ReportReference,
     SourceListings,
 )
-from aimm.evidence.normalization import eodhd_year_currencies
+from aimm.evidence.normalization import delivery_extract, eodhd_year_currencies
 
 
 def _flow(start: date, end: date, filing: str) -> FinancialObservation:
@@ -132,8 +132,12 @@ def test_rekenvaluta_uit_beide_eodhd_jaarrijen_op_peildatum(
 ) -> None:
     store = Mock()
     store.last_import.return_value = Mock(delivery_id=uuid4())
-    store.delivery_payload.return_value = _fundamentals(
-        *(f"{year}-12-31" for year in range(2020, 2026)), income_currency=income_currency
+    store.delivery_extract.return_value = delivery_extract(
+        "fundamentals",
+        _fundamentals(
+            *(f"{year}-12-31" for year in range(2020, 2026)), income_currency=income_currency
+        ),
+        None,
     )
     evidence = Evidence(store, Mock())
 
@@ -176,7 +180,9 @@ def test_eerder_geimporteerd_kwartaal_telt_niet_in_de_actuele_selectie(
     )
     store = Mock()
     store.last_import.return_value = Mock(delivery_id=uuid4())
-    store.delivery_payload.return_value = _fundamentals("2025-12-31")
+    store.delivery_extract.return_value = delivery_extract(
+        "fundamentals", _fundamentals("2025-12-31"), None
+    )
     store.report_imports.return_value = [
         Mock(
             report=report,

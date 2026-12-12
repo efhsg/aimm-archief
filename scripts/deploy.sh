@@ -1,7 +1,8 @@
 #!/bin/sh
 # Brengt de instantie van de hoofdmap (aimm-dev) na een merge naar de stand van main:
 # eerst een back-up via de back-updienst, daarna bouwen, vooruit migreren (Alembic),
-# starten en wachten tot api en web gezond zijn en de API ready is. Daarna mogen er
+# opgeslagen leveringen hernormaliseren (`aimm leveringen hernormaliseren`, het aantal
+# staat in het log), starten en wachten tot api en web gezond zijn en de API ready is. Daarna mogen er
 # van het project alleen de draaiende diensten en hun images over zijn: oude images
 # (dangling, label van het project) worden verwijderd, andere resten zijn een fout.
 #
@@ -273,6 +274,13 @@ must dc build
 begin "Database starten en vooruit migreren"
 must dc up -d --wait --wait-timeout 120 db
 must dc run --rm -T migrate
+
+# Een leespad leest alleen wat de normalisatie opsloeg (bugfix trage-leesrequests): vóór de
+# nieuwe API start, normaliseert de nieuwe image opgeslagen leveringen zonder
+# leveranciersrequest; de oude API staat dan stil, zodat geen import ertussen valt.
+begin "Opgeslagen leveringen hernormaliseren"
+must dc stop api
+must dc run --rm -T --no-deps api aimm leveringen hernormaliseren
 
 begin "Stack starten en wachten tot api en web gezond zijn"
 must dc up -d --wait --wait-timeout 180 --remove-orphans

@@ -18,7 +18,7 @@ security_id = UUID(sys.argv[1])
 p = date(2026, 11, 28)
 try:
     snapshot = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, security_id, p, datetime.now(UTC)
+        runtime.securities, runtime.normalization, security_id, p, datetime.now(UTC)
     ).snapshot
     ouder = use_cases.analyse_run(
         runtime.dossier,

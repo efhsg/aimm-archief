@@ -85,7 +85,7 @@ def _importeer(runtime: Runtime, effect: UUID, *, aandelen: bool = True) -> None
     for dataset in datasets:
         use_cases.import_eodhd(
             runtime.securities,
-            runtime.evidence,
+            runtime.normalization,
             runtime.import_lock,
             EodhdClient("synthetische-sleutel", "http://eodhd.test/api", fake),
             security_id=effect,
@@ -97,7 +97,7 @@ def _importeer(runtime: Runtime, effect: UUID, *, aandelen: bool = True) -> None
 
 def _snapshot(runtime: Runtime, effect: UUID, dag: date, seconde: int) -> UUID:
     moment = datetime(2026, 11, 22, 12, 0, seconde, tzinfo=UTC)
-    made = use_cases.make_snapshot(runtime.securities, runtime.evidence, effect, dag, moment)
+    made = use_cases.make_snapshot(runtime.securities, runtime.normalization, effect, dag, moment)
     return made.snapshot.id
 
 

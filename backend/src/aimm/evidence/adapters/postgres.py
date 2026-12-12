@@ -42,6 +42,7 @@ from aimm.evidence.contracts import (
     CompletenessStatus,
     ConceptSummary,
     Dataset,
+    DeliveryExtract,
     DisputableSource,
     DisputedValue,
     Document,
@@ -84,6 +85,7 @@ from aimm.evidence.contracts import (
     ReportReference,
     ReportSearch,
     ReportSearchStatus,
+    SecFact,
     Snapshot,
     SnapshotCurrency,
     SnapshotInUseError,
@@ -963,6 +965,144 @@ def _report_parameters(record: ReportImport) -> dict[str, str]:
     return values
 
 
+def _extract_json(extract: DeliveryExtract) -> dict[str, object]:
+    """Mappings als lijsten van paren: jsonb bewaart de sleutelvolgorde niet."""
+
+    def day(value: date | None) -> str | None:
+        return None if value is None else value.isoformat()
+
+    def amount(value: Decimal | None) -> str | None:
+        return None if value is None else str(value)
+
+    return {
+        "country": extract.country,
+        "sector": extract.sector,
+        "industry": extract.industry,
+        "cik": extract.cik,
+        "model_scope_reason": extract.model_scope_reason,
+        "year_currencies": [[day(k), v] for k, v in extract.year_currencies.items()],
+        "debt_parts": [[day(k), [amount(p) for p in v]] for k, v in extract.debt_parts.items()],
+        "quarter_balance_keys": [day(k) for k in extract.quarter_balance_keys],
+        "quarter_filing_dates": [[day(k), day(v)] for k, v in extract.quarter_filing_dates.items()],
+        "calculation_currencies": [[day(k), v] for k, v in extract.calculation_currencies.items()],
+        "checks": [_check_json(check) for check in extract.checks],
+        "esef_debt": [
+            [
+                day(end),
+                [
+                    [
+                        name,
+                        str(total),
+                        [[s.source, s.origin, s.source_path, str(s.value)] for s in sources],
+                    ]
+                    for name, (total, sources) in parts.items()
+                ],
+            ]
+            for end, parts in extract.esef_debt.items()
+        ],
+        "contract_signals": sorted(end.isoformat() for end in extract.contract_signals),
+        "sec_filings": [
+            [
+                day(filed),
+                accession,
+                [[f.tag, f.unit, day(f.start), day(f.end), amount(f.value)] for f in facts],
+            ]
+            for (filed, accession), facts in extract.sec_filings.items()
+        ],
+    }
+
+
+def _extract_from(value: Any) -> DeliveryExtract:
+    def amount(raw: str | None) -> Decimal | None:
+        return None if raw is None else Decimal(raw)
+
+    return DeliveryExtract(
+        country=value["country"],
+        sector=value["sector"],
+        industry=value["industry"],
+        cik=value["cik"],
+        model_scope_reason=value["model_scope_reason"],
+        year_currencies={date.fromisoformat(k): v for k, v in value["year_currencies"]},
+        debt_parts={
+            date.fromisoformat(k): tuple(amount(p) for p in v) for k, v in value["debt_parts"]
+        },
+        quarter_balance_keys=tuple(date.fromisoformat(k) for k in value["quarter_balance_keys"]),
+        quarter_filing_dates={
+            date.fromisoformat(k): date.fromisoformat(v) for k, v in value["quarter_filing_dates"]
+        },
+        calculation_currencies={
+            date.fromisoformat(k): v for k, v in value["calculation_currencies"]
+        },
+        checks=tuple(_check_from(check) for check in value["checks"]),
+        esef_debt={
+            date.fromisoformat(end): {
+                name: (
+                    Decimal(total),
+                    tuple(
+                        SnapshotSource(
+                            _literal(kind, get_args(SourceKind), "source"),
+                            origin,
+                            path,
+                            Decimal(raw),
+                        )
+                        for kind, origin, path, raw in sources
+                    ),
+                )
+                for name, total, sources in parts
+            }
+            for end, parts in value["esef_debt"]
+        },
+        contract_signals=frozenset(date.fromisoformat(end) for end in value["contract_signals"]),
+        sec_filings={
+            (date.fromisoformat(filed), accession): [
+                SecFact(tag, unit, _date_or_none(start), date.fromisoformat(end), amount(raw))
+                for tag, unit, start, end, raw in facts
+            ]
+            for filed, accession, facts in value["sec_filings"]
+        },
+    )
+
+
+class PostgresDeliveryPayloads:
+    """De ruwe leveringen, alleen voor de normalisatiestap (bugfix trage-leesrequests)."""
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def delivery_payload(self, delivery_id: UUID) -> str:
+        # Als tekst, zodat de normalisatie getallen zelf decimaal leest (psycopg gaf floats).
+        payload: str = self._session.execute(
+            text("SELECT payload::text FROM evidence.deliveries WHERE id = :id"),
+            {"id": delivery_id},
+        ).scalar_one()
+        return payload
+
+    def import_listings(self, dataset: StoredDataset | ReportDataset) -> tuple[UUID, ...]:
+        rows = self._session.execute(
+            text(
+                "SELECT DISTINCT listing_id FROM evidence.imports WHERE dataset = :dataset "
+                "AND outcome IN ('published', 'unchanged') ORDER BY listing_id"
+            ),
+            {"dataset": dataset},
+        ).scalars()
+        return tuple(rows)
+
+    def deliveries_without_extract(
+        self, versions: Mapping[str, int]
+    ) -> tuple[tuple[UUID, str, str | None], ...]:
+        rows = self._session.execute(
+            text(
+                "SELECT v.id, v.dataset, v.report_id FROM evidence.deliveries v "
+                "JOIN jsonb_each_text(CAST(:versions AS jsonb)) w ON w.key = v.dataset "
+                "WHERE NOT EXISTS (SELECT 1 FROM evidence.delivery_extracts x "
+                "WHERE x.delivery_id = v.id AND x.normalization_version = w.value::smallint) "
+                "ORDER BY v.fetched_at, v.id"
+            ),
+            {"versions": json.dumps(dict(versions))},
+        ).all()
+        return tuple((row.id, row.dataset, row.report_id) for row in rows)
+
+
 class PostgresEvidenceStore:
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -1112,13 +1252,33 @@ class PostgresEvidenceStore:
             },
         )
 
-    def delivery_payload(self, delivery_id: UUID) -> str:
-        # Als tekst, zodat de normalisatie getallen zelf decimaal leest (psycopg gaf floats).
-        payload: str = self._session.execute(
-            text("SELECT payload::text FROM evidence.deliveries WHERE id = :id"),
-            {"id": delivery_id},
-        ).scalar_one()
-        return payload
+    def delivery_extract(
+        self, delivery_id: UUID, normalization_version: int
+    ) -> DeliveryExtract | None:
+        found: str | None = self._session.execute(
+            text(
+                "SELECT extract::text FROM evidence.delivery_extracts "
+                "WHERE delivery_id = :id AND normalization_version = :version"
+            ),
+            {"id": delivery_id, "version": normalization_version},
+        ).scalar_one_or_none()
+        return None if found is None else _extract_from(json.loads(found))
+
+    def add_delivery_extract(
+        self, delivery_id: UUID, normalization_version: int, extract: DeliveryExtract
+    ) -> None:
+        self._session.execute(
+            text(
+                "INSERT INTO evidence.delivery_extracts (delivery_id, normalization_version, "
+                "extract) VALUES (:id, :version, CAST(:extract AS jsonb)) "
+                "ON CONFLICT (delivery_id, normalization_version) DO NOTHING"
+            ),
+            {
+                "id": delivery_id,
+                "version": normalization_version,
+                "extract": json.dumps(_extract_json(extract), ensure_ascii=False),
+            },
+        )
 
     def delivery_fetched_at(self, delivery_id: UUID) -> datetime | None:
         fetched_at: datetime | None = self._session.execute(

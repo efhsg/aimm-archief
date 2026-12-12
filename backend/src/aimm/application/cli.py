@@ -169,6 +169,12 @@ def _parser() -> argparse.ArgumentParser:
         "kwartaalbericht zonder geslaagde run onder de huidige catalogusversie opnieuw "
         "(AIMM_AI_PROVIDER)",
     )
+    deliveries = commands.add_parser("leveringen", help="opgeslagen leveringen (alleen lokaal)")
+    deliveries.add_subparsers(dest="action", required=True).add_parser(
+        "hernormaliseren",
+        help="normaliseer opgeslagen leveringen onder een oudere versie opnieuw en sla op wat "
+        "leesroutes nodig hebben; geen leveranciersrequest (deploy, vóór de API start)",
+    )
     notes = commands.add_parser("notities", help="onderzoeksnotities (alleen lokaal)")
     notes_commands = notes.add_subparsers(dest="action", required=True)
     notes_commands.add_parser(
@@ -323,6 +329,8 @@ def _run(  # noqa: PLR0911 — één handler per CLI-opdracht
         return _run_snapshot(runtime, args)
     if args.command == "notities":
         return rebuild_notes(runtime)
+    if args.command == "leveringen":
+        return renormalize_deliveries(runtime)
     if args.command == "cijfers":
         return update_figures(runtime)
     if args.command == "bevestiging":
@@ -445,6 +453,22 @@ def _close_abandoned_figure_runs(runtime: Runtime) -> None:
             return
 
 
+def renormalize_deliveries(runtime: Runtime) -> int:
+    """`aimm leveringen hernormaliseren`: één transactie, nooit een leveranciersrequest."""
+    try:
+        fundamentals, reports, extracts = use_cases.renormalize_stored(
+            runtime.normalization, runtime.import_lock
+        )
+    except ImportBusyError:
+        print("Er loopt al een import; probeer het later opnieuw", file=sys.stderr)
+        return 1
+    print(
+        f"Leveringen hernormaliseerd: {fundamentals} fundamentals, {reports} rapportages; "
+        f"afleiding opgeslagen voor {extracts} leveringen; 0 requests"
+    )
+    return 0
+
+
 def rebuild_notes(runtime: Runtime) -> int:
     """`aimm notities herbouw`: één transactie; een geweigerde inhoud wijzigt niets."""
     try:
@@ -476,7 +500,7 @@ def _import(
         if provider is None:
             result = use_cases.renormalize_eodhd(
                 runtime.securities,
-                runtime.evidence,
+                runtime.normalization,
                 runtime.import_lock,
                 security_id=security_id,
                 dataset=dataset,
@@ -485,7 +509,7 @@ def _import(
         else:
             result = use_cases.import_eodhd(
                 runtime.securities,
-                runtime.evidence,
+                runtime.normalization,
                 runtime.import_lock,
                 provider,
                 security_id=security_id,
@@ -536,7 +560,7 @@ def _import_reports(runtime: Runtime, security_id: UUID, force: bool, report_id:
     try:
         outcomes = use_cases.import_reports(
             runtime.securities,
-            runtime.evidence,
+            runtime.normalization,
             runtime.import_lock,
             runtime.reporting,
             security_id=security_id,
@@ -857,7 +881,7 @@ def _snapshot_command(runtime: Runtime, args: argparse.Namespace, now: datetime)
     if args.action == "maken":
         use_cases.import_before_snapshot(
             runtime.securities,
-            runtime.evidence,
+            runtime.normalization,
             runtime.import_lock,
             runtime.importer,
             runtime.sec_company_facts.fetch,
@@ -867,7 +891,7 @@ def _snapshot_command(runtime: Runtime, args: argparse.Namespace, now: datetime)
         # Vastgelegd na de imports, zodat geen import nieuwer lijkt dan het snapshot.
         made = use_cases.make_snapshot(
             runtime.securities,
-            runtime.evidence,
+            runtime.normalization,
             args.security_id,
             args.peildatum,
             datetime.now(UTC),

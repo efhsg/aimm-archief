@@ -91,3 +91,126 @@ keer zo lang als in het profiel.
   [11](../../features/11-evidence-facades/spec.md): zij blijven gedragsneutraal en verplaatsen de code zoals die na
   deze reparatie staat.
 - De private ingang, Tailscale en de duur van de imports zelf.
+
+## Reparatie
+
+**Oorzaak.** De opslaginterface van het leespad (`_EvidenceStore`) had `delivery_payload`. Dertien
+leesplekken in `evidence/api.py` openden daarmee bij elk request de ruwe levering en leidden er opnieuw
+uit af wat ze nodig hadden; voor SEC betekende dat per request meerdere keren 3 tot 4 MB JSON parsen.
+
+**Wijziging.**
+- *Vaste regel in de structuur.* `_EvidenceStore` heeft geen payloadmethode meer. De ruwe levering
+  staat achter een eigen interface `_DeliveryPayloads` met adapter `PostgresDeliveryPayloads`;
+  `Evidence` krijgt die alleen als `payloads` en gebruikt haar alleen in `_publish`,
+  `_publish_report` en `renormalize_stored`. `grep -rn "delivery_payload" backend/src/aimm` vindt
+  nog drie plekken: de interface, de adapter en `Evidence._payload` van de normalisatiestap.
+- *Opslaan wat gelezen wordt.* Nieuw contract `DeliveryExtract` en tabel `evidence.delivery_extracts`
+  (migratie 0051), per levering en normalisatieversie van haar dataset (`EXTRACT_VERSIONS`).
+  `delivery_extract` in `normalization.py` gebruikt de bestaande afleidingen. Fundamentals: land,
+  sector, industrie, CIK, reden buiten modelvorm, valuta per boekjaar, schulddelen, kwartaalbalansdata.
+  ESEF: rekenvaluta, brutomargecontroles, schulddelen, contractsignalen. SEC: de 10-K-feiten per filing.
+  De normalisatie slaat dit op bij publicatie; de dertien leesplekken lezen alleen deze afleiding.
+  `SecFact` en `EsefDebt` zijn naar `contracts.py` verhuisd, `model_scope_reason` naar
+  `normalization.py`. De adapter bewaart elke mapping als lijst van paren, omdat jsonb de
+  sleutelvolgorde niet bewaart.
+- *Release.* `aimm leveringen hernormaliseren` (`Evidence.renormalize_stored`, onder het importslot)
+  doet drie dingen zonder leveranciersrequest. Het normaliseert de actuele fundamentals en
+  ESEF-rapportages onder een oudere versie opnieuw met het bestaande `renormalize` en
+  `_renormalize_reports`. Daarna leidt het af voor elke bewaarde levering van fundamentals, ESEF
+  en SEC zonder afleiding onder de huidige versie, ook achter oudere snapshots. Het drukt de drie
+  aantallen af. `scripts/deploy.sh` stopt na de migratie de oude API en draait deze opdracht in de
+  nieuwe image vóór `up`, zodat het aantal in het deploy- en releaselog staat. Faalt deze stap,
+  dan stopt de deploy met de API uit, net als bij een mislukte stap daarna.
+- *Vervallen tweede route.* `_source_values` normaliseerde een oudere fundamentalsversie in het
+  request opnieuw. Het leest nu de opgeslagen feiten van de importregel, want de releasestap
+  brengt die naar de huidige versie. De brutomargecontrole rekent daarom altijd met de netto-omzet.
+  `NET_REVENUE_VERSION` is weg: na `_renormalize_reports` staat elke actuele rapportage op versie 11.
+- *Normalisatieversie niet verhoogd (afwijking van punt 4).* De tabel is nieuw. Daarom vult de
+  releasestap haar nu voor alle bewaarde leveringen, en bij elke latere verhoging van een
+  datasetversie opnieuw. Een verhoging van `NORMALIZATION_VERSION` zou ook alle koers-, dividend-,
+  splitsings- en wisselkoersfeiten opnieuw normaliseren. Een verhoging van
+  `REPORT_NORMALIZATION_VERSION` zou elke ESEF-rapportage verouderd maken. Geen van beide voegt hier
+  iets toe aan het doel.
+
+**Bewijs.** `test_releasestap_slaat_afleiding_van_bestaande_leveringen_verliesvrij_op`
+(`tests/test_evidence_integration.py`) maakt een levering van fundamentals, ESEF en SEC zonder
+afleiding, zoals vóór deze reparatie. De releasestap slaat dan voor elk precies op wat de ruwe
+levering geeft: `(0, 0, 3)`, een tweede keer `(0, 0, 0)`, zonder leveranciersrequest. Zonder de
+reparatie bestaat die stap niet. De unittests die een ruwe levering op de mockopslag zetten, zetten
+nu de afleiding; hun verwachtingen zijn ongewijzigd. Lokaal geslaagd: `sh scripts/check.sh main`
+(laag 1), alle 742 unittests en `tests/test_evidence_integration.py` met `tests/test_migrations.py`
+in de testcontainer, en `sh scripts/verify-deploy.sh` (exit 0, "ALLE CONTROLES GESLAAGD"; de nieuwe
+stap staat met haar aantallen in elk deploylog). `verify-release.sh` en `verify-f2.6.sh` heb ik niet
+gedraaid.
+
+**Meting.** Proefdata van de bouwer: 7 Amerikaanse aandelen met EODHD-fundamentals (met CIK), eod en
+een synthetische SEC-levering van 3,2 MB elk, plus een afgeronde marktimporttaak, zodat de
+activiteitenlijst marktwaarden rekent. Zonder ESEF. Gemeten via de HTTP-app (`TestClient`) op de
+testdatabase van deze worktree, dezelfde proef op `main` (vóór) en op deze branch (na). Duur los is de
+mediaan van vijf; zes tegelijk zijn zes gelijktijdige requests in één proces.
+
+| Route | Queries vóór/na | Ruwe leveringen vóór/na | Los vóór/na | Zes tegelijk vóór/na |
+|---|---|---|---|---|
+| `securities/activiteit` | 190 / 190 | 21 / 0 | 952 / 432 ms | 5,6 / 2,3–2,7 s |
+| `<id>/confirmation` | 25 / 25 | 7 / 0 | 313 / 113 ms | 2,0 / 1,1 s |
+| `<id>/documents` | 18 / 18 | 3 / 0 | 143 / 69 ms | 1,3 / 0,8 s |
+
+De antwoorden van de drie routes zijn vóór en na gelijk. Na het vervangen van de willekeurige ID's
+geven ze nul verschilregels; het `confirmation`-antwoord bevat 30 SEC-waarden.
+
+**Wat overblijft (buiten deze opdracht).** De activiteitenlijst doet op deze proefdata ongeveer 27
+queries per aandeel en blijft daarmee lineair in het aantal aandelen. Een SEC-afleiding is nog
+ongeveer even groot als haar 10-K-feiten. Zes gelijktijdige requests wachten nog op elkaar in het ene
+proces, nu op Python-rekenwerk zonder parsen van ruwe leveringen.
+
+### Herstelronde: R1-F1 en de rode integratietests
+
+**Oorzaak R1-F1.** `Runtime.evidence()` en `Runtime.dossier()` gaven elke aanroeper een Evidence met
+de lezer van ruwe leveringen (`payloads=PostgresDeliveryPayloads`). Een leesroute kon dus nog via
+`Evidence._payload` een ruwe levering openen; de interface sloot dat niet uit.
+
+**Wijziging.** `Runtime.evidence()` en `Runtime.dossier()` geven nu een Evidence zonder die lezer.
+Alleen de nieuwe `Runtime.normalization()` sluit hem aan (`application/bootstrap.py`). De aanroepers
+van de normalisatiestap gebruiken die ingang: `import_eodhd`, `import_exchange_rate` (via het nieuwe
+veld `MarktBronnen.normalisatie`), `import_sec_facts`, `import_reports`, `renormalize_eodhd`,
+`import_before_snapshot`, `renormalize_stored` en `make_snapshot` in `http.py`, `cli.py` en
+`marktgegevens.py`. `make_snapshot` hoort erbij omdat het vóór het vastleggen een oudere versie
+opnieuw normaliseert (`Evidence.renormalize`, `_renormalize_reports`); het is een schrijfactie, geen
+leesroute. Een leesroute die toch een ruwe levering zou openen, faalt nu met "Ruwe leveringen niet
+aangesloten". De tests en `scripts/aanbeveling-live-proef.py` volgen dezelfde verdeling.
+
+**Rode integratietests.**
+- `test_delete_removes_the_whole_dossier_and_leaves_the_other_untouched`: de nieuwe tabel
+  `evidence.delivery_extracts` stond niet in de lijst met dossiertabellen. Die staat er nu, met een rij
+  in de proefdata. Verwijderen neemt haar al mee via `ON DELETE CASCADE` op `evidence.deliveries`
+  (migratie 0051); de test bevestigt dat.
+- `test_bevestiging_leest_diageo_2022_in_gbp_zonder_opslag`: de test verwachtte dat `confirmation` een
+  levering onder een oudere normalisatieversie bij elk request opnieuw uit de ruwe levering
+  normaliseert. Dat is precies wat punt 1 verbiedt. De test draait nu eerst de releasestap
+  (`renormalize_stored`) en controleert daarna ongewijzigd: 2022 in GBP met hetzelfde bronpad en
+  dezelfde levering, de GET schrijft niets en er is geen extra leveranciersrequest.
+
+**Bewijs.** `test_releasestap_slaat_afleiding_van_bestaande_leveringen_verliesvrij_op` controleert nu
+eerst dat `runtime.evidence()` geen ruwe levering kan lezen (`RuntimeError`). Zonder deze herstelronde
+slaagt die aanroep en faalt de test. Lokaal: `sh scripts/check.sh main` exit 0 ("LAAG 1 GESLAAGD") en
+`docker compose run --build --rm test` exit 0 (130 geslaagd). Na de commit ook
+`sh scripts/verify-release.sh` exit 0 ("ALLE CONTROLES GESLAAGD"). `grep -rn delivery_payload
+backend/src/aimm` vindt alleen de adapter, de opslaginterface van de normalisatie en `Evidence._payload`.
+R1-F2 (normalisatieversie) is in deze ronde niet gewijzigd; dat besluit ligt bij de eigenaar.
+
+### Merge van `main` (`38a46beb`)
+
+**Conflict.** `main` bracht `quarter_filing_dates` (bugfix nieuwste-kwartaal-uit-kwartaalbericht):
+`_published_quarters` las via `_eodhd_payloads` per request de ruwe EODHD-levering. Dat is een
+nieuwe leesplek die punt 1 breekt.
+
+**Oplossing.** Beide kanten behouden. `quarter_filing_dates` staat nu in `DeliveryExtract` en wordt
+door `delivery_extract` bij de normalisatie van fundamentals opgeslagen (adapter: lijst van paren).
+`_eodhd_payloads` heet `_eodhd_extracts` en geeft de opgeslagen afleiding; `_balance_keys` en
+`_published_quarters` lezen daaruit. Gedrag van `main` ongewijzigd. Bestaande afleidingen van deze
+branch zonder het veld komen alleen uit testdatabases; de tabel is nieuw op deze branch.
+
+**Bewijs.** `grep -rn "delivery_payload" backend/src/aimm` vindt alleen de interface, de adapter en
+`Evidence._payload`. `sh scripts/check.sh main` exit 0 ("LAAG 1 GESLAAGD"); 747 unittests geslaagd;
+`tests/test_kwartaalopening_document.py` en `tests/test_evidence_integration.py` in de testcontainer
+exit 0 (9 geslaagd).

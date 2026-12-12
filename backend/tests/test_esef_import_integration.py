@@ -126,7 +126,7 @@ def _import(
 ) -> tuple[ReportOutcome, ...]:
     return use_cases.import_reports(
         runtime.securities,
-        runtime.evidence,
+        runtime.normalization,
         runtime.import_lock,
         EsefSource(fake, "http://gleif.test/api/v1", _FILINGS),
         security_id=security_id,
@@ -265,7 +265,7 @@ def test_snapshot_normaliseert_een_oudere_levering_opnieuw_zonder_request(
     fake, ids = _oudere_asml_levering(runtime, monkeypatch)
 
     made = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, ids[0], date(2026, 3, 31), _NOW
+        runtime.securities, runtime.normalization, ids[0], date(2026, 3, 31), _NOW
     ).snapshot
 
     assert [v.value for v in made.values if v.concept == "contractverplichtingen"] == [
@@ -291,7 +291,7 @@ def test_gelijktijdige_snapshots_publiceren_de_nieuwe_versie_een_keer(
 
     def maak() -> UUID:
         return use_cases.make_snapshot(
-            runtime.securities, runtime.evidence, ids[0], date(2026, 3, 31), _NOW
+            runtime.securities, runtime.normalization, ids[0], date(2026, 3, 31), _NOW
         ).snapshot.id
 
     with ThreadPoolExecutor(max_workers=2) as pool:

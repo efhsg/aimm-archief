@@ -24,7 +24,7 @@ from aimm.evidence.contracts import (
     SnapshotMade,
     SourceListings,
 )
-from aimm.evidence.normalization import normalize
+from aimm.evidence.normalization import delivery_extract, normalize
 
 _END = date(2021, 12, 31)
 _SPLIT = date(2022, 7, 18)
@@ -187,10 +187,10 @@ def _year_sources(store: MagicMock, filed: str | None) -> None:
         return current_import(listing, dataset, **kwargs)
 
     store.last_import.side_effect = last_import
-    store.delivery_payload.side_effect = {
-        eodhd.delivery_id: fundamentals,
-        sec.delivery_id: companyfacts,
-    }.__getitem__
+    store.delivery_extract.side_effect = {
+        eodhd.delivery_id: delivery_extract("fundamentals", fundamentals, None),
+        sec.delivery_id: delivery_extract("sec", companyfacts, None),
+    }.get
     store.facts.side_effect = lambda delivery, version: (
         normalize("fundamentals", fundamentals, "USD")
         if delivery == eodhd.delivery_id

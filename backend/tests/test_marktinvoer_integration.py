@@ -44,7 +44,7 @@ def test_cli_bewaart_markt_herhaalt_en_herlaadt_voor_opvolger(  # noqa: PLR0915 
     payload = json.dumps(gegevens).encode()
     imported = use_cases.import_eodhd(
         runtime.securities,
-        runtime.evidence,
+        runtime.normalization,
         runtime.import_lock,
         EodhdClient("synthetisch", "http://eodhd.test/api", lambda _: (200, payload)),
         security_id=effect,
@@ -76,7 +76,9 @@ def test_cli_bewaart_markt_herhaalt_en_herlaadt_voor_opvolger(  # noqa: PLR0915 
         monkeypatch.setattr(sys, "stdin", io.StringIO(json_tekst(data, behoud_schaal=True)))
         return _cli(runtime, capsys, "analyse", *args)
 
-    oud = use_cases.make_snapshot(runtime.securities, runtime.evidence, effect, P, NOW).snapshot
+    oud = use_cases.make_snapshot(
+        runtime.securities, runtime.normalization, effect, P, NOW
+    ).snapshot
     status, _, fout = cli("run", "--effect", str(effect), "--snapshot", str(oud.id))
     assert status == 1 and "risicovrije_rente" in fout and "2025" in fout
     with runtime.dossier() as dossier:
@@ -101,7 +103,7 @@ def test_cli_bewaart_markt_herhaalt_en_herlaadt_voor_opvolger(  # noqa: PLR0915 
         )
         assert response.status_code == 201, response.text
     snapshot = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, effect, P, NOW
+        runtime.securities, runtime.normalization, effect, P, NOW
     ).snapshot
     voor = deepcopy(snapshot)
     status, uit, fout = cli("run", "--effect", str(effect), "--snapshot", str(snapshot.id))
@@ -152,7 +154,9 @@ def test_cli_bewaart_markt_herhaalt_en_herlaadt_voor_opvolger(  # noqa: PLR0915 
             },
         )
         assert response.status_code == 201, response.text
-    nieuw = use_cases.make_snapshot(runtime.securities, runtime.evidence, effect, P, NOW).snapshot
+    nieuw = use_cases.make_snapshot(
+        runtime.securities, runtime.normalization, effect, P, NOW
+    ).snapshot
     opvolger = use_cases.analyse_run(
         runtime.dossier, aannames, ouder_id=run_id, snapshot_id=nieuw.id
     ).run

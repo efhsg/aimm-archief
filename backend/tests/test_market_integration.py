@@ -69,7 +69,7 @@ def esef(runtime: Runtime, security_id: UUID, lei: str, currency: str) -> None:
     register = FakeRegister()
     register.add(register_filing("25", "2025-12-28"), xbrl(*items).encode())
     outcomes = use_cases.import_reports(
-        runtime.securities, runtime.evidence, runtime.import_lock,
+        runtime.securities, runtime.normalization, runtime.import_lock,
         EsefSource(register, "http://gleif.test/api/v1", "http://filings.test"),
         security_id=security_id, force=True, report_id=None, now=NOW,
     )  # fmt: skip
@@ -109,7 +109,7 @@ def security(  # noqa: PLR0913 — notering en rekenvaluta blijven expliciet
     ).encode()
     imported = use_cases.import_eodhd(
         runtime.securities,
-        runtime.evidence,
+        runtime.normalization,
         runtime.import_lock,
         EodhdClient("synthetisch", "http://eodhd.test/api", lambda _: (200, payload)),
         security_id=saved.id,
@@ -417,7 +417,7 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # no
     fake.answers["fundamentals"] = (200, json.dumps(payload).encode())
     for dataset in ("eod", "fundamentals"):
         use_cases.import_eodhd(
-            runtime.securities, runtime.evidence, runtime.import_lock,
+            runtime.securities, runtime.normalization, runtime.import_lock,
             EodhdClient("synthetisch", "http://eodhd.test/api", fake),
             security_id=effect, dataset=dataset, force=True, now=_IMPORT,
         )  # fmt: skip
@@ -428,7 +428,7 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # no
         return 200, _levering(_WISSELKOERSEN)
 
     fx = use_cases.import_exchange_rate(
-        runtime.securities, runtime.evidence, runtime.import_lock,
+        runtime.securities, runtime.normalization, runtime.import_lock,
         EodhdClient("synthetisch", "http://eodhd.test/api", wisselkoersen),
         security_id=effect, now=_IMPORT,
     )  # fmt: skip
@@ -508,10 +508,10 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # no
         request = evidence.plan_import(target, FX_DATASET, force=True, now=_IMPORT)
     assert request is not None
     response = client_gbp.fetch(request)
-    with runtime.evidence() as evidence:
+    with runtime.normalization() as evidence:
         assert evidence.record_import(target, request, response).outcome == "published"
     opnieuw = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, effect, date(2026, 11, 21), _IMPORT
+        runtime.securities, runtime.normalization, effect, date(2026, 11, 21), _IMPORT
     ).snapshot
     assert opnieuw.id == later
     assert opnieuw.currency is not None and opnieuw.currency.pair == "EURUSD"

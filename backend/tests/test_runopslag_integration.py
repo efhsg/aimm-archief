@@ -92,7 +92,7 @@ def _snapshot(runtime: Runtime, effect: UUID, dag: date = date(2026, 11, 3)) -> 
     fake.answers["eod"] = (200, f'[{{"date":"{dag}","close":"50","volume":1}}]'.encode())
     use_cases.import_eodhd(
         runtime.securities,
-        runtime.evidence,
+        runtime.normalization,
         runtime.import_lock,
         EodhdClient("synthetische-sleutel", "http://eodhd.test/api", fake),
         security_id=effect,
@@ -100,7 +100,9 @@ def _snapshot(runtime: Runtime, effect: UUID, dag: date = date(2026, 11, 3)) -> 
         force=True,
         now=_NOW,
     )
-    return use_cases.make_snapshot(runtime.securities, runtime.evidence, effect, dag, _NOW).snapshot
+    return use_cases.make_snapshot(
+        runtime.securities, runtime.normalization, effect, dag, _NOW
+    ).snapshot
 
 
 def _geslaagd(resultaat: tuple[int, str, str]) -> str:

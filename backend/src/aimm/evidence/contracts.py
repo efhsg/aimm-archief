@@ -1,7 +1,7 @@
 """Publieke Evidence-contracten: import, ruwe levering en feiten, zonder opslagdetails."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import BinaryIO, Literal, get_args
@@ -58,9 +58,6 @@ SEC_NORMALIZATION_VERSION = 4
 # Versie 10 (spec 55): totale capex en nettowinst uit ESEF.
 # Versie 11 (bugfix werkkapitaal-contractverplichtingen): kortlopende contractverplichtingen.
 REPORT_NORMALIZATION_VERSION = 11
-# Vanaf deze versie is de opgeslagen ESEF-omzet zonder accijns; de brutomargecontrole van een
-# oudere levering rekent met de omzet die toen is opgeslagen.
-NET_REVENUE_VERSION = 9
 # De melding van het snapshot als ESEF of de 10-K contractverplichtingen tagt zonder
 # kortlopend totaal (bugfix werkkapitaal-contractverplichtingen).
 CONTRACT_NOTICE = "contractverplichtingen getagd, maar niet als kortlopend totaal"
@@ -234,6 +231,60 @@ class NormalizedFacts:
     @property
     def count(self) -> int:
         return len(self.prices) + len(self.capital_actions) + len(self.financials)
+
+
+# Een SEC-stroom telt als boekjaar bij 350 tot en met 380 dagen.
+SEC_YEAR_DAYS = range(350, 381)
+
+
+@dataclass(frozen=True, slots=True)
+class SecFact:
+    """Eén dimensieloos us-gaap-feit uit een oorspronkelijke 10-K."""
+
+    tag: str
+    unit: str
+    start: date | None
+    end: date
+    value: Decimal | None
+
+    @property
+    def annual(self) -> bool:
+        return self.start is None or (self.end - self.start).days + 1 in SEC_YEAR_DAYS
+
+
+# Per oorspronkelijke 10-K (indieningsdag, accession) haar feiten.
+type SecFilings = dict[tuple[date, str], list[SecFact]]
+# Een ESEF-schuldwaarde met de feiten waarop zij rust.
+type EsefDebt = tuple[Decimal, tuple["SnapshotSource", ...]]
+
+
+@dataclass(frozen=True, slots=True)
+class DeliveryExtract:
+    """Wat leesroutes en analyse uit één levering nodig hebben, opgeslagen door de
+    normalisatie bij de levering en de normalisatieversie van haar dataset (bugfix
+    trage-leesrequests). Een leespad leest dit, nooit de ruwe levering.
+
+    Fundamentals: bedrijfscontext en CIK uit `General`, de reden buiten modelvorm, de valuta
+    per boekjaar, de schulddelen per jaarbalans, de kwartaalbalansdata en per kwartaal de
+    vroegste `filing_date`. ESEF: de rekenvaluta per periode-einde, de
+    brutomargecontroles, de schulddelen en de balansdata met getagde
+    contractverplichtingen. SEC: de 10-K-feiten per filing met hun datum.
+    """
+
+    country: str | None = None
+    sector: str | None = None
+    industry: str | None = None
+    cik: str | None = None
+    model_scope_reason: str | None = None
+    year_currencies: Mapping[date, str | None] = field(default_factory=dict)
+    debt_parts: Mapping[date, tuple[Decimal | None, ...]] = field(default_factory=dict)
+    quarter_balance_keys: tuple[date, ...] = ()
+    quarter_filing_dates: Mapping[date, date] = field(default_factory=dict)
+    calculation_currencies: Mapping[date, str | None] = field(default_factory=dict)
+    checks: tuple[FilingCheck, ...] = ()
+    esef_debt: Mapping[date, Mapping[str, EsefDebt]] = field(default_factory=dict)
+    contract_signals: frozenset[date] = frozenset()
+    sec_filings: SecFilings = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)

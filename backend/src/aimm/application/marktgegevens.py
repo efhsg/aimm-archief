@@ -58,6 +58,8 @@ class MarktUitvoer(BaseModel):
 class MarktBronnen:
     securities: use_cases.OpenSecurities
     evidence: use_cases.OpenEvidence
+    # De normalisatiestap: alleen die leest de ruwe levering (de wisselkoersimport).
+    normalisatie: use_cases.OpenEvidence
     storage: DocumentStorage
     file_lock: use_cases.DocumentFileLock
     web: WebSource
@@ -432,7 +434,7 @@ def _wisselkoers(taak: MarktImportTaak, bronnen: MarktBronnen) -> str | None:
     try:
         record = use_cases.import_exchange_rate(
             bronnen.securities,
-            bronnen.evidence,
+            bronnen.normalisatie,
             bronnen.import_lock,
             bronnen.koersen,
             security_id=taak.effect_id,

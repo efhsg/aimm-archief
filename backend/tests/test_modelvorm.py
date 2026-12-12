@@ -13,9 +13,9 @@ import pytest
 from test_evidence_normalization import fundamentals_payload
 
 from aimm.application.bootstrap import GELEZEN, VERPLICHTING
-from aimm.evidence.api import Evidence, model_scope_reason
+from aimm.evidence.api import Evidence
 from aimm.evidence.contracts import SnapshotMade, SourceListings
-from aimm.evidence.normalization import normalize
+from aimm.evidence.normalization import delivery_extract, model_scope_reason, normalize
 
 _NOW = datetime(2026, 3, 31, tzinfo=UTC)
 _END = date(2025, 12, 31)
@@ -56,7 +56,9 @@ def _evidence(group: str | None) -> Evidence:
     del financials["Balance_Sheet"]["yearly"][_END.isoformat()]["inventory"]
     delivery = uuid4()
     store = MagicMock()
-    store.delivery_payload.return_value = json.dumps(payload)
+    store.delivery_extract.return_value = delivery_extract(
+        "fundamentals", json.dumps(payload), None
+    )
     store.last_import.return_value = MagicMock(
         fetched_at=_NOW, outcome="published", delivery_id=delivery, normalization_version=None
     )

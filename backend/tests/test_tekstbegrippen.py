@@ -199,7 +199,7 @@ def test_cijferrun_leest_tekstbegrippen_en_het_snapshot_neemt_het_nieuwste_docum
     assert [c.position for c in ouder.figure.cells] == [2, 3]
 
     snapshot = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, effect, now.date(), now
+        runtime.securities, runtime.normalization, effect, now.date(), now
     ).snapshot
     waarden = {v.concept: v for v in snapshot.values if v.unit == "tekst"}
     assert set(waarden) == {"guidance", "kapitaalbeleid", "hoofdrisicos"}
@@ -265,6 +265,6 @@ def _hoofdrisicos_na_brontypewijziging(runtime: Runtime, effect: UUID, jaarversl
     assert regels["hoofdrisicos"].values == () and not regels["hoofdrisicos"].usable
     assert regels["guidance"].usable
     snapshot = use_cases.make_snapshot(
-        runtime.securities, runtime.evidence, effect, later.date(), later
+        runtime.securities, runtime.normalization, effect, later.date(), later
     ).snapshot
     assert "hoofdrisicos" not in {v.concept for v in snapshot.values}

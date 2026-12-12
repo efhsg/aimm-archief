@@ -63,6 +63,7 @@ from aimm.evidence.contracts import (
     ConfirmationResult,
     ConfirmationStatus,
     Document,
+    EsefDebt,
     FilingCheck,
     FinancialObservation,
     FinancialPeriodKind,
@@ -89,7 +90,7 @@ from aimm.evidence.contracts import (
     SourceKind,
     SourceValue,
 )
-from aimm.evidence.normalization import DEBT_PARTS, PRIOR_TTM_CONCEPT, TTM_CONCEPTS, EsefDebt
+from aimm.evidence.normalization import DEBT_PARTS, PRIOR_TTM_CONCEPT, TTM_CONCEPTS
 
 # Eén vereiste combinatie: een verslagperiode (ook een reeks) óf een datum.
 type Requirement = ReportingPeriod | date

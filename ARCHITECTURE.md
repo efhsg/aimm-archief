@@ -287,6 +287,10 @@ na validatie; `normalization.py` leest de opgeslagen payload decimaal. De levera
 zit achter de poort `EodhdPort` (`adapters/eodhd.py`); alleen de use-case
 `import_eodhd` roept die aan, tussen twee transacties en onder een advisory lock (één
 import tegelijk). Lezen (`company_data`, `company_dataset`) gebruikt alleen de opslag.
+Alleen de normalisatiestap leest een ruwe levering (`_DeliveryPayloads`, een eigen
+adapter); wat een leespad uit een levering nodig heeft, slaat zij op als
+`DeliveryExtract` (`evidence.delivery_extracts`, per levering en normalisatieversie). De
+deploy vult die vóór de API start aan met `aimm leveringen hernormaliseren`.
 Zoeken bij het aanmaken (`search_instruments` achter `SearchPort`, dezelfde adapter) doet
 één request zonder transactie of opslag en geeft een voorstel per ISIN (`InstrumentMatch`);
 Securities ziet dat voorstel pas als de gebruiker het formulier verstuurt.
