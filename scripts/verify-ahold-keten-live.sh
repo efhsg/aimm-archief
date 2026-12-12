@@ -4802,9 +4802,8 @@ must proefadvies "$variant_id" "Aanhouden ondanks een lager margepad." "EBIT-mar
 # Overzicht (spec 05-overzicht-kwaliteit-prijs). Ahold krijgt na de twee analyses een nieuwer
 # toegelaten snapshot met 3% hogere omzet in het nieuwste boekjaar (proefkopie via de
 # opslagroute van Evidence); de browser vergelijkt op 1280 en 375 px met GET …/analyses/{id}.
-# Twee dossiers krijgen een synthetische slotkoers (nep-EODHD, geen netwerk) en een snapshot,
-# zonder run: openen start niets; de knop start één eerste analyse in de startproef, zodat
-# het tweede dossier voor de eigenaar vóór de eerste analyse blijft.
+# Het tweede dossier krijgt een synthetische slotkoers (nep-EODHD, geen netwerk) en een snapshot,
+# zonder run: openen start niets en het dossier blijft voor de eigenaar vóór de eerste analyse.
 overzicht_klaar='
 import sys
 from dataclasses import replace
@@ -4930,12 +4929,11 @@ stap_overzicht() {
     overzicht_jaar=$(awk '/^NIEUWER SNAPSHOT/ {print $5}' "$out")
     overzicht_omzet=$(awk '/^NIEUWER SNAPSHOT/ {print $6}' "$out")
 
-    # Twee dossiers zonder run: het tweede blijft zonder analyse staan voor de eigenaar; de
-    # startproef draait op een derde, zodat het tweede na afloop nog vóór de eerste analyse is.
+    # Het tweede dossier blijft zonder analyse staan voor de eigenaar. De start met de
+    # testprovider draait in de testomgeving (test_overzicht_integration.py en invoerbehoud),
+    # niet hier: de productconfiguratie kent geen testprovider.
     overzicht_dossier "Overzicht-proefdossier" NL0000009165 OVZ
     overzicht_tweede_id=$overzicht_dossier_id
-    overzicht_dossier "Overzicht-startproef" NL0000235190 OVS
-    overzicht_start_id=$overzicht_dossier_id
 
     begin "Overzicht in de browser op 1280 en 375 px"
     must dc --profile tools build e2e
@@ -4950,45 +4948,10 @@ stap_overzicht() {
     [ "$(cat "$out")" = "$voor" ] || fail "Openen van Overzicht veranderde opdrachten, runs, imports of snapshots: $voor -> $(cat "$out")"
     say "  lezen startte niets: eerste analyses/adviezen/runs/imports/snapshots $voor"
 
-    begin "Eerste analyse opstellen vanuit Overzicht"
-    # Alleen deze opdracht krijgt de AI-login van de proef, net als de eerste analyse;
-    # EODHD blijft dicht.
-    CLAUDE_CODE_OAUTH_TOKEN=$claude_token
-    AIMM_AI_PROVIDER=claude
-    export CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER
-    must dc up -d --wait --no-deps --force-recreate api
-    overzicht_browser start "{\"modus\":\"start\",\"effect\":\"$overzicht_start_id\"}"
-    expect "OVERZICHT start GESLAAGD"
-    db_sql "SELECT count(*) || ' ' || min(status) FROM application.eerste_analyses WHERE effect_id = '$overzicht_start_id'"
-    expect "1 bezig"
-    must dc exec -T api python -c '
-import json, os, sys, time, urllib.request
-url = "http://127.0.0.1:8000/api/v1/securities/" + sys.argv[1] + "/eerste-analyse"
-headers = {"Authorization": "Bearer " + os.environ["AIMM_API_KEY"]}
-deadline = time.monotonic() + 2700
-while time.monotonic() < deadline:
-    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60) as answer:
-        opdracht = json.load(answer)["opdracht"]
-    if opdracht["status"] != "bezig":
-        print("EERSTE ANALYSE", opdracht["status"], opdracht.get("run_id"), opdracht.get("reden") or "")
-        sys.exit(0)
-    time.sleep(15)
-sys.exit("Eerste analyse overschreed 45 minuten")
-' "$overzicht_start_id"
-    sluit_toegang
-    # Gereed hangt van de modelbeurt af (rules/testing.md): anders een melding, geen stop.
-    if grep -q "^EERSTE ANALYSE gereed" "$out"; then
-        must dc up -d --wait --no-deps --force-recreate api
-        overzicht_browser klaar "{\"modus\":\"klaar\",\"effect\":\"$overzicht_start_id\"}"
-        expect "OVERZICHT klaar GESLAAGD"
-    else
-        report_regex "^EERSTE ANALYSE gereed"
-        must dc up -d --wait --no-deps --force-recreate api
-    fi
-    # Het tweede dossier is na de startproef nog zonder analyse en opdracht.
+    # Het tweede dossier is na afloop nog zonder analyse en opdracht.
     db_sql "SELECT (SELECT count(*) FROM application.eerste_analyses WHERE effect_id = '$overzicht_tweede_id') || '/' || (SELECT count(*) FROM analytics.runs WHERE security_id = '$overzicht_tweede_id')"
     expect "0/0"
-    say "Overzicht Ahold: $origin/aandelen/$security_id · zonder run vooraf: $origin/aandelen/$overzicht_tweede_id · startproef: $origin/aandelen/$overzicht_start_id"
+    say "Overzicht Ahold: $origin/aandelen/$security_id · zonder run vooraf: $origin/aandelen/$overzicht_tweede_id"
 }
 
 # GOOGL zoals Erwin het dossier opbouwt: EODHD (koersen, dividend, splitsingen, fundamentals),

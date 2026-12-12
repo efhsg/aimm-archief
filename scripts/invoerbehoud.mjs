@@ -454,6 +454,18 @@ async function listingChoice(page) {
   let microsoftSplitFailed = false;
   let microsoftSnapshot = null;
   const firstAnalysisStarts = [];
+  // De eerste analyse van Microsoft vanuit Overzicht: null, "bezig" of "gereed".
+  let microsoftFirst = null;
+  const microsoftRun = "abababab-abab-4bab-8bab-abababababab";
+  const firstOrder = (id, state) => ({ effect_id: id, snapshot_id: microsoftSnapshot?.id ?? id,
+    id: "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd", gestart: now, status: state, reden: null, provider: "test",
+    cli_versie: null, model: null, run_id: state === "gereed" ? microsoftRun : null, horizon: 5 });
+  const usableValue = (waarde) => ({ status: "bruikbaar", waarde, redenen: [] });
+  const firstSummary = () => ({ id: microsoftRun, nummer: 1, tijdstip: now, snapshot_id: microsoftSnapshot?.id,
+    snapshot_peildatum: today, snapshot_vastgelegd: now, rekenversie: 24, modelzone: usableValue("AANHOUDEN"),
+    koersdatum: today, p0: "1205.4", valuta: "USD", q: "0.10", houdgrens: "0.05", verkoopmethode: "economisch",
+    koopgrens: usableValue("1000"), irr: usableValue("0.08"), q_bij_p0: "q niet gehaald", ouder_nummer: null,
+    gewijzigde_aannames: [], uitkomst: null, keuze: null });
   let dossier = security(securityId, company);
   let choiceRound = 0;
   const notice = "Meer dan één kandidaat heeft beide controles; kies zelf.";
@@ -598,10 +610,26 @@ async function listingChoice(page) {
       } });
     }
     if (path === `${path0}/eerste-analyse` && method === "GET") {
+      const order = id === microsoftId && microsoftFirst ? firstOrder(id, microsoftFirst) : null;
       return route.fulfill({ json: { snapshot_id: id === microsoftId ? microsoftSnapshot?.id ?? null : null, peildatum: today,
-        opdracht: null, opdracht_peildatum: null, stappen: [], verwacht: null } });
+        opdracht: order, opdracht_peildatum: order ? today : null, stappen: [], verwacht: null } });
     }
-    if (path === `${path0}/eerste-analyse`) firstAnalysisStarts.push(id);
+    if (path === `${path0}/eerste-analyse`) {
+      firstAnalysisStarts.push(id);
+      microsoftFirst = "bezig";
+      return route.fulfill({ status: 202, json: { ...firstOrder(id, "bezig"), peildatum: today } });
+    }
+    if (id === microsoftId && microsoftFirst === "gereed" && path === `${path0}/analyses`) {
+      return route.fulfill({ json: [firstSummary()] });
+    }
+    if (id === microsoftId && microsoftFirst === "gereed" && path === `${path0}/analyses/${microsoftRun}`) {
+      const summary = firstSummary();
+      return route.fulfill({ json: { samenvatting: summary, h: 5, n: 5, eigenvermogenskosten: "0.09", omgekeerde_toets: {},
+        multiples: {}, houdgrens: usableValue("0.05"), houdprijs: usableValue("1300"), modelzone: summary.modelzone,
+        zonevergelijking: null, scenarios: [], invoerverschillen: [], effect: [], aanbevelingen: [], beslissingen: [],
+        stress: {}, gevoeligheden: [], beslissende_lacunes: [], volgmoment: null, opgeslagen_koopgrens: summary.koopgrens,
+        aannames: null } });
+    }
     if (path === `${path0}/confirmation`) {
       await firstEstablishment.promise;
       const esef = current.listings[0].provider_identifiers.some((item) => item.provider === "esef");
@@ -1076,6 +1104,17 @@ async function listingChoice(page) {
     // De link opent Activiteit uitgeklapt.
     await expect(microsoftActivity.getByRole("button", { name: /^Activiteit/ })).toHaveAttribute("aria-expanded", "true");
     await expect(microsoftActivity.getByText("Bedrijfsdata importeren", { exact: true })).toBeVisible();
+    // Eén klik op Eerste analyse opstellen in Overzicht start precies één opdracht; na bezig
+    // toont Overzicht de opgeslagen analyse zonder een tweede start.
+    await secondPage.getByRole("button", { name: "Eerste analyse opstellen" }).click();
+    await expect(secondPage.getByText("Leest alleen het snapshot; er worden geen bronnen opgehaald.")).toBeVisible(timeout);
+    expect(firstAnalysisStarts).toEqual([microsoftId]);
+    microsoftFirst = "gereed";
+    const decision = secondPage.getByRole("region", { name: "Beslissing" });
+    await expect(decision).toContainText("Analyse", { timeout: 20000 });
+    await expect(decision.getByRole("link", { name: "Naar Analyse" })).toHaveAttribute("href", `#analyse/${microsoftRun}`);
+    expect(firstAnalysisStarts).toEqual([microsoftId]);
+    console.log("GESLAAGD eerste analyse vanuit Overzicht: openen start niets, één klik één opdracht, bezig naar opgeslagen analyse");
   } finally {
     releaseAsml.resolve();
     await secondPage.close();

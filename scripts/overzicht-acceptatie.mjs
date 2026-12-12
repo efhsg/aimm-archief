@@ -3,8 +3,7 @@
 //   dc run --rm -T -e OVERZICHT e2e node --input-type=module - < scripts/overzicht-acceptatie.mjs
 // OVERZICHT is JSON: {modus, effect, snapshot?, omzet?: {jaar, waarde}}. Modus `feiten` vergelijkt
 // op 1280 en 375 px de getoonde waarden met GET …/analyses/{run_id} van de hoogst genummerde
-// analyse en het nieuwste snapshot; `open`, `start` en `klaar` lopen het dossier zonder run
-// door. De sleutel komt uit AIMM_API_KEY van de e2e-service en komt nooit in de uitvoer.
+// analyse en het nieuwste snapshot; `open` opent het dossier zonder run. De sleutel komt uit AIMM_API_KEY van de e2e-service en komt nooit in de uitvoer.
 // Schermbeelden als regels `PNG <naam> <base64>`; het script schrijft ze niet zelf weg.
 import { chromium } from "@playwright/test";
 
@@ -114,39 +113,23 @@ async function feiten(page, width) {
   await shot(page, `overzicht-${width}`);
 }
 
-// Een dossier zonder run: openen start niets, de knop precies één opdracht.
+// Het dossier zonder run voor de eigenaar: openen start niets en de knop staat klaar. De
+// start zelf met de testprovider staat in de testomgeving (test_overzicht_integration.py).
 async function zonderRun(page, width) {
   const starts = [];
   page.on("request", (request) => {
     if (request.method() === "POST" && new URL(request.url()).pathname.endsWith("/eerste-analyse")) starts.push(request.url());
   });
   const main = await unlocked(page, `/aandelen/${opdracht.effect}`);
-  if (opdracht.modus === "klaar") {
-    const strip = main.getByRole("region", { name: "Beslissing" });
-    await strip.waitFor({ timeout: 60000 });
-    await contains(strip, "Analyse ", `${width} opgeslagen eerste analyse`);
-    check(starts.length === 0, `${width}: openen na de analyse start niets`);
-    await shot(page, `zonder-run-klaar-${width}`);
-    return;
-  }
-  const knop = main.getByRole("button", { name: "Eerste analyse opstellen" });
-  await knop.waitFor({ timeout: 30000 });
+  await main.getByRole("button", { name: "Eerste analyse opstellen" }).waitFor({ timeout: 30000 });
   await page.waitForTimeout(1500);
   check(starts.length === 0, `${width}: openen start nul opdrachten`);
-  if (opdracht.modus === "open") {
-    await shot(page, `zonder-run-${width}`);
-    return;
-  }
-  await knop.click();
-  await main.getByText("Leest alleen het snapshot; er worden geen bronnen opgehaald.").waitFor({ timeout: 30000 });
-  check(starts.length === 1, `${width}: de knop start één opdracht`);
-  await shot(page, `zonder-run-bezig-${width}`);
+  await shot(page, `zonder-run-${width}`);
 }
 
 const browser = await chromium.launch({ args });
 try {
-  const breedtes = opdracht.modus === "start" ? [1280] : [1280, 375];
-  for (const width of breedtes) {
+  for (const width of [1280, 375]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     if (opdracht.modus === "feiten") await feiten(page, width);
     else await zonderRun(page, width);
