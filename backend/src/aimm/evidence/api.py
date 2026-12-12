@@ -5048,6 +5048,14 @@ class Evidence:
             else self._store.last_import(listing_id, "splits", successful=True)
         )
 
+    def splits(self, listing_id: UUID) -> tuple[CapitalAction, ...]:
+        """De splitsingen uit de laatste geslaagde splitsingsimport van de notering."""
+        return tuple(
+            action
+            for action in self._import_facts(self._split_import(listing_id)).capital_actions
+            if action.kind == "split"
+        )
+
     def market_summary(self, listing_id: UUID, now: datetime) -> MarketSummary:
         """Koers en dividend van één notering voor het overzicht; alleen lokale gegevens."""
         prices = self.dataset(listing_id, "eod", now)

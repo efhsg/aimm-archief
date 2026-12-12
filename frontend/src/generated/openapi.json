@@ -415,6 +415,64 @@
         }
       }
     },
+    "/api/v1/securities/{security_id}/overzicht": {
+      "get": {
+        "summary": "Get Overzicht",
+        "description": "Actuele feiten en analysegrenzen voor Overzicht; alleen lokale gegevens, zonder\nimport, webrequest, LLM of run.",
+        "operationId": "get_overzicht_api_v1_securities__security_id__overzicht_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "security_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Security Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overzicht"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Niet ontgrendeld"
+          },
+          "403": {
+            "description": "Origin"
+          },
+          "404": {
+            "description": "Onbekend"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/securities/{security_id}": {
       "get": {
         "summary": "Get Security",
@@ -5627,6 +5685,17 @@
                 "type": "null"
               }
             ]
+          },
+          "volgmoment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volgmoment"
           }
         },
         "type": "object",
@@ -6061,6 +6130,54 @@
       },
       "AnalyseWaarde": {
         "$ref": "#/components/schemas/JsonValue"
+      },
+      "Analysepunt": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "nummer": {
+            "type": "integer",
+            "title": "Nummer"
+          },
+          "tijdstip": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Tijdstip"
+          },
+          "koersdatum": {
+            "type": "string",
+            "format": "date",
+            "title": "Koersdatum"
+          },
+          "valuta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valuta"
+          },
+          "signaal": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "nummer",
+          "tijdstip",
+          "koersdatum",
+          "valuta",
+          "signaal"
+        ],
+        "title": "Analysepunt",
+        "description": "Eén analyse met koers en grenzen op de aandelenbasis van de laatste slotkoers;\n`signaal` vergelijkt die slotkoers met haar grenzen."
       },
       "BackupFileResponse": {
         "properties": {
@@ -11092,6 +11209,134 @@
         ],
         "title": "Overigereden"
       },
+      "Overzicht": {
+        "properties": {
+          "slot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Slot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverzichtSnapshot"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "jaren": {
+            "items": {
+              "$ref": "#/components/schemas/AnalyseDocument"
+            },
+            "type": "array",
+            "title": "Jaren"
+          },
+          "cyclus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gemiddelden": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waardering": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waarderingsbasis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AnalyseDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "analyses": {
+            "items": {
+              "$ref": "#/components/schemas/Analysepunt"
+            },
+            "type": "array",
+            "title": "Analyses"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slot",
+          "snapshot",
+          "jaren",
+          "cyclus",
+          "gemiddelden",
+          "waardering",
+          "waarderingsbasis",
+          "analyses"
+        ],
+        "title": "Overzicht"
+      },
+      "OverzichtSnapshot": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "peildatum": {
+            "type": "string",
+            "format": "date",
+            "title": "Peildatum"
+          },
+          "vastgelegd": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Vastgelegd"
+          },
+          "valuta": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valuta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "peildatum",
+          "vastgelegd",
+          "valuta"
+        ],
+        "title": "OverzichtSnapshot"
+      },
       "PassageHitResponse": {
         "properties": {
           "document_id": {
@@ -12452,6 +12697,36 @@
         ],
         "title": "SecuritySearchResponse",
         "description": "Voorstellen voor het aanmaakformulier: gewone aandelen per ISIN, primaire notering eerst."
+      },
+      "Slot": {
+        "properties": {
+          "notering_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Notering Id"
+          },
+          "datum": {
+            "type": "string",
+            "format": "date",
+            "title": "Datum"
+          },
+          "koers": {
+            "type": "string",
+            "title": "Koers"
+          },
+          "valuta": {
+            "type": "string",
+            "title": "Valuta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "notering_id",
+          "datum",
+          "koers",
+          "valuta"
+        ],
+        "title": "Slot"
       },
       "SnapshotCurrencyResponse": {
         "properties": {

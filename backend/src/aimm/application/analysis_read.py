@@ -198,6 +198,8 @@ class Analyse:
     aannames: AannamesInBeeld | None = None
     # De som van de gewichten van de scenario's met een rendement onder q; ook voor oude runs.
     kans_onder_eis: AnalyseDocument | None = None
+    # Het volgmoment van het rapport: periode, uiterlijke datum en drempel; None zonder.
+    volgmoment: str | None = None
 
 
 def _object(waarde: Json) -> Document:

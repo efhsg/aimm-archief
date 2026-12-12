@@ -1,0 +1,379 @@
+"""Overzicht: jaarcijfers, waarderingsbanden en grenssignalen uit lokale gegevens, zonder run.
+
+Hergebruikt de maatstaven van de runhistorie (`run_output`), de multiples (`valuation`), de
+kasbrug (`kasbrug`) en de grensafstand (`decision`); alleen de mediaan, de EV/EBIT, het
+FCF- en dividendrendement en de splitsingsvergelijking zijn hier nieuw (design.md, Rekenbasis).
+"""
+
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+from datetime import date, timedelta
+from decimal import Context, Decimal, localcontext
+from statistics import median
+from typing import cast
+
+from aimm.analytics._run_input import _decimaal, document_van
+from aimm.analytics.contracts import EvPosten, Maat
+from aimm.analytics.decision import grensafstand
+from aimm.analytics.leesbehoefte import Jaarwaarden
+from aimm.analytics.projection import EEN, NUL
+from aimm.analytics.returns import niet_van_toepassing
+from aimm.analytics.run_contracts import Document, Json
+from aimm.analytics.run_output import (
+    _jaarmaatstaven,
+    _quotient,
+    cyclus,
+    multipleband,
+    rendement_op_kapitaal,
+)
+from aimm.analytics.valuation import ev_correctie, historische_multiples
+
+# De laatste vijf afgesloten boekjaren vormen de historische band (design.md, Rekenbasis).
+BANDJAREN = 5
+# Financiële ontwikkeling en kwaliteit tonen hoogstens zeven afgesloten boekjaren.
+REEKSJAREN = 7
+MATEN = ("kw", "ev_ebit", "ev_ebitda", "fcf_rendement", "dividendrendement")
+
+
+def waarderingsband(reeks: list[tuple[str, Decimal]]) -> Document:
+    """Laag en hoog volgens `multipleband`, met de mediaan (middelste waarde, of het gemiddelde
+    van de twee middelste) en het aantal geldige waarnemingen."""
+    band = multipleband(reeks)
+    band["aantal"] = len(reeks)
+    if reeks:
+        band["mediaan"] = median(waarde for _, waarde in reeks)
+    return band
+
+
+@dataclass(frozen=True, slots=True)
+class Jaarbasis:
+    """Wat een multiple op één koers nodig heeft: posten, gerealiseerde FCF en dividend."""
+
+    waarden: dict[str, Decimal]
+    fcf: Decimal | None
+    fcf_reden: str
+
+
+def _maat(waarde: Decimal | None, reden: str) -> Maat:
+    return Maat(waarde, "bruikbaar", ()) if waarde is not None else niet_van_toepassing(reden)
+
+
+def multiples_op_koers(koers: Decimal | None, basis: Jaarbasis) -> dict[str, Maat]:
+    """K/W en EV/EBITDA uit `historische_multiples`; EV/EBIT deelt dezelfde EV door het
+    IFRS-bedrijfsresultaat; FCF-rendement = gerealiseerde vrije kasstroom / beurswaarde.
+    Bij een niet-positieve winst geen multiple."""
+    waarden = basis.waarden
+    multiples = historische_multiples(koers, Jaarwaarden(waarden))
+    aandelen = waarden.get("aandelen_uitstaand")
+    with localcontext(Context(prec=34)):
+        beurswaarde = koers * aandelen if koers is not None and aandelen is not None else None
+        posten = ("bruto_schuld_totaal", "liquide_middelen", "kortlopende_beleggingen")
+        ev: Decimal | None = None
+        if beurswaarde is not None and all(p in waarden for p in posten):
+            ev = beurswaarde + ev_correctie(
+                waarden["bruto_schuld_totaal"],
+                waarden["liquide_middelen"],
+                EvPosten(
+                    kortlopende_beleggingen=waarden["kortlopende_beleggingen"],
+                    minderheidsbelangen=waarden.get("minderheidsbelangen", NUL),
+                ),
+            )
+        ev_ebit = _quotient(
+            ev,
+            waarden.get("bedrijfsresultaat_ifrs"),
+            "Koers, aandelen, EV-posten of EBIT ontbreken.",
+            "EBIT is niet positief.",
+        )
+        fcf_rendement = _quotient(
+            basis.fcf,
+            beurswaarde,
+            basis.fcf_reden if basis.fcf is None else "Koers of aandelen ontbreken.",
+            "Beurswaarde is niet positief.",
+        )
+    return {
+        "kw": multiples.kw,
+        "ev_ebit": ev_ebit,
+        "ev_ebitda": multiples.ev_ebitda,
+        "fcf_rendement": fcf_rendement,
+    }
+
+
+def _jaarwaarden(rij: Document) -> dict[str, Decimal]:
+    return {pad: _decimaal(getal, pad) for pad, getal in cast(Document, rij["waarden"]).items()}
+
+
+def _slotkoers(rij: Document) -> Decimal | None:
+    koers = rij.get("koers")
+    waarde = koers.get("slotkoers") if isinstance(koers, dict) else None
+    return Decimal(waarde) if isinstance(waarde, int | Decimal) else None
+
+
+def jaarbasis(rij: Document, kasbasis: Json) -> Jaarbasis:
+    waarden = _jaarwaarden(rij)
+    basis = kasbasis.get(str(rij["jaar"])) if isinstance(kasbasis, dict) else None
+    maatstaven = _jaarmaatstaven(Jaarwaarden(waarden), None, basis)
+    cash = cast(Document, maatstaven["cash_fcf"])
+    redenen = cast(list[str], cash.get("redenen", []))
+    return Jaarbasis(
+        waarden,
+        cast(Decimal | None, cash.get("waarde")),
+        "Gerealiseerde vrije kasstroom ontbreekt: " + "; ".join(redenen),
+    )
+
+
+# Mutatie = nieuw / vorig - 1 bij een positieve basis; marges en rendementen in procentpunt.
+GROEIBEGRIPPEN = (
+    "netto_omzet",
+    "bedrijfsresultaat",
+    "nettowinst",
+    "wpa_jaareinde",
+    "cash_fcf",
+    "fcf_per_aandeel",
+)
+MARGEBEGRIPPEN = ("ebitmarge", "brutomarge", "roic", "kasconversie", "nettoschuld_ebitda")
+VENSTERS = (3, 5, 7)
+
+
+def _waarde(document: Json) -> Decimal | None:
+    if not isinstance(document, dict) or document.get("status") != "bruikbaar":
+        return None
+    waarde = document.get("waarde")
+    return Decimal(waarde) if isinstance(waarde, int | Decimal) else None
+
+
+def mutatie(nieuw: Json, vorig: Json, *, verschil: bool) -> Document:
+    """De verandering tegenover het direct voorafgaande boekjaar: een verhouding bij een
+    positieve basis, de omslag van verlies naar winst in woorden, of een verschil."""
+    a, b = _waarde(vorig), _waarde(nieuw)
+    if a is None or b is None:
+        return document_van(niet_van_toepassing("Waarde van dit of het vorige jaar ontbreekt."))
+    if verschil:
+        return {"waarde": b - a, "status": "bruikbaar", "redenen": [], "soort": "verschil"}
+    if a <= NUL:
+        reden = "Van verlies naar winst." if b > NUL else "Vorig jaar niet positief."
+        return document_van(niet_van_toepassing(reden))
+    return {"waarde": b / a - EEN, "status": "bruikbaar", "redenen": [], "soort": "groei"}
+
+
+def gemiddelden(rijen: Sequence[Document]) -> Document:
+    """Per kwaliteitsmaat en venster (laatste 3, 5 of 7 boekjaren) het rekenkundig gemiddelde
+    van de bruikbare waarden en hun aantal; een ontbrekend jaar telt niet mee."""
+    uitkomst: Document = {}
+    for begrip in ("roic", "kasconversie", "nettoschuld_ebitda", "brutomarge"):
+        per_venster: Document = {}
+        for venster in VENSTERS:
+            waarden = [w for r in rijen[-venster:] if (w := _waarde(r.get(begrip))) is not None]
+            per_venster[str(venster)] = {
+                "waarde": sum(waarden, NUL) / len(waarden) if waarden else None,
+                "aantal": len(waarden),
+            }
+        uitkomst[begrip] = per_venster
+    return uitkomst
+
+
+def jaarcijfers(historie: Sequence[Document], kasbasis: Json) -> list[Document]:
+    """Per afgesloten boekjaar (oudste eerst, hoogstens zeven) de bestaande maatstaven van de
+    runhistorie, ROIC, winst per aandeel op jaareinde en brutomarge, met de mutatie tegenover
+    het direct voorafgaande boekjaar."""
+    rijen: list[Document] = []
+    vorige: dict[str, Decimal] | None = None
+    vorig_einde: date | None = None
+    for rij in historie:
+        waarden = _jaarwaarden(rij)
+        begin = date.fromisoformat(str(rij["begin"]))
+        direct = vorig_einde is not None and vorig_einde + timedelta(days=1) == begin
+        jaar = str(rij["jaar"])
+        kas = kasbasis.get(jaar) if isinstance(kasbasis, dict) else None
+        maatstaven = _jaarmaatstaven(Jaarwaarden(waarden), vorige if direct else None, kas)
+        omzet = waarden.get("netto_omzet")
+        winst = waarden.get("nettowinst_gewone_aandeelhouders")
+        rijen.append(
+            {
+                "jaar": jaar,
+                "begin": rij["begin"],
+                "einde": rij["einde"],
+                "netto_omzet": document_van(_maat(omzet, "Netto-omzet ontbreekt.")),
+                "bedrijfsresultaat": document_van(
+                    _maat(waarden.get("bedrijfsresultaat_ifrs"), "EBIT ontbreekt.")
+                ),
+                "nettowinst": document_van(_maat(winst, "Nettowinst ontbreekt.")),
+                # Winst per aandeel op jaareinde: geen gemiddelde verwaterde aantallen.
+                "wpa_jaareinde": document_van(
+                    _quotient(
+                        winst,
+                        waarden.get("aandelen_uitstaand"),
+                        "Nettowinst of aandelen op jaareinde ontbreken.",
+                        "Aandelen op jaareinde zijn niet positief.",
+                    )
+                ),
+                "brutomarge": document_van(
+                    _quotient(
+                        waarden.get("brutomarge"),
+                        omzet,
+                        "Brutomarge of netto-omzet ontbreekt.",
+                        "Netto-omzet is niet positief.",
+                    )
+                ),
+                "roic": rendement_op_kapitaal(Jaarwaarden(waarden)),
+                **maatstaven,
+            }
+        )
+        vorig = rijen[-2] if direct and len(rijen) > 1 else {}
+        rijen[-1]["mutatie"] = {
+            begrip: mutatie(
+                rijen[-1].get(begrip), vorig.get(begrip), verschil=begrip in MARGEBEGRIPPEN
+            )
+            for begrip in (*GROEIBEGRIPPEN, *MARGEBEGRIPPEN)
+        }
+        vorige = waarden
+        vorig_einde = date.fromisoformat(str(rij["einde"]))
+    return rijen[-REEKSJAREN:]
+
+
+def jaarcyclus(historie: Sequence[Document]) -> Document:
+    """De bestaande cyclusberekening over alle boekjaren van het snapshot."""
+    reeks: list[tuple[str, Decimal | None, Decimal | None]] = []
+    for rij in historie:
+        waarden = _jaarwaarden(rij)
+        reeks.append(
+            (
+                str(rij["jaar"]),
+                waarden.get("netto_omzet"),
+                waarden.get("bedrijfsresultaat_ifrs"),
+            )
+        )
+    return cyclus(reeks)
+
+
+@dataclass(frozen=True, slots=True)
+class Dividendjaar:
+    """Dividend per aandeel van één kalenderjaar en de laatste slotkoers van dat jaar, beide
+    op de aandelenbasis van de laatste slotkoers en in de valuta van de notering."""
+
+    jaar: int
+    dividend: Decimal | None
+    koers: Decimal | None
+
+
+def waardering(  # noqa: PLR0913, PLR0917 — historie, kasbasis, koers en dividend expliciet
+    historie: Sequence[Document],
+    kasbasis: Json,
+    slot: Decimal | None,
+    actueel: Jaarbasis | None,
+    dividend: Sequence[Dividendjaar],
+    slot_reden: str | None = None,
+) -> Document:
+    """Per maat de band over de laatste vijf boekjaren (jaareindekoers) en de waarde bij de
+    laatste slotkoers op `actueel`. Dividendrendement per kalenderjaar op ex-datum."""
+    reeksen: dict[str, list[tuple[str, Decimal]]] = {maat: [] for maat in MATEN}
+    for rij in list(historie)[-BANDJAREN:]:
+        maten = multiples_op_koers(_slotkoers(rij), jaarbasis(rij, kasbasis))
+        for maat, uitkomst in maten.items():
+            if uitkomst.status == "bruikbaar" and uitkomst.waarde is not None:
+                reeksen[maat].append((str(rij["jaar"]), uitkomst.waarde))
+    bij_slot: dict[str, Maat] = (
+        multiples_op_koers(slot, actueel)
+        if actueel is not None and slot_reden is None
+        else dict.fromkeys(MATEN[:4], niet_van_toepassing(slot_reden or "Geen boekjaar."))
+    )
+    with localcontext(Context(prec=34)):
+        for item in list(dividend)[-BANDJAREN:]:
+            if item.dividend is not None and item.koers is not None and item.koers > NUL:
+                reeksen["dividendrendement"].append((str(item.jaar), item.dividend / item.koers))
+        laatste = dividend[-1] if dividend else None
+        bij_slot["dividendrendement"] = _quotient(
+            None if laatste is None else laatste.dividend,
+            slot,
+            "Geen volledig kalenderjaar met bekend dividend.",
+            "Slotkoers is niet positief.",
+        )
+    return {
+        maat: {
+            "band": waarderingsband(reeksen[maat]),
+            "bij_slot": document_van(bij_slot[maat]),
+        }
+        for maat in MATEN
+    }
+
+
+@dataclass(frozen=True, slots=True)
+class Splitsing:
+    ex_datum: date
+    teller: Decimal | None
+    noemer: Decimal | None
+
+
+def splitsingsfactor(splitsingen: Iterable[Splitsing], van: date, tot: date) -> Decimal | None:
+    """De factor die een koers van `van` op de aandelenbasis van `tot` zet (noemer / teller
+    van elke splitsing na `van` tot en met `tot`); None als een splitsing in dat venster
+    geen bewezen verhouding heeft."""
+    factor = EEN
+    for splitsing in splitsingen:
+        if not van < splitsing.ex_datum <= tot:
+            continue
+        if not splitsing.teller or not splitsing.noemer:
+            return None
+        factor = factor * splitsing.noemer / splitsing.teller
+    return factor
+
+
+def grenssignaal(  # noqa: PLR0913 — slot, analyse en splitsingen blijven expliciet
+    *,
+    slot: Decimal,
+    slotdatum: date,
+    slotvaluta: str,
+    koersdatum: date,
+    valuta: str | None,
+    p0: Decimal,
+    koopgrens: Maat,
+    houdprijs: Maat,
+    houdgrens_actief: bool,
+    splitsingen: Iterable[Splitsing],
+) -> Document:
+    """De laatste slotkoers tegenover de grenzen van één analyse, op dezelfde notering, valuta
+    en aandelenbasis. Een passage vraagt een vergelijkbare analysekoers aan de andere kant
+    van de grens; een slot precies op de houdprijs is geen overschrijding."""
+    if valuta is not None and valuta != slotvaluta:
+        return {
+            "vergelijkbaar": False,
+            "reden": f"Slot in {slotvaluta}, analyse in {valuta}: omrekening ontbreekt.",
+        }
+    factor = splitsingsfactor(splitsingen, koersdatum, slotdatum)
+    if factor is None:
+        return {
+            "vergelijkbaar": False,
+            "reden": "Splitsing na de analyse zonder bewezen verhouding.",
+        }
+
+    def basis(maat: Maat) -> Maat:
+        return Maat(
+            maat.waarde * factor if maat.waarde is not None else None, maat.status, maat.redenen
+        )
+
+    with localcontext(Context(prec=34)):
+        p0_nu = p0 * factor
+        koop = basis(koopgrens)
+        houd = (
+            basis(houdprijs)
+            if houdgrens_actief
+            else niet_van_toepassing("Houdgrens uitgeschakeld.")
+        )
+        positie: str | None = None
+        passage = False
+        if koop.status == "bruikbaar" and koop.waarde is not None and slot <= koop.waarde:
+            positie = "op_of_onder_koopgrens"
+            passage = p0_nu > koop.waarde
+        elif houd.status == "bruikbaar" and houd.waarde is not None and slot > houd.waarde:
+            positie = "boven_houdprijs"
+            passage = p0_nu <= houd.waarde
+        return {
+            "vergelijkbaar": True,
+            "factor": factor,
+            "p0": p0_nu,
+            "koopgrens": document_van(koop),
+            "houdprijs": document_van(houd),
+            "afstand_koopgrens": document_van(grensafstand(koop, slot)),
+            "afstand_houdprijs": document_van(grensafstand(houd, slot)),
+            "positie": positie,
+            "passage": passage,
+        }

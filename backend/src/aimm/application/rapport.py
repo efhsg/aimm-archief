@@ -13,7 +13,13 @@ from uuid import UUID
 
 from aimm.analytics.run_contracts import Run
 from aimm.application.analysis_read import dossier_run
-from aimm.application.rapport_schema import Rapportinvoer, koersvenster, p0_waarde, schema8
+from aimm.application.rapport_schema import (
+    Rapportinvoer,
+    koersvenster,
+    p0_waarde,
+    schema8,
+    volgmoment,
+)
 from aimm.application.use_cases import (
     WISSELKOERS_ONTBREEKT,
     Dossier,
@@ -104,6 +110,22 @@ def _koersbereik(
     if bereik is None or bereik.listing_id not in {n.id for n in security.listings}:
         return None, None
     return bereik, None
+
+
+def volgmoment_van(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> str | None:
+    """Het volgmoment zoals het rapport het toont; None als de run het niet draagt (een
+    oudere rekenversie of een ontbrekend veld). Leest alleen, zonder netwerk."""
+    with open_dossier() as dossier:
+        security = dossier.securities.get_security(effect_id)
+        run = dossier_run(dossier, run_id, effect_id)
+        if run.calculation_version < RAPPORT_REKENVERSIE:
+            return None
+        snapshot = dossier.evidence.snapshot(security.company_id, run.snapshot_id)
+        kalender = dossier.evidence.fiscal_years(security.id)
+    try:
+        return volgmoment(Rapportinvoer(security, run, snapshot, None, {}, {}, kalender=kalender))
+    except ValueError, KeyError, TypeError, ArithmeticError:
+        return None
 
 
 def rapport_pdf(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> bytes:

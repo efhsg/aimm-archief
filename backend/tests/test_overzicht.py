@@ -1,0 +1,85 @@
+"""Overzicht: de rekenvoorbeelden uit design.md en de splitsing tussen analyse en slot."""
+
+from datetime import date
+from decimal import Decimal
+
+from aimm.analytics.contracts import Maat
+from aimm.analytics.overzicht import (
+    Jaarbasis,
+    Splitsing,
+    grenssignaal,
+    multiples_op_koers,
+    waarderingsband,
+)
+from aimm.analytics.run_contracts import Document
+
+MLN = Decimal(1_000_000)
+
+
+def test_waardering_bij_slot_volgt_het_rekenvoorbeeld() -> None:
+    basis = Jaarbasis(
+        {"aandelen_uitstaand": 389 * MLN, "nettowinst_gewone_aandeelhouders": 10_213 * MLN},
+        Decimal("10912.9") * MLN,
+        "",
+    )
+    maten = multiples_op_koers(Decimal(1185), basis)
+    assert f"{maten['kw'].waarde:.1f}" == "45.1"
+    assert f"{maten['fcf_rendement'].waarde:.4f}" == "0.0237"
+    # Zonder kasbasis geen FCF-rendement en geen nul.
+    zonder = multiples_op_koers(Decimal(1185), Jaarbasis(basis.waarden, None, "kasbasis onbewezen"))
+    assert zonder["fcf_rendement"].waarde is None
+    assert zonder["fcf_rendement"].redenen == ("kasbasis onbewezen",)
+
+
+def test_band_met_mediaan_en_aantal() -> None:
+    reeks = [
+        ("2021", Decimal(24)),
+        ("2022", Decimal(31)),
+        ("2023", Decimal(36)),
+        ("2024", Decimal(44)),
+        ("2025", Decimal(55)),
+    ]
+    band = waarderingsband(reeks)
+    assert (band["mediaan"], band["laag"], band["hoog"], band["aantal"]) == (
+        Decimal(36),
+        Decimal(24),
+        Decimal(55),
+        5,
+    )
+    assert waarderingsband(reeks[:2])["mediaan"] == Decimal("27.5")
+    leeg = waarderingsband([])
+    assert "mediaan" not in leeg and leeg["aantal"] == 0
+
+
+def _signaal(splitsingen: tuple[Splitsing, ...]) -> Document:
+    return grenssignaal(
+        slot=Decimal(50),
+        slotdatum=date(2026, 12, 10),
+        slotvaluta="EUR",
+        koersdatum=date(2026, 6, 1),
+        valuta="EUR",
+        p0=Decimal(100),
+        koopgrens=Maat(Decimal(90), "bruikbaar", ()),
+        houdprijs=Maat(Decimal(120), "bruikbaar", ()),
+        houdgrens_actief=True,
+        splitsingen=splitsingen,
+    )
+
+
+def test_splitsing_zet_analyse_en_slot_op_dezelfde_basis() -> None:
+    signaal = _signaal((Splitsing(date(2026, 9, 1), Decimal(2), Decimal(1)),))
+    assert signaal["vergelijkbaar"] is True
+    assert signaal["p0"] == Decimal(50)
+    koopgrens = signaal["koopgrens"]
+    assert isinstance(koopgrens, dict) and koopgrens["waarde"] == Decimal(45)
+    # Slot € 50 boven grens € 45: geen koopgrenspassage.
+    assert signaal["positie"] is None and signaal["passage"] is False
+    # Zonder splitsing zou € 50 onder € 90 een passage zijn.
+    zonder = _signaal(())
+    assert zonder["positie"] == "op_of_onder_koopgrens" and zonder["passage"] is True
+
+
+def test_onbewezen_splitsing_geeft_geen_vergelijking() -> None:
+    signaal = _signaal((Splitsing(date(2026, 9, 1), None, Decimal(1)),))
+    assert signaal["vergelijkbaar"] is False
+    assert "positie" not in signaal and "afstand_koopgrens" not in signaal
