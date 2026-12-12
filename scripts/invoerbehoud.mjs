@@ -1085,7 +1085,8 @@ async function listingChoice(page) {
       deviations: 0, recorded_at: now, values: [], source_rule: null, calculation_currency: null, completeness: [] };
     await secondPage.goto(`${base}/aandelen/${microsoftId}`);
     // Overzicht kent geen snapshot voor de actuele waardering: geen kerncijfers, wel de route.
-    await expect(secondPage.getByText("Nog geen snapshot met boekjaren.")).toBeVisible(timeout);
+    await expect(secondPage.getByRole("region", { name: "Financiële ontwikkeling" })
+      .getByText("Nog geen snapshot met boekjaren.")).toBeVisible(timeout);
     await expect(secondPage.getByRole("table", { name: "Kerncijfers" })).toHaveCount(0);
     await expect(microsoftSetup).toHaveCount(0);
     await expect(refresh).toBeVisible(timeout);
