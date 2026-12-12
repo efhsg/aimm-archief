@@ -883,12 +883,6 @@ async function listingChoice(page) {
   await expect(setup.getByText("SEC-feiten overgeslagen · geen CIK")).toBeVisible(timeout);
   await expect(step(2)).toContainText("onvolledig");
   await expect(setup.getByRole("alert")).toContainText("Splitsingen mislukt:");
-  // Naar Activiteit op een ander tabblad opent Activiteit in Overzicht.
-  await page.getByRole("navigation", { name: "Onderdelen van het dossier" }).getByRole("link", { name: /^Notities/ }).click();
-  await main.getByRole("link", { name: "Naar Activiteit" }).click();
-  await expect(page).toHaveURL(/#overzicht\/activiteit$/);
-  await expect(activityCard).toBeVisible();
-  await expect(activityCard).toBeInViewport();
   await expect(todo.getByRole("link", { name: "Naar Bedrijfsdata" })).toHaveCount(0);
   await setup.getByRole("button", { name: "Splitsingen opnieuw proberen", exact: true }).click();
   await expect.poll(() => imports, timeout).toEqual([...datasets, "sec", "esef", "markt", "splits"]);
@@ -945,7 +939,10 @@ async function listingChoice(page) {
   try {
     await manualData.getByRole("row", { name: /^Koersen/ }).getByRole("button", { name: "Importeren", exact: true }).click();
     await expect.poll(() => imports, timeout).toEqual(["eod"]);
-    await tabs.getByRole("link", { name: "Overzicht" }).click();
+    // Naar Activiteit op een ander tabblad opent Activiteit in Overzicht.
+    await main.getByRole("link", { name: "Naar Activiteit" }).click();
+    await expect(page).toHaveURL(/#overzicht\/activiteit$/);
+    await expect(activityCard).toBeInViewport();
     await expect(setup.locator('[aria-current="step"]')).toContainText("Rapportage-identiteit bevestigen");
     const importStep = step(2).locator("..");
     await expect(step(2)).toContainText("bezig");
