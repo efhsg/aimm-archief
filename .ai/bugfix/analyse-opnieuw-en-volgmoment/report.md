@@ -63,7 +63,6 @@ begrip, geen nieuwe bron. Ontwerp: [design.md](design.md).
 - Bestaande analyses, snapshots en aanbevelingen veranderen niet.
 - "Nieuwe analyse" en "Aannames laten herzien" werken als nu.
 - Een start terwijl een opdracht loopt, gedraagt zich als nu.
-- Een run met opening op een boekjaareinde krijgt hetzelfde volgmoment als nu.
 
 ## Buiten deze opdracht
 
