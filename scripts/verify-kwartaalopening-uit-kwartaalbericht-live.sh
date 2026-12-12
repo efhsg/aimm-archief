@@ -365,6 +365,7 @@ if modus == "analyse":
         sys.exit("de eerste analyse duurde langer dan een uur")
     print("EERSTE ANALYSE", opdracht["status"], opdracht["reden"], "run", opdracht["run_id"],
           flush=True)
+    print("EERSTE-ANALYSE-OPDRACHT", start["id"], flush=True)
     assert opdracht["status"] == "gereed" and opdracht["run_id"], opdracht
     print("ANALYSE", opdracht["run_id"], flush=True)
     with runtime.dossier() as dossier:
@@ -437,17 +438,16 @@ if modus == "analyse":
     with runtime.dossier() as dossier:
         company = dossier.securities.get_security(security_id).company_id
         snap = dossier.evidence.snapshot(company, run.snapshot_id)
-        gelezen = dossier.evidence.snapshot_passages(security_id, snap)
         plekken = {(q[0], p) for q, p in dossier.evidence.source_locations(snap).items()
                    if p is not None}
+        gelezen = dossier.evidence.snapshot_passages(security_id, snap)
         aanbevelingen = dossier.equity_intelligence.recommendations(run.id)
         bronnen = [] if not aanbevelingen else [
             b for r in aanbevelingen[0].onderbouwing for b in r.bronnen] + [
             b for a in aanbevelingen[0].dragende_aannames for b in getattr(a, "bronnen", ())]
         citaten = dossier.evidence.citations(tuple({b.citaat_id for b in bronnen}))
-    # Beide beurten krijgen dezelfde snapshotpassages van de run mee.
-    for beurt in ("eerste-analyse", "aanbeveling"):
-        print("PASSAGES", beurt, len(gelezen), "vindplaatsen", len(plekken), flush=True)
+    # De meegegeven aantallen logt de api zelf per beurt; de shell zet ze hiernaast.
+    print("VINDPLAATSEN", len(plekken), flush=True)
     print("ZOEKRUNS voor", zoekruns_voor, "na", zoekruns(), flush=True)
     per_plek = {(g.passage.document_id, g.passage.position): g.quotes for g in gelezen}
     norm = lambda t: " ".join(t.split())
@@ -636,17 +636,28 @@ uitkomst="$uitkomst; EV/EBITDA bij P0 is $ev_ebitda op TTM-stromen met de gronds
 # Documentketen 4b: analyse en aanbeveling lezen alleen de snapshotpassages; de aanbeveling
 # zoekt niet en elke adviesbron bevat een snapshotcitaat.
 expect_regex '^AANBEVELING gereed '
-for beurt in eerste-analyse aanbeveling; do
-    expect_regex "^PASSAGES $beurt [0-9]+ vindplaatsen [0-9]+$"
-    awk -v b="$beurt" '$1 == "PASSAGES" && $2 == b { exit !($3 == $5) }' "$out" \
-        || fail "$beurt kreeg niet één passage per unieke vindplaats van snapshotcitaten"
+expect_regex '^VINDPLAATSEN [0-9]+$'
+vindplaatsen=$(awk '$1 == "VINDPLAATSEN" {print $2}' "$out")
+eerste_opdracht=$(sed -n 's/^EERSTE-ANALYSE-OPDRACHT \([0-9a-f-]\{36\}\)$/\1/p' "$out")
+[ -n "$eerste_opdracht" ] || fail "geen opdracht-ID van de eerste analyse"
+# Het aantal dat elke beurt werkelijk meegaf, uit het log van de api (één regel per beurt).
+dc logs --no-color api >"$scratch/api-passages.log" 2>&1 || fail "api-log niet leesbaar"
+for beurt in "Eerste analyse $eerste_opdracht" "Aanbeveling run $analyse_id"; do
+    regels=$(grep -F -- "$beurt: " "$scratch/api-passages.log" | grep -c ' snapshotpassages meegegeven')
+    [ "$regels" = 1 ] || fail "$beurt: $regels logregels over meegegeven passages, verwacht 1"
+    aantal=$(grep -F -- "$beurt: " "$scratch/api-passages.log" \
+        | sed -n 's/.*: \([0-9]*\) snapshotpassages meegegeven.*/\1/p')
+    soort=eerste-analyse
+    case $beurt in Aanbeveling*) soort=aanbeveling ;; esac
+    say "PASSAGES $soort $aantal vindplaatsen $vindplaatsen"
+    [ "$aantal" = "$vindplaatsen" ] \
+        || fail "$soort kreeg $aantal passages, verwacht één per unieke vindplaats ($vindplaatsen)"
 done
 expect_regex '^ZOEKRUNS voor [0-9]+ na [0-9]+$'
 awk '$1 == "ZOEKRUNS" { exit !($3 == $5) }' "$out" || fail "de aanbeveling startte een zoekrun"
 expect_regex '^ADVIESBRON [0-9a-f-]{36} [0-9]+ citaat in passage ja$'
 if grep -q '^ADVIESBRON .* nee$' "$out"; then fail "een adviesbron bevat geen snapshotcitaat"; fi
-passages=$(awk '$1 == "PASSAGES" && $2 == "aanbeveling" {print $3}' "$out")
-uitkomst="$uitkomst; eerste analyse en aanbeveling kregen elk $passages snapshotpassages, de aanbeveling startte geen zoekrun en elke adviesbron bevat een snapshotcitaat"
+uitkomst="$uitkomst; eerste analyse en aanbeveling kregen elk $vindplaatsen snapshotpassages, de aanbeveling startte geen zoekrun en elke adviesbron bevat een snapshotcitaat"
 
 begin "Token nergens in log of containerlogs"
 dc logs --no-color api db >"$out" 2>&1 || fail_without_logs "containerlogs niet leesbaar"

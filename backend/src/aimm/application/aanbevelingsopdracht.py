@@ -1,5 +1,6 @@
 """Korte transacties rond één headless adviesbeurt op de snapshotpassages van de run."""
 
+import logging
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from uuid import UUID, uuid4
@@ -12,6 +13,8 @@ from aimm.application.aanbeveling_prompt import SCHEMA, vraag
 from aimm.application.analysis_decisions import aanbeveling_vastleggen
 from aimm.application.analysis_read import dossier_run
 from aimm.application.use_cases import Dossier, OpenDossier
+
+_logger = logging.getLogger(__name__)
 
 
 def start(
@@ -54,6 +57,8 @@ def uitvoer(
             onderneming = dossier.securities.get_security(run.effect_id).company_id
             snapshot = dossier.evidence.snapshot(onderneming, run.snapshot_id)
             passages = dossier.evidence.snapshot_passages(run.effect_id, snapshot)
+        # Het aantal meegegeven passages is bewijs voor de acceptatieproef (documentketen 4b).
+        _logger.info("Aanbeveling run %s: %d snapshotpassages meegegeven", run.id, len(passages))
         beurt = schrijver.read_json(SCHEMA, vraag(run, passages, snapshot.model_scope_reason))
         versie, model = beurt.cli_version, beurt.model
         if beurt.reason:

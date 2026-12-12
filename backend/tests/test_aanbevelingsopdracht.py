@@ -7,7 +7,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, Literal
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
@@ -144,7 +144,10 @@ class Omgeving:
 
 def test_geslaagde_provider_auteur_citaten_en_status() -> None:
     env = Omgeving()
-    env.uitvoer()
+    with patch.object(aanbevelingsopdracht._logger, "info") as log:
+        env.uitvoer()
+    # De acceptatieproef leest het werkelijk meegegeven aantal uit deze logregel.
+    log.assert_called_once_with("Aanbeveling run %s: %d snapshotpassages meegegeven", env.run.id, 1)
     assert env.opdracht is not None and env.opdracht.status == "gereed"
     args = env.dossier.equity_intelligence.recommend.call_args.args
     assert args[1].auteur == f"AIMM · codex testmodel · {date.today()}"

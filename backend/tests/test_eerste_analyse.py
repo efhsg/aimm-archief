@@ -11,7 +11,7 @@ from decimal import Decimal, localcontext
 from itertools import pairwise
 from pathlib import Path
 from typing import Any, cast
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
@@ -603,7 +603,8 @@ def test_nieuwste_snapshot_en_geen_actualiteitspoort() -> None:
     )
     env.dossier.evidence.snapshots.return_value = (env.snapshot, ouder)
     assert eerste_analyse.stand(env.open, env.effect).snapshot_id == env.snapshot.id
-    env.voer_uit()
+    with patch.object(eerste_analyse._logger, "info") as log:
+        env.voer_uit()
     assert env.opdracht is not None and env.opdracht.snapshot_id == env.snapshot.id
     prompt = env.vragen[0]
     assert (
@@ -612,6 +613,8 @@ def test_nieuwste_snapshot_en_geen_actualiteitspoort() -> None:
     # Alleen de snapshotcitaten van het gelezen snapshot, niet de rest van de passage.
     env.dossier.evidence.snapshot_passages.assert_called_once_with(env.effect, env.snapshot)
     assert "Niet geciteerde rest" not in prompt
+    # De acceptatieproef leest het werkelijk meegegeven aantal uit deze logregel.
+    log.assert_any_call("Eerste analyse %s: %d snapshotpassages meegegeven", env.opdracht.id, 1)
     assert '"aannamevorm"' in prompt and '"beslisprofiel"' in prompt
     env.dossier.evidence.document_actualiteit.assert_not_called()
     with pytest.raises(ValueError, match="al een analyse"):
