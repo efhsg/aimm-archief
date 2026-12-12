@@ -128,3 +128,28 @@ overnemen (0,5%). De shell eist `EV-EBITDA-P0 <waarde> periode ttm … ok`.
 een verkeerde bron (document), een willekeurige melding, een niet-herschaalde som en een ontbrekende TTM. De
 EV-toets is niet lokaal herhaald; zij draait alleen in de live-proef, die hier niet is gedraaid.
 `sh scripts/check.sh`: exit 0, LAAG 1 GESLAAGD.
+
+### Herstel R2-F1
+
+**Geschonden regel.** De beschermde invariant "de jaarsomtoets tegen de EODHD-jaarwaarde blijft". De proef eiste
+een TTM voor alle vijf begrippen. Bij ASML wijst de jaarsomtoets TTM-capex en TTM-aandelenbeloning terecht af,
+omdat de kwartaalsom 2025 meer dan 0,5% van de EODHD-jaarwaarde afwijkt. Daardoor stopte de proef vóór de eerste
+analyse.
+
+**Wijziging** (`scripts/verify-kwartaalopening-uit-kwartaalbericht-live.sh`). Een ontbrekende TTM is in `ttm_toets` alleen `ok`
+als de reden de afwijzing door de jaarsomtoets is en de proef die zelf narekent. Daarvoor leest `levering_kwartalen`
+de nieuwste EODHD-fundamentalslevering van ASML.AS uit `evidence.deliveries` en normaliseert die met `normalize`,
+zoals de import. De proef telt de vier kwartalen binnen de boekjaarperiode 2025 van het snapshot op. Die jaarsom
+moet meer dan 0,5% afwijken van de EODHD-jaarwaarde 2025 uit de bevestiging. Het log noemt jaarsom, aantal
+kwartalen en EODHD-jaarwaarde. Elke andere ontbrekende TTM blijft een afwijking: een andere reden, geen vier
+kwartalen, een jaarsom binnen 0,5% of een ontbrekende jaarwaarde. De shell accepteert `TTM <begrip> ontbreekt … ok`
+naast `TTM <begrip> <waarde> kwartaalsom … ok`. Daarna loopt de proef door naar de eerste analyse. Daar blijven
+TTM-EBIT en TTM-afschrijvingen verplicht voor `EV-EBITDA-P0 … periode ttm … ok`.
+
+**Bewijs.** Lokale replay van `ttm_toets`:
+- `ok` bij een jaarsomafwijzing waarbij de jaarsom 1.700 is en EODHD 1.573,6.
+- `afwijking` bij dezelfde reden met een jaarsom binnen 0,5%.
+- `afwijking` bij een ontbrekende TTM met een andere reden.
+- De replay van R1 gaf dezelfde uitkomsten als eerder.
+
+De live-proef is niet gedraaid. `sh scripts/check.sh`: exit 0, LAAG 1 GESLAAGD.
