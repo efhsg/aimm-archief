@@ -33,6 +33,9 @@ TTM_NU_ONTBREEKT = "geen TTM-omzet op de peildatum in het snapshot"
 VOLGT_BASISLIJN = "volgt de basislijn"
 KANS_ZONDER_BRON = "kansen zonder bron"
 KE_BOVEN_CAPM = "kₑ in de eindwaarde boven CAPM in elk scenario"
+KE_VAN_DE_RUN = "kₑ van de run (CAPM)"
+# Vanaf deze rekenversie rekent de eindwaarde van elk scenario met de kₑ van de run.
+EEN_K_E_VERSIE = 24
 GELIJKE_INVESTERINGEN = "gelijke investeringsratio bij verschillende groei"
 GEEN_INKOOP = "geen aandeleninkoop in de scenario's bij bruto-inkoop in de boekjaren"
 _GEMENGD = "Gemengde maten voor multipleverkoop."
@@ -624,11 +627,14 @@ def _investeringsstrook(bron: _Bron) -> Aannamestrook:
 
 def _kestrook(bron: _Bron, tekort: bool) -> Aannamestrook:
     capm = _getal(bron.uitvoer.get("eigenvermogenskosten"))
-    stippen = _stippen(
-        bron,
-        "terminaal.eigenvermogenskosten",
-        lambda s, _u: _getal(_doc(s.get("terminaal")).get("eigenvermogenskosten")),
-    )
+    if bron.run.calculation_version >= EEN_K_E_VERSIE:
+        stippen = tuple(Aannamestip(str(s.get("rol")), capm, KE_VAN_DE_RUN) for s in bron.invoer())
+    else:
+        stippen = _stippen(
+            bron,
+            "terminaal.eigenvermogenskosten",
+            lambda s, _u: _getal(_doc(s.get("terminaal")).get("eigenvermogenskosten")),
+        )
     boven = (
         capm is not None
         and bool(stippen)

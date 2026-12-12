@@ -74,3 +74,52 @@ scenariostippen op de CAPM-lijn en geen waarschuwing over de kₑ.*
 - De hoogte van rf, ERP en bèta, en de keuze van de studie (todo, controle Ahold M2).
 - De strook "kₑ in de eindwaarde" weghalen of anders vormgeven.
 - Hoe de aanbeveling V0 en omslag-kₑ weegt tegenover de modelzone.
+
+## Reparatie
+
+**Oorzaak.** `fcfe_perpetuiteit` (`analytics/valuation.py`) deelde de terminale FCFE door
+`terminaal.eigenvermogenskosten − g`, een aanname per scenario, en disconteerde daarna met de kₑ van de run.
+
+**Wijziging.**
+- `valuation.py`: eindwaarde, voorwaarde "k_e terminaal moet groter zijn dan g." (bestaande reden) en de
+  A.13-aansluiting "eindwaarde op N" rekenen met de meegegeven kₑ van de run.
+- `contracts.py`: `Terminaal.eigenvermogenskosten` vervalt; daardoor vraagt de aannamevorm (afgeleid van `Invoer`) er
+  niet meer om. `eerste_analyse_prompt.py` noemt het veld niet meer.
+- `_run_input.rekeninvoer`: een `terminaal.eigenvermogenskosten` in een bestaand aannamebestand of van een ouder valt
+  weg vóór het inlezen; een variant van een bestaande run slaagt zonder fout.
+- `api.py`: `_omslag_k_e` geeft de kₑ alleen nog als argument mee (zelfde rekenwerk); `CALCULATION_VERSION = 24`.
+- `aannames_beeld._kestrook`: vanaf rekenversie 24 staat elke scenariostip op de kₑ van de run (reden
+  "kₑ van de run (CAPM)"), dus zonder kₑ-waarschuwing; oudere runs tonen hun opgeslagen terminale kₑ zoals nu.
+- `project/aimm_mvp.md` A.7, A.8 en voorbeeld 2: één kₑ, die van de run, met bron.
+- `scripts/verify-ahold-keten-live.sh`: de rente-variant zet geen terminale kₑ meer (telde niet meer mee).
+
+**Bewijs.**
+- `test_a12_voorbeeld_2_eindwaarde`: twee aannamebestanden die alleen in `terminaal.eigenvermogenskosten` (9% en 13%)
+  verschillen, geven dezelfde waardering (eindwaarde, P[N], P[H], V0), met eindwaarde 85 / (9% − 2%) = 1.214,29 bij
+  kₑ van de run 3% + 1,2 × 5%.
+- `test_ongeldige_eindfase_blokkeert_waarde_en_koopgrens`: nieuw geval g = 10% = kₑ van de run geeft "onbeschikbaar"
+  met de reden "k_e terminaal moet groter zijn dan g.".
+- `test_ke_stippen_op_de_capm_lijn_vanaf_rekenversie_24`: rekenversie 24 met terminale kₑ 12% in het bestand: alle
+  stippen op CAPM, geen waarschuwing; rekenversie 23: eigen kₑ en de waarschuwing.
+- `test_omslag_k_e_zoekt_boven_g_en_rekent_terug` aangepast: terugrekenen loopt alleen via rf.
+
+### Herstel R1-F1 en R1-F3
+
+**R1-F1, regel: een variant die de vervallen terminale kₑ weglaat, slaagt (gewenst gedrag 2).** Oorzaak:
+`_valideer_variant` (`analytics/runs.py`) vergeleek de ontvouwde aannames van ouder en variant vóór het weghalen
+van het vervallen veld; het weglaten telde daardoor per scenario als wijziging zonder reden. Wijziging: de helper
+`zonder_terminale_k_e` (`_run_input.py`) haalt het veld weg; `rekeninvoer` en `_valideer_variant` gebruiken hem
+allebei, naast het bestaande weghalen van de jaarkasbasis. Een echte aannamewijziging vraagt nog steeds een reden.
+Bewijs: `test_vervallen_velden_weglaten_vergt_geen_variantreden` (`test_nieuwe_analyse.py`, voorheen
+`test_v10_jaarkasbasis_weglaten_vergt_geen_variantreden`): de ouder draagt de terminale kₑ uit het
+aannamebestand, de variant laat die weg en slaagt; het bestaande faalgeval (capexratio zonder reden) weigert nog.
+Zonder de wijziging in `runs.py` faalt de test met "Gewijzigde variantvelden vereisen een reden:
+scenarios[…].terminaal.eigenvermogenskosten" voor alle vier scenario's.
+
+**R1-F3, regel: de kₑ-strook van bestaande runs blijft gelijk (beschermde invariant).** Het gemengde geval
+(12%, 10%, 12%, 12%) is terug. `test_ke_strook_per_rekenversie` (`test_aannames_beeld.py`) vervangt
+`test_ke_stippen_op_de_capm_lijn_vanaf_rekenversie_24` en dekt beide versies met beide invoeren: rekenversie 24
+geeft vier stippen op CAPM zonder waarschuwing, ook bij gemengde oude waarden; rekenversie 23 toont de eigen
+waarden, met waarschuwing bij viermaal 12% en zonder bij het gemengde geval.
+
+R1-F2 (niet blokkerend) is in deze stap niet aangepakt.

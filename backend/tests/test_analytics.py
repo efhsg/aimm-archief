@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 from decimal import Decimal, localcontext
-from typing import Literal, cast
+from typing import Any, Literal, cast
 from uuid import uuid4
 
 import pytest
@@ -81,7 +81,6 @@ JAAR = Jaarinvoer(
 TERMINAAL = Terminaal(
     groei=NUL,
     rendement_nieuw_eigen_vermogen=D(".1"),
-    eigenvermogenskosten=D(".1"),
     cashbeloningsratio=NUL,
 )
 
@@ -241,31 +240,33 @@ def test_a12_voorbeeld_1_jaarbrug() -> None:
 
 
 def test_a12_voorbeeld_2_eindwaarde() -> None:
+    """De eindwaarde rekent met de k_e van de run (3% + 1,2 x 5% = 9%); een oude terminale
+    k_e in het aannamebestand telt niet mee."""
     # Jaarwinst 100 en capex 100 laten openingscash 80 staan.
     invoer = _invoer(jaren=(replace(JAAR, ebitmarge=EEN, capexratio=EEN),))
-    uitkomst = (
-        bereken(
+    invoer = replace(
+        invoer,
+        markt=replace(invoer.markt, rf=replace(invoer.markt.rf, waarde=D(".03"))),
+        opening=replace(OPENING, cash=D(80), aandelen=D(100)),
+        scenarios=tuple(
             replace(
-                invoer,
-                opening=replace(OPENING, cash=D(80), aandelen=D(100)),
-                scenarios=tuple(
-                    replace(
-                        s,
-                        bufferpad=(D(30), D(30)),
-                        terminaal=replace(
-                            TERMINAAL,
-                            groei=D(".02"),
-                            rendement_nieuw_eigen_vermogen=D(".12"),
-                            eigenvermogenskosten=D(".09"),
-                        ),
-                    )
-                    for s in invoer.scenarios
+                s,
+                bufferpad=(D(30), D(30)),
+                terminaal=replace(
+                    TERMINAAL, groei=D(".02"), rendement_nieuw_eigen_vermogen=D(".12")
                 ),
             )
-        )
-        .scenarios[0]
-        .waardering
+            for s in invoer.scenarios
+        ),
     )
+    uitkomsten = []
+    for oude_k_e in ("0.09", "0.13"):
+        document = cast(dict[str, Any], document_van(invoer))
+        for scenario in document["scenarios"]:
+            scenario["terminaal"]["eigenvermogenskosten"] = oude_k_e
+        uitkomsten.append(bereken(rekeninvoer(document)).scenarios[0].waardering)
+    uitkomst = uitkomsten[0]
+    assert uitkomsten[1] == uitkomst
     _bijna("100", uitkomst.ni_norm)
     _bijna("85", uitkomst.fcfe_n_plus_1)
     _bijna("1214.285714286", uitkomst.tv.waarde)
@@ -583,7 +584,11 @@ def test_ongeldige_of_ontbrekende_invoer_meldt_veldnaam(veld: str) -> None:
 
 @pytest.mark.parametrize(
     ("term", "reden"),
-    [(replace(TERMINAAL, cashbeloningsratio=D(".10")), "NI_norm")],
+    [
+        (replace(TERMINAAL, cashbeloningsratio=D(".10")), "NI_norm"),
+        # De k_e van de run (10%) is niet groter dan g.
+        (replace(TERMINAAL, groei=D(".1"), rendement_nieuw_eigen_vermogen=D(".2")), "k_e"),
+    ],
 )
 def test_ongeldige_eindfase_blokkeert_waarde_en_koopgrens(term: Terminaal, reden: str) -> None:
     invoer = _invoer(basis="capaciteit")
@@ -1042,10 +1047,7 @@ def test_omslag_k_e_zoekt_boven_g_en_rekent_terug() -> None:
         replace(
             invoer,
             markt=replace(markt, rf=replace(markt.rf, waarde=rf)),
-            scenarios=tuple(
-                replace(s, terminaal=replace(s.terminaal, eigenvermogenskosten=omslag.waarde))
-                for s in scenarios
-            ),
+            scenarios=scenarios,
         )
     )
     _bijna(invoer.p0, terug.gewogen.koopgrens.waarde)

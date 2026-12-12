@@ -21,6 +21,7 @@ from aimm.analytics._run_input import (
     reden_bij,
     rekeninvoer,
     veldpad,
+    zonder_terminale_k_e,
 )
 from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE
 from aimm.analytics.basislijn import JAARVELDEN, basislijn, openingsdatum, ttm_kolom
@@ -144,6 +145,7 @@ def _valideer_variant(
     oud, oude_redenen = ontvouw(ouder.aannames)
     nieuw, redenen = ontvouw(aannames)
     # Een vervallen invoerveld is geen inhoudelijke variantwijziging.
+    oud, nieuw = zonder_terminale_k_e(oud), zonder_terminale_k_e(nieuw)
     _verwijder_kasbasis(oud)
     _verwijder_kasbasis(nieuw)
     oude_redenen, redenen = _veldherkomst(oude_redenen), _veldherkomst(redenen)

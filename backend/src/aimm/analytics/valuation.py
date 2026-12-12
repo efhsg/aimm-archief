@@ -27,12 +27,12 @@ def economische_pv(ontvangsten: tuple[Decimal, ...], slot: Decimal, voet: Decima
     ) + slot / factor ** len(ontvangsten)
 
 
-def _eindfase_redenen(ni_norm: Decimal, terminaal: Terminaal) -> tuple[str, ...]:
+def _eindfase_redenen(ni_norm: Decimal, terminaal: Terminaal, k_e: Decimal) -> tuple[str, ...]:
     """A.7: verzamel alle geschonden voorwaarden van de FCFE-perpetuïteit."""
     voorwaarden = (
         (ni_norm > NUL, "NI_norm moet positief zijn."),
         (terminaal.groei >= NUL, "terminale groei moet minstens nul zijn."),
-        (terminaal.eigenvermogenskosten > terminaal.groei, "k_e terminaal moet groter zijn dan g."),
+        (k_e > terminaal.groei, "k_e terminaal moet groter zijn dan g."),
         (terminaal.rendement_nieuw_eigen_vermogen > terminaal.groei, "R_E moet groter zijn dan g."),
     )
     return tuple(reden for geldig, reden in voorwaarden if not geldig)
@@ -45,7 +45,8 @@ def fcfe_perpetuiteit(
     h: int,
     k_e: Decimal,
 ) -> Waardering:
-    """A.7-A.8: normaliseer winst, waardeer de perpetuïteit en leid P[N], P[H] en V0 af."""
+    """A.7-A.8: normaliseer winst, waardeer de perpetuïteit en leid P[N], P[H] en V0 af,
+    alles met één k_e: die van de run (scenario-DCF, risico in kasstromen en gewichten)."""
     laatste = jaren[-1]
     cashbeloning = laatste.eind.omzet * terminaal.cashbeloningsratio
     schuldrente = laatste.eind.bruto_schuld * laatste.schuldrentevoet
@@ -53,7 +54,7 @@ def fcfe_perpetuiteit(
     ebt_norm = ebit_norm - schuldrente
     ni_norm = ebt_norm - max(ebt_norm, NUL) * laatste.belastingtarief
     overtollig = max(laatste.eind.cash - buffer_n, NUL)
-    redenen = _eindfase_redenen(ni_norm, terminaal)
+    redenen = _eindfase_redenen(ni_norm, terminaal, k_e)
     herinvestering = fcfe = None
     if redenen:
         tv = p_n = v0 = p_h = Maat(None, "onbeschikbaar", redenen)
@@ -61,7 +62,7 @@ def fcfe_perpetuiteit(
         groei = terminaal.groei
         herinvestering = groei / terminaal.rendement_nieuw_eigen_vermogen
         fcfe = ni_norm * (EEN + groei) * (EEN - herinvestering)
-        tv_waarde = fcfe / (terminaal.eigenvermogenskosten - groei)
+        tv_waarde = fcfe / (k_e - groei)
         p_n_waarde = (tv_waarde + overtollig) / laatste.eind.aandelen
         dividenden = tuple(jaar.dividend_per_aandeel for jaar in jaren)
         tv = Maat(tv_waarde, "bruikbaar", ())
@@ -139,7 +140,7 @@ def waarderingscontroles(
         controle(
             "eindwaarde op N",
             waarde.fcfe_n_plus_1,
-            waarde.tv.waarde * (terminaal.eigenvermogenskosten - terminaal.groei),
+            waarde.tv.waarde * (k_e - terminaal.groei),
             "bedrag",
         ),
         controle(

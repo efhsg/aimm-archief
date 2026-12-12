@@ -1689,7 +1689,6 @@ if modus in ("rente", "terug-rente"):
     rf, erp = (Decimal(markt[key]["waarde"]) for key in ("rf", "erp"))
     if modus == "rente":
         beta = Decimal("0.70") * (1 + (1 - Decimal(".258")) * Decimal(".65"))
-        rente = rf + beta * erp
         reden = "Sectorbèta zonder kascorrectie, bruto D/E inclusief leases en wettelijk tarief."
     else:
         rente = lees_document(sys.stdin.readline())["uitvoer"]["omslag_k_e"]["waarde"]
@@ -1698,8 +1697,6 @@ if modus in ("rente", "terug-rente"):
         reden = "Ongeronde omslag-k_e bij economische verkoop teruggevuld."
     markt["beta"] = aanname(
         {**markt["beta"], "waarde": beta, "bron": reden}, reden)
-    for scenario in aannames["scenarios"]:
-        scenario["terminaal"]["eigenvermogenskosten"] = aanname(rente, reden)
 print(json_tekst(aannames))
 ' "$1"
 }

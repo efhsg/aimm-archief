@@ -247,7 +247,31 @@ def rekeninvoer(waarden: Document) -> Invoer:
                 for s in scenarios
             ],
         }
-    return cast(Invoer, _object(Invoer, waarden, ""))
+    return cast(Invoer, _object(Invoer, zonder_terminale_k_e(waarden), ""))
+
+
+def zonder_terminale_k_e(waarden: Document) -> Document:
+    """Rekenversie 24: de eindwaarde rekent met de k_e van de run; een oude terminale k_e
+    telt niet mee, in de berekening noch als variantwijziging."""
+    scenarios = waarden.get("scenarios")
+    if not isinstance(scenarios, list):
+        return waarden
+    return {
+        **waarden,
+        "scenarios": [
+            {
+                **s,
+                "terminaal": {
+                    naam: item
+                    for naam, item in cast(Document, s["terminaal"]).items()
+                    if naam != "eigenvermogenskosten"
+                },
+            }
+            if isinstance(s, dict) and isinstance(s.get("terminaal"), dict)
+            else s
+            for s in scenarios
+        ],
+    }
 
 
 def is_verwijzing(waarde: Json) -> bool:

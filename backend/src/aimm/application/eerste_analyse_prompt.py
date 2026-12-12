@@ -43,7 +43,7 @@ EENHEDEN = {
         "schuldrentevoet/cashrentevoet/belastingtarief/werkkapitaalratio/"
         "capexratio/payout; sbc.fractie_openingsaandelen; "
         "terminaal.groei/rendement_nieuw_eigen_vermogen/"
-        "eigenvermogenskosten/cashbeloningsratio; zoekinterval; "
+        "cashbeloningsratio; zoekinterval; "
         "k_e_zoekinterval.waarde.ondergrens/bovengrens; marges"
     ),
     "multiple": "verkoopaanname.ev_ebitda",

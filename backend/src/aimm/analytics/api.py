@@ -88,7 +88,7 @@ __all__ = (
     "weeg_licht",
 )
 
-CALCULATION_VERSION = 23
+CALCULATION_VERSION = 24
 CONTRACTVERSIE = "3.0"
 _ROLLEN = ("negatief", "bescheiden tegenvaller", "basis", "positief")
 _LIQUIDITEITSLABEL = "tussentijdse liquiditeit niet vastgesteld"
@@ -770,8 +770,9 @@ def _omslag_k_e(invoer: Invoer, scenarios: tuple[Scenariouitvoer, ...]) -> Maat:
     def economische_waarde(
         aanname: Scenario, scenario: Scenariouitvoer, k_e: Decimal
     ) -> Waardering:
-        term = replace(aanname.terminaal, eigenvermogenskosten=k_e)
-        return fcfe_perpetuiteit(scenario.jaren, term, aanname.bufferpad[-1], invoer.h, k_e)
+        return fcfe_perpetuiteit(
+            scenario.jaren, aanname.terminaal, aanname.bufferpad[-1], invoer.h, k_e
+        )
 
     def punt(k_e: Decimal) -> _Punt:
         verkoop = NUL

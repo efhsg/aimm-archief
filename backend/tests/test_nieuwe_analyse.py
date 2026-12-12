@@ -157,7 +157,8 @@ class _Opslag:
         return RunMade(run, created=True)
 
 
-def test_v10_jaarkasbasis_weglaten_vergt_geen_variantreden() -> None:
+def test_vervallen_velden_weglaten_vergt_geen_variantreden() -> None:
+    """Jaarkasbasis (v10) en terminale k_e (v24) weglaten is geen inhoudelijke wijziging."""
     data = aannames()  # De scenario's en jaarvelden hebben geen omhullende reden.
     for scenario in cast(list[Document], data["scenarios"]):
         for jaar in cast(list[Document], scenario["jaren"]):
@@ -179,6 +180,7 @@ def test_v10_jaarkasbasis_weglaten_vergt_geen_variantreden() -> None:
     origineel = deepcopy(ouder)
     nieuw = deepcopy(data)
     for scenario in cast(list[Document], nieuw["scenarios"]):
+        cast(Document, scenario["terminaal"]).pop("eigenvermogenskosten")
         for jaar in cast(list[Document], scenario["jaren"]):
             jaar.pop("kasbasis")
     variant = analyses.maak(ouder.effect_id, snapshot, nieuw, ouder).run

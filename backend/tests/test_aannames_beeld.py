@@ -245,8 +245,6 @@ _NETTO_INKOOP = replace(
     ("teken", "strook", "wel", "niet"),
     [
         (beeld.KANS_ZONDER_BRON, "kans", _KANS_ZONDER, _KANS_MET_BRON),
-        (beeld.KE_BOVEN_CAPM, "k_e", lambda r: _ke(r, ".12", ".12", ".12", ".12"),
-         lambda r: _ke(r, ".12", ".1", ".12", ".12")),
         (beeld.GELIJKE_INVESTERINGEN, "investeringen", _groei, lambda r: None),
         (beeld.GEEN_INKOOP, None, lambda r: None, lambda r: None),
     ],
@@ -266,6 +264,32 @@ def test_waarschuwing_wel_en_niet(teken: str, strook: str | None, wel: Any, niet
             else next(s for s in beeldrun.stroken if s.sleutel == strook).waarschuwingen
         )
         assert (teken in tekens) == aanwezig, (teken, aanwezig)
+
+
+_ALLE_BOVEN = (".12", ".12", ".12", ".12")
+_GEMENGD = (".12", ".1", ".12", ".12")
+
+
+@pytest.mark.parametrize(
+    ("versie", "oud", "waarschuwing"),
+    [
+        (CALCULATION_VERSION, _ALLE_BOVEN, False),
+        (CALCULATION_VERSION, _GEMENGD, False),
+        (23, _ALLE_BOVEN, True),
+        (23, _GEMENGD, False),
+    ],
+)
+def test_ke_strook_per_rekenversie(versie: int, oud: tuple[str, ...], waarschuwing: bool) -> None:
+    """Vanaf rekenversie 24 rekent de eindwaarde met de kₑ van de run: elke stip op CAPM en
+    geen waarschuwing, ook met een oude terminale kₑ in het bestand. Een oudere run toont haar
+    eigen kₑ, met de waarschuwing alleen als die in elk scenario boven CAPM ligt."""
+    run = _run()
+    run = replace(run, opgeloste_invoer=deepcopy(run.opgeloste_invoer), calculation_version=versie)
+    _ke(run, *oud)
+    strook = next(s for s in aannames_in_beeld(run, SNAPSHOT, set()).stroken if s.sleutel == "k_e")
+    verwacht = (strook.anker,) * 4 if versie == CALCULATION_VERSION else tuple(map(D, oud))
+    assert tuple(s.waarde for s in strook.stippen) == verwacht
+    assert (beeld.KE_BOVEN_CAPM in strook.waarschuwingen) == waarschuwing
 
 
 def test_bestaande_run_toont_de_sectie_zonder_nieuwe_rekenversie() -> None:
