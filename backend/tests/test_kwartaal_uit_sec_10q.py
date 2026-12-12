@@ -7,14 +7,17 @@ die een gelezen post als ontbrekend noemt, en een TTM die niet boekjaar + YTD - 
 """
 
 import json
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
-from test_kwartaalopening_document import VORIG_YTD, YTD, _bericht
+import pytest
+from test_kwartaalopening_document import BERICHT, VORIG_YTD, YTD, _bericht, _berichtbalans
 from test_marktinvoer import P
 from test_opening_peildatum import AHOLD_Q3, KWARTAAL, VORIG_KWARTAAL, Y2025, _kwartaalrij
 from test_opening_peildatum import _ttm_levering as ttm_levering
 
+from aimm.evidence.api import _document_shares
 from aimm.evidence.completeness import opening_values, ttm_values
 from aimm.evidence.contracts import SnapshotSource, SnapshotValue, SourceValue
 from aimm.evidence.normalization import (
@@ -84,7 +87,7 @@ def test_regel1_10q_normaliseert_met_datum_en_accession_zonder_segmentfeit() -> 
     assert "inclusief eventueel geblokkeerde kas" in feiten["liquide_middelen"].source_path
     schuld = feiten["bruto_schuld_totaal"]
     assert schuld.value == AHOLD_Q3["bruto_schuld_totaal"]
-    assert "geen tag voor leningen in het 10-Q" in schuld.source_path
+    assert "geen tag voor langlopende leningen in het 10-Q" in schuld.source_path
     assert feiten["aandelen_uitstaand"].value == D(104_013_000)
     omzet = feiten["netto_omzet"]
     assert (omzet.period_start, omzet.provider_key, omzet.value) == (
@@ -135,7 +138,7 @@ def test_regel2_complete_10q_balans_opent_ook_bij_onbruikbare_eodhd_rij() -> Non
         "sec",
         EINDE,
     )
-    assert "geen tag voor leningen in het 10-Q" in schuld.sources[0].source_path
+    assert "geen tag voor langlopende leningen in het 10-Q" in schuld.sources[0].source_path
 
 
 def _omzet_ttm(
@@ -212,3 +215,94 @@ def test_regel3_document_ytd_telt_bij_een_10q_opening_zonder_omzet_ytd() -> None
     (omzet,) = ttm
     assert omzet.value == D(110)
     assert [s.source for s in omzet.sources] == ["document", "document", "esef"]
+
+
+# --- kwartaalschuld-uit-sec-10q ---
+
+
+def test_regel1_zonder_langlopende_leningtag_telt_alleen_kortlopende_schuld() -> None:
+    """Lululemon: `ShortTermBorrowings` 0 en leases, geen langlopende-leningtag."""
+    nul = _tienq(EINDE, "EUR", ShortTermBorrowings=[_feit(0, EINDE)])
+    schuld = {f.observation.concept: f.observation for f in _sec(nul)}["bruto_schuld_totaal"]
+    assert schuld.value == AHOLD_Q3["bruto_schuld_totaal"]
+    assert "geen tag voor langlopende leningen in het 10-Q 0" in schuld.source_path
+    assert "us-gaap:ShortTermBorrowings 0" in schuld.source_path
+
+    # Met `LongTermDebt` beslist `_sec_loans` zoals nu: zonder kortlopend deel geen bruto schuld.
+    lening = _tienq(EINDE, "EUR", LongTermDebt=[_feit(500, EINDE)], DebtCurrent=[_feit(100, EINDE)])
+    assert "bruto_schuld_totaal" not in {f.observation.concept for f in _sec(lening)}
+
+
+def test_regel2_documentkwartaal_zonder_eodhd_rij_vult_aan_uit_de_jaarbalans() -> None:
+    """R1-F6: vier documentposten, leveranciersschulden uit de jaarbalans, geen EODHD-rij."""
+    vorig = [_kwartaalrij(c, VORIG_KWARTAAL, v) for c, v in AHOLD_Q3.items()]
+    leveranciers = SnapshotValue(
+        "schulden_aan_leveranciers", None, Y2025.end, D(8000), "bedrag", "EUR", "bevestigd",
+        (SnapshotSource("esef", "F1", "TradePayables", D(8000), Y2025.end),),
+        document_confirmed=True,
+    )  # fmt: skip
+    waarden, uitspraken = opening_values(
+        (Y2025,), vorig, P, (), "EUR", manual=_berichtbalans(4), year_values=(leveranciers,)
+    )
+    assert uitspraken == ()
+    bron = {v.concept: v.sources[0] for v in waarden}
+    assert (bron["liquide_middelen"].source, bron["liquide_middelen"].on_date) == (
+        "document",
+        BERICHT,
+    )
+    assert bron["schulden_aan_leveranciers"].on_date == Y2025.end
+
+    # Zonder kas valt dat kwartaal terug, met de bestaande melding.
+    zonder_kas = [o for o in _berichtbalans(4) if o.concept != "liquide_middelen"]
+    waarden, _ = opening_values(
+        (Y2025,), vorig, P, (), "EUR", manual=zonder_kas, year_values=(leveranciers,)
+    )
+    assert {(s.source, s.on_date) for v in waarden for s in v.sources} == {
+        ("eodhd", VORIG_KWARTAAL)
+    }
+    assert all(f"kwartaalbalans {BERICHT} niet bruikbaar" in str(v.notice) for v in waarden)
+
+
+@pytest.mark.parametrize(("document", "melding"), [(D(3630180000), True), (D(3570000000), False)])
+def test_regel3_documentkas_naast_10q_kas(document: Decimal, *, melding: bool) -> None:
+    sec = _sec(_tienq(EINDE, "EUR"))
+    kas = _bericht("liquide_middelen", document)
+    waarden, _ = opening_values((Y2025,), [], P, (), "EUR", manual=[kas], quarterly=sec)
+    gekozen = {v.concept: v for v in waarden}["liquide_middelen"]
+    assert (gekozen.value, gekozen.sources[0].source) == (AHOLD_Q3["liquide_middelen"], "sec")
+    assert (f"document {document}" in str(gekozen.notice)) is melding
+
+
+@pytest.mark.parametrize(("document", "melding"), [(80, True), (85, False)])
+def test_regel3_document_ttm_naast_10q_ttm(document: int, *, melding: bool) -> None:
+    """SEC-TTM 100 + 85 - 70 = 115 telt; document-TTM 100 + 80 - 70 = 110 is een melding."""
+    jaaromzet = SnapshotValue(
+        "netto_omzet", Y2025.period, None, D(100), "bedrag", "EUR", "bevestigd",
+        (SnapshotSource("esef", "F1", "Revenue", D(100)),), document_confirmed=True,
+    )  # fmt: skip
+    omzet = [_feit(85, YTD[1], YTD[0]), _feit(70, VORIG_YTD[1], VORIG_YTD[0])]
+    sec = _sec(_tienq(EINDE, "EUR", Revenues=omzet))
+    ytd = [
+        _bericht("netto_omzet", D(document), YTD),
+        _bericht("netto_omzet", D(70), VORIG_YTD),
+    ]
+    opening, _ = opening_values((Y2025,), [], P, (), "EUR", quarterly=sec)
+    (ttm,), _ = ttm_values(
+        (Y2025,), [], P, opening, "EUR", year_values=(jaaromzet,), manual=ytd, quarterly=sec
+    )
+    assert (ttm.value, ttm.sources[0].source) == (D(115), "sec")
+    assert ("document 110" in str(ttm.notice)) is melding
+
+
+@pytest.mark.parametrize(("eodhd", "melding"), [(112_900_000, True), (104_400_000, False)])
+def test_regel3_eodhd_aandelen_naast_10q_aandelen(eodhd: int, *, melding: bool) -> None:
+    aandelen = SnapshotValue(
+        "aandelen_uitstaand", None, P, D(104_013_000), "aantal", None, "bevestigd",
+        (SnapshotSource("sec", "S1", "10-Q · CommonStockSharesOutstanding", D(104_013_000)),),
+        document_confirmed=False,
+    )  # fmt: skip
+    bron = SnapshotSource("eodhd", "L1", "sharesOutstanding", D(eodhd))
+    markt = replace(aandelen, value=D(eodhd), sources=(bron,))
+    opening, waarden, _ = _document_shares((aandelen,), (markt,), (), (markt,), (), P)
+    assert waarden == () and opening[0].value == D(104_013_000)
+    assert (f"EODHD {eodhd} (sharesOutstanding)" in str(opening[0].notice)) is melding

@@ -98,6 +98,7 @@ from aimm.evidence.completeness import (
     OPENING_CONCEPTS,
     Q4_MARGE,
     UNKNOWN_CURRENCY,
+    _by_source_order,
     check_completeness,
     confirm,
     document_opening,
@@ -1336,11 +1337,14 @@ def _document_shares(  # noqa: PLR0913, PLR0917 — de snapshotdelen blijven exp
 ) -> tuple[tuple[SnapshotValue, ...], tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
     """Een aandelenstand uit het kwartaalbericht dat opent gaat vóór de EODHD-kwartaalstand
     (`market`) en haar uitspraak, niet vóór een keuze of bevestigde stand op de peildatum
-    (nieuwste-kwartaal-uit-kwartaalbericht)."""
+    (nieuwste-kwartaal-uit-kwartaalbericht). Wijkt de EODHD-stand meer dan 0,5% af, dan is dat
+    een melding (`_by_source_order`)."""
     shares = "aandelen_uitstaand"
     if shares in occupied:
         return tuple(v for v in opening if v.concept != shares), values, missing
     if any(v.concept == shares for v in opening):
+        lower = tuple(v for v in values if v.concept == shares and v in market)
+        opening = tuple(_by_source_order(v, *lower) if v.concept == shares else v for v in opening)
         values = tuple(v for v in values if v.concept != shares or v not in market)
         missing = tuple(r for r in missing if (r.concept, r.target) != (shares, reference_date))
     return opening, values, missing

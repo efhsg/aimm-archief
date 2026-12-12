@@ -5,8 +5,9 @@
 #
 # 1. Maakt Lululemon aan (LULU.US), importeert EODHD-fundamentals en -slotkoersen en de
 #    SEC-feiten, en maakt een snapshot op peildatum 2026-12-12. Controleert: opening op
-#    2026-11-01 met bron sec (10-Q 0001397187-26-000150), 104.013.000 aandelen en TTM-omzet
-#    10.871,4 mln USD (±0,5%; 10-K 0001397187-26-000020 en dat 10-Q).
+#    2026-11-01 met bron sec (10-Q 0001397187-26-000150), bruto schuld 2.177.518.000 USD uit
+#    dat 10-Q (±0,5%), 104.013.000 aandelen en TTM-omzet 10.871,4 mln USD (±0,5%; 10-K
+#    0001397187-26-000020 en dat 10-Q).
 # 2. Maakt ASML aan (ASML.AS), importeert EODHD-fundamentals en -slotkoersen en maakt een
 #    snapshot op dezelfde peildatum: de opening blijft op 2026-09-30 uit EODHD.
 # Met --acceptatie blijft de omgeving draaien voor de eigenaar: Lululemon → Snapshots.
@@ -93,6 +94,12 @@ lulu = snapshot("Lululemon", "lululemon athletica inc.", "US5500211090", "XNAS",
 cash = lulu["liquide_middelen"]["sources"][0]
 assert (cash["source"], cash["on_date"]) == ("sec", "2026-11-01"), cash
 assert cash["source_path"].startswith("10-Q " + quarter), cash
+debt = lulu["bruto_schuld_totaal"]
+source = debt["sources"][0]
+assert (source["source"], source["on_date"]) == ("sec", "2026-11-01"), debt
+assert source["source_path"].startswith("10-Q " + quarter), debt
+expected = Decimal("2177518000")
+assert abs(Decimal(debt["value"]) - expected) <= expected * Decimal("0.005"), debt
 shares = lulu["aandelen_uitstaand"]
 assert Decimal(shares["value"]) == 104_013_000, shares
 revenue = lulu["netto_omzet"]
@@ -100,8 +107,8 @@ expected = Decimal("10871400000")
 assert abs(Decimal(revenue["value"]) - expected) <= expected * Decimal("0.005"), revenue
 paths = [s["source_path"] for s in revenue["sources"]]
 assert any(p.startswith("10-Q " + quarter) for p in paths), paths
-print("OK Lululemon: opening 2026-11-01 uit 10-Q", quarter, "aandelen", shares["value"],
-      "TTM-omzet", revenue["value"], flush=True)
+print("OK Lululemon: opening 2026-11-01 uit 10-Q", quarter, "bruto schuld", debt["value"],
+      "aandelen", shares["value"], "TTM-omzet", revenue["value"], flush=True)
 
 asml = snapshot("ASML", "ASML Holding N.V.", "NL0010273215", "XAMS", "ASML", "ASML.AS", "EUR",
                 sec=False)
