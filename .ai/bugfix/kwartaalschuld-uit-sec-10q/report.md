@@ -40,10 +40,10 @@ bestaande script `scripts/verify-kwartaal-uit-sec-10q-live.sh`. Geen nieuwe bron
 
 ## Gewenst gedrag
 
-1. **Leningen zonder langlopende tag (10-K en 10-Q, één regel).** Heeft het bericht geen `LongTermDebt*`-tag, dan
-   zijn de leningen de getagde kortlopende schuld (`ShortTermBorrowings`, `CommercialPaper`), anders nul. Het bronpad
-   meldt "geen tag voor langlopende leningen in <bericht>". Met een `LongTermDebt*`-tag blijft `_sec_loans` gelijk.
-   Bij Lululemon geeft het 10-Q per 1 november bruto schuld 2.177,5 mln (leases, leningen 0).
+1. **Leningen (10-K en 10-Q).** Bij een exacte us-gaap-tag uit `_SEC_LOAN_TAGS` of
+   `LongTermNotesPayable`, `ConvertibleNotesPayable`, `SeniorNotes`, `LongTermLineOfCredit` of
+   `OtherLongTermDebtNoncurrent` in het bericht beslist `_sec_loans` zoals nu. Anders telt alleen de getagde kortlopende
+   schuld (`_SEC_SHORT_DEBT`), zonder tag nul. Het bronpad meldt dan "geen tag voor langlopende leningen in <bericht>".
 2. **Elke bron is kandidaat.** Elk 10-Q- en documenteinde na het laatste boekjaareinde t/m de peildatum is een
    kandidaat-kwartaal, ook zonder EODHD-rij. Dezelfde aanvulling geldt als met een EODHD-rij: per post de bronvolgorde,
    dan een werkkapitaalpost uit de jaarbalans als kas en bruto schuld er zijn. Een kwartaal opent als na aanvulling
@@ -62,18 +62,18 @@ bestaande script `scripts/verify-kwartaal-uit-sec-10q-live.sh`. Geen nieuwe bron
 - Het bestaande script controleert ook bruto schuld 2.177.518.000 uit `sec` op 2026-11-01 (vindplaats 10-Q
   `0001397187-26-000150`, ±0,5%). Verder ongewijzigd: opening 2026-11-01 met bron `sec`, aandelen 104.013.000,
   TTM-omzet 10.871,4 mln (±0,5%), en ASML.AS opent op 2026-09-30 uit EODHD.
-- Tests per regel, door bestaande tests in `backend/tests/test_kwartaal_uit_sec_10q.py` aan te passen of aan te vullen:
+- Tests in `backend/tests/test_kwartaal_uit_sec_10q.py`:
   - **Regel 1:** een 10-Q met `ShortTermBorrowings` 0 en leases geeft bruto schuld = leases met de melding. Een 10-Q met
-    `LongTermDebt` zonder kortlopend deel geeft de bestaande reden.
+    `LongTermDebt` en positieve `DebtCurrent` zonder kortlopend deel geeft de bestaande reden.
   - **Regel 2:** de proef van R1-F6 (vier documentposten, leveranciersschulden uit de jaarbalans, geen EODHD-rij) opent
     op 27 september. Zonder kas valt dat kwartaal terug met de bestaande melding.
-  - **Regel 3:** SEC-kas tegenover afwijkende documentkas geeft een melding met beide waarden. Binnen 0,5% geen melding.
+  - **Regel 3:** Elk verschil uit R1-F7 geeft een melding met beide waarden. Binnen 0,5% geen melding.
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
 
 ## Beschermde invarianten
 
 - Bestaande snapshots en analyses veranderen niet.
-- Een 10-K of 10-Q met `LongTermDebt*`-tag geeft dezelfde bruto schuld als nu.
+- Een 10-K of 10-Q met een leningtag uit regel 1 geeft dezelfde bruto schuld als nu.
 - Zonder SEC-kwartaalfeiten (EU, buitenlandse filers) geeft een bruikbare EODHD-balans dezelfde opening en TTM als nu.
 - De tests van run 490, 500 en 505 (`test_opening_peildatum.py`, `test_kwartaalopening_document.py`,
   `test_kwartaal_uit_sec_10q.py`) slagen, op verwachte nieuwe meldingen na.
