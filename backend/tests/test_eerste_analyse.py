@@ -1786,6 +1786,33 @@ def test_herziening_bewaart_geen_tussenrun() -> None:
     _geen_wijziging(env, vertrekpunt, 1)
 
 
+def test_herziening_bewaart_de_kasbasis_uit_het_eigen_snapshot() -> None:
+    """R1-F1: een herziening op hetzelfde snapshot slaat de kasbasis die AIMM daar nu uit de
+    standaard afleidt op als snapshotinvoer, zonder reden van de agent."""
+    env, data = rapportproef(alleen_netto=False)
+    data.pop("historische_kasbasis")
+    env.uitvoer = [data]
+    env.voer_uit()
+    (vertrekpunt,) = env.runs
+    assert "historische_kasbasis" not in vertrekpunt.aannames
+    cfo = "R1 ifrs-full:CashFlowsFromUsedInOperatingActivities 2025"
+    env.snapshot = replace(
+        env.snapshot,
+        values=tuple(
+            replace(v, sources=tuple(replace(s, source="esef", source_path=cfo) for s in v.sources))
+            if v.concept == "operationele_kasstroom" and v.period is not None
+            else v
+            for v in env.snapshot.values
+        ),
+    )
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    _herzien(env, vertrekpunt, lambda vertrek: vertrek)
+    assert env.opdracht is not None and env.opdracht.status == "gereed", env.opdracht
+    basis = cast(Document, env.runs[-1].aannames["historische_kasbasis"])["2025"]
+    assert "IFRS 16.50(a)" in str(cast(Document, basis)["vindplaats"])
+
+
 def _kasbrugvertrekpunt() -> tuple[Omgeving, Run]:
     env, data = rapportproef(alleen_netto=True)
     env.uitvoer = rapportantwoorden(data)
