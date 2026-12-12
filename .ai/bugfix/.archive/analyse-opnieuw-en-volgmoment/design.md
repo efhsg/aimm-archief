@@ -1,7 +1,7 @@
 # Ontwerp — Analyse opnieuw opstellen
 
 Uitgangspunt: het tabblad Analyse zoals nu (`security-analyses.tsx`). Bij verschil gelden deze tekst en
-[ui.md](../../../.claude/rules/ui.md).
+[ui.md](../../../../.claude/rules/ui.md).
 
 ## Kop van de analysekaart
 

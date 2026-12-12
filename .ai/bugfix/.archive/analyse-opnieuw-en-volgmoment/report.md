@@ -5,11 +5,11 @@
 rust (point-in-time). Het bestaande mechanisme met publicatietermijnen blijft staan.
 **Doel:** Erwin bepaalt zelf wanneer de agent een nieuwe analyse opstelt, ook als er al analyses zijn. Het volgmoment
 noemt het eerste bericht dat de analyse nog niet kent.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes) (geen knellende poorten),
-[codestandaard](../../../.claude/rules/coding-standards.md), [testing.md](../../../.claude/rules/testing.md) en
-[ui.md](../../../.claude/rules/ui.md). Hergebruik `start_met_peildatum`, `NoAnalysis` en `_volgmoment`. Geen nieuw
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes) (geen knellende poorten),
+[codestandaard](../../../../.claude/rules/coding-standards.md), [testing.md](../../../../.claude/rules/testing.md) en
+[ui.md](../../../../.claude/rules/ui.md). Hergebruik `start_met_peildatum`, `NoAnalysis` en `_volgmoment`. Geen nieuw
 begrip, geen nieuwe bron. Ontwerp: [design.md](design.md).
-**Vastgelegd:** 12 december 2026, [controle Lululemon ronde 4, M1](../../../artifacts/controle/LULU-2026-12-12/verslag-ronde4.md)
+**Vastgelegd:** 12 december 2026, [controle Lululemon ronde 4, M1](../../../../artifacts/controle/LULU-2026-12-12/verslag-ronde4.md)
 (lokaal) en Erwins melding van dezelfde dag.
 
 ## Symptoom
@@ -118,3 +118,50 @@ rondt af met de bestaande run. De tussenrun blijft bewaard (er verdwijnt niets).
 analyse geeft een nieuwe opdracht in poging 1 een geblokkeerde tussenrun en in poging 2 de invoer van de bestaande
 run; de opdracht is gereed met `run_id` van de bestaande run, zonder advies. Faalt zonder de wijziging (waargenomen).
 `ruff`, `mypy` en `pytest tests/test_eerste_analyse.py` (67 passed) slagen.
+
+<!-- promptmanager-loop-run-trace run=513 -->
+### Runspoor looprun #513
+
+Dit runspoor vat het opgeslagen bewijs van looprun #513 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 513
+- Keten: `Bugfix`
+- Branch: `delivery/run-513-analyse-opnieuw-en-volgmoment` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `24c8c0fdecc1`, spec `75dac1edbb2f`
+
+#### Release
+
+- Releasecommit: `096da7dd474b`
+- Mergecommit: `02056d2efa17`
+- Gedeployde commit: `02056d2efa17`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_eerste_analyse_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_opening_peildatum.py`
+- Testdienst hergebruikt van item #8952 (basis `0031426d33d0`): `tests/test_overzicht_integration.py`
+- Opdracht `sh scripts/check.sh 0031426d33d0eb91f5956c4487fd4d4cf41f6730`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `24c8c0fdecc1`, spec `75dac1edbb2f`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_eerste_analyse_integration.py tests/test_market_integration.py tests/test_marktgegevens_integration.py tests/test_opening_peildatum.py`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `24c8c0fdecc1`, spec `75dac1edbb2f`
+- Eerdere controlerondes: 1
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel FAIL, score 7, gecontroleerde versie inhoud `bff99d0e99a4`, spec `75dac1edbb2f`, bevindingen: 2
+  - hoog: Als de agent na een nieuwe tussenrun met een afwijkende kasbrug zijn aannames corrigeert naar die van een bestaande analyse, kiest max() de recentere tussenrun en rondt \_afronden die zonder advies af, waardoor Erwin de ongecorrigeerde analyse opent en de melding over gelijke invoer mist in plaats v…
+  - middel: Bij herladen van het tabblad tijdens opnieuw opstellen verdwijnen restartRuns en restarting terwijl de opdracht doorloopt, waardoor Erwin de kop voor aannames herzien ziet en na afloop de vereiste resultaatmelding of bij mislukking de knop Opnieuw proberen mist.
+  - Tegelijk met de controles (item #8952): controles green in 51 s, review in 38 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel PASS, score 10, gecontroleerde versie inhoud `24c8c0fdecc1`, spec `75dac1edbb2f`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #8960): controles green in 43 s, review in 20 s
+
+#### Acceptatieproeven
+
+- Versie `096da7dd474b`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-12 22:23:11: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
