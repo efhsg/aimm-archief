@@ -5,15 +5,15 @@
 disconteringsvoet is voor elk scenario dezelfde en vergoedt alleen marktrisico (CAPM). Een hogere voet per scenario
 telt het risico dubbel (Koller e.a., *Valuation*, H. 35, scenario-DCF tegenover een opslag in de disconteringsvoet;
 Damodaran, *Strategic Risk Taking*, H. 6, scenarioanalyse). Het eigen contract zegt hetzelfde: uitkeringen en
-eindwaarde staan "op hetzelfde economische k_e-pad" ([MVP A.8](../../../project/aimm_mvp.md)).
+eindwaarde staan "op hetzelfde economische k_e-pad" ([MVP A.8](../../../../project/aimm_mvp.md)).
 **Doel:** De economische waarde (eindwaarde, P[H], V0) rekent in elk scenario met één kₑ: die van de run
 (rf + bèta × ERP). V0 en omslag-kₑ staan dan op dezelfde grondslag naast elkaar. Dat geldt voor elk aandeel.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes), [codestandaard](../../../.claude/rules/coding-standards.md)
-en [testing.md](../../../.claude/rules/testing.md); het bestaande mechanisme hergebruiken (`_omslag_k_e` in
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes), [codestandaard](../../../../.claude/rules/coding-standards.md)
+en [testing.md](../../../../.claude/rules/testing.md); het bestaande mechanisme hergebruiken (`_omslag_k_e` in
 `analytics/api.py` vervangt de terminale kₑ al met `replace(aanname.terminaal, eigenvermogenskosten=k_e)`); een
 invoer minder, geen nieuw veld, geen nieuwe bron, geen wijziging in de opbouw van schermen of rapport.
 **Vastgelegd:** 12 december 2026, uit bevinding M2 van de controle van ASML (analyse nr. 2, `7e4d29b6`, snapshot
-`4d444be8`; [verslag](../../../artifacts/controle/ASML-2026-12-12/verslag-ronde2.md), lokaal).
+`4d444be8`; [verslag](../../../../artifacts/controle/ASML-2026-12-12/verslag-ronde2.md), lokaal).
 
 ## Symptoom
 
@@ -57,7 +57,7 @@ scenariostippen op de CAPM-lijn en geen waarschuwing over de kₑ.*
   en V0, en de eindwaarde is terminale FCFE / (kₑ van de run − g); een kₑ van de run op of onder g geeft
   "onbeschikbaar" met de bestaande reden.
 - `backend/tests/test_aannames_beeld.py`: bij een nieuwe run staan alle stippen op de CAPM-lijn, zonder kₑ-waarschuwing.
-- Nieuwe runs krijgen rekenversie 24. [MVP bijlage A](../../../project/aimm_mvp.md) (A.7 en A.8) en het rekengeval
+- Nieuwe runs krijgen rekenversie 24. [MVP bijlage A](../../../../project/aimm_mvp.md) (A.7 en A.8) en het rekengeval
   met de eindwaarde noemen één kₑ.
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
 
@@ -123,3 +123,58 @@ geeft vier stippen op CAPM zonder waarschuwing, ook bij gemengde oude waarden; r
 waarden, met waarschuwing bij viermaal 12% en zonder bij het gemengde geval.
 
 R1-F2 (niet blokkerend) is in deze stap niet aangepakt.
+
+<!-- promptmanager-loop-run-trace run=487 -->
+### Runspoor looprun #487
+
+Dit runspoor vat het opgeslagen bewijs van looprun #487 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 487
+- Keten: `Bugfix`
+- Branch: `delivery/run-487-eindwaarde-op-de-ke-van-de-run` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `d83bd859c0ce`, spec `e3726ece4585`
+
+#### Release
+
+- Releasecommit: `d2decfdfd23b`
+- Mergecommit: `02496a9de935`
+- Gedeployde commit: `02496a9de935`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_bevestiging_http_integration.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_herstel.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_kwartaalopening_document.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_migrations.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_notes_integration.py`, `tests/test_onderbouwing_integration.py`, `tests/test_opening_peildatum.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_sensitivity_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_tekstbegrippen.py`, `tests/test_waarneming_integration.py`, `sh scripts/verify-f2.6.sh`
+- Testdienst hergebruikt van item #8659 (basis `ef4b4964f032`): geen
+- Opdracht `sh scripts/check.sh ef4b4964f032955c2a0f15ccf2153c921fb6cb25`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d83bd859c0ce`, spec `e3726ece4585`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_activiteit.py tests/test_bevestiging_http_integration.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d83bd859c0ce`, spec `e3726ece4585`
+- Opdracht `sh scripts/verify-f2.6.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d83bd859c0ce`, spec `e3726ece4585`
+- Eerdere controlerondes: 1
+
+#### Hoofdbranch
+
+- Hoofdbranch `da779defdb3e` samengevoegd vóór de review: merge `d2decfdfd23b`
+- Controles op het samengevoegde resultaat (item #8671): uitkomst green
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel FAIL, score 6, gecontroleerde versie inhoud `3457db801d09`, spec `e3726ece4585`, bevindingen: 3
+  - hoog: Een variant van een bestaande run die het vervallen veld volgens de nieuwe aannamevorm weglaat, moet slagen, maar met tests/fixtures/ahold-aannames.json reproduceerde ik dat de variantvalidatie voor alle vier scenario’s een reden voor het verwijderen van terminaal.eigenvermogenskosten eist en de op…
+  - middel: Bij herziening van een bestaande Ahold-analyse bevat het aan de agent meegegeven vertrekpunt nog steeds terminaal.eigenvermogenskosten en verlangt de prompt letterlijk behoud van elke ongewijzigde aanname, waardoor de agent het vervallen veld opnieuw moet aanleveren ondanks de nieuwe aannamevorm.
+  - hoog: De reparatie verwijdert het bestaande faalgeval met terminale kosten van 12%, 10%, 12% en 12% en test bij rekenversie 23 uitsluitend viermaal 12%, waardoor een onterechte waarschuwing bij gemengde historische scenario’s voortaan onopgemerkt blijft terwijl de bestaande kₑ-strook beschermd is.
+  - Tegelijk met de controles (item #8659): controles green in 99 s, review in 64 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel PASS, score 8, gecontroleerde versie inhoud `d83bd859c0ce`, spec `e3726ece4585`, bevindingen: 1
+  - middel: Bij herziening van de bestaande Ahold-analyse blijven alle vier terminale kₑ-waarden uit tests/fixtures/ahold-aannames.json in het vertrekpunt dat aan de agent wordt verzonden en verlangt de prompt letterlijk behoud ervan, doordat de reparatie het vervallen veld pas bij variantvalidatie en berekeni…
+  - Tegelijk met de controles (item #8671): controles green in 104 s, review in 20 s
+
+#### Acceptatieproeven
+
+- Versie `d2decfdfd23b`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-12 03:39:50: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
