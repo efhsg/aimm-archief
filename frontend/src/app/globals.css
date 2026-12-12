@@ -4557,3 +4557,17 @@ button.assume-share-part[aria-pressed="true"] {
 .prompt-text p {
   white-space: pre-line;
 }
+
+/* Overzicht: de reden van een ontbrekende uitkomst staat zichtbaar naast het streepje, ook op
+   telefoon; de tekst mag afbreken. */
+.missing-reason {
+  display: block;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: var(--fs-1);
+  overflow-wrap: anywhere;
+}
+
+.scenario-reason {
+  margin-top: var(--s1);
+}

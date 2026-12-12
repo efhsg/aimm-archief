@@ -30,15 +30,27 @@ const date = (value) => {
   return new Date(y, m - 1, d).toLocaleDateString("nl-NL", { dateStyle: "medium" });
 };
 const usable = (item) => item && item.status === "bruikbaar" ? String(item.waarde) : null;
-// Wat het scherm voor een conditionele maat toont: de opgemaakte waarde, of bij een ontbrekende
-// maat `ontbreekt: <reden>` (Missing in overview-insight.tsx). Nooit een omzetting naar nul.
-const shown = (item, format) => {
-  const value = usable(item);
-  if (value !== null) return format(value);
-  const reden = Array.isArray(item?.redenen) && typeof item.redenen[0] === "string" ? item.redenen[0]
-    : typeof item?.status === "string" ? item.status : "ontbreekt";
-  return `ontbreekt: ${reden}`;
-};
+// Alle redenen van een ontbrekende maat, zoals de API ze geeft.
+const reasonsOf = (item) => Array.isArray(item?.redenen) && item.redenen.some((r) => typeof r === "string")
+  ? item.redenen.filter((r) => typeof r === "string").join(" ")
+  : typeof item?.status === "string" ? item.status : "ontbreekt";
+// Een tekort in een reden ("negatief: Jaar 2: buffertekort van 743098071.585….") toont het scherm
+// afgerond in mln van de runvaluta met zijn jaar; de overige tekst blijft letterlijk. De proef
+// leidt uit de API-tekst af welke stukken zichtbaar moeten zijn: elk bedrag met jaar, scenario
+// en soort, en elk stuk tekst ertussen. Geen enkel stuk mag wegvallen.
+const SHORTFALL = /(?:\b(negatief|bescheiden tegenvaller|basis|positief): )?(Opening|Jaar (\d+)): (buffertekort|financieringstekort) van (-?\d+(?:\.\d+)?(?:E[+-]?\d+)?)\.?/g;
+const ROLES = { negatief: "Negatief", "bescheiden tegenvaller": "Bescheiden tegenvaller", basis: "Basis", positief: "Positief" };
+function pieces(raw, currency) {
+  const found = [];
+  for (const [, scenario, , year, kind, value] of raw.matchAll(SHORTFALL)) {
+    const mln = Number(value) / 1e6;
+    found.push(`${SYMBOLS[currency] ?? currency} ${amount(mln, Math.abs(mln) >= 100 ? 0 : 1)} mln ${year ? `in jaar ${year}` : "bij opening"}`);
+    found.push(scenario ? `${ROLES[scenario]}: ${kind}` : kind);
+  }
+  const rest = raw.replace(SHORTFALL, "\u0000").split("\u0000")
+    .map((part) => part.trim().replace(/^[;,.]\s*/, "").replace(/[;,.]$/, "").trim()).filter(Boolean);
+  return [...found, ...rest];
+}
 // Een verplicht getal uit de API; ontbreekt het, dan faalt de proef in plaats van 0 te tonen.
 const required = (value, what) => {
   if ((typeof value !== "string" && typeof value !== "number") || !Number.isFinite(Number(value))) {
@@ -82,6 +94,43 @@ async function contains(region, text, what) {
   console.log(`OK ${what}: ${text}`);
 }
 
+// De reden van een ontbrekende uitkomst (`reason`) staat zichtbaar: echte afmeting, binnen de
+// breedte, niet in een verborgen of aria-hidden voorouder. Verborgen tekst laat deze toets falen.
+async function reasonShown(page, reason, item, currency, what) {
+  await reason.waitFor({ state: "visible", timeout: 10000 })
+    .catch(() => { throw new Error(`${what}: geen zichtbare reden`); });
+  const box = await reason.boundingBox();
+  const hidden = await reason.evaluate((el) => {
+    for (let node = el; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (node.classList.contains("visually-hidden") || node.getAttribute("aria-hidden") === "true"
+        || style.visibility !== "visible" || style.opacity === "0" || (style.clipPath && style.clipPath !== "none")) return true;
+    }
+    return false;
+  });
+  const breed = page.viewportSize().width;
+  check(box !== null && box.width >= 40 && box.height >= 10 && box.x >= 0 && box.x + box.width <= breed + 1 && !hidden,
+    `${what}: reden zichtbaar (${Math.round(box?.width ?? 0)}×${Math.round(box?.height ?? 0)} px)`);
+  const text = await reason.innerText();
+  check(!/\d{7,}/.test(text), `${what}: geen onafgerond bedrag in '${text}'`);
+  for (const piece of pieces(reasonsOf(item), currency)) check(text.includes(piece), `${what}: reden noemt '${piece}'`);
+}
+
+// De rij van een staafgroep op naam (de naam begint met de rol of "Gewogen").
+async function row(group, name) {
+  const names = await group.locator(".hbar-name").allInnerTexts();
+  const index = names.findIndex((text) => text.trim().startsWith(name));
+  if (index < 0) throw new Error(`rij ${name} ontbreekt`);
+  return group.locator(".hbar-row").nth(index);
+}
+
+// Eén waarde of, als ze ontbreekt, haar zichtbare reden.
+async function measure(page, scope, item, format, currency, what) {
+  const value = usable(item);
+  if (value === null) await reasonShown(page, scope.locator(".missing-reason").first(), item, currency, `${what} ontbreekt`);
+  else await contains(scope, format(value), what);
+}
+
 async function feiten(page, width) {
   const main = await unlocked(page, `/aandelen/${opdracht.effect}`);
   const runs = await read(page, "/analyses");
@@ -103,7 +152,10 @@ async function feiten(page, width) {
   const strip = main.getByRole("region", { name: "Beslissing" });
   await strip.waitFor({ timeout: 30000 });
   await contains(strip, `Analyse ${date(head.koersdatum)} · ${money(required(head.p0, "P0"), currency)}`, `${width} P0 en koersdatum`);
-  await contains(strip, shown(head.irr, (v) => pct(v)), `${width} gewogen IRR`);
+  const veld = (label) => strip.locator(".strip-field").filter({ has: page.locator(".strip-label", { hasText: label }) });
+  await measure(page, veld("Rendement per jaar"), head.irr, (v) => pct(v), currency, `${width} beslisstrook gewogen IRR`);
+  await measure(page, veld("Koopgrens"), run.opgeslagen_koopgrens ?? head.koopgrens, (v) => money(v, currency, 0), currency,
+    `${width} beslisstrook koopgrens`);
   await contains(strip, "nieuwer snapshot", `${width} nieuwer snapshot apart`);
 
   const ontwikkeling = main.getByRole("region", { name: "Financiële ontwikkeling" });
@@ -113,23 +165,41 @@ async function feiten(page, width) {
     `${width} omzetperiode boekjaar ${opdracht.omzet.jaar}`);
 
   const scenario = main.getByRole("region", { name: "Rendement per scenario" });
-  // Een ontbrekende IRR staat als `—` met verborgen reden; die reden volgt niet direct op "Gewogen ".
-  await contains(scenario, usable(head.irr) === null ? shown(head.irr, pct) : `Gewogen ${pct(usable(head.irr))}`,
-    `${width} gewogen IRR bij scenario's`);
-  await scenario.getByText("Koopgrenzen en gevoeligheden").click();
-  const grenzen = scenario.getByRole("group", { name: "Koopgrens per scenario" });
+  const rendement = scenario.getByRole("group", { name: "Jaarlijks rendement per scenario" });
   check(run.scenarios.length === 4, `${width}: vier scenario's`);
   for (const s of run.scenarios) {
-    await contains(grenzen, usable(s.koopgrens) === null ? "ontbreekt" : money(usable(s.koopgrens), currency, 0), `${width} koopgrens ${s.rol}`);
+    await measure(page, await row(rendement, ROLES[s.rol]), s.irr, (v) => pct(v), currency, `${width} rendement ${s.rol}`);
   }
+  if (usable(head.irr) === null) {
+    await reasonShown(page, scenario.locator(".scenario-reason"), head.irr, currency, `${width} gewogen rendement ontbreekt`);
+  } else await contains(scenario, `Gewogen ${pct(usable(head.irr))}`, `${width} gewogen IRR bij scenario's`);
+  await scenario.getByText("Koopgrenzen en gevoeligheden").click();
+  const grenzen = scenario.getByRole("group", { name: "Koopgrens per scenario" });
+  for (const s of run.scenarios) {
+    await measure(page, await row(grenzen, ROLES[s.rol]), s.koopgrens, (v) => money(v, currency, 0), currency, `${width} koopgrens ${s.rol}`);
+  }
+  await measure(page, await row(grenzen, "Gewogen"), run.opgeslagen_koopgrens ?? head.koopgrens, (v) => money(v, currency, 0),
+    currency, `${width} koopgrens gewogen`);
 
   const groei = main.getByRole("region", { name: "Ingeprijsde groei" });
   const vereist = run.omgekeerde_toets?.omzetgroei;
-  await contains(groei, shown(vereist, (v) => pct(v)), `${width} omgekeerde groei`);
+  await measure(page, await row(groei.getByRole("group", { name: "Omzetgroei per jaar" }), "Koers"), vereist, (v) => pct(v),
+    currency, `${width} omgekeerde groei`);
 
   const these = main.getByRole("region", { name: "Beleggingsthese" });
   check(typeof run.volgmoment === "string" && run.volgmoment.length > 0, `${width}: volgmoment in de API`);
-  for (const regel of run.volgmoment.split("\n").filter(Boolean)) await contains(these, regel, `${width} volgmoment`);
+  // Eerstvolgende toets: per regel inhoudelijk gelijk aan de API na weergaveafronding, zichtbaar
+  // en zonder onafgeronde bedragen.
+  const regels = these.locator(".thesis-line");
+  const getoond = await regels.allInnerTexts();
+  const regelsApi = run.volgmoment.split("\n").filter(Boolean);
+  check(getoond.length === regelsApi.length, `${width}: volgmoment ${regelsApi.length} regels`);
+  for (const [i, regel] of regelsApi.entries()) {
+    const box = await regels.nth(i).boundingBox();
+    check(box !== null && box.width >= 40 && box.height >= 10, `${width} volgmoment regel ${i + 1} zichtbaar`);
+    check(!/\d{7,}/.test(getoond[i]), `${width} volgmoment regel ${i + 1} zonder onafgerond bedrag: ${getoond[i]}`);
+    for (const piece of pieces(regel, currency)) check(getoond[i].includes(piece), `${width} volgmoment regel ${i + 1} noemt '${piece}'`);
+  }
 
   await shot(page, `overzicht-${width}`);
 }

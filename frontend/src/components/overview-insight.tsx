@@ -31,6 +31,23 @@ function reasonOf(value: unknown): string {
   return texts(item.redenen)[0] ?? (typeof item.status === "string" ? item.status : "ontbreekt");
 }
 
+// Alle redenen van een ontbrekende maat, compact; null als de maat bruikbaar is.
+function why(value: unknown, currency: string | null | undefined): string | null {
+  if (usable(value) !== null) return null;
+  const item = doc(value);
+  const reasons = texts(item.redenen);
+  return readableReason(reasons.length ? reasons.join(" ") : typeof item.status === "string" ? item.status : "ontbreekt", currency);
+}
+
+// Een ontbrekende uitkomst met haar reden zichtbaar ernaast: het streepje is decoratie, de
+// reden is de tekst voor ziende en voorgelezen lezers.
+function Dash() {
+  return <span className="missing" aria-hidden="true">—</span>;
+}
+function Reason({ text, className }: { text: string | null; className: string }) {
+  return text === null ? null : <span className={`${className} missing-reason`}>ontbreekt: {text}</span>;
+}
+
 export function Missing({ reason }: { reason: string }) {
   return <span className="missing" title={reason}><span aria-hidden="true">—</span>
     <span className="visually-hidden">ontbreekt: {reason}</span></span>;
@@ -44,6 +61,37 @@ export function money(value: string, currency: string | null | undefined, decima
 const pct = (value: string, decimals = 1) => formatPercent(value, decimals, decimals);
 const signed = (value: string, decimals = 1) => `${Number(value) > 0 ? "+" : ""}${pct(value, decimals)}`;
 const millions = (value: string) => formatAmount(String(Number(value) / 1e6), 0);
+
+// Een tekort per jaar staat in een reden als onafgeronde Decimal ("negatief: Jaar 2:
+// buffertekort van 743098071.585…."). Compact toont het per scenario en soort één zin met elk
+// bedrag in mln van de runvaluta en zijn jaar; geen bedrag of jaar valt weg en de overige tekst
+// blijft letterlijk staan.
+const SHORTFALL = /(?:\b(negatief|bescheiden tegenvaller|basis|positief): )?(Opening|Jaar (\d+)): (buffertekort|financieringstekort) van (-?\d+(?:\.\d+)?(?:E[+-]?\d+)?)\.?/g;
+export function readableReason(text: string, currency: string | null | undefined): string {
+  const symbol = currency ? SYMBOLS[currency] ?? currency : "";
+  const parts: ({ text: string } | { key: string; head: string; items: string[] })[] = [];
+  let at = 0;
+  for (const match of text.matchAll(SHORTFALL)) {
+    const between = text.slice(at, match.index).trim();
+    if (between) parts.push({ text: between });
+    const [, scenario, , year, kind, value] = match;
+    const mln = Number(value) / 1e6;
+    const item = `${symbol} ${formatAmount(String(mln), Math.abs(mln) >= 100 ? 0 : 1)} mln ${year ? `in jaar ${year}` : "bij opening"}`.trim();
+    const key = `${scenario ?? ""}|${kind}`;
+    const last = parts.at(-1);
+    if (last && "key" in last && last.key === key) last.items.push(item);
+    else parts.push({ key, head: `${scenario ? `${role(scenario)}: ` : ""}${kind}`, items: [item] });
+    at = match.index + match[0].length;
+  }
+  const rest = text.slice(at).trim();
+  if (rest) parts.push({ text: rest });
+  // Een leesteken direct na een tekortzin vervangt haar slotpunt (".;" wordt ";").
+  return parts.reduce((shown, part) => {
+    const next = "text" in part ? part.text : `${part.head} ${part.items.join(", ")}.`;
+    if (!shown) return next;
+    return /^[;,.]/.test(next) ? shown.replace(/\.$/, "") + next : `${shown} ${next}`;
+  }, "");
+}
 
 function Shown({ value, format }: { value: unknown; format: (value: string) => string }) {
   const shown = usable(value);
@@ -103,10 +151,13 @@ function NewerSnapshot({ run, overview }: { run: Analysis; overview: Overview })
     {" "}<a href={`#analyse/${own.id}`}>Naar Analyse</a></p>;
 }
 
-function Field({ label, value, line, wide }: { label: string; value: ReactNode; line: ReactNode; wide?: boolean }) {
+function Field({ label, value, line, wide, missing = null }: {
+  label: string; value: ReactNode; line: ReactNode; wide?: boolean; missing?: string | null;
+}) {
   return <div className={wide ? "strip-field strip-wide" : "strip-field"}>
     <p className="strip-label">{label}</p>
-    <p className="strip-value mono">{value}</p>
+    <p className="strip-value mono">{missing === null ? value : <Dash />}</p>
+    {missing !== null && <p className="strip-line"><Reason text={missing} className="strip-reason" /></p>}
     <p className="strip-line">{line}</p>
   </div>;
 }
@@ -130,12 +181,15 @@ export function DecisionStrip({ run, point, overview, report }: {
         value={<strong>{outcome}</strong>}
         line={<>{advice ? "aanbeveling" : "modelzone"}{head.keuze ? ` · eigen keuze ${head.keuze.toLowerCase()}` : " · geen eigen keuze"}</>} />
       <Field label="Rendement per jaar" value={<Shown value={head.irr} format={(v) => pct(v)} />}
-        line={`Eis ${pct(head.q, 0)} · ${run.h} jaar`} />
+        missing={why(head.irr, currency)} line={`Eis ${pct(head.q, 0)} · ${run.h} jaar`} />
       <Field label="Koopgrens" value={<Shown value={run.opgeslagen_koopgrens ?? head.koopgrens} format={(v) => money(v, currency, 0)} />}
+        missing={why(run.opgeslagen_koopgrens ?? head.koopgrens, currency)}
         line={distance ? `${signed(distance)} vanaf slot` : "geen afstand tot het slot"} />
       <Field label={`Houdgrens in ${currency ?? "valuta"}`} value={hold === null ? "uitgeschakeld" : <Shown value={run.houdprijs} format={(v) => money(v, currency, 0)} />}
+        missing={hold === null ? null : why(run.houdprijs, currency)}
         line={hold === null ? "geen houdgrens" : `Bij ${pct(hold, 0)} per jaar`} />
       <Field wide label="Stressverlies" value={<Shown value={stress.verlies_p0} format={(v) => (Number(v) > 0 ? "−" : "+") + pct(String(Math.abs(Number(v))))} />}
+        missing={why(stress.verlies_p0, currency)}
         line={<>{typeof stress.rol === "string" ? `${role(stress.rol)} pad` : "stresspad"}{limit ? ` · positielimiet ${pct(limit, 0)}` : ""}</>} />
     </div>
     {signalMessage(run, point, overview)}
@@ -594,7 +648,7 @@ export function ThesisCard({ run }: { run: Analysis }) {
         <p><span className="muted">Slaat om als</span> {first.omslagvoorwaarde}</p>
       </div>}
       <p><span className="muted">Eerstvolgende toets</span>{" "}
-        {run.volgmoment ? run.volgmoment.split("\n").map((line, i) => <span key={i} className="thesis-line">{line}</span>) : "niet bekend voor deze analyse"}</p>
+        {run.volgmoment ? run.volgmoment.split("\n").map((line, i) => <span key={i} className="thesis-line">{readableReason(line, run.samenvatting.valuta)}</span>) : "niet bekend voor deze analyse"}</p>
       {gaps.length > 0 && <p><Badge tone="warn">beslissende lacunes</Badge> {gaps.map((gap) => gap.tekst).join(" · ")}</p>}
     </div>
     {advice && <details className="card-note">
@@ -625,7 +679,8 @@ function HBars({ label, rows, format, reference }: {
         <span className="hbar-zero" style={{ left: `${at(0)}%` }} />
         {reference && <span className="hbar-ref" style={{ left: `${at(Number(reference.value))}%` }} title={reference.name} />}
       </span>
-      <span className="hbar-value mono">{row.value === null ? <Missing reason={row.reason} /> : format(row.value)}</span>
+      <span className="hbar-value mono">{row.value === null ? <Dash /> : format(row.value)}</span>
+      {row.value === null && <Reason text={row.reason} className="hbar-note" />}
       {row.note && <span className="hbar-note muted">{row.note}</span>}
     </div>)}
     {reference && <p className="legend"><span><span className="legend-line legend-ref" aria-hidden="true" /> {reference.name}</span></p>}
@@ -644,9 +699,9 @@ export function GrowthCard({ run, point, overview }: { run: Analysis; point: Ove
     <div className="card-h"><h3 id="growth-heading">Ingeprijsde groei</h3><span className="muted">omzetgroei per jaar</span></div>
     <div className="card-b">
       <HBars label="Omzetgroei per jaar" format={(v) => pct(v)} rows={[
-        { name: <>Gerealiseerd {String(newest.jaar ?? "")}</>, value: usable(realised), reason: reasonOf(realised), note: "jaarmutatie, apart" },
-        { name: <>AIMM {n} jaar</>, value: usable(growth.eigen), reason: reasonOf(growth.eigen), note: "Basis, samengesteld" },
-        { name: <>Koers {n} jaar</>, value: usable(growth.vereist), reason: reasonOf(growth.vereist), note: `vereist bij ${money(p0, run.samenvatting.valuta)}` },
+        { name: <>Gerealiseerd {String(newest.jaar ?? "")}</>, value: usable(realised), reason: why(realised, run.samenvatting.valuta) ?? "", note: "jaarmutatie, apart" },
+        { name: <>AIMM {n} jaar</>, value: usable(growth.eigen), reason: why(growth.eigen, run.samenvatting.valuta) ?? "", note: "Basis, samengesteld" },
+        { name: <>Koers {n} jaar</>, value: usable(growth.vereist), reason: why(growth.vereist, run.samenvatting.valuta) ?? "", note: `vereist bij ${money(p0, run.samenvatting.valuta)}` },
       ]} />
       <p>{diff ? <>Verschil AIMM − koers: <span className="mono">{Number(diff) > 0 ? "+" : ""}{formatAmount(String(Number(diff) * 100), 1)} procentpunt</span> over {n} jaar.</>
         : "Geen verschil: de eigen of vereiste groei ontbreekt."}</p>
@@ -668,10 +723,10 @@ export function GrowthCard({ run, point, overview }: { run: Analysis; point: Ove
 const ORDER = ["negatief", "tegenvaller", "bescheiden tegenvaller", "basis", "positief"];
 
 // Rendementsvarianten van laag naar hoog; een variant zonder uitkomst onderaan met haar reden.
-function sensitivities(items: unknown[]): { name: ReactNode; value: string | null; reason: string }[] {
+function sensitivities(items: unknown[], currency: string | null): { name: ReactNode; value: string | null; reason: string }[] {
   const rows = items.map((item) => {
     const row = doc(item);
-    return { name: typeof row.naam === "string" ? row.naam : "—", value: usable(row.irr), reason: reasonOf(row.irr) };
+    return { name: typeof row.naam === "string" ? row.naam : "—", value: usable(row.irr), reason: why(row.irr, currency) ?? "" };
   });
   return [...rows.filter((r) => r.value !== null).sort((a, b) => Number(a.value) - Number(b.value)),
     ...rows.filter((r) => r.value === null)];
@@ -688,20 +743,21 @@ export function ScenarioCard({ run }: { run: Analysis }) {
         reference={{ value: run.samenvatting.q, name: `eis ${pct(run.samenvatting.q, 0)}` }}
         rows={scenarios.map((s) => ({
           name: <>{role(s.rol)} <span className="muted mono">{s.gewicht ? pct(s.gewicht, 0) : "—"}</span></>,
-          value: usable(s.irr), reason: reasonOf(s.irr),
+          value: usable(s.irr), reason: why(s.irr, currency) ?? "",
           note: usable(s.langetermijnrendement) ? `zonder herwaardering ${pct(usable(s.langetermijnrendement)!)}` : undefined,
         }))} />
-      <p className="mono">Gewogen <Shown value={run.samenvatting.irr} format={(v) => pct(v)} /></p>
+      <p className="mono">Gewogen {usable(run.samenvatting.irr) === null ? <Dash /> : pct(usable(run.samenvatting.irr)!)}</p>
+      <Reason text={why(run.samenvatting.irr, currency)} className="scenario-reason" />
     </div>
     <details className="card-note">
       <summary>Koopgrenzen en gevoeligheden</summary>
       <HBars label="Koopgrens per scenario" format={(v) => money(v, currency, 0)}
         reference={{ value: run.samenvatting.p0, name: `P0 ${money(run.samenvatting.p0, currency, 0)}` }}
-        rows={[...sorted.map((s) => ({ name: role(s.rol), value: usable(s.koopgrens), reason: reasonOf(s.koopgrens) })),
-          { name: "Gewogen", value: usable(run.opgeslagen_koopgrens ?? run.samenvatting.koopgrens), reason: reasonOf(run.opgeslagen_koopgrens ?? run.samenvatting.koopgrens) }]} />
+        rows={[...sorted.map((s) => ({ name: role(s.rol), value: usable(s.koopgrens), reason: why(s.koopgrens, currency) ?? "" })),
+          { name: "Gewogen", value: usable(run.opgeslagen_koopgrens ?? run.samenvatting.koopgrens), reason: why(run.opgeslagen_koopgrens ?? run.samenvatting.koopgrens, currency) ?? "" }]} />
       {Array.isArray(run.gevoeligheden) ? <HBars label="Gewogen rendement per gevoeligheid, laag naar hoog" format={(v) => pct(v)}
         reference={{ value: run.samenvatting.q, name: `eis ${pct(run.samenvatting.q, 0)}` }}
-        rows={sensitivities(run.gevoeligheden)} />
+        rows={sensitivities(run.gevoeligheden, currency)} />
         : <p className="card-b">Gevoeligheden: {reasonOf(run.gevoeligheden)}</p>}
     </details>
   </section>;
