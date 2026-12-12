@@ -139,7 +139,9 @@ levering geeft: `(0, 0, 3)`, een tweede keer `(0, 0, 0)`, zonder leveranciersreq
 reparatie bestaat die stap niet. De unittests die een ruwe levering op de mockopslag zetten, zetten
 nu de afleiding; hun verwachtingen zijn ongewijzigd. Lokaal geslaagd: `sh scripts/check.sh main`
 (laag 1), alle 742 unittests en `tests/test_evidence_integration.py` met `tests/test_migrations.py`
-in de testcontainer. De overige controles uit `verify-select.sh main` draaien bij de servercontroles.
+in de testcontainer, en `sh scripts/verify-deploy.sh` (exit 0, "ALLE CONTROLES GESLAAGD"; de nieuwe
+stap staat met haar aantallen in elk deploylog). `verify-release.sh` en `verify-f2.6.sh` heb ik niet
+gedraaid.
 
 **Meting.** Proefdata van de bouwer: 7 Amerikaanse aandelen met EODHD-fundamentals (met CIK), eod en
 een synthetische SEC-levering van 3,2 MB elk, plus een afgeronde marktimporttaak, zodat de
