@@ -598,15 +598,13 @@ async function listingChoice(page) {
         await releaseMarketRetry.promise;
       }
       const close = firstImport && published.has("eod") ? "1205.4" : null;
-      const snapshot = id === microsoftId ? microsoftSnapshot : null;
-      const year = { jaar: "2025", begin: "2025-01-01", einde: "2025-12-31",
-        netto_omzet: { waarde: "12500000", status: "bruikbaar", redenen: [] }, mutatie: {} };
+      // Het snapshot van Microsoft draagt geen actuele waardering (geen slotkoers van de eigen
+      // notering): Overzicht levert dan geen snapshot, de eerste analyse wel (zoals Analyse).
       return route.fulfill({ json: {
         slot: close && { notering_id: id, datum: today, koers: close, valuta: "USD" },
         koersen: close ? [{ datum: today, koers: close }] : [],
         koersverandering: close ? { 5: { waarde: "0", status: "bruikbaar", redenen: [], van: today } } : {},
-        snapshot: snapshot && { id: snapshot.id, peildatum: today, vastgelegd: now, valuta: "USD" },
-        jaren: snapshot ? [year] : [], cyclus: null, gemiddelden: null, waardering: null, waarderingsbasis: null, analyses: [],
+        snapshot: null, jaren: [], cyclus: null, gemiddelden: null, waardering: null, waarderingsbasis: null, analyses: [],
       } });
     }
     if (path === `${path0}/eerste-analyse` && method === "GET") {
@@ -1089,7 +1087,8 @@ async function listingChoice(page) {
     await expect(secondPage.getByRole("table", { name: "Kerncijfers" })).toBeVisible(timeout);
     await expect(microsoftSetup).toHaveCount(0);
     await expect(refresh).toBeVisible(timeout);
-    // Vóór de eerste analyse: jaarcijfers en Eerste analyse opstellen; openen start niets.
+    // Vóór de eerste analyse: Eerste analyse opstellen volgt de stand van Analyse, ook zonder
+    // snapshot voor de actuele waardering in Overzicht; openen start niets.
     await expect(secondPage.getByRole("button", { name: "Eerste analyse opstellen" })).toBeVisible(timeout);
     expect(firstAnalysisStarts).toEqual([]);
     for (const removed of ["Laatste notitie", "Dekking van de gegevens", "Dividend"]) {

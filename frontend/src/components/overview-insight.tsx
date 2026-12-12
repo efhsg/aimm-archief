@@ -813,7 +813,9 @@ export function useOverviewInsight({ securityId, name, revision, enabled, onLock
     {alert}
     {latest ? <DecisionStrip run={latest} point={point} overview={overview}
       report={<ReportButton run={latest} securityId={securityId} onLocked={onLocked} />} />
-      : overview.snapshot && <FirstAnalysisCard securityId={securityId} name={name} onLocked={onLocked} onCompleted={onFirstCompleted} />}
+      // Zonder analyse dezelfde toelating en herstelroute als Analyse, ook als het snapshot
+      // voor de actuele waardering ontbreekt.
+      : <FirstAnalysisCard securityId={securityId} name={name} onLocked={onLocked} onCompleted={onFirstCompleted} />}
   </div>;
   const rows: ReactNode[] = [
     [price, <ValuationCard key="valuation" overview={overview} />],

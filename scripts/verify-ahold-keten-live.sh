@@ -4802,8 +4802,9 @@ must proefadvies "$variant_id" "Aanhouden ondanks een lager margepad." "EBIT-mar
 # Overzicht (spec 05-overzicht-kwaliteit-prijs). Ahold krijgt na de twee analyses een nieuwer
 # toegelaten snapshot met 3% hogere omzet in het nieuwste boekjaar (proefkopie via de
 # opslagroute van Evidence); de browser vergelijkt op 1280 en 375 px met GET …/analyses/{id}.
-# Het tweede dossier krijgt een synthetische slotkoers (nep-EODHD, geen netwerk) en een snapshot,
-# zonder run: openen start niets en het dossier blijft voor de eigenaar vóór de eerste analyse.
+# Het tweede dossier krijgt synthetische slotkoersen en jaarcijfers 2021-2025 (nep-EODHD via de
+# gewone import en normalisatie, geen netwerk) en een toegelaten snapshot, zonder run: openen
+# start niets en het dossier blijft voor de eigenaar vóór de eerste analyse.
 overzicht_klaar='
 import sys
 from dataclasses import replace
@@ -4849,6 +4850,8 @@ from aimm.application.config import load_settings
 from aimm.application.use_cases import import_eodhd
 from aimm.evidence.adapters.eodhd import EodhdClient
 
+import json
+
 payload = (b"[" + b",".join(
     b"{\"date\":\"2026-10-%02d\",\"open\":20,\"close\":\"%d.50\",\"adjusted_close\":%d.5,\"volume\":10}"
     % (dag, 20 + dag % 3, 20 + dag % 3) for dag in (27, 28, 29, 30))
@@ -4866,15 +4869,51 @@ try:
         security_id=UUID(sys.argv[1]), dataset="splits", force=True,
         now=datetime(2026, 11, 3, 12, tzinfo=UTC))
     print("SPLITSINGSLEVERING", splits.record.outcome if splits.record else "geen")
+    # Jaarcijfers 2021-2025 in EUR (mln): omzet groeit 5% per jaar, vaste verhoudingen.
+    def jaar(i):
+        omzet = round(20000 * 1.05 ** i)
+        delen = {"totalRevenue": 1, "grossProfit": .4, "operatingIncome": .14,
+            "depreciationAndAmortization": .04, "interestExpense": .01, "interestIncome": .002,
+            "incomeTaxExpense": .03, "netIncome": .09, "discontinuedOperations": 0,
+            "stockBasedCompensation": .003, "totalCashFromOperatingActivities": .15,
+            "capitalExpenditures": .05, "changeInWorkingCapital": .005, "dividendsPaid": .04,
+            "salePurchaseOfStock": -.01, "cash": .1, "shortTermInvestments": .01,
+            "capitalLeaseObligations": .15, "shortLongTermDebtTotal": .4, "inventory": .08,
+            "netReceivables": .06, "accountsPayable": .1, "totalStockholderEquity": .5}
+        return {veld: f"{round(omzet * deel)}000000.00" for veld, deel in delen.items()}
+    einden = [f"{2021 + i}-12-31" for i in range(5)]
+    secties = {"Income_Statement": ("totalRevenue", "grossProfit", "operatingIncome",
+        "depreciationAndAmortization", "interestExpense", "interestIncome", "incomeTaxExpense",
+        "netIncome", "discontinuedOperations"),
+        "Cash_Flow": ("stockBasedCompensation", "totalCashFromOperatingActivities",
+        "capitalExpenditures", "changeInWorkingCapital", "dividendsPaid", "salePurchaseOfStock"),
+        "Balance_Sheet": ("cash", "shortTermInvestments", "capitalLeaseObligations",
+        "shortLongTermDebtTotal", "inventory", "netReceivables", "accountsPayable",
+        "totalStockholderEquity")}
+    fundamentals = {"General": {"Code": "OVZ", "CurrencyCode": "EUR"},
+        "Financials": {sectie: {"currency_symbol": "EUR", "quarterly": {}, "yearly": {
+            einde: {"date": einde, "currency_symbol": "EUR"}
+            | {veld: jaar(i)[veld] for veld in velden} for i, einde in enumerate(einden)}}
+            for sectie, velden in secties.items()},
+        "outstandingShares": {"annual": {str(i): {"date": einde[:4], "dateFormatted": einde,
+            "shares": 500000000} for i, einde in enumerate(einden)}, "quarterly": {}}}
+    cijfers = import_eodhd(runtime.securities, runtime.evidence, runtime.import_lock,
+        EodhdClient("synthetisch", "http://eodhd.test/api",
+                    lambda _: (200, json.dumps(fundamentals).encode())),
+        security_id=UUID(sys.argv[1]), dataset="fundamentals", force=True,
+        now=datetime(2026, 11, 3, 12, tzinfo=UTC))
+    assert cijfers.record and cijfers.record.outcome == "published", cijfers
+    print("SYNTHETISCHE JAARCIJFERS GELADEN 2021-2025")
     print("SYNTHETISCHE SLOTKOERSEN GELADEN")
 finally:
     runtime.dispose()
 '
 overzicht_browser() {
     say "\$ dc run --rm -T e2e node --input-type=module - < scripts/overzicht-acceptatie.mjs ($1)"
-    { OVERZICHT=$2 dc run --rm -T -e OVERZICHT e2e node --input-type=module - \
-        <"$root/scripts/overzicht-acceptatie.mjs" 2>&1; echo $? >"$rc_file"; } >"$out"
-    rc=$(cat "$rc_file")
+    # Onder set -e stopt een falende opdracht in een accolade het script vóór de exitstatus;
+    # `if` vangt haar, zodat log en schermbeelden er ook bij een afwijking komen.
+    if OVERZICHT=$2 dc run --rm -T -e OVERZICHT e2e node --input-type=module - \
+        <"$root/scripts/overzicht-acceptatie.mjs" >"$out" 2>&1; then rc=0; else rc=$?; fi
     mkdir -p "$root/artifacts/acceptatie"
     sed -n 's/^PNG \([a-z0-9-]*\) .*/\1/p' "$out" | while read -r naam; do
         sed -n "s/^PNG $naam //p" "$out" | base64 -d >"$root/artifacts/acceptatie/$naam.png"
@@ -4891,7 +4930,7 @@ overzicht_tellingen='SELECT (SELECT count(*) FROM application.eerste_analyses) |
     '"'"'/'"'"' || (SELECT count(*) FROM evidence.snapshots)'
 # Een dossier zonder run met synthetische slotkoersen en een snapshot; zet overzicht_dossier_id.
 overzicht_dossier() {
-    begin "$1: dossier zonder run, met synthetische slotkoers en snapshot"
+    begin "$1: dossier zonder run, met synthetische slotkoers, jaarcijfers en snapshot"
     must dc exec -T api python -c '
 import json, os, sys, urllib.request
 naam, isin, symbool = sys.argv[1:4]
@@ -4908,8 +4947,10 @@ with urllib.request.urlopen(req, timeout=60) as answer:
 ' "$1" "$2" "$3"
     overzicht_dossier_id=$(tail -n 1 "$out")
     must dc exec -T api python -c "$overzicht_tweede" "$overzicht_dossier_id"
+    expect "SYNTHETISCHE JAARCIJFERS GELADEN 2021-2025"
     expect "SYNTHETISCHE SLOTKOERSEN GELADEN"
     must call_api "$overzicht_dossier_id" usd-snapshot
+    overzicht_dossier_snapshot=$(tail -n 1 "$out")
 }
 stap_overzicht() {
     begin "Overzicht: dividend en splitsingen van Ahold, zoals Bedrijfsdata ze importeert"
@@ -4942,7 +4983,7 @@ stap_overzicht() {
     voor=$(cat "$out")
     overzicht_browser feiten "{\"modus\":\"feiten\",\"effect\":\"$security_id\",\"snapshot\":\"$overzicht_snapshot\",\"omzet\":{\"jaar\":\"$overzicht_jaar\",\"waarde\":\"$overzicht_omzet\"}}"
     expect "OVERZICHT feiten GESLAAGD"
-    overzicht_browser open "{\"modus\":\"open\",\"effect\":\"$overzicht_tweede_id\"}"
+    overzicht_browser open "{\"modus\":\"open\",\"effect\":\"$overzicht_tweede_id\",\"snapshot\":\"$overzicht_dossier_snapshot\"}"
     expect "OVERZICHT open GESLAAGD"
     db_sql "$overzicht_tellingen"
     [ "$(cat "$out")" = "$voor" ] || fail "Openen van Overzicht veranderde opdrachten, runs, imports of snapshots: $voor -> $(cat "$out")"
