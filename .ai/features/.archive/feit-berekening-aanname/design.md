@@ -1,6 +1,6 @@
 # Herkomst en gereedheid
 
-De [schermregels](../../../.claude/rules/ui.md) gelden voor beide dossieronderdelen.
+De [schermregels](../../../../.claude/rules/ui.md) gelden voor beide dossieronderdelen.
 
 In Snapshots staat de gereedheid onder de rekenvaluta. De lijst met vereiste begrippen
 opent bij ontbrekende invoer. Een verouderde opening toont beide datums boven de lijst.
