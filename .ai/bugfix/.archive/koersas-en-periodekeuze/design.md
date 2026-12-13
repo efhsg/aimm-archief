@@ -1,6 +1,6 @@
 # Overzicht · Koersas en periodekeuze
 
-Volg het [bugfixrapport](report.md) en de [huisstijl](../../../.claude/rules/ui.md). Alleen de x-as en de beschikbare periodeknoppen veranderen.
+Volg het [bugfixrapport](report.md) en de [huisstijl](../../../../.claude/rules/ui.md). Alleen de x-as en de beschikbare periodeknoppen veranderen.
 
 ## Periodekeuze
 
