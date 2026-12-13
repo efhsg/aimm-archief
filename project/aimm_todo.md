@@ -1,24 +1,25 @@
 # AIMM — Todo
 
-**Datum:** 12 december 2026
+**Datum:** 13 december 2026
 
 **Doel:** AIMM geeft voor elk EU- en VS-aandeel automatisch een kwaliteits- en prijsoordeel dat
 de controle (`/controleer-analyse`) overeind laat.
 
 **Werkwijze:** analyse, controle, de zwaarste bevinding oplossen, opnieuw. Op deze lijst komt
-alleen wat een oordeel kan veranderen (een bevinding Hoog, een bevinding Midden die het oordeel kan doen
-omslaan, of een stap die Erwin kiest) en wat geheimen of data beschermt, want dat vindt geen controle. Hooguit zeven open regels, de bovenste eerst; een punt met een trigger hoort hier
+alleen wat een oordeel kan veranderen (een bevinding Hoog of een stap die Erwin
+kiest) en wat geheimen of data beschermt, want dat vindt geen controle. Hooguit zeven open regels, de bovenste eerst; een punt met een trigger hoort hier
 niet, want de volgende controle vindt het terug. Afvinken pas als resultaat en controle bewijs
 hebben; afgevinkte regels gaan bij de volgende opruiming naar het [archief](aimm_todo_archief.md),
 waar ook de lijst tot 12 december staat. Specs op schijf (05, 06, 13 en verder) komen hier pas
 als Erwin ze kiest.
 
-**Stand op `main` (12 december):** aimm-dev draait op `8d27d64f`
-(`artifacts/release-20261212T100050Z.log`). Migratie 0050, catalogusversie 26,
-normalisatieversie 7, rekenversie 24, contractversie 3.0.
+**Stand op `main` (13 december):** aimm-dev draait op `8cd3f7c8`
+(`artifacts/release-20261213T182936Z.log`). Migratie 0051, contractversie 3.0.
 
 ## Open
 
+- [ ] **Proefset als steekproef in de lusacceptatie.** Een lusacceptatie draait 5 aandelen uit de proefset in plaats van 17; de volle set alleen op verzoek, als meting na een fixronde. Wacht op de specreview. [Rapport](../.ai/bugfix/proefset-steekproef/report.md)
+- [ ] **Ontbrekende invoer als aanname.** Ontbreekt een marktgegeven of EV-post, dan schrijft een agent een aanname met reden en bron en gaat de analyse door; in run 519 kwamen 6 van 17 aandelen tot rapport. Gereviewd; run 531 stopte op de hook, opnieuw na de steekproef. [Rapport](../.ai/bugfix/ontbrekende-invoer-als-aanname/report.md)
 - [x] **Controle ASML (M1): EV/EBITDA op één grondslag.** Elke TTM-stroom staat op de grondslag van het boekjaar dat telt; wijkt EODHD meer dan 0,5% af, dan herschaalt het snapshot met melding. ASML in de proef: EBIT ×1,0666, afschrijvingen ×1,3966, EV/EBITDA bij P0 25,8× in plaats van 27,3×. Run 477, proef AKKOORD, live op 12 december (`c4b6489c`). [Rapport](../.ai/bugfix/.archive/ttm-op-grondslag-boekjaar/report.md)
 - [x] **Controle ASML (M3): kasbasis uit de verslaggevingsstandaard.** De kasbasis volgt uit IFRS 16.50(a) of ASC 842-20-45-5; daarmee rekenen vrije kasstroom, kasconversie en kasbrugtoets. ASML 2025 in de proef: vrije kasstroom €10.912,9 mln, kasconversie 1,069, kasbrugtoets afwijkend (jaar 1 Basis wijkt meer dan 10% af van 2025). Run 480, proef AKKOORD, live op 12 december (`1bf69445`). [Rapport](../.ai/bugfix/.archive/kasbasis-uit-de-standaard/report.md)
 - [x] **Stap 4b — analyse alleen uit het snapshot.** Eerste analyse en aanbeveling krijgen alleen de passages die het snapshot citeert; `aanbevelingspassages`, de 300.000-grens en de extra zoekbeurt zijn weg, en de brontoets weigert een bron buiten het snapshot. ASML in de proef: 15 passages voor 15 vindplaatsen, geen zoekrun, vier bronnen met snapshotcitaat. Run 481, proef AKKOORD, live op 12 december (`601a768b`). [Verslag](../.ai/features/.archive/documentketen-4b-analyse-uit-snapshot/implementation/report.md) · [Spec](../.ai/features/.archive/documentketen-4b-analyse-uit-snapshot/spec.md) · [B4](evaluaties/documentketen.md#besluiten)
