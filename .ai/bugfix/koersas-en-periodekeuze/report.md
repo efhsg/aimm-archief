@@ -36,3 +36,13 @@ Ruwe koersen, aandelenbasis, koersdatum, historische analysepunten, grenssignale
 ## Buiten deze opdracht
 
 Geen uitbreiding van de standaardimport naar tien jaar, geen historische aanvulactie en geen herontwerp van de overige kaarten.
+
+## Reparatie
+
+De jaarlabels stonden gecentreerd op de jaarwisseling zonder ruimte voor de buitenste cijfers. De kaart begrenst nu de tekstpositie binnen de x-as en laat tussenlabels weg als ze elkaar raken. De koerspunten en aanwijzer behouden hun tijdschaal.
+
+De lokale uitsnede volgde de importtermijn van vijf jaar en de kaart bood altijd 10 aan. Alleen Overzicht leest nu maximaal tien jaar uit de opgeslagen reeks. De backend levert 10 alleen als de getekende historie meer dan vijf kalenderjaren beslaat en het venster een oudere slotkoers toevoegt. De kaart gebruikt de begin- en periodegegevens van de backend, valt bij wegvallen van 10 terug op 5 en toont splitsingsbreuken binnen het gekozen venster.
+
+De regressietest `test_koersverandering_per_periode_met_feitelijk_bereik` faalde eerst op de aanwezige sleutel 10 bij precies vijf jaar. Hij controleert ook de extra koers van 9 december 2021, het ongewijzigde vijfjaarsresultaat en het ontbreken van rendement over een onbewezen splitsing.
+
+Met vaste lokale gegevens heb ik in Chromium de SVG-tekstvakken gemeten op 375 en 1.280 px, licht en donker, ook na breedtewissels en met een laatste koers begin januari. Alle labels bleven binnen de as en vrij van elkaar. Het decembervoorbeeld begon met ‘2022’. Ik controleerde ook ‘sinds 9 dec 2021’, de aflezing van die koers, de terugval naar 5 bij een dossierwissel en ‘10 jaar’ bij een volledig venster.

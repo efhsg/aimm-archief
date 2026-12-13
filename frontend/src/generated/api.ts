@@ -3615,7 +3615,7 @@ export interface components {
         };
         /**
          * PriceSummary
-         * @description Koersen voor het overzicht: `closes` zijn de vijf jaar tot en met `last`, oplopend.
+         * @description De koersen in `closes` beslaan standaard vijf jaar tot en met `last`, oplopend.
          */
         PriceSummary: {
             status: components["schemas"]["DatasetStatus"];

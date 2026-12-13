@@ -1873,8 +1873,10 @@ def price_summary(
     status: DatasetStatus,
     prices: Iterable[PriceObservation],
     splits: tuple[CapitalAction, ...] = (),
+    *,
+    years: int = _PRICE_YEARS,
 ) -> PriceSummary:
-    """De laatste slotkoers en de slotkoersen van de vijf jaar tot en met die dag, oplopend.
+    """De laatste slotkoers en de slotkoersen over de gevraagde jaren, oplopend.
 
     Alleen slotkoersen die op de basis van de laatste handelsdag zijn om te rekenen.
     """
@@ -1886,7 +1888,7 @@ def price_summary(
     if not closes:
         return PriceSummary(status, None, ())
     last_date, last_close, currency = closes[-1]
-    start = _years_back(last_date, _PRICE_YEARS)
+    start = _years_back(last_date, years)
     return PriceSummary(
         status,
         LastClose(last_date, last_close, currency),

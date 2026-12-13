@@ -338,7 +338,7 @@ class LastClose:
 
 @dataclass(frozen=True, slots=True)
 class PriceSummary:
-    """Koersen voor het overzicht: `closes` zijn de vijf jaar tot en met `last`, oplopend."""
+    """De koersen in `closes` beslaan standaard vijf jaar tot en met `last`, oplopend."""
 
     status: DatasetStatus
     last: LastClose | None
