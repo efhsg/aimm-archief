@@ -39,6 +39,10 @@ gaf.
 
 ## De set
 
+Naam, EODHD-code en uitdagingen staan als data in [scripts/proefset.tsv](../../scripts/proefset.tsv);
+de ketenproef `sh scripts/verify-proefset-live.sh` en haar verslag lezen die lijst. Wijzig een aandeel
+daar en in deze tabel samen.
+
 | Aandeel | Code | Regio | Dekt | Status |
 |---|---|---|---|---|
 | Ahold Delhaize | AD.AS | EU | U1 ESEF, U5 (52/53 weken), U12 | op aimm-dev |

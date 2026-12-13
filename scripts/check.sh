@@ -1,7 +1,8 @@
 #!/bin/sh
 # Laag 1 in één commando: dependencies uit de lockfiles, formatting, lint, typen,
-# importgrenzen, unit-tests zonder database, de driftcontrole van de API-typen en de
-# volledigheid van de koppeling tussen paden en verify-scripts.
+# importgrenzen, unit-tests zonder database, de driftcontrole van de API-typen, de
+# volledigheid van de koppeling tussen paden en verify-scripts en de controle van de
+# shellscripts (syntaxis en ShellCheck).
 # Dit script is de bron voor laag 1; AGENTS.md en CI verwijzen ernaar. Wijzigt geen
 # code of lockfiles. Gebruik vanuit de repository-root: sh scripts/check.sh [<base>]
 # Met een basis (de servercontroles van de lus geven hun laatste groene checkpoint) draait een
@@ -64,6 +65,20 @@ if geraakt '^(backend/|frontend/|scripts/(check|api-types)\.sh$)'; then
     sh scripts/api-types.sh --check
 else
     echo "== API-typen: ongewijzigd sinds $base"
+fi
+
+if geraakt '^scripts/.*\.sh$'; then
+    echo "== Shellscripts"
+    for script in scripts/*.sh; do sh -n "$script"; done
+    shellcheck() { uv tool run --from shellcheck-py==0.11.0.1 shellcheck -s sh -x "$@"; }
+    shellcheck -S error scripts/*.sh
+    # Een nieuw script ook op waarschuwingen; bestaande scripts houden hun stand.
+    nieuw=$({ [ -z "$base" ] || git diff --name-only --diff-filter=A "$base"...HEAD -- 'scripts/*.sh'
+        git ls-files --others --exclude-standard -- 'scripts/*.sh'; } | sort -u)
+    # shellcheck disable=SC2086 # paden onder scripts/ zonder spaties
+    [ -z "$nieuw" ] || shellcheck $nieuw
+else
+    echo "== Shellscripts: ongewijzigd sinds $base"
 fi
 
 echo "LAAG 1 GESLAAGD"
