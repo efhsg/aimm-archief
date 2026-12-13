@@ -471,27 +471,46 @@ def zelfde(waarde, combinatie):
     return combinatie["on_date"] is not None and waarde["on_date"] == combinatie["on_date"]
 
 
-def afwijkingen(waarde):
-    """De bronwaarden die meer dan 0,5% van de leidende (eerste) bron afwijken."""
-    bronnen = waarde["sources"]
-    if not bronnen:
-        return []
-    leidend = Decimal(str(bronnen[0]["value"]))
-    paren = []
-    for bron in bronnen[1:]:
-        andere = Decimal(str(bron["value"]))
-        if leidend == 0:
-            verschil = None if andere == 0 else Decimal(100)
-        else:
-            verschil = (andere - leidend) / abs(leidend) * 100
-        if verschil is None or abs(verschil) <= TOLERANTIE * 100:
-            continue
-        paren.append((bronnen[0], bron, verschil))
-    return paren
+# De meldingen van besluit D2 in het snapshot (evidence/completeness.py, `_confirmation` en
+# `_within_source`): "<bron> <waarde> <eenheid> telt; <bron> wijkt af: <waarde> <eenheid>" en
+# "<bron> verschilt onderling: <waarde> <eenheid>, …". Een bron kan "correctie op <bron>" heten.
+_BRON = r"((?:correctie op )?(?:ESEF|SEC|EODHD|document))"
+_WAARDE = r"(-?\d[\d.]*(?:E[+-]?\d+)?) (\S+?)"
+_TELT = re.compile(_BRON + " " + _WAARDE + " telt(?=;|$)")
+_WIJKT_AF = re.compile(_BRON + " wijkt af: " + _WAARDE + "(?=;|$)")
+_ONDERLING = re.compile(_BRON + r" verschilt onderling: ([^;]+)")
 
 
 def conflict(waarde):
-    return bool(waarde and waarde.get("notice") and "wijkt af" in waarde["notice"])
+    """Een conflict zoals Evidence het meldt: een bron wijkt af van de getelde waarde, of de
+    waarden binnen één bron die niet telt verschillen onderling."""
+    melding = (waarde or {}).get("notice") or ""
+    return " wijkt af: " in melding or " verschilt onderling: " in melding
+
+
+def afwijkingen(waarde):
+    """Per afwijkende bronwaarde uit de melding: (leidende bron, leidende waarde, afwijkende
+    bron, afwijkende waarde, eenheid, verschil in procent, soort)."""
+    melding = waarde.get("notice") or ""
+    telt = _TELT.search(melding)
+    if telt:
+        leidend, basis = telt.group(1), Decimal(telt.group(2))
+    else:
+        bronnen = waarde["sources"]
+        leidend = BRONNAAM.get(bronnen[0]["source"], "?") if bronnen else "?"
+        basis = Decimal(str(waarde["value"]))
+    andere = [(m[1], m[2], m[3], "wijkt af") for m in _WIJKT_AF.finditer(melding)]
+    for m in _ONDERLING.finditer(melding):
+        for deel in m[2].split(", "):
+            gevonden = re.fullmatch(_WAARDE, deel.strip())
+            if gevonden:
+                andere.append((m[1], gevonden[1], gevonden[2], "verschilt onderling"))
+    paren = []
+    for bron, tekst, eenheid, soort in andere:
+        ander = Decimal(tekst)
+        verschil = None if basis == 0 else (ander - basis) / abs(basis) * 100
+        paren.append((leidend, basis, bron, ander, eenheid, verschil, soort))
+    return paren
 
 
 def dekking(a):
@@ -635,13 +654,11 @@ def verslag(aandelen, datum, bronversie):
             if paar is None:
                 schrijf(f"| {cel(a.naam)} | `{begrip}` | {cel(waarde['notice'])} | | |")
                 continue
-            leidend, andere, verschil = paar
-            valuta = waarde.get("currency")
-            procent = f"{verschil:+.1f}".replace(".", ",")
+            leidend, basis, bron, ander, eenheid, verschil, soort = paar
+            procent = "—" if verschil is None else f"{verschil:+.1f}%".replace(".", ",")
             schrijf(
-                f"| {cel(a.naam)} | `{begrip}` | {BRONNAAM.get(leidend['source'])} "
-                f"{getal(leidend['value'], valuta)} | {BRONNAAM.get(andere['source'])} "
-                f"{getal(andere['value'], valuta)} | {procent}% |"
+                f"| {cel(a.naam)} | `{begrip}` | {leidend} {getal(basis, eenheid)} | "
+                f"{bron} {getal(ander, eenheid)} ({soort}) | {procent} |"
             )
     schrijf("")
     schrijf("## Oorzaken")
@@ -693,10 +710,9 @@ def verslag(aandelen, datum, bronversie):
         "Conflicten, per begrip en bronpaar",
         [
             (
-                f"{begrip}: {BRONNAAM.get(paar[0]['source'])} leidend, "
-                f"{BRONNAAM.get(paar[1]['source'])} wijkt af"
+                f"{begrip}: {paar[0]} leidend, {paar[2]} {paar[6]}"
                 if paar
-                else f"{begrip}: verschil binnen één bron",
+                else f"{begrip}: conflict zonder leesbare bronwaarden in de melding",
                 a,
             )
             for a, begrip, _, paar in conflicten
