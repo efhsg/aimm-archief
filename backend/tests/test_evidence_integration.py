@@ -99,6 +99,25 @@ def _import(
     )
 
 
+def test_overzicht_benut_oudere_slotkoersen_uit_eerdere_imports(runtime: Runtime) -> None:
+    effect = _security(runtime)
+    fake = FakeEodhd()
+    for koersen in (
+        [("2016-11-02", 10), ("2016-11-03", 20), ("2021-11-02", 30)],
+        [("2021-11-02", 35), ("2021-11-03", 40), ("2026-11-02", 55)],
+        [("2021-11-03", 45), ("2026-11-03", 60)],
+    ):
+        payload = [{"date": dag, "close": koers} for dag, koers in koersen]
+        fake.answers["eod"] = (200, json.dumps(payload).encode())
+        _import(runtime, fake, effect, "eod")
+
+    kaart = overzicht(runtime.dossier, effect, _NOW)
+    assert [k.koers for k in kaart.koersen] == [20, 35, 45, 60]
+    vijf, tien = kaart.koersverandering["5"], kaart.koersverandering["10"]
+    assert isinstance(vijf, dict) and vijf["van"] == "2021-11-03"
+    assert isinstance(tien, dict) and tien["van"] == "2016-11-03"
+
+
 @pytest.mark.parametrize("herstel", [None, "eod", "splits"])
 def test_splitsingsdekking_na_koersimport(runtime: Runtime, herstel: Dataset | None) -> None:
     effect = _security(runtime)

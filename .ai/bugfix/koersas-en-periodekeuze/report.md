@@ -46,3 +46,11 @@ De lokale uitsnede volgde de importtermijn van vijf jaar en de kaart bood altijd
 De regressietest `test_koersverandering_per_periode_met_feitelijk_bereik` faalde eerst op de aanwezige sleutel 10 bij precies vijf jaar. Hij controleert ook de extra koers van 9 december 2021, het ongewijzigde vijfjaarsresultaat en het ontbreken van rendement over een onbewezen splitsing.
 
 Met vaste lokale gegevens heb ik in Chromium de SVG-tekstvakken gemeten op 375 en 1.280 px, licht en donker, ook na breedtewissels en met een laatste koers begin januari. Alle labels bleven binnen de as en vrij van elkaar. Het decembervoorbeeld begon met ‘2022’. Ik controleerde ook ‘sinds 9 dec 2021’, de aflezing van die koers, de terugval naar 5 bij een dossierwissel en ‘10 jaar’ bij een volledig venster.
+
+### R1-F1 · Historie uit opeenvolgende imports
+
+De ruimere uitsnede keek alleen in de laatste geslaagde levering. Daardoor verdween een handelsdag uit Overzicht zodra het vijfjaarsvenster van de leverancier opschoof.
+
+Evidence vult voor Overzicht de actuele vijfjaarsreeks aan met lokaal opgeslagen slotkoersen vanaf de tienjaarsgrens tot vóór de vijfjaarsgrens. Per handelsdag telt de recentste beschikbare slotkoers uit geslaagde imports van dezelfde notering en valuta. Het actuele slot en de kortere vensters blijven afkomstig uit de laatste geslaagde levering. De bestaande splitsingsberekening verwerkt de samengevoegde reeks.
+
+De PostgreSQL-test `test_overzicht_benut_oudere_slotkoersen_uit_eerdere_imports` gebruikt drie overlappende proefleveringen. Eerst kwamen alleen de twee koersen van de laatste levering terug. Na de wijziging komen ook de twee oudere koersen mee. De test controleert de nieuwste waarde per handelsdag, beide venstergrenzen en het behoud van de kortere reeks.

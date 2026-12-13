@@ -526,6 +526,12 @@ class _EvidenceStore(Protocol):
         de notering, met haar levering; bij gelijke handelsdag die van de nieuwste import."""
         ...
 
+    def historical_closes(
+        self, listing_id: UUID, currency: str, start: date, before: date
+    ) -> tuple[ClosingPrice, ...]:
+        """Per handelsdag vanaf start tot vóór before de laatst geleverde slotkoers."""
+        ...
+
     def closes_from_delivery(
         self, delivery_id: UUID, anchor: SnapshotSource
     ) -> tuple[PriceObservation, ...]:
@@ -1873,10 +1879,8 @@ def price_summary(
     status: DatasetStatus,
     prices: Iterable[PriceObservation],
     splits: tuple[CapitalAction, ...] = (),
-    *,
-    years: int = _PRICE_YEARS,
 ) -> PriceSummary:
-    """De laatste slotkoers en de slotkoersen over de gevraagde jaren, oplopend.
+    """De laatste slotkoers en de slotkoersen van de vijf jaar tot en met die dag, oplopend.
 
     Alleen slotkoersen die op de basis van de laatste handelsdag zijn om te rekenen.
     """
@@ -1888,7 +1892,7 @@ def price_summary(
     if not closes:
         return PriceSummary(status, None, ())
     last_date, last_close, currency = closes[-1]
-    start = _years_back(last_date, years)
+    start = _years_back(last_date, _PRICE_YEARS)
     return PriceSummary(
         status,
         LastClose(last_date, last_close, currency),
@@ -5211,6 +5215,21 @@ class Evidence:
     def dataset(self, listing_id: UUID, dataset: Dataset, now: datetime) -> DatasetContent:
         status = self.status(listing_id, dataset, now)
         return DatasetContent(status, self._import_facts(status.last_success))
+
+    def price_history(self, listing_id: UUID, now: datetime, years: int) -> PriceSummary:
+        """Vul de actuele vijfjaarsreeks alleen aan met oudere, ongecorrigeerde slotkoersen."""
+        data = self.dataset(listing_id, "eod", now)
+        current = price_summary(data.status, data.facts.prices)
+        last = current.last
+        if last is None:
+            return current
+        older = self._store.historical_closes(
+            listing_id,
+            last.currency,
+            _years_back(last.trade_date, years),
+            _years_back(last.trade_date, _PRICE_YEARS),
+        )
+        return replace(current, closes=older + current.closes)
 
     def _import_facts(self, record: ImportRecord | None) -> NormalizedFacts:
         if record is None or record.delivery_id is None:
