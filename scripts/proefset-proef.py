@@ -41,6 +41,9 @@ LIMIET = {
     "rapport": 2700,
 }
 STAPPEN = tuple(LIMIET)
+# Begin van de EODHD-identifier, zoals verify-financials-buiten-modelvorm-live.sh en de andere
+# live-proeven; met de proefdag zou de identifier niet gelden op de laatste slotkoers.
+GELDIG_VANAF = "2020-01-01"
 BRONNAAM = {"esef": "ESEF", "sec": "SEC", "document": "document", "eodhd": "EODHD"}
 TOLERANTIE = Decimal("0.005")  # tussen bronnen mag een waarde 0,5% afwijken (workflow.md)
 
@@ -190,7 +193,9 @@ def aanmaken(a):
                         {
                             "provider": "eodhd",
                             "code": listing["provider_code"],
-                            "valid_from": time.strftime("%Y-%m-%d", time.gmtime()),
+                            # Zoals de andere live-proeven: geldig over de hele historie, ook
+                            # op de handelsdag van de laatste slotkoers vóór de proefdag.
+                            "valid_from": GELDIG_VANAF,
                             "valid_until": None,
                         }
                     ],

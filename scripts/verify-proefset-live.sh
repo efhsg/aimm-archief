@@ -50,6 +50,36 @@ AIMM_AI_PROVIDER=claude
 AIMM_CONTACT=$contact
 export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER AIMM_CONTACT
 datum=$(date -u +%F)
+
+# Met --acceptatie bewaart de proef haar log zelf op het acceptatiepad: de acceptatiestap draait
+# haar buiten de opstart-hook. Na het opruimen, ook bij een afwijking, en zonder sleutels, token,
+# API-sleutel of contactadres (say en stamp verbergen de eerste twee al).
+acceptatie_log=$root/artifacts/acceptatie/verify-proefset-live.log
+bewaar_acceptatielog() {
+    # cleanup leest de exitstatus van de proef uit $?; onder set -e zou haar exit ≠ 0 dit trap
+    # hier beëindigen.
+    status=$?
+    (set +e; (exit "$status"); cleanup) || status=$?
+    mkdir -p "$(dirname "$acceptatie_log")"
+    G1=$eodhd_key G2=$claude_token G3=${AIMM_KEY:-} G4=$contact awk '
+    {
+        line = $0
+        for (i = 1; i <= 4; i++) {
+            v = ENVIRON["G" i]
+            if (v == "") continue
+            out = ""
+            while ((p = index(line, v)) > 0) {
+                out = out substr(line, 1, p - 1) "***"
+                line = substr(line, p + length(v))
+            }
+            line = out line
+        }
+        print line
+    }' "$log" >"$acceptatie_log.tmp" && mv "$acceptatie_log.tmp" "$acceptatie_log"
+    echo "Acceptatielog: ${acceptatie_log#"$root"/}"
+    exit "$status"
+}
+[ -z "$acceptatie" ] || trap bewaar_acceptatielog EXIT
 verslag_map=$root/artifacts/proefset/$datum
 
 source_commit start
