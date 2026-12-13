@@ -281,9 +281,14 @@ def importeren(a):
             taak = a.api("GET", a.pad(f"/marktimports/{taak['id']}"))
     except ApiFoutError as error:
         stop(f"marktimport: {error}")
-    if taak["status"] in ("mislukt", "deels mislukt"):
-        stop(f"marktimport {taak['status']}: {taak['reden'] or 'zonder reden'}")
-    log(f"{a.code} marktimport: {taak['status']}")
+    if taak["status"] == "mislukt":
+        stop(f"marktimport mislukt: {taak['reden'] or 'zonder reden'}")
+    if taak["status"] == "deels mislukt":
+        # Per marktbegrip zonder geleverde waarde: Inrichten telt Marktgegevens niet mee en het
+        # snapshot volgt toch (company-data.tsx); de melding blijft zichtbaar in de oorzaken.
+        a.melding(f"marktimport deels mislukt: {taak['reden'] or 'zonder reden'}")
+    else:
+        log(f"{a.code} marktimport: {taak['status']}")
 
 
 def rapportages(a):
