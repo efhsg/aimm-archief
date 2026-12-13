@@ -2,6 +2,7 @@
 
 Risico: Bevestiging noemt een verkeerde oorzaak, of geeft een wacht aan een regel waar
 `attention` al zegt waarom (een documentwaarde of een begrip met bron E).
+Ook: cijfers lezen vraagt `bruto_schuld_totaal` alleen zonder getelde bronwaarde.
 """
 
 from dataclasses import replace
@@ -172,9 +173,33 @@ def test_documentwaarde_en_bron_e_krijgen_geen_wacht() -> None:
     assert any(row.concept == "netto_omzet" for row in open_rows)
     assert any(row.concept == "segmentcijfers" for row in rows)
     assert not any(row.concept == "segmentcijfers" for row in open_rows)
-    assert any(row.concept == "bruto_schuld_totaal" for row in rows)
-    assert not any(row.concept == "bruto_schuld_totaal" for row in open_rows)
+    assert any(row.concept == "contractverplichtingen" for row in rows)
+    assert not any(row.concept == "contractverplichtingen" for row in open_rows)
+
+
+def test_bruto_schuld_totaal_alleen_zonder_getelde_bronwaarde_aan_het_document() -> None:
+    # Bugfix dataset-voor-elk-aandeel, regel 2: zonder EODHD- en ESEF-waarde vraagt cijfers
+    # lezen het totaal aan het jaarverslag; een getelde EODHD-waarde blijft ongemoeid.
+    rows = _rows()
+    year_end = date(2025, 12, 31)
+    asked = {
+        row.on_date
+        for row in open_requirements(_CALENDAR, rows, _REFERENCE, GELEZEN)
+        if row.concept == "bruto_schuld_totaal"
+    }
+    assert year_end in asked
+
+    observation = FinancialObservation(
+        "bruto_schuld_totaal", "boekjaar", year_end, Decimal(1), "bedrag", "EUR", "eodhd"
+    )
+    value = OverviewValue(SourceValue("eodhd", str(uuid4()), observation), None)
+    counted = tuple(
+        replace(row, status="één bron", values=(value,), usable=True)
+        if row.concept == "bruto_schuld_totaal" and row.on_date == year_end
+        else row
+        for row in rows
+    )
     assert not any(
-        concept == "bruto_schuld_totaal"
-        for concept, _ in row_waits(_CALENDAR, rows, _REFERENCE, (), (), GELEZEN)
+        row.concept == "bruto_schuld_totaal" and row.on_date == year_end
+        for row in open_requirements(_CALENDAR, counted, _REFERENCE, GELEZEN)
     )

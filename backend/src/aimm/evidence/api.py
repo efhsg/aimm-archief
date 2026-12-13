@@ -138,6 +138,7 @@ from aimm.evidence.contracts import (
     NORMALIZATION_VERSION,
     PASSAGE_HIT_LIMIT,
     PASSAGE_TERM_MAX_LENGTH,
+    PRIMARY_LISTING_OF,
     PROVIDER,
     REPORT_MAX_AGE,
     REPORT_NORMALIZATION_VERSION,
@@ -879,6 +880,25 @@ def provider_request(dataset: EodhdDataset, code: str, today: date) -> ProviderR
     return ProviderRequest(
         dataset, code, "v1.1/fundamentals/{code}", "v1.1", {"fmt": "json"}, None, None
     )
+
+
+def primary_listing_request(
+    request: ProviderRequest, response: ProviderResponse
+) -> ProviderRequest | None:
+    """Het fundamentals-request voor de hoofdnotering als de levering in
+    `General.PrimaryTicker` een andere code noemt (bugfix dataset-voor-elk-aandeel): de
+    fundamentals horen bij de onderneming, en een tweede notering heeft bij EODHD vaak maar een
+    deel van de jaarcijfers. None bij een andere dataset, een mislukte of onleesbare levering,
+    of dezelfde code."""
+    if request.dataset != "fundamentals" or response.http_status != _HTTP_OK:
+        return None
+    try:
+        code = json.loads(response.body or b"")["General"]["PrimaryTicker"]
+    except ValueError, TypeError, KeyError:
+        return None
+    if not isinstance(code, str) or not code.strip() or code.strip() == request.code:
+        return None
+    return replace(request, code=code.strip())
 
 
 # Bron: EODHD /api/exchanges-list/ (6 december 2026), codes met precies één OperatingMIC.
@@ -3027,7 +3047,14 @@ class Evidence:
         inputs = self._read(company_id, listings, now)
         state = self._state(inputs, now)
         rows = self._market_rows(company_id, inputs.calculation.currency, now.date())
-        return replace(state, overview=replace(state.overview, rows=state.overview.rows + rows))
+        fundamentals = self._fundamentals_import(listings)
+        primary = (
+            fundamentals.provider_code
+            if fundamentals is not None and PRIMARY_LISTING_OF in fundamentals.parameters
+            else None
+        )
+        overview = replace(state.overview, rows=state.overview.rows + rows, primary_listing=primary)
+        return replace(state, overview=overview)
 
     def _state(self, state: _Inputs, now: datetime) -> ConfirmationState:
         result = state.confirmed()

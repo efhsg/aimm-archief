@@ -1854,7 +1854,9 @@ export interface components {
          * @description De bevestiging voor het dossier, alleen uit lokale gegevens. `missing_sources` zijn de
          *     bronnen zonder geldige identifier; `gaps` de vereiste perioden die de kalender mist;
          *     `source_rule` de toegepaste bronregel en `checks` alle controles van de geselecteerde
-         *     ESEF-filings. `model_scope_reason` zegt waarom het aandeel buiten de modelvorm valt.
+         *     ESEF-filings. `model_scope_reason` zegt waarom het aandeel buiten de modelvorm valt;
+         *     `primary_listing` is de hoofdnotering waarvan de actuele fundamentals komen, als die
+         *     afwijkt van de gekozen notering.
          */
         ConfirmationResponse: {
             /** Calendar */
@@ -1871,6 +1873,8 @@ export interface components {
             checks: components["schemas"]["FilingCheck"][];
             /** Model Scope Reason */
             model_scope_reason?: string | null;
+            /** Primary Listing */
+            primary_listing?: string | null;
         };
         /**
          * ConfirmationRowResponse
