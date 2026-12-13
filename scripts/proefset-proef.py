@@ -592,6 +592,23 @@ def dekking(a):
     return uitkomst
 
 
+def oorzaken(stap, tekst, a):
+    """De afzonderlijke oorzaken in een melding: (sleutel, context, informatief). Een deels
+    mislukte marktimport noemt per marktbegrip een reden ("<begrip>: <reden>; …"); elke reden is
+    een eigen oorzaak, met het begrip als context, los van de andere deelredenen."""
+    markt = re.fullmatch(r"marktimport deels mislukt: (.+)", tekst, flags=re.S)
+    if not markt:
+        return [(f"{stap}: {algemeen(tekst, a)}", None, False)]
+    uitkomst = []
+    for deel in markt[1].split("; "):
+        begrip, _, reden = deel.strip().partition(": ")
+        if not reden:
+            begrip, reden = None, deel.strip()
+        sleutel = f"{stap}: marktimport deels mislukt: {algemeen(reden, a)}"
+        uitkomst.append((sleutel, begrip, bool(_NIET_GELEVERD.fullmatch(deel.strip()))))
+    return uitkomst
+
+
 def verslag(aandelen, datum, bronversie):
     regels = []
     schrijf = regels.append
@@ -710,38 +727,47 @@ def verslag(aandelen, datum, bronversie):
     )
 
     def groepen(titel, items):
+        """`items`: (sleutel, aandeel, context); elk aandeel telt één keer per sleutel, met de
+        context (betrokken marktbegrippen) als toelichting."""
         schrijf("")
         schrijf(f"### {titel}")
         schrijf("")
         per = {}
-        for sleutel, a in items:
-            per.setdefault(sleutel, [])
-            if a not in per[sleutel]:
-                per[sleutel].append(a)
+        for sleutel, a, context in items:
+            contexten = per.setdefault(sleutel, {}).setdefault(a, [])
+            if context and context not in contexten:
+                contexten.append(context)
         if not per:
             schrijf("Geen.")
             return
         for i, (sleutel, groep) in enumerate(
             sorted(per.items(), key=lambda kv: (-len(kv[1]), kv[0])), 1
         ):
-            namen = "; ".join(f"{g.naam} ({g.code}: {g.uitdagingen})" for g in groep)
+            namen = "; ".join(
+                f"{g.naam} ({g.code}: {g.uitdagingen}"
+                + (f"; begrippen: {', '.join(c)}" if c else "")
+                + ")"
+                for g, c in groep.items()
+            )
             schrijf(
                 f"{i}. **{cel(sleutel)}** — {len(groep)} "
                 f"{'aandeel' if len(groep) == 1 else 'aandelen'}: {cel(namen)}"
             )
 
-    groepen(
-        "Weigeringen: de stap waar het aandeel stopte",
-        [(f"{a.eind[0]}: {algemeen(a.eind[1], a)}", a) for a in aandelen if a.eind],
-    )
-    groepen(
-        "Meldingen onderweg: de proef ging door",
-        [(f"{stap}: {algemeen(tekst, a)}", a) for a in aandelen for stap, tekst in a.meldingen],
-    )
+    weigeringen, meldingen = [], []
+    for a in aandelen:
+        if a.eind:
+            for sleutel, context, informatief in oorzaken(*a.eind, a):
+                # Een niet-geleverde marktwaarde naast de echte weigering stopte het aandeel niet.
+                (meldingen if informatief else weigeringen).append((sleutel, a, context))
+        for stap, tekst in a.meldingen:
+            meldingen += [(sleutel, a, context) for sleutel, context, _ in oorzaken(stap, tekst, a)]
+    groepen("Weigeringen: de stap waar het aandeel stopte", weigeringen)
+    groepen("Meldingen onderweg: de proef ging door", meldingen)
     groepen(
         "Ontbrekende verplichte begrippen, per begrip en melding",
         [
-            (f"{begrip}: {algemeen(redenen, a) or 'zonder melding'}", a)
+            (f"{begrip}: {algemeen(redenen, a) or 'zonder melding'}", a, None)
             for a in aandelen
             for begrip, (_, status, _, redenen, _) in gedekt[a.code].items()
             if status == "ontbreekt"
@@ -755,6 +781,7 @@ def verslag(aandelen, datum, bronversie):
                 if paar
                 else f"{begrip}: conflict zonder leesbare bronwaarden in de melding",
                 a,
+                None,
             )
             for a, begrip, _, paar in conflicten
         ],
