@@ -469,7 +469,7 @@ def _ev_bij_p0(snapshot: SnapshotInvoer, start: Openingsdatum) -> Document:
     ]
     uitkomst: Document = {
         "aandelen": aandelen[0].waarde if len(aandelen) == 1 else None,
-        "aandelen_reden": snapshot.peildatum_aandelen_reden,
+        "aandelen_reden": None if len(aandelen) == 1 else snapshot.peildatum_aandelen_reden,
         "peildatum": str(snapshot.peildatum),
         "jaareinde": None
         if snapshot.laatste_boekjaareinde is None
@@ -646,6 +646,27 @@ def _terugvalvoorbehoud(
     )
 
 
+def _ontbrekende_aandelen(
+    snapshot: SnapshotInvoer, opening: Document, herkomst: Document
+) -> list[str]:
+    if snapshot.gereedheid.get("aandelen_uitstaand") != "ontbrekend":
+        return []
+    peil: Document = {"snapshot": "aandelen_uitstaand", "datum": str(snapshot.peildatum)}
+    waarde = opening.get("aandelen")
+    if not isinstance(waarde, dict) or not is_verwijzing(waarde):
+        return []
+    if waarde != peil:
+        raise ValueError("opening.aandelen vereist de aandelenstand op de peildatum")
+    if snapshot.zoek("aandelen_uitstaand", datum=str(snapshot.peildatum)):
+        return []
+    opening["aandelen"] = None
+    herkomst["opening.aandelen"] = {
+        "verwijzing": peil,
+        "ontbrekend": snapshot.peildatum_aandelen_reden or "aandelen_uitstaand ontbreekt",
+    }
+    return ["opening.aandelen"]
+
+
 def _vul_in(
     waarden: Document, snapshot: SnapshotInvoer, redenen: dict[str, str]
 ) -> tuple[Document, Document]:
@@ -663,6 +684,7 @@ def _vul_in(
     openingsveld = _vul_opening_in(waarden, opening, start, herkomst, snapshot)
     gevuld = cast(list[Json], openingsveld["posten"])
     klaar = [*gevuld, *_vul_omzet_in(opening, snapshot, start, herkomst)]
+    klaar.extend(_ontbrekende_aandelen(snapshot, opening, herkomst))
     for pad in [p for p in _EENHEDEN if p not in klaar]:
         object_, veld = (waarden, pad) if pad == "p0" else (opening, pad.removeprefix("opening."))
         waarde = object_.get(veld)
@@ -996,6 +1018,10 @@ def _aanvullen(snapshot: SnapshotInvoer, invoer: Json) -> tuple[SnapshotInvoer, 
         ):
             continue
         waarde = _decimaal(item.get("waarde"), begrip)
+        if begrip == "aandelen_uitstaand" and (
+            waarde <= 0 or str(item["bron"]).strip().casefold() == "aannamebestand"
+        ):
+            continue
         if doel["teken"] == "niet-negatief" and waarde < 0:
             raise ValueError(f"{begrip} mag niet negatief zijn")
         periode = cast(Document | None, doel["periode"])
@@ -1118,8 +1144,15 @@ def _adviesbasis(
         if isinstance(info, dict) and info.get("oorsprong") == "aanname":
             info.pop("verwijzing", None)
     herkomst.update({f"ontbrekende_invoer.{k}": v for k, v in aanvullingen.items()})
+    oorzaken = {}
+    if snapshot.peildatum_aandelen_reden:
+        oorzaken["aandelen_uitstaand"] = (
+            f"aandelen_uitstaand ontbreekt. {snapshot.peildatum_aandelen_reden}"
+        )
+    if markttekort:
+        oorzaken[markttekort.begrip] = str(markttekort)
     tekorten = [
-        str(markttekort) if markttekort and k == markttekort.begrip else f"{k} ontbreekt"
+        oorzaken.get(k, f"{k} ontbreekt")
         for k, status in snapshot.gereedheid.items()
         if status == "ontbrekend" and k not in aanvullingen
     ]

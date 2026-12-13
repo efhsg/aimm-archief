@@ -1461,7 +1461,7 @@ def _kasfan(ctx: _Context) -> Data:
     einden: list[Data] = [
         {"kind": _SKILLROL.get(str(p["rol"]), "basis"), "value": getal(p["waarde"])}
         for item in _lijst(toets.get("scenario_op_h", []), "scenario_op_h")
-        if isinstance((p := item), dict)
+        if isinstance((p := item), dict) and getal(p["waarde"]) is not None
     ]
     deler, schaal = _schaal([p["value"] for p in punten + einden])
     for punt in punten + einden:
@@ -2375,6 +2375,11 @@ def _kasbrug(ctx: _Context, basis: Document | None) -> Data:
         return blok | {"note": ontbreekt("jaarbrug J1 van het Basispad")}
     blok["legacy_note"] = "Kasbrugtoets: niet in deze versie"
     j1 = _object(jaren[0], "Basis jaren[0]")
+    if (
+        ctx.invoer.run.calculation_version >= 7
+        and _object(j1.get("eind"), "eind").get("cash") is None
+    ):
+        return blok  # De kasbrugtoets toont de beschikbare posten zonder de onberekenbare eindkas.
 
     def rij(naam: str, veld: str, teken: str, waarde: Json = None) -> Data:
         bron = j1.get(veld) if waarde is None else waarde

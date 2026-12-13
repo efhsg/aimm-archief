@@ -2184,8 +2184,6 @@ def snapshot_invoer(dossier: Dossier, bron: Snapshot) -> SnapshotInvoer:
         )
         if rij is not None and not (rij.period or rij.on_date):
             continue
-        if begrip == "aandelen_uitstaand" and rij is not None and rij.on_date in aandelen_redenen:
-            continue
         periode = rij.period if rij else None
         concept = catalogus[begrip]
         tekorten[begrip] = {

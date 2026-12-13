@@ -89,9 +89,13 @@ def markt_uit_snapshot(snapshot: SnapshotInvoer) -> tuple[Markt, Document]:
                 filter_=op_jaareinde if begrip == "bruto_schuld_totaal" else None,
             )
         if item is None or (item.datum is None and item.periode is None):
-            if begrip == "aandelen_uitstaand" and snapshot.peildatum_aandelen_reden is not None:
-                raise weiger(snapshot.peildatum_aandelen_reden)
-            if begrip in ("slotkoers", "aandelen_uitstaand"):
+            if begrip == "aandelen_uitstaand":
+                reden = (
+                    snapshot.peildatum_aandelen_reden
+                    or f"{begrip} ontbreekt op de peildatum {snapshot.peildatum}"
+                )
+                raise OntbrekendeMarktinvoerError(begrip, str(weiger(reden)))
+            if begrip == "slotkoers":
                 raise weiger(f"{begrip} ontbreekt op de peildatum {snapshot.peildatum}")
             raise OntbrekendeMarktinvoerError(
                 begrip, str(weiger(f"{begrip} ontbreekt voor het laatste afgesloten boekjaar"))

@@ -677,7 +677,8 @@ def test_opnieuw_opstellen_opent_bestaande_analyse_na_eigen_tussenrun() -> None:
     env.dossier.opdrachten.start.assert_not_called()
 
 
-def test_eerste_analyse_noemt_splitsing_bij_ontbrekende_peildatumstand() -> None:
+@pytest.mark.parametrize("geval", ["ontbrekend", "zonder_bron", "nul", "aanname"])
+def test_eerste_analyse_noemt_splitsing_bij_ontbrekende_peildatumstand(geval: str) -> None:
     env = Omgeving()
     peildatum = date(2026, 6, 15)
     reden = (
@@ -703,18 +704,65 @@ def test_eerste_analyse_noemt_splitsing_bij_ontbrekende_peildatumstand() -> None
             ),
         ),
     )
+    if geval == "nul":
+        oude_stand = next(v for v in bron().values if v.concept == "aandelen_uitstaand")
+        env.snapshot = replace(
+            env.snapshot,
+            values=(*env.snapshot.values, replace(oude_stand, on_date=date(2025, 12, 31))),
+        )
     env.dossier.evidence.snapshots.return_value = (env.snapshot,)
     env.dossier.evidence.snapshot.return_value = env.snapshot
     data = invoer()
     cast(Document, data["p0"])["datum"] = peildatum.isoformat()
     cast(Document, cast(Document, data["opening"])["aandelen"])["datum"] = peildatum.isoformat()
+    if geval != "ontbrekend":
+        data["ontbrekende_invoer"] = {
+            "aandelen_uitstaand": {
+                "waarde": 0 if geval == "nul" else 11,
+                "reden": "Nieuwe stand na splitsing",
+                "bron": "" if geval == "zonder_bron" else "Kapitaalbericht 15 juni",
+            }
+        }
+    if geval == "nul":
+        cast(Document, cast(Document, data["opening"])["aandelen"])["datum"] = "2025-12-31"
+    if geval == "zonder_bron":
+        for scenario in cast(list[Document], data["scenarios"]):
+            jaar = cast(list[Document], cast(Document, scenario["waarde"])["jaren"])[0]
+            jaar["dividendvloer"] = {"waarde": "1.20", "eenheid": "bedrag_per_aandeel"}
+            for vervolg in cast(list[Document], cast(Document, scenario["waarde"])["jaren"])[1:]:
+                vervolg["cashrentevoet"] = "0.01"
     env.uitvoer = [data]
-    env.voer_uit()
-    assert env.opdracht is not None and env.opdracht.status == "mislukt"
-    assert env.opdracht.reden and "Geen oordeel" in env.opdracht.reden
-    assert "aandelen_uitstaand" not in snapshot_invoer(env.dossier, env.snapshot).tekorten
-    assert f"Marktinvoer boekjaar 2025: {reden}" in env.opdracht.reden
-    assert not env.runs
+    advies = env.voer_uit()
+    context = json.loads(env.vragen[0].rsplit("\n", 1)[1])
+    assert context["gevraagde_invoer"]["aandelen_uitstaand"]["datum"] == peildatum.isoformat()
+    assert env.opdracht and env.opdracht.status == "gereed", env.opdracht
+    run = env.runs[-1]
+    assert env.opdracht.run_id == run.id and env.dossier.analytics.herhaal(run.id) == ()
+    waarden = cast(Document, run.opgeloste_invoer["waarden"])
+    opening = cast(Document, waarden["opening"])
+    rapport = schema8(replace(rapportinvoer(), run=run, snapshot=env.snapshot, aanbeveling=None))
+    assert render(rapport).startswith(b"%PDF-")
+    if geval == "aanname":
+        assert advies and run.geen_oordeel is None
+        assert opening["aandelen"] == 11 and run.uitvoer["eigenvermogenskosten"] is not None
+        assert any(
+            n["soort"] == "aanname"
+            and "Nieuwe stand na splitsing" in n["title"]
+            and "Kapitaalbericht 15 juni" in n["title"]
+            for n in rapport["sources7"]
+        )
+    else:
+        assert not advies and rapport["advice"] == "GEEN OORDEEL"
+        assert f"Marktinvoer boekjaar 2025: {reden}" in rapport["cover"]["advice"]["status"]
+        assert opening["aandelen"] is None and waarden["markt"] is None
+        scenarios = cast(list[Document], run.uitvoer["scenarios"])
+        assert len(scenarios) == 4
+        for scenario in scenarios:
+            eerste = cast(list[Document], scenario["jaren"])[0]
+            assert eerste["cash_fcfe"] is not None and eerste["dividend_per_aandeel"] is None
+            if geval == "zonder_bron":
+                assert eerste["dividend"] is None
+        env.dossier.opdrachten.start.assert_not_called()
 
 
 def test_zonder_passages_en_opnieuw_na_mislukking() -> None:

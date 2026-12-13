@@ -191,7 +191,26 @@ def _dividendeenheden(inhoud: Document, nummer: int) -> list[str]:
     return fouten
 
 
-def _aannames(basis: Document, peildatum: str, horizon: Json = 5) -> Document:
+def _peildatumaandelen(opening: object, peildatum: str, ontbrekend: bool) -> bool:
+    if not isinstance(opening, dict):
+        return False
+    aandelen = _waarde(opening.get("aandelen"))
+    peil = {"snapshot": "aandelen_uitstaand", "datum": peildatum}
+    if aandelen == peil:
+        return True
+    if ontbrekend and (
+        aandelen is None
+        or (isinstance(aandelen, dict) and aandelen.get("snapshot") == "aandelen_uitstaand")
+    ):
+        # Alleen een aanvulling voor de peildatum mag de ontbrekende stand invullen.
+        opening["aandelen"] = peil
+        return True
+    return False
+
+
+def _aannames(
+    basis: Document, peildatum: str, horizon: Json = 5, *, aandelen_ontbreken: bool = False
+) -> Document:
     # Behoud de getaltypen en laat de eenheidsvertaling alleen de kopie wijzigen.
     aannames = deepcopy(basis)
     # De belegger koos de horizon (spec 36), of het vertrekpunt; `los_op` rekent met deze h.
@@ -201,9 +220,7 @@ def _aannames(basis: Document, peildatum: str, horizon: Json = 5) -> Document:
     # `snapshotvariant` over; de verwijzing zelf blijft dezelfde.
     if _waarde(aannames.get("p0")) != {"snapshot": "slotkoers", "datum": peildatum}:
         fouten.append("p0 vereist de slotkoers op de snapshotpeildatum")
-    opening = _waarde(aannames.get("opening"))
-    aandelen = _waarde(opening.get("aandelen")) if isinstance(opening, dict) else None
-    if not isinstance(aandelen, dict) or aandelen.get("snapshot") != "aandelen_uitstaand":
+    if not _peildatumaandelen(_waarde(aannames.get("opening")), peildatum, aandelen_ontbreken):
         fouten.append("opening.aandelen vereist een snapshotverwijzing naar aandelen_uitstaand")
     for veld in ("markt", "q", "houdgrens", "verliesbudget", "concentratiegrens"):
         if veld in aannames:
@@ -242,6 +259,8 @@ def _dividendschaal(
     """
     invoer, opgelost = los_op(aannames, snapshot, profiel)
     opening = invoer.opening
+    if opening.aandelen is None:
+        return invoer, opgelost
     fouten = []
     with localcontext(Context(prec=34)):
         grens = Decimal(100) * opening.omzet
@@ -580,7 +599,12 @@ def uitvoer(  # noqa: PLR0915 — de herstellus houdt pogingen, opslag en afrond
                     if basis is None
                     else eerste_analyse_herstel.pas_toe(basis, beurt.output)
                 )
-                aannames = _aannames(basis, snapshot.reference_date.isoformat(), horizon)
+                aannames = _aannames(
+                    basis,
+                    snapshot.reference_date.isoformat(),
+                    horizon,
+                    aandelen_ontbreken="aandelen_uitstaand" in snapshotwaarden.tekorten,
+                )
                 kasbrug.voorbereiden(aannames, vorige_verklaring, snapshotwaarden, profiel)
                 with open_dossier() as dossier:
                     if dossier.eerste_analyses is None:

@@ -313,9 +313,17 @@ def _valideer_tijdas_en_opening(invoer: Invoer) -> None:
     if invoer.p0 <= NUL:
         raise ValueError("p0 moet positief zijn")
     _decimalen("opening", invoer.opening)
+    if invoer.opening.cash is None:
+        raise ValueError("opening.cash vereist een eindige Decimal")
+    _decimaal("opening.cash", invoer.opening.cash)
     _niet_negatief("opening", cash=invoer.opening.cash, bruto_schuld=invoer.opening.bruto_schuld)
     if invoer.opening.omzet <= NUL:
         raise ValueError("opening.omzet moet positief zijn")
+    if invoer.opening.aandelen is None and invoer.markt is None:
+        return
+    if invoer.opening.aandelen is None:
+        raise ValueError("opening.aandelen ontbreekt")
+    _decimaal("opening.aandelen", invoer.opening.aandelen)
     if invoer.opening.aandelen <= NUL:
         raise ValueError("opening.aandelen moet positief zijn")
 
@@ -540,6 +548,8 @@ def _scenariobasis(
         )
         poort = waardering.v0
 
+    if invoer.opening.aandelen is None:
+        verkoop = poort = Maat(None, "onbeschikbaar", ("Aandelenstand op de peildatum ontbreekt.",))
     return _Scenariobasis(
         gewicht=scenario.gewicht / parameters.totaalgewicht,
         jaren=jaren,
@@ -549,7 +559,9 @@ def _scenariobasis(
         brug=brug,
         verkoop=verkoop,
         poort=poort,
-        dividenden=tuple(jaar.dividend_per_aandeel for jaar in jaren[: invoer.h]),
+        dividenden=tuple(jaar.dividendbedrag_per_aandeel for jaar in jaren[: invoer.h])
+        if invoer.opening.aandelen is not None
+        else (),
     )
 
 
@@ -583,11 +595,11 @@ def _bereken_scenario(
     )
     marge, potentieel, prijzen = veiligheidsmaten(invoer.p0, waardering.v0, invoer.marges)
     grens = koopgrens(horizon.modelprijs, basis.poort)
-    vereist = benodigde_verkoop(invoer.p0, dividenden, invoer.q)
+    vereist = benodigde_verkoop(invoer.p0, dividenden, invoer.q) if dividenden else None
     aanname = scenario.verkoopaanname
     omslag = (
         omslagmultiple(brug, aanname, grens, vereist)
-        if isinstance(aanname, EvEbitdaVerkoop | FcfeVerkoop)
+        if vereist is not None and isinstance(aanname, EvEbitdaVerkoop | FcfeVerkoop)
         else niet_van_toepassing("Geen multipleverkoop.")
     )
     return Scenariouitvoer(
@@ -607,8 +619,10 @@ def _bereken_scenario(
         koopgrens=grens,
         langetermijnrendement=langetermijn,
         indexvergelijking=vergelijk_index(langetermijn, invoer),
-        benodigde_verkoop_q=Maat(vereist, status, redenen),
-        benodigde_verkoop_nul=Maat(benodigde_verkoop(invoer.p0, dividenden, NUL), status, redenen),
+        benodigde_verkoop_q=Maat(vereist, status, redenen) if dividenden else verkoop,
+        benodigde_verkoop_nul=Maat(benodigde_verkoop(invoer.p0, dividenden, NUL), status, redenen)
+        if dividenden
+        else verkoop,
         veiligheidsmarge=marge,
         opwaarts_potentieel=potentieel,
         margeprijzen=prijzen,
@@ -757,6 +771,8 @@ def _roosteroplossingen(
 
 
 def _omslag_k_e(invoer: Invoer, scenarios: tuple[Scenariouitvoer, ...]) -> Maat:
+    if invoer.opening.aandelen is None:
+        return scenarios[0].gekozen_verkoop
     interval = invoer.k_e_zoekinterval
     if interval is None:
         return niet_van_toepassing("Geen k_e-zoekinterval opgegeven.")
@@ -765,7 +781,7 @@ def _omslag_k_e(invoer: Invoer, scenarios: tuple[Scenariouitvoer, ...]) -> Maat:
     if interval.bovengrens <= groei:
         return GEEN_OPLOSSING
     dividenden = tuple(
-        sum((s.gewicht * s.jaren[t].dividend_per_aandeel for s in scenarios), NUL)
+        sum((s.gewicht * s.jaren[t].dividendbedrag_per_aandeel for s in scenarios), NUL)
         for t in range(invoer.h)
     )
 
@@ -817,6 +833,8 @@ def _scenarioparameters(invoer: Invoer, verkoopmultiple_factor: Decimal) -> _Sce
     k_e = _kapitaalkosten(invoer)
     totaalgewicht = sum((scenario.gewicht for scenario in invoer.scenarios), NUL)
     basis = next(scenario for scenario in invoer.scenarios if scenario.rol == "basis")
+    if invoer.opening.cash is None:
+        raise ValueError("opening.cash ontbreekt")
     cash_p0 = max(invoer.opening.cash - basis.bufferpad[0], NUL)
     fcfe_multiple = huidige_fcfe_multiple(invoer, cash_p0)
     if fcfe_multiple.waarde is not None:

@@ -32,13 +32,27 @@ def _transactie(transactie: Aandelentransactie | None) -> tuple[Decimal, Decimal
     return transactie.bedrag, transactie.bedrag / transactie.prijs
 
 
-def _sbc(jaar: Jaarinvoer, begin: Stand, kosten: Decimal) -> tuple[Decimal, Decimal]:
+def _sbc(jaar: Jaarinvoer, begin: Stand, kosten: Decimal) -> tuple[Decimal, Decimal | None]:
     """A.5: verwerk precies één expliciete SBC-afwikkeling."""
     if isinstance(jaar.sbc, Cashbeloning):
         return NUL, NUL
     if isinstance(jaar.sbc, Beloningsbudget):
         return kosten, jaar.sbc.afwikkelingswaarde / jaar.sbc.referentieprijs
-    return kosten, begin.aandelen * jaar.sbc.fractie_openingsaandelen
+    return (
+        kosten,
+        None if begin.aandelen is None else begin.aandelen * jaar.sbc.fractie_openingsaandelen,
+    )
+
+
+def _inkoop(
+    jaar: Jaarinvoer, sbc_aandelen: Decimal | None
+) -> tuple[Decimal | None, Decimal | None]:
+    cash, aantal = _transactie(jaar.vrijwillige_inkoop)
+    if jaar.compensatie_inkoopprijs is None:
+        return cash, aantal
+    if sbc_aandelen is None:
+        return None, None
+    return cash + sbc_aandelen * jaar.compensatie_inkoopprijs, aantal + sbc_aandelen
 
 
 def _jaarbrug(
@@ -52,41 +66,50 @@ def _jaarbrug(
     omzet = begin.omzet * (EEN + jaar.omzetgroei)
     ebit = omzet * jaar.ebitmarge
     schuldrente = begin.bruto_schuld * jaar.schuldrentevoet
-    cashrente = begin.cash * jaar.cashrentevoet
-    ebt = ebit - schuldrente + cashrente
-    belasting = max(ebt, NUL) * jaar.belastingtarief
-    nettowinst = ebt - belasting
+    cashrente = ebt = belasting = nettowinst = None
+    if begin.cash is not None or not jaar.cashrentevoet:
+        cashrente = begin.cash * jaar.cashrentevoet if begin.cash is not None else NUL
+        ebt = ebit - schuldrente + cashrente
+        belasting = max(ebt, NUL) * jaar.belastingtarief
+        nettowinst = ebt - belasting
     afschrijvingen = omzet * jaar.afschrijvingsratio
     sbc_kosten = omzet * jaar.sbc_ratio
     sbc_addback, sbc_aandelen = _sbc(jaar, begin, sbc_kosten)
     werkkapitaal = omzet * jaar.werkkapitaalratio
     delta_wc = werkkapitaal - begin.werkkapitaal
-    cfo = nettowinst + afschrijvingen + sbc_addback + jaar.overige_nietkas - delta_wc
-    cfo += jaar.cashcorrectie
+    cfo = cash_fcf = cash_fcfe = None
     capex = omzet * jaar.capexratio
     leaseaflossing = omzet * jaar.leaseaflossingsratio
-    cash_fcf = cfo - capex - leaseaflossing
-    cash_fcfe = cash_fcf + jaar.nieuwe_schuld - jaar.aflossing
+    if nettowinst is not None:
+        cfo = nettowinst + afschrijvingen + sbc_addback + jaar.overige_nietkas - delta_wc
+        cfo += jaar.cashcorrectie
+        cash_fcf = cfo - capex - leaseaflossing
+        cash_fcfe = cash_fcf + jaar.nieuwe_schuld - jaar.aflossing
     if jaar.aflossing > begin.bruto_schuld:
         raise ValueError(f"{pad}.aflossing overschrijdt de openingsschuld")
     bruto_schuld = begin.bruto_schuld + jaar.nieuwe_schuld - jaar.aflossing
 
     emissieopbrengst, externe_aandelen = _transactie(jaar.emissie)
-    inkoopcash, ingekochte_aandelen = _transactie(jaar.vrijwillige_inkoop)
-    if jaar.compensatie_inkoopprijs is not None:
-        inkoopcash += sbc_aandelen * jaar.compensatie_inkoopprijs
-        ingekochte_aandelen += sbc_aandelen
-    aandelen = begin.aandelen + sbc_aandelen + externe_aandelen - ingekochte_aandelen
-    if aandelen <= NUL:
-        raise ValueError(f"{pad}.aandelen op jaarultimo moeten positief zijn")
-
-    gewoon_dividend = max(jaar.dividendvloer * aandelen, jaar.payout * max(cash_fcfe, NUL))
-    cash_voor_sweep = begin.cash + cash_fcfe + emissieopbrengst - inkoopcash - gewoon_dividend
+    inkoopcash, ingekochte_aandelen = _inkoop(jaar, sbc_aandelen)
+    aandelen = gewoon_dividend = dividend = cash_voor_sweep = eindcash = extra_dividend = None
     beleid = "dividend boven de buffer" if basis == "capaciteit" else jaar.cashbeleid
-    sweep = beleid == "dividend boven de buffer"
-    extra_dividend = max(cash_voor_sweep - buffer, NUL) if sweep else NUL
-    eindcash = min(cash_voor_sweep, buffer) if sweep else cash_voor_sweep
-    dividend = gewoon_dividend + extra_dividend
+    if begin.aandelen is not None and sbc_aandelen is not None and ingekochte_aandelen is not None:
+        aandelen = begin.aandelen + sbc_aandelen + externe_aandelen - ingekochte_aandelen
+        if aandelen <= NUL:
+            raise ValueError(f"{pad}.aandelen op jaarultimo moeten positief zijn")
+
+    # Zonder stand blijft de kasbrug bruikbaar zolang geen bedrag van het aantal afhangt.
+    if cash_fcfe is not None and (aandelen is not None or not jaar.dividendvloer):
+        vloer = jaar.dividendvloer * aandelen if aandelen is not None else NUL
+        gewoon_dividend = max(vloer, jaar.payout * max(cash_fcfe, NUL))
+        if begin.cash is not None and inkoopcash is not None:
+            cash_voor_sweep = (
+                begin.cash + cash_fcfe + emissieopbrengst - inkoopcash - gewoon_dividend
+            )
+            sweep = beleid == "dividend boven de buffer"
+            extra_dividend = max(cash_voor_sweep - buffer, NUL) if sweep else NUL
+            eindcash = min(cash_voor_sweep, buffer) if sweep else cash_voor_sweep
+            dividend = gewoon_dividend + extra_dividend
 
     return Jaarbrug(
         begin=begin,
@@ -127,7 +150,9 @@ def _jaarbrug(
         cash_voor_sweep=cash_voor_sweep,
         extra_dividend=extra_dividend,
         dividend=dividend,
-        dividend_per_aandeel=dividend / aandelen,
+        dividend_per_aandeel=dividend / aandelen
+        if dividend is not None and aandelen is not None
+        else None,
         cashbeleid=beleid,
         buffer=buffer,
     )
@@ -184,6 +209,7 @@ def liquiditeit(
     return tuple(
         _liquide(tijd, cash, buffer)
         for tijd, (cash, buffer) in enumerate(zip(cashstanden, buffers, strict=True))
+        if cash is not None
     )
 
 
@@ -212,31 +238,40 @@ def brugcontroles(jaren: tuple[Jaarbrug, ...]) -> tuple[Controle, ...]:
     """A.13: herleid de eindstanden rechtstreeks uit de fysieke jaarstromen."""
     controles: list[Controle] = []
     for tijd, jaar in enumerate(jaren, 1):
-        cash = (
-            jaar.begin.cash
-            + jaar.cfo
-            - jaar.capex
-            - jaar.leaseaflossing
-            + jaar.nieuwe_schuld
-            - jaar.aflossing
-            + jaar.emissieopbrengst
-            - jaar.inkoopcash
-            - jaar.dividend
-        )
-        schuld = jaar.begin.bruto_schuld + jaar.nieuwe_schuld - jaar.aflossing
-        aandelen = (
-            jaar.begin.aandelen
-            + jaar.sbc_aandelen
-            + jaar.externe_aandelen
-            - jaar.ingekochte_aandelen
-        )
-        controles.extend(
-            (
-                controle(f"jaar {tijd} cash", cash, jaar.eind.cash, "bedrag"),
-                controle(f"jaar {tijd} schuld", schuld, jaar.eind.bruto_schuld, "bedrag"),
-                controle(f"jaar {tijd} aandelen", aandelen, jaar.eind.aandelen, "aandelen"),
+        if jaar.eind.cash is not None and (
+            jaar.begin.cash is not None
+            and jaar.cfo is not None
+            and jaar.inkoopcash is not None
+            and jaar.dividend is not None
+        ):
+            cash = (
+                jaar.begin.cash
+                + jaar.cfo
+                - jaar.capex
+                - jaar.leaseaflossing
+                + jaar.nieuwe_schuld
+                - jaar.aflossing
+                + jaar.emissieopbrengst
+                - jaar.inkoopcash
+                - jaar.dividend
             )
-        )
+            controles.append(controle(f"jaar {tijd} cash", cash, jaar.eind.cash, "bedrag"))
+        schuld = jaar.begin.bruto_schuld + jaar.nieuwe_schuld - jaar.aflossing
+        controles.append(controle(f"jaar {tijd} schuld", schuld, jaar.eind.bruto_schuld, "bedrag"))
+        if jaar.eind.aandelen is not None and (
+            jaar.begin.aandelen is not None
+            and jaar.sbc_aandelen is not None
+            and jaar.ingekochte_aandelen is not None
+        ):
+            aandelen = (
+                jaar.begin.aandelen
+                + jaar.sbc_aandelen
+                + jaar.externe_aandelen
+                - jaar.ingekochte_aandelen
+            )
+            controles.append(
+                controle(f"jaar {tijd} aandelen", aandelen, jaar.eind.aandelen, "aandelen")
+            )
     return tuple(controles)
 
 

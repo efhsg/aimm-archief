@@ -840,6 +840,7 @@ def test_fcfe_op_h_zonder_sbc_terugtelling() -> None:
         uitvoer = bereken(invoer)
         basis = next(s for s in uitvoer.scenarios if s.rol == "basis")
         jaar_h = basis.jaren[0]
+        assert jaar_h.cash_fcf is not None
         assert basis.horizonbrug.fcfe == jaar_h.cash_fcf - jaar_h.sbc_addback == 40
         assert basis.gekozen_verkoop == uitvoer.p_fcfe_toets.verkoopprijs
     # Bij volledige terugtelling ligt de fysieke kasstroom 5 SBC boven de FCFE op H.
@@ -945,6 +946,7 @@ def test_eindmultiple_fcfe_keert_de_verkoopbrug_met_overtollige_kas_om() -> None
     basis = next(s for s in uitvoer.scenarios if s.rol == "basis")
     brug = basis.horizonbrug
     verkoop = basis.verkoopaanname
+    assert brug.overtollige_cash is not None
     assert isinstance(verkoop, FcfeVerkoop) and brug.overtollige_cash > 0
     prijs = Maat(D(25), "bruikbaar", ())
     einde = eindmultiple(brug, verkoop, prijs)
@@ -1156,6 +1158,12 @@ def test_kw_bij_p0_zonder_peildatumaandelen_valt_terug_op_boekjaaraandelen_met_r
     kw = cast(Document, cast(Document, historie["bij_p0"])["kw"])
     assert (kw["waarde"], kw["status"]) == (D(10), "bruikbaar")
     assert kw["redenen"] == ["aandelen per boekjaareinde 2025: geen aandelenstand op de peildatum"]
+    reden = "De kwartaalstand ligt vóór de splitsing 11/10."
+    na_splitsing = _historie(
+        [jaar], {"p0": D(20)}, uitvoer, None, {"aandelen": None, "aandelen_reden": reden}
+    )
+    geweigerd = cast(Document, cast(Document, na_splitsing["bij_p0"])["kw"])
+    assert geweigerd["waarde"] is None and geweigerd["redenen"] == [reden]
 
 
 def test_kwaliteitsmaatstaven_asml_2025_en_noemer_nul() -> None:
