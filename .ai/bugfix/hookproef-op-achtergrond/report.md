@@ -1,8 +1,6 @@
 # Hookproef op de achtergrond: de acceptatie draait een live-proef één keer
 
 **Status:** open
-**Methode met bron:** geen rekenwerk. De hook start de omgeving en wacht niet op de proefdata; de proefagent wacht op
-het einde van het log. Eén uitvoering per proef, ongeacht de duur.
 **Doel:** een live-proef van elke duur draait in de acceptatie precies één keer, zonder afbreken en zonder tweede
 uitvoering. Met de ketenproef over de proefset (ongeveer 45 minuten) scheelt dat ongeveer 25 minuten per
 acceptatieronde.
@@ -32,26 +30,35 @@ Hergebruik `.promptmanager/acceptance-start.sh`, de redactie van sleutelwaarden 
 
 1. **De hook start de proef en wacht niet.** Na `up --wait` van api en web start de hook het live-script in een eigen
    sessie (`setsid`, stdin, stdout en stderr los van de hook), met dezelfde sleutels en redactie naar
-   `artifacts/acceptatie/verify-<naam>-live.log`. Het log begint met "PROEF LOOPT sinds <tijd>" en eindigt met
-   "PROEF EINDE exit <n>". De hook geeft meteen `ACCEPTANCE_URL` terug met exit 0. De tijdsrekening voor het script
-   (1500 s, reserve, afbreken) vervalt. Zonder live-script blijft de seed zoals nu.
-2. **De proef wacht op het einde.** De proefagent leest het log pas na de regel "PROEF EINDE". Bij exit 0 met
-   ACCEPTATIEOMGEVING is de omgeving klaar; bij een andere exit meldt de proef die met het log. Komt er binnen de
-   staptijd geen eindregel, dan meldt de proef "proef niet afgerond" met de laatste logregel.
-3. **De afspraak volgt.** In [workflow.md](../../../.claude/rules/workflow.md#ontwikkelcyclus) wordt "De proef leest
-   `artifacts/acceptatie/verify-<naam>-live.log`" aangevuld met "na de regel PROEF EINDE".
-4. **Wat Erwin daarna ziet:** bij een opdracht met de proefset staat de acceptatieomgeving binnen enkele minuten klaar,
-   en de run wacht na één proefuitvoering op zijn acceptatie.
+   `artifacts/acceptatie/verify-<naam>-live.log`. Het log begint met "PROEF LOOPT sinds <tijd>". Na het script doet
+   het achtergrondproces de bestaande herstart (na een afkeuring `migrate`, daarna `up -d --wait --no-recreate api
+   web`) en schrijft daarna als laatste regel "PROEF EINDE exit <n>"; een mislukte herstart geeft een exit ≠ 0 in die
+   regel. Loopt er nog een proef van dezelfde omgeving, dan stopt de hook die eerst, zodat het log precies één PROEF
+   LOOPT en één PROEF EINDE heeft. De hook geeft meteen `ACCEPTANCE_URL` terug met exit 0. De tijdsrekening voor het
+   script (1500 s, reserve, afbreken, `AIMM_ACCEPTATIE_HOOKTIJD`, `AIMM_ACCEPTATIE_SCRIPTTIJD`) vervalt. Zonder
+   live-script blijft de seed zoals nu.
+2. **De proef draait het script niet zelf.** In [workflow.md](../../../.claude/rules/workflow.md#ontwikkelcyclus) wordt
+   "De proef leest `artifacts/acceptatie/verify-<naam>-live.log`" vervangen door: "Voor live-data draait de proef het
+   script niet zelf; zij wacht op de regel PROEF EINDE in `artifacts/acceptatie/verify-<naam>-live.log`, hooguit
+   55 minuten, en meldt anders 'proef niet afgerond' met de laatste logregel." De zin over wat de proef draait
+   (regel 25-26) noemt dan het wachten in plaats van uitvoeren. De tekenlimiet van de regels blijft gehaald.
+3. **Wat Erwin daarna ziet:** de hook eindigt binnen 5 minuten met `ACCEPTANCE_URL`; na PROEF EINDE staat er voor de
+   run precies één `artifacts/verify-<naam>-live-*.log`, en de run wacht op zijn acceptatie.
 
 ## Acceptatie
 
-- `sh scripts/verify-acceptance-start.sh` toetst met een nepscript dat langer slaapt dan de verkorte hooktijd
-  (`AIMM_ACCEPTATIE_HOOKTIJD`): de hook eindigt binnen die tijd met exit 0 en `ACCEPTANCE_URL`; het nepscript loopt
-  door en het log eindigt met "PROEF EINDE exit 0". Een nepscript met exit 1 geeft "PROEF EINDE exit 1". Een sleutel
-  in de uitvoer van het nepscript staat als `***` in het log.
+- `sh scripts/verify-acceptance-start.sh` toetst met nepscripts:
+  - een nepscript dat 600 s slaapt: de hook eindigt binnen 60 s met exit 0 en `ACCEPTANCE_URL`; het log eindigt
+    daarna met "PROEF EINDE exit 0";
+  - een nepscript met exit 1: `migrate` en `up api web` staan in het log vóór "PROEF EINDE exit 1";
+  - een tweede hookaanroep terwijl het eerste nepscript nog slaapt: het eerste stopt; het log bevat precies één PROEF
+    LOOPT en één PROEF EINDE, van de tweede proef;
+  - een sleutel in de uitvoer van het nepscript staat als `***` in het log.
+
+  De time-outtoetsen van de oude tijdsrekening vervallen.
 - `sh scripts/check.sh` slaagt.
-- **Eigenaar:** bij de volgende lus met de proefset is het acceptatie-item binnen enkele minuten na de start van de
-  hook klaar, en de proef draait het script niet een tweede keer.
+- **Eigenaar:** bij de volgende lus met de proefset eindigt de hook binnen 5 minuten en staat er na PROEF EINDE één
+  proeflog voor de run.
 
 ## Beschermde invarianten
 
@@ -61,11 +68,7 @@ Hergebruik `.promptmanager/acceptance-start.sh`, de redactie van sleutelwaarden 
 
 ## Aannames en risico's
 
-- `.promptmanager/acceptance-start.sh` kan een beschermd bestand van de lus zijn; dan vraagt de lus Erwin om
-  akkoord.
-- Draait een acceptatie-item opnieuw terwijl een eerdere proef nog loopt, dan zijn er twee proeven op één omgeving.
-  De hook stopt daarom een nog lopende proef van dezelfde omgeving voordat hij een nieuwe start.
-- De staptijd van de proefagent is 3600 s. Een proef van meer dan een uur meldt "proef niet afgerond".
+- Een proef van meer dan 55 minuten meldt "proef niet afgerond"; de staptijd van de proefagent is 3600 s.
 
 ## Buiten deze opdracht
 
