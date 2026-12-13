@@ -106,3 +106,21 @@ gekozen notering op, en `bruto_schuld_totaal` had in de catalogus bron `"E"`, wa
   getelde EODHD-waarde niet. Met bron `"E"` faalt de test. De oude bewering dat bron E nooit open
   staat, gebruikt nu `contractverplichtingen`.
 - Niet gedraaid: de live-proef (EODHD en Claude op aanvraag).
+
+### Herstel R1-F2
+
+**Geschonden regel.** De beschermde invariant "cijfers lezen laat een geteld gestructureerd
+schuldtotaal ongemoeid". Met bron `"E→D"` liet `source_check_target` `bruto_schuld_totaal` door.
+De broncontrole-opdracht vroeg een al geteld EODHD-totaal dan via `extra` aan het document, zonder
+bruikbaarheidscontrole. Daarna kon een afwijkende documentwaarde volgens D2 voorrang krijgen.
+
+**Wijziging.** `source_check_target` (`evidence/api.py`) geeft voor `bruto_schuld_totaal` geen
+opdracht, zoals vóór de fix onder bron `"E"`. Het schuldtotaal gaat alleen nog via
+`open_requirements` naar een document, dus alleen als geen bronwaarde telt. Een opdracht voor een
+ander begrip blijft gelijk.
+
+**Bewijs.** In `test_broncontrole_opdracht_leest_de_eerste_bronpost_na_ook_als_ze_bruikbaar_is`
+(`tests/test_documentcijfers_integration.py`) staat een faalgeval bij het bestaande geval van
+`liquide_middelen`: `source_check_target` voor `bruto_schuld_totaal` op het boekjaareinde geeft
+geen vragen en geen documenten. Zonder de wijziging faalt de test, omdat er een vraag en een
+document terugkomen.

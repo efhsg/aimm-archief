@@ -4117,12 +4117,14 @@ class Evidence:
         (`document_periods`) of als het een actieve waarneming met dat periode-einde draagt;
         een document zonder bekende periode (geen zoekrun, geen waarneming, zoals een net
         toegevoegd jaarverslag) telt ook, want niets sluit het uit. Leeg bij een begrip dat
-        geen document leest (bron E of buiten de leesbehoefte) of een periode buiten de
+        geen document leest (bron E of buiten de leesbehoefte), bij `bruto_schuld_totaal` (een
+        geteld gestructureerd totaal blijft ongemoeid, keuze 4) of een periode buiten de
         kalender, zoals TTM. Alleen lokaal lezen."""
         known = _CONCEPTS.get(concept)
         if (
             known is None
             or known.expected_source == "E"
+            or concept == "bruto_schuld_totaal"
             or known.unit == "tekst"
             or concept not in self._gelezen
         ):
