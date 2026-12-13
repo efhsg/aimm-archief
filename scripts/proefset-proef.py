@@ -99,7 +99,7 @@ class Aandeel:
         self.id = self.isin = self.bedrijf = None
         self.stap = "aanmaken"
         self.eind = None  # (stap, melding) bij een stop
-        self.meldingen = []  # (stap, melding) die het aandeel niet beëindigden
+        self.meldingen = []  # (stap, informatieve melding); een fout is een Stop
         self.snapshot = None
         self.analyse = "niet gestart"
         self.opening = "—"
@@ -230,53 +230,55 @@ def identiteit(a):
 
 def importeren(a):
     a.begin("importeren")
-    # Zoals Bedrijfsdata: de onderdelen na elkaar; een leveranciersfout houdt de rest niet tegen.
+
+    # Zoals Bedrijfsdata de onderdelen na elkaar. Een weigering of fout beëindigt het aandeel
+    # (spec, resultaat 2); `stop` geeft de melding van de API of de importstatus door.
+    def stop(tekst):
+        raise Stop("importeren", tekst)
+
     for dataset in ("eod", "div", "splits", "fundamentals"):
         try:
             status = a.api(
                 "POST", a.pad(f"/imports/eodhd/{dataset}"), timeout=300, bezet_opnieuw=True
             )
         except ApiFoutError as error:
-            a.melding(f"EODHD {dataset}: {error}")
-            continue
+            stop(f"EODHD {dataset}: {error}")
         if status["last_failure"]:
-            a.melding(f"EODHD {dataset}: {status['last_failure'].get('error') or 'mislukt'}")
+            stop(f"EODHD {dataset}: {status['last_failure'].get('error') or 'mislukt'}")
     try:
         sec = a.api("POST", a.pad("/imports/sec"), timeout=600, bezet_opnieuw=True)
-        log(f"{a.code} SEC: {sec['message'] or 'geïmporteerd'}")
     except ApiFoutError as error:
-        a.melding(f"SEC: {error}")
+        stop(f"SEC: {error}")
+    # "geen CIK" of "geen 10-K" is geen fout: SEC is dan niet van toepassing.
+    log(f"{a.code} SEC: {sec['message'] or 'geïmporteerd'}")
     if a.esef:
         try:
             esef = a.api("POST", a.pad("/imports/esef"), timeout=1800, bezet_opnieuw=True)
-            mislukt = [
-                o
-                for o in esef["outcomes"]
-                if o["error"] or (o["record"] and o["record"]["outcome"] == "failed")
-            ]
-            if esef["message"]:
-                a.melding(f"ESEF: {esef['message']}")
-            for o in mislukt:
-                a.melding(
-                    f"ESEF: {o['error'] or o['record'].get('error') or 'jaarverslag mislukt'}"
-                )
-            log(
-                f"{a.code} ESEF: {len(esef['outcomes']) - len(mislukt)} van "
-                f"{len(esef['outcomes'])} jaarverslagen"
-            )
         except ApiFoutError as error:
-            a.melding(f"ESEF: {error}")
+            stop(f"ESEF: {error}")
+        if not esef["outcomes"]:
+            stop(f"ESEF: {esef['message'] or 'het register gaf geen rapportages'}")
+        fouten = [
+            o["error"] or o["record"].get("error") or "jaarverslag mislukt"
+            for o in esef["outcomes"]
+            if o["error"] or (o["record"] and o["record"]["outcome"] == "failed")
+        ]
+        if fouten:
+            stop(
+                f"ESEF: {len(fouten)} van {len(esef['outcomes'])} jaarverslagen mislukt: "
+                + "; ".join(dict.fromkeys(fouten))
+            )
+        log(f"{a.code} ESEF: {len(esef['outcomes'])} jaarverslagen")
     try:
         taak = a.api("POST", a.pad("/marktimports"))
         while taak["status"] == "bezig":
             a.wacht(5)
             taak = a.api("GET", a.pad(f"/marktimports/{taak['id']}"))
-        if taak["status"] in ("mislukt", "deels mislukt"):
-            a.melding(f"marktimport {taak['status']}: {taak['reden'] or 'zonder reden'}")
-        else:
-            log(f"{a.code} marktimport: {taak['status']}")
     except ApiFoutError as error:
-        a.melding(f"marktimport: {error}")
+        stop(f"marktimport: {error}")
+    if taak["status"] in ("mislukt", "deels mislukt"):
+        stop(f"marktimport {taak['status']}: {taak['reden'] or 'zonder reden'}")
+    log(f"{a.code} marktimport: {taak['status']}")
 
 
 def rapportages(a):
@@ -290,10 +292,16 @@ def rapportages(a):
         uitkomsten[kandidaat["outcome"]] = uitkomsten.get(kandidaat["outcome"], 0) + 1
     log(
         f"{a.code} zoekrun {zoekrun['status']}: {len(zoekrun['periods'])} perioden, "
-        f"kandidaten {uitkomsten}{'; ' + zoekrun['reason'] if zoekrun['reason'] else ''}"
+        f"kandidaten {uitkomsten}"
     )
     if zoekrun["status"] == "mislukt":
-        a.melding(f"Rapportages zoeken mislukt: {zoekrun['reason'] or 'zonder reden'}")
+        raise Stop(
+            "rapportages", f"Rapportages zoeken mislukt: {zoekrun['reason'] or 'zonder reden'}"
+        )
+    if zoekrun["reason"]:
+        # Bij `gereed` een toelichting ("niets te zoeken", of een bron die faalde terwijl een
+        # volgende verder kon): informatief, het aandeel gaat door.
+        a.melding(f"Rapportages zoeken: {zoekrun['reason']}")
     # Uitlezen en cijfers lezen lopen op de achtergrond; klaar als twee lezingen na elkaar
     # niets meer bezig zien (tussen extractie en cijferrun zit een kort moment zonder run).
     rustig = 0
@@ -308,12 +316,20 @@ def rapportages(a):
         rustig = 0 if bezig else rustig + 1
         if rustig < 2:
             a.wacht(20)
+    fouten = []
     for d in documenten:
         naam = d.get("title") or d.get("filename") or "document"
         if d["extraction"] and d["extraction"]["status"] in ("mislukt", "geen_tekst"):
-            a.melding(f"uitlezen {d['extraction']['status']}: {d['extraction']['reason'] or naam}")
+            fouten.append(
+                f"uitlezen {d['extraction']['status']}: {d['extraction']['reason'] or naam}"
+            )
         if d["figures"] and d["figures"]["status"] == "mislukt":
-            a.melding(f"cijfers lezen mislukt: {d['figures']['reason'] or naam}")
+            fouten.append(f"cijfers lezen mislukt: {d['figures']['reason'] or naam}")
+    if fouten:
+        raise Stop(
+            "rapportages",
+            f"{len(fouten)} van {len(documenten)} documenten: " + "; ".join(dict.fromkeys(fouten)),
+        )
     gelezen = sum(1 for d in documenten if d["figures"] and d["figures"]["status"] == "gereed")
     log(f"{a.code} documenten: {len(documenten)}, cijfers gelezen: {gelezen}")
 
@@ -387,7 +403,7 @@ def rapport(a):
     else:
         a.analyse += f"; advies {opdracht['status']}"
         if opdracht["status"] == "mislukt":
-            a.melding(f"advies mislukt: {opdracht['reden'] or 'zonder reden'}")
+            raise Stop("rapport", f"advies mislukt: {opdracht['reden'] or 'zonder reden'}")
     soort, inhoud = a.api("GET", a.pad(f"/analyses/{a.run_id}/rapport.pdf"), raw=True)
     if soort != "application/pdf" or not inhoud.startswith(b"%PDF"):
         raise Stop("rapport", f"rapport.pdf gaf {soort} in plaats van een PDF")
