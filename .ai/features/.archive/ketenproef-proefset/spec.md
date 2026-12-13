@@ -3,21 +3,21 @@
 **Status:** accepted
 **Methode met bron:** geen rekenwerk. Testen met equivalentieklassen (ISTQB Foundation Level, black-box technieken):
 één aandeel per eigenschap met een eigen codepad staat voor alle aandelen met die eigenschap. De klassen en aandelen
-staan in [proefset.md](../../../project/evaluaties/proefset.md).
+staan in [proefset.md](../../../../project/evaluaties/proefset.md).
 **Doel:** in één proef zien welke aandelen van de proefset tot een betrouwbare analyse en een rapport komen, en waar
 het per oorzaak misgaat. Elke oorzaak wordt daarna één generieke fix, in plaats van één fout per aandeel per
 controleronde.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes),
-[codestandaard](../../../.claude/rules/coding-standards.md) en [testing.md](../../../.claude/rules/testing.md).
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes),
+[codestandaard](../../../../.claude/rules/coding-standards.md) en [testing.md](../../../../.claude/rules/testing.md).
 Hergebruik `verify-live-lib.sh` (project, log, opruimen, `--acceptatie`), de inricht- en importroute van
-[verify-financials-buiten-modelvorm-live.sh](../../../scripts/verify-financials-buiten-modelvorm-live.sh) en voor
-AI-toegang, eerste analyse en rapport [verify-ahold-keten-live.sh](../../../scripts/verify-ahold-keten-live.sh). Alleen
+[verify-financials-buiten-modelvorm-live.sh](../../../../scripts/verify-financials-buiten-modelvorm-live.sh) en voor
+AI-toegang, eerste analyse en rapport [verify-ahold-keten-live.sh](../../../../scripts/verify-ahold-keten-live.sh). Alleen
 de API, zoals de UI haar gebruikt. Geen productcode, geen nieuw begrip, geen nieuwe bron.
 
 ## Resultaat
 
 1. **De proefset als data.** `scripts/proefset.tsv` noemt per aandeel naam, EODHD-code en de uitdagingen (U1–U18)
-   uit [proefset.md](../../../project/evaluaties/proefset.md). Het script en de evaluatie lezen dezelfde lijst;
+   uit [proefset.md](../../../../project/evaluaties/proefset.md). Het script en de evaluatie lezen dezelfde lijst;
    proefset.md verwijst ernaar.
 2. **`scripts/verify-proefset-live.sh [--alleen CODE,…] [--acceptatie]`** doorloopt per aandeel de route van de UI:
    - aandeel aanmaken uit `/securities/search` op de EODHD-code, rapportage-identiteit vaststellen;
@@ -87,7 +87,7 @@ zeventien aandelen een eindstand hebben. De stap bewaart het gefilterde log van 
   blijft onzichtbaar; dat toetst de controle van een analyse door de beleggingsexpert, niet deze proef.
 - De leidende bron volgt de bronvolgorde (besluit D2). Is de leidende waarde fout en de afwijkende juist, dan
   toont de proef het conflict maar niet welke juist is.
-- Duur: uit de [tweede breedteproef](../../../project/evaluaties/breedteproef-2.md) 30–45 minuten per aandeel,
+- Duur: uit de [tweede breedteproef](../../../../project/evaluaties/breedteproef-2.md) 30–45 minuten per aandeel,
   vooral cijfers lezen. Sequentieel is dat negen tot twaalf uur; het log meldt de duur per aandeel.
 - De uitkomst hangt af van live bronnen en de agent; twee proeven kunnen verschillen. Het verslag vergelijkt niet met
   een vorige proef.

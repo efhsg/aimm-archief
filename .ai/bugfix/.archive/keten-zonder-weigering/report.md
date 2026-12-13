@@ -4,7 +4,7 @@
 **Methode met bron:** Geen rekenwerk. Het rapport toont de analyse; opmaak bepaalt nooit of er een oordeel is
 ([principes](../../../../CLAUDE.md#principes): geen knellende poorten, een stap meldt wat ontbreekt en gaat door).
 **Doel:** Erwin krijgt voor elk aandeel met een analyse een rapport; opmaak weigert nooit. De ketenproef over de
-proefset is een eigen opdracht ([ketenproef-proefset](../../../features/ketenproef-proefset/spec.md)).
+proefset is een eigen opdracht ([ketenproef-proefset](../../../features/.archive/ketenproef-proefset/spec.md)).
 **Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes),
 [codestandaard](../../../../.claude/rules/coding-standards.md) en [testing.md](../../../../.claude/rules/testing.md).
 Hergebruik `fit_paragraph` en de bestaande vervolgpagina's van de verantwoording. Geen nieuw begrip, geen nieuwe
