@@ -10,7 +10,7 @@ from collections.abc import Callable
 from typing import Any
 
 from aimm.report import audit, company, cover, price_quality, sensitivity, source_check, valuation
-from aimm.report.canvas import A4, Canvas
+from aimm.report.canvas import A4, Canvas, opmaakregels
 from aimm.report.fonts import register_fonts
 from aimm.report.validate import PAGE_LAYOUTS, validate
 
@@ -52,35 +52,39 @@ def _render(data: dict[str, Any]) -> bytes:
         lambda: audit.draw(canvas, data),
     )
     drawn = []
-    for number, draw in enumerate(pages, 1):
-        canvas.setPageSize(A4)
-        canvas.bookmarkPage("report-page-" + str(number))
-        drawn.append(draw())
-        canvas.showPage()
-    # Vervangt de pypdf-controle van de skill: p. 1 tekent altijd de F/M/O-legenda.
-    legend = drawn[0]
-    if not isinstance(legend, str) or "feit" not in legend or "model" not in legend:
-        raise ReportError("F/M/O-legenda ontbreekt")
-    # AIMM: kasbufferrijen en kasbrugverklaring die niet op p. 4 passen, op vervolgpagina's na p. 5.
-    rest = drawn[3]
-    extra = (
-        0
-        if not isinstance(rest, dict)
-        else company.draw_buffer_pages(canvas, data, rest, len(pages) + 1)
-    )
-    # AIMM: past p. 5 niet, dan volgen doorlopende bronnen, oordelen en begrippen na het
-    # kasbuffervervolg.
-    if isinstance(drawn[4], dict):
-        extra += audit.draw_vervolg(canvas, data, len(pages) + 1 + extra, drawn[4])
-    if "sensitivity_page" in data:
-        sensitivity.draw(canvas, data["sensitivity_page"])
-        canvas.showPage()
-        extra += 1
-    if "source_check_page" in data:
-        source_check.draw(canvas, data["source_check_page"])
-        canvas.showPage()
-        extra += 1
-    if canvas.getPageNumber() - 1 != len(PAGE_LAYOUTS) + extra:
-        raise ReportError("Schema 8 vereist vijf pagina’s plus kasbuffervervolg")  # noqa: RUF001 — Nederlandse apostrof
+    with opmaakregels(canvas) as regels:
+        for number, draw in enumerate(pages, 1):
+            canvas.setPageSize(A4)
+            canvas.bookmarkPage("report-page-" + str(number))
+            drawn.append(draw())
+            canvas.showPage()
+        # Vervangt de pypdf-controle van de skill: p. 1 tekent altijd de F/M/O-legenda.
+        legend = drawn[0]
+        if not isinstance(legend, str) or "feit" not in legend or "model" not in legend:
+            raise ReportError("F/M/O-legenda ontbreekt")
+        # AIMM: kasbufferrijen en kasbrugverklaring die niet op p. 4 passen, op vervolgpagina's
+        # na p. 5.
+        rest = drawn[3]
+        extra = (
+            0
+            if not isinstance(rest, dict)
+            else company.draw_buffer_pages(canvas, data, rest, len(pages) + 1)
+        )
+        # AIMM: past p. 5 niet, dan volgen doorlopende bronnen, oordelen en begrippen na het
+        # kasbuffervervolg.
+        if isinstance(drawn[4], dict):
+            extra += audit.draw_vervolg(canvas, data, len(pages) + 1 + extra, drawn[4])
+        if "sensitivity_page" in data:
+            sensitivity.draw(canvas, data["sensitivity_page"])
+            canvas.showPage()
+            extra += 1
+        if "source_check_page" in data:
+            source_check.draw(canvas, data["source_check_page"])
+            canvas.showPage()
+            extra += 1
+        # Opmaak weigert nooit: elke aanpassing staat als opmaakregel in de verantwoording.
+        extra += audit.draw_opmaak(canvas, data, len(pages) + 1 + extra, list(regels))
+        if canvas.getPageNumber() - 1 != len(PAGE_LAYOUTS) + extra:
+            raise ReportError("Schema 8 vereist vijf pagina’s plus kasbuffervervolg")  # noqa: RUF001 — Nederlandse apostrof
     canvas.save()
     return bytes(buffer.getvalue())

@@ -295,7 +295,14 @@ def _alternatives(view: Data, p: Drawing, top: float) -> float:
             for marker, label in positions:
                 width = label_width(label, 8.5)
                 x = label_position(
-                    marker, width, left, right, [xx(view["required_return"])], occupied
+                    marker,
+                    width,
+                    left,
+                    right,
+                    [xx(view["required_return"])],
+                    occupied,
+                    canvas=p.canvas,
+                    label=label,
                 )
                 occupied.append((x, x + width))
                 t(label, x, y - 15, width, 8.5, color=MUTED, maxh=12)
@@ -623,8 +630,8 @@ def draw_vervolg(c: Any, data: Data, first: int, vervolg: Data) -> int:
         top = start + 10
         if rest:
             here, rest = _split_sources(rest, _VERVOLG_ONDER - 30 - top)
-            if not here:
-                raise ValueError("Verantwoording vervolg: bron past niet op een pagina.")
+            if not here:  # een bron hoger dan een pagina: ingekort, met een opmaakregel
+                here, rest = rest[:1], rest[1:]
             title = "F/O · Bronnen en vindplaatsen (vervolg)"
             top = 7 + _sources(here, p, top, title, limit=_VERVOLG_ONDER)
         laatste = not rest and (top + oordelen <= _VERVOLG_ONDER or top == start + 10)
@@ -640,3 +647,25 @@ def draw_vervolg(c: Any, data: Data, first: int, vervolg: Data) -> int:
         number += 1
         if laatste:
             return number - first
+
+
+def draw_opmaak(c: Any, data: Data, first: int, regels: list[str]) -> int:
+    """Bugfix keten-zonder-weigering, regel 3: elke inkorting, elk weggelaten bronnummer en
+    elke overlap als regel van de verantwoording, op vervolgpagina's na de laatste pagina.
+    Geeft het aantal getekende pagina's terug."""
+    view = data["audit_page"]["prepared"]
+    number, rest = first, list(regels)
+    while rest:
+        c.bookmarkPage("report-page-" + str(number))
+        p = _pen(c)
+        top = _header(view, p, " · opmaak") + 10
+        top += p.text("VERANTWOORDING · Opmaak", 30, top, 535, 10.5, True, BLUE, maxh=16) + 4
+        while rest:
+            height = text_height(p, rest[0], 535, size=SOURCE_SIZE)
+            if top + height > _VERVOLG_ONDER and top > 100:
+                break
+            top += p.text(rest.pop(0), 30, top, 535, SOURCE_SIZE, color=MUTED, maxh=height) + 2
+        p.text(str(number), 545, 827, 20, 8.5, color=MUTED, maxh=11, align=2)
+        c.showPage()
+        number += 1
+    return number - first

@@ -3,8 +3,8 @@
 Volgt `.ai/features/rapport-voorpagina/design.md` (elementen #1–#21): advies en afstand tot
 de modelgrenzen, prijs tegenover waarde en historie, bedrijfskwaliteit, scenario's en de
 omslagmultiples. Alleen geometrie en tekst: elke waarde, status en lacune komt uit de
-voorbereide schema-8-invoer. Tekst die niet in haar vak past wordt ingekort;
-geen tekst is kleiner dan 11,5 eenheden (7,6 pt).
+voorbereide schema-8-invoer. Tekst die niet in haar vak past krimpt tot 11,5 eenheden (7,6 pt)
+en wordt daarna ingekort; een getallabel dat niet vrij past, staat volledig met overlap.
 """
 
 # ruff: noqa: PLR0913, PLR0915, PLR0917, RUF001, RUF002, RUF003 — letterlijke designgeometrie met Nederlandse typografie
@@ -23,7 +23,9 @@ from aimm.report.canvas import (
     Paragraph,
     ParagraphStyle,
     fit_paragraph,
+    meld_opmaak,
     pdfmetrics,
+    zonder_bronnummer,
 )
 from aimm.report.fonts import register_fonts
 from aimm.report.text import citation_text, plain_text
@@ -123,20 +125,27 @@ class Pen:
     ) -> float:
         if size < MIN_SIZE:
             raise ValueError("Voorpagina: tekst kleiner dan 11,5 eenheden: " + str(text)[:100])
-        p = Paragraph(
-            str(text) if markup else escape(str(text)),
-            ParagraphStyle(
-                "cover",
-                fontName=_font(bold),
-                fontSize=size,
-                leading=size * 1.2,
-                textColor=HexColor(color),
-                alignment=align,
-            ),
-        )
-        p, h = fit_paragraph(p, w, maxh if measure else min(maxh, 1273 - y))
+        limit = maxh if measure else min(maxh, 1273 - y)
+        for s in (size, MIN_SIZE):  # regel 1: eerst krimpen tot de minimale maat, dan inkorten
+            p = Paragraph(
+                str(text) if markup else escape(str(text)),
+                ParagraphStyle(
+                    "cover",
+                    fontName=_font(bold),
+                    fontSize=s,
+                    leading=s * 1.2,
+                    textColor=HexColor(color),
+                    alignment=align,
+                ),
+            )
+            if p.wrap(w, 2000)[1] <= limit + 0.01:
+                break
+        fitted, h = fit_paragraph(p, w, limit)
         if x < 39.5 or x + w > 860.5:
             raise ValueError("Voorpagina: tekst buiten pagina: " + str(text)[:60])
+        if not measure and fitted is not p:
+            meld_opmaak(self.canvas, "ingekort", p.getPlainText())
+        p = fitted
         if not measure and h > 0:
             p.drawOn(self.canvas, x, 1273 - y - h)
         return float(h)
@@ -244,6 +253,23 @@ def spread(
     if out and out[0] < left - 0.01:
         raise overflow(what)
     return out
+
+
+def placed(
+    p: Pen,
+    items: list[tuple[float, float]],
+    left: float,
+    right: float,
+    what: str,
+    labels: list[str],
+) -> list[float]:
+    """`spread`; passen de labels niet, dan staan ze volledig op hun gewenste plaats binnen
+    [left, right], met overlap en een opmaakregel."""
+    try:
+        return spread(items, left, right, what)
+    except ValueError:
+        meld_opmaak(p.canvas, what + " met overlap", " · ".join(labels))
+        return [max(left, min(x, right - w)) for x, w in items]
 
 
 def card(p: Pen, x: float, y: float, w: float, h: float) -> None:
@@ -393,11 +419,13 @@ def _return_tile(d: Data, p: Pen) -> None:
     if r["hold"] is not None and r["hold"] != r["q"]:
         ticks.append((r["hold"], r["hold_label"], SELL_TEXT))
     ticks.append((r["q"], r["q_label"], BUY_TEXT))
-    lefts = spread(
+    lefts = placed(
+        p,
         [(xx(v) - width(t, MIN_SIZE) / 2, width(t, MIN_SIZE)) for v, t, _ in ticks],
         left,
         left + span,
-        "rendement",
+        "rendementslabels",
+        [t for _, t, _ in ticks],
     )
     for (v, label, color), lx in zip(ticks, lefts, strict=True):
         tick(p, xx(v), 192, color)
@@ -457,10 +485,9 @@ def _price_tile(d: Data, p: Pen, scale: tuple[float, float]) -> None:
         color = SELL_TEXT if d["price"] > v0 else BUY_TEXT
         sym = str(d["currency_symbol"])
         v0x = left if out < 0 else left + span if out > 0 else xx(v0)
-        # Eerst volle bedragen, daarna compacte aslabels. Past ook dat niet, verdeel de
-        # tekstvakken: de gedeelde tekstweergave kort dan elk label afzonderlijk in.
+        # Eerst volle bedragen, daarna compacte aslabels. Past ook dat niet, dan staan de
+        # compacte labels volledig, met overlap en een opmaakregel.
         attempts = [(c, g) for c in (False, True) for g in (6.0, MIN_GAP)]
-        widths = []
         for compact, gap in attempts:
             points = sorted(
                 [
@@ -472,25 +499,15 @@ def _price_tile(d: Data, p: Pen, scale: tuple[float, float]) -> None:
                     ),
                 ]
             )
+            items = [(px - width(lab, MIN_SIZE) / 2, width(lab, MIN_SIZE)) for px, lab, _ in points]
             try:
-                lefts = spread(
-                    [
-                        (px - width(lab, MIN_SIZE) / 2, width(lab, MIN_SIZE))
-                        for px, lab, _ in points
-                    ],
-                    x + 8,
-                    x + w - 8,
-                    "prijs",
-                    gap,
-                )
+                lefts = spread(items, x + 8, x + w - 8, "prijs", gap)
                 break
             except ValueError:
                 if (compact, gap) == attempts[-1]:
-                    ruimte = (w - 16 - MIN_GAP) / 2
-                    lefts = [x + 8, x + 8 + ruimte + MIN_GAP]
-                    widths = [ruimte, ruimte]
-        if not widths:
-            widths = [width(label, MIN_SIZE) for _, label, _ in points]
+                    labels = [lab for _, lab, _ in points]
+                    lefts = placed(p, items, x + 8, x + w - 8, "prijslabels", labels)
+        widths = [width(label, MIN_SIZE) for _, label, _ in points]
         for px, _, c in points:
             p.dot(px, 164, 6, c)
         if out:  # pijl naar buiten, tussen de stip en de kaartrand
@@ -566,7 +583,14 @@ def _ladder(d: Data, p: Pen, scale: tuple[float, float]) -> None:
         (a + 0.7 * (b - a) - width(r["label"], MIN_SIZE) / 2, str(r["label"])),
         (b + 6, str(r["high_label"])),
     ]
-    lefts = spread([(x0, width(t, MIN_SIZE)) for x0, t in bereik], 40, 860, "slotbereik")
+    lefts = placed(
+        p,
+        [(x0, width(t, MIN_SIZE)) for x0, t in bereik],
+        40,
+        860,
+        "slotbereiklabels",
+        [t for _, t in bereik],
+    )
     for (_, label), lx in zip(bereik, lefts, strict=True):
         p.text(label, lx, 410, width(label, MIN_SIZE), MIN_SIZE, color=TEXT2, maxh=16)
 
@@ -603,7 +627,8 @@ def _zone_and_boundary_labels(
     de rij van #12) of eronder (in de rij van ‘nu’, y 380, naast dat label), zo dicht mogelijk
     bij het midden van zijn zone en met een korte verbindingslijn naar die zone. Elk label kiest
     zelf boven of onder; gekozen wordt de verdeling met de kleinste totale verschuiving van de
-    labels. Past geen verdeling, dan overloop (HTTP 409)."""
+    labels. Past geen verdeling, dan staan alle labels volledig boven de balk, met overlap en
+    een opmaakregel."""
     bounds: list[_Label] = [
         (a, width(z["buy_label"], MIN_SIZE, True), z["buy_label"], BUY_TEXT, None)
     ]
@@ -612,8 +637,6 @@ def _zone_and_boundary_labels(
     zones: list[_Label] = [
         ((va + vb) / 2, width(t, MIN_SIZE, True), t, c, (va, vb)) for t, c, va, vb in outside
     ]
-    if _row(bounds, 40, 860) is None:
-        raise overflow("grenslabels")
     nx, nw = now
     options: list[tuple[float, list[tuple[float, list[_Label], list[float]]]]] = []
     for down in itertools.product((False, True), repeat=len(zones)):
@@ -628,7 +651,16 @@ def _zone_and_boundary_labels(
             shift = _shift(up, ul) + _shift(left, ll) + _shift(right, rl)
             options.append((shift, [(318, up, ul), (380, left + right, ll + rl)]))
     if not options:
-        raise overflow("zone " + zones[0][2])
+        up = sorted(bounds + zones, key=lambda i: i[0])
+        lefts = placed(
+            p,
+            [(m - w / 2, w) for m, w, *_ in up],
+            40,
+            860,
+            "grens- en zonelabels",
+            [i[2] for i in up],
+        )
+        options.append((0, [(318, up, lefts), (380, [], [])]))
     rows = min(options, key=lambda o: o[0])[1]
     for y, items, lefts in rows:
         for (_, w, text, color, zone), lx in zip(items, lefts, strict=True):
@@ -854,20 +886,33 @@ def _bars(
     terug. `lines` zijn waarden van horizontale lijnen over de hele breedte (de modellijn).
     Een label dat een ander label, een staaf of zo'n lijn raakt, schuift een rij hoger, niet
     boven `ceiling`; past het dan niet, dan worden de staven korter. Blijft er overlap, dan
-    volgt de weigering met 'Voorpagina'."""
+    vervallen de bronnummers in de labels; daarna staan de volledige labels met overlap.
+    Elke aanpassing krijgt een opmaakregel."""
     values = [v for col in columns for v, _, _ in col if v is not None] + list(lines)
     lo, hi = min([0.0, *values]), max([0.0, *values])
     hi = hi if hi > lo else lo + 1
-    for shift in range(0, int(bottom - top - 12) + 1, 14):
+    kaal = [[(v, zonder_bronnummer(label), c) for v, label, c in col] for col in columns]
+    full = [label for col in columns for _, label, _ in col]
 
-        def yy(v: float, start: float = top + shift) -> float:
-            return bottom - (bottom - start) * (v - lo) / (hi - lo)
+    def scale(start: float) -> Any:
+        return lambda v: bottom - (bottom - start) * (v - lo) / (hi - lo)
 
-        layout = _bar_layout(columns, left, w, bar, yy, ceiling, lines)
+    layout, yy = None, scale(top)
+    for cols in [columns] + ([kaal] if kaal != columns else []):
+        for shift in range(0, int(bottom - top - 12) + 1, 14):
+            yy = scale(top + shift)
+            layout = _bar_layout(cols, left, w, bar, yy, ceiling, lines)
+            if layout is not None:
+                break
         if layout is not None:
+            for label in full if cols is kaal else []:
+                if label != zonder_bronnummer(label):
+                    meld_opmaak(p.canvas, "bronnummer weggelaten", label)
             break
-    else:
-        raise overflow("staaflabels")
+    if layout is None:
+        meld_opmaak(p.canvas, "staaflabels met overlap", " · ".join(full))
+        yy = scale(top)
+        layout = _bar_layout(columns, left, w, bar, yy, None, lines) or ([], [])
     bars, labels = layout
     for x, y, h, color in bars:
         p.box(x, y, bar, h, color)
@@ -883,11 +928,12 @@ def _bar_layout(
     w: float,
     bar: float,
     yy: Any,
-    ceiling: float,
+    ceiling: float | None,
     lines: list[float],
 ) -> tuple[list[tuple[float, float, float, str]], list[tuple[str, float, float, float]]] | None:
     """Staven en labels zonder overlap met elkaar of met een lijn, of None als een label boven
-    `ceiling` zou komen."""
+    `ceiling` zou komen. Zonder `ceiling` staat elk label direct boven zijn staaf, ook bij
+    overlap."""
     step = w / len(columns)
     bars, labels = [], []
     for i, col in enumerate(columns):
@@ -902,14 +948,14 @@ def _bar_layout(
         start = left + step * (i + 0.5) - (len(col) * bar + (len(col) - 1) * 4) / 2
         for j, (v, label, _) in enumerate(col):
             lw = width(label, MIN_SIZE)
-            x = start + j * (bar + 4) + bar / 2 - lw / 2
+            x = max(40, min(start + j * (bar + 4) + bar / 2 - lw / 2, 860 - lw))
             y = (yy(v) if v is not None and v >= 0 else yy(0)) - 15
-            while any(
+            while ceiling is not None and any(
                 x < bx + bw + 1 and bx < x + lw + 1 and y < by + bh and by < y + 14
                 for bx, by, bw, bh in taken
             ):
                 y -= 14
-            if y < ceiling:
+            if ceiling is not None and y < ceiling:
                 return None
             taken.append((x, y, lw, 14))
             labels.append((label, x, y, lw))
@@ -1074,8 +1120,9 @@ def _scenario_card(d: Data, p: Pen) -> None:
             if lx is not None:
                 break
             color = TEXT  # buiten de staaf
-        if lx is None:
-            raise overflow("scenario " + label)
+        if lx is None:  # volledig buiten de staaf, met overlap
+            meld_opmaak(p.canvas, "scenariolabel met overlap", label)
+            lx = max(left, min(beyond[0], right - lw))
         p.text(label, lx, y + 1, lw, MIN_SIZE, True, color, maxh=16)
     p.line(56, bottom + 4, 426, bottom + 4, BORDER)
     gy = bottom + 18
@@ -1089,8 +1136,9 @@ def _scenario_card(d: Data, p: Pen) -> None:
         gx = _free_left(  # na de titel, vrij van ruit (12), nullijn (1) en eislijn (2)
             x - lw / 2, lw, [(x, 12), (zero, 1), (xx(q), 2)], 56 + ink("Gewogen", 12, True), right
         )
-        if gx is None:
-            raise overflow("gewogen rendement")
+        if gx is None:  # volledig op de ruit, met overlap
+            meld_opmaak(p.canvas, "gewogen rendement met overlap", weighted["label"])
+            gx = max(56 + ink("Gewogen", 12, True), min(x - lw / 2, right - lw))
         p.text(weighted["label"], gx, gy - 7, lw, 12, True, maxh=16)  # maxh: één regel
     p.line(zero, 796, zero, gy + 10, HISTORY, 1)
     p.line(xx(q), 796, xx(q), gy + 10, BUY_TEXT, 2)

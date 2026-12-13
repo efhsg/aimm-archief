@@ -9,9 +9,12 @@ typestubs afvangt.
 # ruff: noqa: PLR0913, PLR0917, RUF001 — tekenprimitieven krijgen positie, maat en stijl als losse argumenten
 
 import io
+import logging
 import math
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 from xml.sax.saxutils import escape
 
@@ -44,13 +47,51 @@ __all__ = [
     "label_position",
     "label_positions",
     "label_width",
+    "meld_opmaak",
+    "opmaakregels",
     "pdfmetrics",
     "scratch_canvas",
     "stringWidth",
     "ticks",
+    "zonder_bronnummer",
 ]
 
 GLYPHS = "−→←≈≥≤×½"
+MIN_SIZE = 7.5
+
+# --- opmaakregels (bugfix keten-zonder-weigering) --------------------------------------
+
+_log = logging.getLogger("aimm.report")
+_OPMAAK: ContextVar[tuple[Any, dict[str, None]] | None] = ContextVar("opmaak", default=None)
+
+
+@contextmanager
+def opmaakregels(canvas: Any) -> Iterator[dict[str, None]]:
+    """Verzamel de opmaakregels van wat op `canvas` getekend wordt; kladcanvassen tellen niet."""
+    regels: dict[str, None] = {}
+    token = _OPMAAK.set((canvas, regels))
+    try:
+        yield regels
+    finally:
+        _OPMAAK.reset(token)
+
+
+def meld_opmaak(canvas: Any, vak: str, tekst: str) -> None:
+    """Een inkorting, weggelaten bronnummer of overlap op het echte canvas: één opmaakregel
+    voor de verantwoording en een waarschuwing in het log. Opmaak weigert nooit."""
+    staat = _OPMAAK.get()
+    if staat is None or canvas is not staat[0]:
+        return
+    regel = f"Opmaak: p. {canvas.getPageNumber()}, {vak}: {' '.join(tekst.split())}"
+    if regel not in staat[1]:
+        staat[1][regel] = None
+        _log.warning(regel)
+
+
+def zonder_bronnummer(label: str) -> str:
+    """Het label zonder bronnummers als [3]; de bron blijft in de verantwoording."""
+    return re.sub(r"\s*\[\d+\]", "", label).strip()
+
 
 # --- provenance.py ---------------------------------------------------------------------
 
@@ -309,7 +350,7 @@ class Drawing:
         size = self.size if size is None else size
         maxh = self.maxh if maxh is None else maxh
         fit_height = maxh if preferred_height is None else preferred_height
-        if min(size, min_size or size) < 7.5:
+        if min(size, min_size or size) < MIN_SIZE:
             raise ValueError(self.prefix + ": lettergrootte onder 7,5 pt.")
         color = self.ink if color is None else color
         content = self.normalizer(content)
@@ -327,6 +368,8 @@ class Drawing:
             parts = re.split(r"(<[^>]+>)", content)
             parts[::2] = [part.replace(" ", "\u00a0") for part in parts[::2]]
             attempts.extend(((min_size, content), (min_size, "".join(parts))))
+        elif size > MIN_SIZE:
+            attempts.append((MIN_SIZE, content))  # regel 1: eerst krimpen, dan inkorten
         for font_size, wrapped_content in attempts:
             p = TaggedParagraph(
                 wrapped_content,
@@ -344,9 +387,12 @@ class Drawing:
                 break
         if not measure:
             maxh = min(maxh, 842 - top)
-        p, height = fit_paragraph(p, width, maxh, fallback=fallback)
+        fitted, height = fit_paragraph(p, width, maxh, fallback=fallback)
         if left < self.left_bound or left + width > self.right_bound:
             raise ValueError(self.prefix + ": tekst buiten pagina.")
+        if not measure and fitted is not p:
+            meld_opmaak(self.canvas, "ingekort", p.getPlainText())
+        p = fitted
         if not measure and height > 0:
             p.drawOn(self.canvas, left, 842 - top - height)
         return float(height)
@@ -435,15 +481,19 @@ def axis_ticks(values: list[float]) -> tuple[float, float, list[float]]:
 
 
 def label_positions(
-    markers: list[dict[str, Any]], left: float, right: float, axis_y: float, size: float = 9
+    markers: list[dict[str, Any]],
+    left: float,
+    right: float,
+    axis_y: float,
+    size: float = 9,
+    canvas: Any = None,
 ) -> list[dict[str, Any]]:
-    """Pack actual label boxes in two lanes with a four-point gap."""
+    """Pack actual label boxes in two lanes with a four-point gap. Past een label nergens,
+    dan staat het volledig op zijn eigen plaats, met overlap en een opmaakregel."""
     occupied: dict[int, list[tuple[float, float]]] = {-1: [], 1: []}
     out = []
     for marker in markers:
         width = label_width(marker["label"], size)
-        if width > right - left:
-            raise ValueError("Onderbouwing: verkort schaalmarkerlabel.")
         preferred = marker.get("lane", 1)
         options = []
         for lane in (preferred, -preferred):
@@ -471,7 +521,9 @@ def label_positions(
                     )
                 )
         if not options:
-            raise ValueError("Onderbouwing: schaalmarkerlabels passen niet zonder overlap.")
+            meld_opmaak(canvas, "schaalmarkerlabel met overlap", marker["label"])
+            desired = max(left, min(marker["x"] - width / 2, right - width))
+            options.append((False, desired, preferred, desired))
         _, x, lane, _ = min(options, key=lambda v: (v[0], abs(v[1] - v[3])))
         occupied[lane].append((x, x + width))
         out.append(
@@ -494,8 +546,12 @@ def label_position(
     forbidden: list[float],
     occupied: list[tuple[float, float]] | tuple[()] = (),
     prefer_left: bool = False,
+    *,
+    canvas: Any = None,
+    label: str = "",
 ) -> float:
-    """Place a complete endpoint label in a corridor clear of every marker."""
+    """Place a complete endpoint label in a corridor clear of every marker; anders volledig op
+    de voorkeursplaats, met overlap en een opmaakregel."""
     preferred = [value - width - 4, value + 4] if prefer_left else [value + 4, value - width - 4]
     fallback = (
         [left, right - width]
@@ -513,7 +569,5 @@ def label_position(
         if any(x < b + 3 and x + width > a - 3 for a, b in occupied):
             continue
         return x
-    raise ValueError(
-        "Verantwoording: eindlabels passen niet zonder lijn-/tekstoverlap; "
-        "kort labels of kies minder hefbomen."
-    )
+    meld_opmaak(canvas, "eindlabel met overlap", label)
+    return max(left, min(preferred[0], right - width))

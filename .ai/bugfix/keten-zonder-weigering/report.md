@@ -60,3 +60,49 @@ lokaal) en Erwins vraag om het probleem in één keer op te lossen.
 
 - **Weigeringen om invoer:** de ketenproef over de proefset toont ze; daarna één vervolgbugfix.
 - **Verdere opmaakverfijning:** een "…" die geen oordeel verandert, blijft.
+
+## Reparatie
+
+- **Oorzaak:** de tekenfuncties in `report/` gooiden een `ValueError` als labels niet vrij pasten
+  (`cover.py`: staaflabels, grens- en zonelabels, rendements- en slotbereiklabels, scenario en gewogen
+  rendement; `canvas.py`: schaalmarker- en eindlabels; `price_quality.pack`; `audit.py`: een bron hoger
+  dan een vervolgpagina; `company.py`: kasbrug, kasbrug met kasbuffer, bronnen per boekjaar). `render`
+  maakte daar een `ReportError` van en `application/rapport.py` een 409. Bij Lululemon nr. 1 botsten de
+  margelabels (22,2 / 23,7 / 19,9) met de modellijn op ongeveer 20% zodra er notities onder de grafiek
+  staan; de staven hebben dan maar één rij ruimte om labels op te schuiven.
+- **Wijziging:**
+  - `canvas.py` kent `opmaakregels` (verzamelt per render, alleen op het echte canvas; kladcanvassen tellen
+    niet), `meld_opmaak` (één regel "Opmaak: p. N, <vak>: <volledige tekst>", ontdubbeld, plus
+    `logger.warning` op `aimm.report`) en `zonder_bronnummer`.
+  - Regel 1: `Drawing.text` en `cover.Pen.text` krimpen eerst tot de bestaande minimummaat (7,5 pt,
+    11,5 eenheden) en korten daarna in met `fit_paragraph`; elke inkorting op het echte canvas wordt
+    gemeld, ook in `price_quality.Pen.text` (p. 2 kent geen minimummaat, daar alleen inkorten).
+  - Regel 2: elke labelweigering hierboven wordt een plaatsing op de gewenste plek met overlap en een
+    opmaakregel (`cover.placed` op `spread`, terugval in `label_positions`, `label_position`, `pack`,
+    scenario en gewogen rendement). De staaflabels proberen eerst dezelfde schikking zonder bronnummers
+    (één regel per label waarvan het bronnummer vervalt) en staan daarna volledig, direct boven hun staaf.
+    Een staaflabel blijft binnen de pagina. De prijslabels van de prijstegel worden niet meer in
+    halve vakken ingekort maar volledig getekend.
+  - Een bron hoger dan een vervolgpagina wordt op die pagina ingekort; een rij bronnen per boekjaar die
+    niet past, vervalt met een opmaakregel; een te volle kasbrug of p. 4 tekent door met overlap.
+  - Regel 3: `audit.draw_opmaak` tekent na de laatste pagina vervolgpagina's "Verantwoording · opmaak"
+    met alle opmaakregels; een rapport zonder aanpassing blijft byte-gelijk.
+  - `test_p5_houdt_ruimte_…` zoekt de begrippen nu op de laatste vervolgpagina vóór de opmaakpagina; die
+    toont de inkortingen van bronnen op p. 5 die er al waren.
+- **Bewijs:** in `tests/test_rapport.py`:
+  - `test_opmaak_kort_te_lange_tekst_in_met_een_opmaakregel`: regel 1 en 3. Een te lange metaregel eindigt
+    op "…" en geeft precies één opmaakregel, gelijk aan de logwaarschuwing; het standaardrapport heeft geen
+    opmaakregel.
+  - `test_botsende_staaflabels_lululemon_geven_volledige_getallen`: regel 2 en 3. De Lululemon-marges geven
+    een PDF met 22,2, 23,7 en 19,9 volledig en één overlapregel. Omzetlabels "9,6 [3]" behouden hun
+    bronnummer; met vier bronnummers vervalt alleen het bronnummer, met één regel per label.
+  - Beide tests falen op de startversie (geen `draw_opmaak`; de margezaak gaf "staaflabels").
+    `sh scripts/verify-select.sh main` noemt alleen `sh scripts/check.sh`: exit 0, "LAAG 1 GESLAAGD".
+    `test_rapport.py`, `test_eerste_analyse.py` en `test_sec_documenten.py`: 110 passed.
+    Het standaardrapport uit `rapport_fixture` geeft op dezelfde schema-8-invoer een byte-gelijke PDF als
+    de startversie (sha256 `9d9353c5…`).
+- **Niet gewijzigd, ter beslissing:** drie capaciteitscontroles zonder label- of tekstoorzaak blijven weigeren:
+  `company.buffer_layout` (kasbuffertabel breder dan het blok, bij vaste tekortlabels en bedragen),
+  `audit._draw` met vervolg (p. 5 past niet met hooguit acht voorbehouden) en de laatste vervolgpagina van
+  p. 5 (vaste begrippenlijst). Naar verwachting begrenst de schema-8-invoer ze, maar dat is niet bewezen.
+  Een gegarandeerde doorloop zou nieuwe vervolglogica vragen. Daarom zijn ze niet aangeraakt.
