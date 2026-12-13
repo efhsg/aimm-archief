@@ -2,11 +2,11 @@
 
 **Status:** open
 **Methode met bron:** Geen rekenwerk. Het rapport toont de analyse; opmaak bepaalt nooit of er een oordeel is
-([principes](../../../CLAUDE.md#principes): geen knellende poorten, een stap meldt wat ontbreekt en gaat door).
+([principes](../../../../CLAUDE.md#principes): geen knellende poorten, een stap meldt wat ontbreekt en gaat door).
 **Doel:** Erwin krijgt voor elk aandeel met een analyse een rapport; opmaak weigert nooit. De ketenproef over de
-proefset is een eigen opdracht ([ketenproef-proefset](../../features/ketenproef-proefset/spec.md)).
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes),
-[codestandaard](../../../.claude/rules/coding-standards.md) en [testing.md](../../../.claude/rules/testing.md).
+proefset is een eigen opdracht ([ketenproef-proefset](../../../features/ketenproef-proefset/spec.md)).
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes),
+[codestandaard](../../../../.claude/rules/coding-standards.md) en [testing.md](../../../../.claude/rules/testing.md).
 Hergebruik `fit_paragraph` en de bestaande vervolgpagina's van de verantwoording. Geen nieuw begrip, geen nieuwe
 bron.
 **Vastgelegd:** 13 december 2026, controle Lululemon ronde 4, M2 (`artifacts/controle/LULU-2026-12-12/verslag-ronde4.md`,
@@ -130,3 +130,57 @@ lokaal) en Erwins vraag om het probleem in één keer op te lossen.
 - **Niet in deze stap:** R1-F3 (één opmaakregel per overlappend paar staaflabels) is niet blokkerend en niet
   aangepakt. De staaflabels geven nog één overlapregel per grafiek. Datums vallen niet onder `_GETAL`:
   daarvoor bestaat op de voorpagina geen eenduidig patroon dat jaartallen in lopende tekst uitsluit.
+
+<!-- promptmanager-loop-run-trace run=521 -->
+### Runspoor looprun #521
+
+Dit runspoor vat het opgeslagen bewijs van looprun #521 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 521
+- Keten: `Bugfix`
+- Branch: `delivery/run-521-keten-zonder-weigering` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `e86f939dd2ad`, spec `c889ee9e96c9`
+
+#### Release
+
+- Releasecommit: `273fb09aaffa`
+- Mergecommit: `3b3de62ca7e0`
+- Gedeployde commit: `3b3de62ca7e0`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`
+- Testdienst hergebruikt van item #9102 (basis `fb52ecbc9ae1`): geen
+- Opdracht `sh scripts/check.sh fb52ecbc9ae166a5d42a78321a5ca6e56907c09b`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `e86f939dd2ad`, spec `c889ee9e96c9`
+- Eerdere controlerondes: 1
+
+#### Hoofdbranch
+
+- Hoofdbranch `f4edab991439` samengevoegd vóór de review: merge `273fb09aaffa`
+- Controles op het samengevoegde resultaat (item #9130): uitkomst green
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel FAIL, score 6, gecontroleerde versie inhoud `56f4f63635dd`, spec `c889ee9e96c9`, bevindingen: 3
+  - hoog: Bij de bestaande ahold\_rapportproef tekent de voorpagina in het waarderingsvak uitsluitend ‘…’ voor de scenariomultiples 5,5×, 5,9×, 6,2× en 6,8×, zoals gecontroleerd bij Paragraph.drawOn, terwijl regel 2 vereist dat deze getallen volledig zichtbaar blijven en eerst de bronnummers vervallen.
+  - middel: Bij de bestaande ahold\_rapportproef kiest \_notes voor zowel de omslag-kₑ als de underlying-marge de korte status zonder reden, terwijl de getekende verantwoording en het API-log uitsluitend de inkorting van het waarderingsvak bevatten en regel 3 voor beide weggelaten redenen een afzonderlijke meldi…
+  - middel: Bij de Lululemon-proef overlappen de drie afzonderlijke paren margelabels doordat hun tekstbreedte 22,38 eenheden bedraagt bij een onderlinge afstand van 20, maar de reparatie en de test voegen alle botsingen samen tot één opmaakregel en waarschuwing waar regel 3 er één per overlap vereist.
+  - Tegelijk met de controles (item #9102): controles green in 36 s, review in 120 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel PASS, score 8, gecontroleerde versie inhoud `e86f939dd2ad`, spec `c889ee9e96c9`, bevindingen: 2
+  - middel: Bij de Lululemon-proef bevestigt Paragraph.drawOn drie afzonderlijke overlappende labelparen op de voorpagina, maar de reparatie bundelt ze nog steeds in één opmaakregel op pagina 6 en één logwaarschuwing, terwijl regel 3 per overlap een afzonderlijke melding vereist.
+  - middel: Bij de Ahold-rapportproef blijven de vier multiples nu volledig zichtbaar, maar de reparatie verwijdert \[1\], \[2\], \[3\] en \[4\] en tekent op pagina 8 slechts één gezamenlijke bronnummermelding met één logwaarschuwing, terwijl regel 3 voor elk weggelaten bronnummer een afzonderlijke melding vereist.
+  - Tegelijk met de controles (item #9130): controles green in 33 s, review in 47 s
+
+#### Acceptatieproeven
+
+- Versie `273fb09aaffa`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-13 16:43:50: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
