@@ -1,6 +1,6 @@
 # Overzicht · Koers bij beperkte splitsingsdekking
 
-Volg het [bugfixrapport](report.md), de [bestaande koerskaart](../../features/.archive/05-overzicht-kwaliteit-prijs/design.md) en de [huisstijl](../../../.claude/rules/ui.md). Behoud de kaart en periodekeuze.
+Volg het [bugfixrapport](report.md), de [bestaande koerskaart](../../../features/.archive/05-overzicht-kwaliteit-prijs/design.md) en de [huisstijl](../../../../.claude/rules/ui.md). Behoud de kaart en periodekeuze.
 
 | Stand | Grafiek | Melding onder de grafiek |
 |---|---|---|
