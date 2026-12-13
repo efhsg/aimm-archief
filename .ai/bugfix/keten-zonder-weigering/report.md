@@ -10,8 +10,9 @@ zijn, en zet alle resterende weigeringen en tekorten in één lijst in plaats va
 [codestandaard](../../../.claude/rules/coding-standards.md) en [testing.md](../../../.claude/rules/testing.md).
 Hergebruik `fit_paragraph`, de bestaande vervolgpagina's van de verantwoording en de aanmaak- en importstappen van
 [verify-kwartaal-uit-sec-10q-live.sh](../../../scripts/verify-kwartaal-uit-sec-10q-live.sh) en
-[verify-aandelenstand-halfjaar-live.sh](../../../scripts/verify-aandelenstand-halfjaar-live.sh). Geen nieuw begrip,
-geen nieuwe bron.
+[verify-aandelenstand-halfjaar-live.sh](../../../scripts/verify-aandelenstand-halfjaar-live.sh).
+Hergebruik voor AI-toegang, wachten op de analyse en rapport ophalen
+[verify-ahold-keten-live.sh](../../../scripts/verify-ahold-keten-live.sh). Geen nieuw begrip, geen nieuwe bron.
 **Vastgelegd:** 13 december 2026, controle Lululemon ronde 4, M2 (`artifacts/controle/LULU-2026-12-12/verslag-ronde4.md`,
 lokaal) en Erwins vraag om het probleem in één keer op te lossen.
 
@@ -23,27 +24,22 @@ lokaal) en Erwins vraag om het probleem in één keer op te lossen.
 
 ## Oorzaak
 
-- De rapportmodule weigert het hele rapport zodra één tekst niet in zijn vak past. `application/rapport.py:137` maakt
-  van elke `ValueError` een `RapportGeweigerdError` (409). De opmaakweigeringen:
-  - `report/cover.py`: `overflow` (regels 245, 616, 631, 870, 1078, 1093), lettergrootte onder `MIN_SIZE` (125) en
-    tekst buiten de pagina (139);
-  - `report/canvas.py`: 313, 349, 446, 474 en 516;
-  - `report/audit.py`: 185, 627 en 635;
-  - `report/price_quality.py:151` en `report/valuation.py:423`.
+- Als tekst, labels of andere inhoud niet passen, kan `report/` het hele rapport weigeren.
+  `application/rapport.py:149–150` vertaalt een `ReportError` uit `render` naar een `RapportGeweigerdError` (409).
 - Er is geen proef die de keten tot het rapport doorloopt voor andere aandelen dan Ahold.
 
 ## Gewenst gedrag
 
 1. **Opmaak weigert nooit.** Tekst die niet in zijn vak past, krimpt tot de bestaande minimale lettergrootte; past
    hij dan nog niet, dan wordt hij ingekort en eindigt hij zichtbaar op "…". Inhoud die niet op een pagina past, loopt
-   door op een vervolgpagina zoals de verantwoording al doet. De opmaakweigeringen hierboven vervallen.
+   door op een vervolgpagina zoals de verantwoording al doet. Dit geldt voor heel `report/`.
 2. **Getallen en prijsgrenzen blijven heel.** Een bedrag, percentage, multiple of datum en een grens- of zonelabel
    worden nooit ingekort. Past zo'n label op de minimale lettergrootte niet zonder overlap, dan vervalt eerst het
    bronnummer in het label (de bron blijft in de verantwoording); past het dan nog niet, dan wordt het volledig
    getekend met overlap.
-3. **Elke aanpassing is zichtbaar in het rapport.** Elke inkorting, elk weggelaten bronnummer en elke overlap krijgt
-   één regel in de verantwoording, "Opmaak: <pagina>, <vak>: <volledige tekst>", en een waarschuwing in het API-log.
-   De lezer ziet zo wat de opmaak veranderde zonder het log.
+3. **Elke aanpassing is zichtbaar in het rapport.** Elke inkorting, elk weggelaten bronnummer en elke overlap in de
+   uiteindelijke PDF krijgt één regel in de verantwoording, "Opmaak: <pagina>, <vak>: <volledige tekst>", en een
+   waarschuwing in het API-log.
 4. **Eén ketenproef over vier aandelen.** Het nieuwe script `scripts/verify-keten-zonder-weigering-live.sh` maakt in
    een leeg wegwerpproject vier aandelen aan die samen de gangbare varianten dekken:
 
@@ -72,20 +68,20 @@ lokaal) en Erwins vraag om het probleem in één keer op te lossen.
 `sh scripts/verify-keten-zonder-weigering-live.sh --acceptatie` doorloopt de vier aandelen en schrijft
 `artifacts/acceptatie/verify-keten-zonder-weigering-live.log`; de proef slaagt als elk aandeel met een analyse en
 geldige rapportinvoer een PDF heeft, elk blok de datadekking toont en de log de samenvattende lijst bevat, ook als
-die lijst weigeringen om invoer of ontbrekende begrippen noemt.
+die lijst weigeringen om invoer of ontbrekende begrippen noemt. Bij een 409 telt alleen een aantoonbare
+invoerfout als invoerweigering.
 - Tests in de bestaande rapporttests, per regel één normaal en één faalgeval:
   - **Regel 1:** een te lange tekst eindigt op "…"; een tekst die past, blijft ongewijzigd.
-  - **Regel 2:** de Lululemon-staaflabels uit nr. 1 (getallen) geven een PDF met volledige getallen; een label dat
-    past, behoudt zijn bronnummer.
-  - **Regel 3:** elke opmaakaanpassing uit regel 1 en 2 staat als regel in de verantwoording; zonder aanpassing
-    staat er geen.
+  - **Regel 2:** botsende staaflabels zoals bij Lululemon nr. 1 geven een PDF met volledige getallen.
+    Een passend label behoudt zijn bronnummer.
+  - **Regel 3:** per aanpassing uit regel 3 precies één opmaakregel in de verantwoording, anders geen.
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
 - **Eigenaar:** Erwin opent het log en de PDF van Lululemon uit de proef. Hij ziet een volledige voorpagina, de
   opmaakregels in de verantwoording en per aandeel de datadekking.
 
 ## Beschermde invarianten
 
-- Een rapport dat nu past, verandert niet.
+- Een rapport dat nu past, verandert alleen waar regel 3 dat vereist.
 - Weigeringen om ontbrekende of ongeldige invoer (`report/__init__.py`, `report/validate.py`, `report/text.py`)
   blijven zoals nu; de ketenproef toont ze in haar lijst.
 - Geen getal in het rapport verandert.
