@@ -4,14 +4,14 @@
 **Doel:** AIMM geeft nooit een advies dat op ontbrekende, verouderde of vermomde gegevens rust. Elk getal is
 herkenbaar als feit (de bronwaarde, ongewijzigd), berekening (formule op feiten) of aanname (reden en bron), van
 snapshot tot rapport. Vóór de analyse staat vast of het snapshot gereed is.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes), de
-[codestandaard](../../../.claude/rules/coding-standards.md) en [testing.md](../../../.claude/rules/testing.md).
-Hergebruik de oorsprong `afgeleid` van `SnapshotValue` ([contracts.py](../../../backend/src/aimm/evidence/contracts.py)),
-de volledigheidscontrole `overview` ([completeness.py](../../../backend/src/aimm/evidence/completeness.py)), de herkomst
-per invoerpost in `_vul_in` ([_run_input.py](../../../backend/src/aimm/analytics/_run_input.py)) en de bronnoten van het
-rapport ([rapport_schema.py](../../../backend/src/aimm/application/rapport_schema.py)). Geen nieuwe bron, geen migratie.
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes), de
+[codestandaard](../../../../.claude/rules/coding-standards.md) en [testing.md](../../../../.claude/rules/testing.md).
+Hergebruik de oorsprong `afgeleid` van `SnapshotValue` ([contracts.py](../../../../backend/src/aimm/evidence/contracts.py)),
+de volledigheidscontrole `overview` ([completeness.py](../../../../backend/src/aimm/evidence/completeness.py)), de herkomst
+per invoerpost in `_vul_in` ([_run_input.py](../../../../backend/src/aimm/analytics/_run_input.py)) en de bronnoten van het
+rapport ([rapport_schema.py](../../../../backend/src/aimm/application/rapport_schema.py)). Geen nieuwe bron, geen migratie.
 **Methode met bron:** geen nieuw rekenwerk. TTM blijft boekjaar + YTD − vorig YTD of de som van vier kwartalen, en de
-grondslagtoets blijft (besluit D2, [canonical-validatie](../../../project/aimm_canonical_validatie.md)); alleen de
+grondslagtoets blijft (besluit D2, [canonical-validatie](../../../../project/aimm_canonical_validatie.md)); alleen de
 soort van de uitkomst verandert.
 
 ## Probleem
