@@ -245,6 +245,47 @@ def test_fundamentals_fout_na_financiele_rijen_laat_vorige_levering_staan(
     }
 
 
+def test_fundamentals_van_de_hoofdnotering(runtime: Runtime) -> None:
+    """Bugfix dataset-voor-elk-aandeel, regel 1: een andere `PrimaryTicker` geeft een tweede
+    opvraging en die levering telt; de eigen code als `PrimaryTicker` geeft er geen."""
+    own = fundamentals_payload(["2025-12-31"], [])
+    primary = fundamentals_payload(["2025-12-31", "2024-12-31"], [])
+    own["General"] = {"Code": "VRZN", "PrimaryTicker": "VRZNP.CO"}
+    primary["General"] = {"Code": "VRZNP", "PrimaryTicker": "VRZNP.CO"}
+    urls: list[str] = []
+
+    def transport(url: str) -> tuple[int, bytes]:
+        urls.append(url)
+        return 200, json.dumps(primary if "/VRZNP.CO" in url else own).encode()
+
+    def imported() -> ImportResult:
+        return use_cases.import_eodhd(
+            runtime.securities,
+            runtime.normalization,
+            runtime.import_lock,
+            EodhdClient("synthetische-sleutel", "http://eodhd.test/api", transport),
+            security_id=security_id,
+            dataset="fundamentals",
+            force=True,
+            now=_NOW,
+        )
+
+    security_id = _security(runtime)
+    result = imported()
+    assert [url.split("?")[0].rsplit("/", 1)[1] for url in urls] == ["VRZN.AS", "VRZNP.CO"]
+    record = result.status.last_success
+    assert record is not None and record.provider_code == "VRZNP.CO"
+    assert record.parameters["listing_code"] == "VRZN.AS"
+    content = _fundamentals(runtime, security_id, result.status.listing_id)
+    assert {f.provider_key.year for f in content.facts.financials} == {2024, 2025}
+
+    own["General"] = {"Code": "VRZN", "PrimaryTicker": "VRZN.AS"}
+    urls.clear()
+    again = imported()
+    assert len(urls) == 1
+    assert again.record is not None and again.record.provider_code == "VRZN.AS"
+
+
 def test_versieovergang_zonder_force_normaliseert_zonder_request(
     runtime: Runtime, test_database_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:

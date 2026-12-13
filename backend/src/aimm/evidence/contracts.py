@@ -66,6 +66,10 @@ CONTRACT_NOTICE = "contractverplichtingen getagd, maar niet als kortlopend totaa
 REPORT_MAX_AGE = timedelta(days=30)
 
 
+# Importparameter met de code van de gekozen notering bij fundamentals van de hoofdnotering.
+PRIMARY_LISTING_OF = "listing_code"
+
+
 @dataclass(frozen=True, slots=True)
 class ImportTarget:
     """De notering waarvoor geïmporteerd wordt, met haar leverancierscode, valuta en
@@ -142,6 +146,8 @@ class ImportPoging:
     rapport_geregistreerd: datetime | None = None
     in_selectie: bool = True
     boekjaareinde: date | None = None
+    # De hoofdnotering waarvan deze fundamentalsimport kwam (`PRIMARY_LISTING_OF`), anders None.
+    hoofdnotering: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1748,12 +1754,15 @@ class RowWait:
 @dataclass(frozen=True, slots=True)
 class ConfirmationOverview:
     """`checks` zijn alle controles van de geselecteerde ESEF-filings;
-    `model_scope_reason` zegt waarom het aandeel buiten de modelvorm valt."""
+    `model_scope_reason` zegt waarom het aandeel buiten de modelvorm valt;
+    `primary_listing` is de code van de hoofdnotering als de actuele fundamentals daarvan
+    komen in plaats van van de gekozen notering."""
 
     rows: tuple[OverviewRow, ...]
     gaps: tuple[CalendarGap, ...]
     checks: tuple[FilingCheck, ...] = ()
     model_scope_reason: str | None = None
+    primary_listing: str | None = None
 
 
 MarketConversion = Literal[

@@ -499,6 +499,7 @@ export function SecurityConfirmation({ security, identity = "", visit = 0, onLoc
         </div>
         {confirmation.model_scope_reason && <p role="note">{confirmation.model_scope_reason} Geen waarde is
           verplicht; ontbrekende posten zijn geen open punt.</p>}
+        {confirmation.primary_listing && <p role="note">Fundamentals van hoofdnotering {confirmation.primary_listing}.</p>}
         {notice && <p role="status" className="card-status">{notice}</p>}
         {groups.map(({ id, title, shown, items, visibleKeys }) => {
           const titleId = `confirmation-${securityId}-${id}`;

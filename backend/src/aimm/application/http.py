@@ -908,7 +908,9 @@ class ConfirmationResponse(BaseModel):
     """De bevestiging voor het dossier, alleen uit lokale gegevens. `missing_sources` zijn de
     bronnen zonder geldige identifier; `gaps` de vereiste perioden die de kalender mist;
     `source_rule` de toegepaste bronregel en `checks` alle controles van de geselecteerde
-    ESEF-filings. `model_scope_reason` zegt waarom het aandeel buiten de modelvorm valt."""
+    ESEF-filings. `model_scope_reason` zegt waarom het aandeel buiten de modelvorm valt;
+    `primary_listing` is de hoofdnotering waarvan de actuele fundamentals komen, als die
+    afwijkt van de gekozen notering."""
 
     calendar: list[FiscalPeriodResponse]
     missing_sources: list[str]
@@ -917,6 +919,7 @@ class ConfirmationResponse(BaseModel):
     source_rule: str
     checks: list[FilingCheck]
     model_scope_reason: str | None = None
+    primary_listing: str | None = None
 
 
 class ObservationRequest(BaseModel):
@@ -2733,6 +2736,7 @@ def _confirmation_router(runtime: Runtime, access: _Access) -> APIRouter:
             source_rule=SOURCE_RULE,
             checks=list(view.overview.checks),
             model_scope_reason=view.overview.model_scope_reason,
+            primary_listing=view.overview.primary_listing,
         )
 
     @router.post("/observations", status_code=201, responses=refused)

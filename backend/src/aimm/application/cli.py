@@ -741,6 +741,8 @@ def _confirmation_summary(runtime: Runtime, security_id: UUID, now: datetime) ->
     result = view.result
     lines = [f"Bevestiging voor {security.company_name} (onderneming {security.company_id})"]
     lines += _missing(view.missing)
+    if view.overview.primary_listing is not None:
+        lines.append(f"Fundamentals van hoofdnotering {view.overview.primary_listing}")
     if not view.calendar:
         lines.append("Geen boekjaren uit ESEF of EODHD: niets is gekoppeld")
     gaps = view.overview.gaps

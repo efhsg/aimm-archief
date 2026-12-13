@@ -32,6 +32,7 @@ from sqlalchemy.sql.expression import bindparam
 from aimm import text_search
 from aimm.evidence.contracts import (
     FX_DATASET,
+    PRIMARY_LISTING_OF,
     CalculationCurrency,
     CapitalAction,
     CapitalActionKind,
@@ -1142,14 +1143,16 @@ class PostgresEvidenceStore:
                     i.outcome, i.error, (i.parameters ->> 'registered_at')::timestamptz,
                     s.listing_id IS NULL OR coalesce(
                         (i.parameters ->> 'period_end')::date, i.period_to
-                    ) BETWEEN s.period_from AND s.period_to
+                    ) BETWEEN s.period_from AND s.period_to,
+                    NULL::date,
+                    CASE WHEN i.parameters ? :eigen_code THEN i.provider_code END
                 FROM evidence.imports i
                 LEFT JOIN esef_selectie s ON s.listing_id = i.listing_id AND i.dataset = 'esef'
                 WHERE i.listing_id = ANY(:ids)
                 ORDER BY i.listing_id, i.dataset, i.parameters ->> 'source_id', i.outcome,
                     i.recorded_at DESC, i.id DESC
             """),
-            {"ids": list(listing_ids)},
+            {"ids": list(listing_ids), "eigen_code": PRIMARY_LISTING_OF},
         )
         return tuple(ImportPoging(*row) for row in rows)
 

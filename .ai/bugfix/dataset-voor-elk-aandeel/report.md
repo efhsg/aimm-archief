@@ -68,3 +68,59 @@ als ontbrekend meldt, er minstens vijf afgesloten boekjaren zijn en het snapshot
 - **De keuze van de notering bij het inrichten:** de zoekresultaten zetten de primaire notering al voorop; met regel 1
   doet de keuze er voor de fundamentals niet meer toe.
 - **Oorzaken uit de ketenproef over de proefset** (run 519): eigen opdrachten zodra het verslag er is.
+
+## Reparatie
+
+**Oorzaak.** Zoals in het rapport: `import_eodhd` vroeg de fundamentals alleen met de code van de
+gekozen notering op, en `bruto_schuld_totaal` had in de catalogus bron `"E"`, waardoor
+`open_requirements` het nooit aan een document vroeg.
+
+**Wijziging.**
+
+- Regel 1: `primary_listing_request` (`evidence/api.py`) leest `General.PrimaryTicker` uit een
+  geslaagde fundamentals-levering en geeft bij een andere code hetzelfde request voor die code.
+  `import_eodhd` vraagt die dan op (buiten de transactie) en legt die levering vast met de
+  hoofdnotering als `provider_code` en de eigen code in de parameter `listing_code`
+  (`PRIMARY_LISTING_OF`). Alleen bij de eerste import legt hij eerst ook de eigen levering vast,
+  zodat een mislukte hoofdnotering de actuele dataset laat staan. Koersen, dividend en
+  splitsingen veranderen niet. Bevestiging (`ConfirmationOverview.primary_listing`, API, één
+  regel in het scherm en de CLI) en de activiteit (`ImportPoging.hoofdnotering`) melden
+  "fundamentals van hoofdnotering <code>" alleen als de laatste geslaagde import die
+  hoofdnotering had.
+- Regel 2: `bruto_schuld_totaal` krijgt bron `"E→D"` (`CATALOG_VERSION` 27). `open_requirements`
+  vraagt het dan alleen als geen bronwaarde telt. `single_source_requirements` neemt alleen
+  perioden mee en geen stand, dus een geteld schuldtotaal blijft ongemoeid. De ESEF-delenroute en
+  de afleiding zonder leases veranderen niet.
+- Acceptatie: `scripts/verify-dataset-voor-elk-aandeel-live.sh` doorloopt Novo Nordisk op
+  0QIU.IL met de stappen van de ketenproef (`proefset-proef.py`) en toetst daarna de vier punten
+  uit Acceptatie.
+
+**Bewijs.**
+
+- `test_fundamentals_van_de_hoofdnotering` (`tests/test_evidence_integration.py`): een andere
+  `PrimaryTicker` geeft een tweede opvraging, en die levering telt met beide codes; dezelfde code
+  geeft er geen. Zonder de wijziging in `import_eodhd` faalt de test
+  (`['VRZN.AS'] == ['VRZN.AS', 'VRZNP.CO']`).
+- `test_bruto_schuld_totaal_alleen_zonder_getelde_bronwaarde_aan_het_document`
+  (`tests/test_wachtende_begrippen.py`): zonder bronwaarde staat het jaareinde open, met een
+  getelde EODHD-waarde niet. Met bron `"E"` faalt de test. De oude bewering dat bron E nooit open
+  staat, gebruikt nu `contractverplichtingen`.
+- Niet gedraaid: de live-proef (EODHD en Claude op aanvraag).
+
+### Herstel R1-F2
+
+**Geschonden regel.** De beschermde invariant "cijfers lezen laat een geteld gestructureerd
+schuldtotaal ongemoeid". Met bron `"E→D"` liet `source_check_target` `bruto_schuld_totaal` door.
+De broncontrole-opdracht vroeg een al geteld EODHD-totaal dan via `extra` aan het document, zonder
+bruikbaarheidscontrole. Daarna kon een afwijkende documentwaarde volgens D2 voorrang krijgen.
+
+**Wijziging.** `source_check_target` (`evidence/api.py`) geeft voor `bruto_schuld_totaal` geen
+opdracht, zoals vóór de fix onder bron `"E"`. Het schuldtotaal gaat alleen nog via
+`open_requirements` naar een document, dus alleen als geen bronwaarde telt. Een opdracht voor een
+ander begrip blijft gelijk.
+
+**Bewijs.** In `test_broncontrole_opdracht_leest_de_eerste_bronpost_na_ook_als_ze_bruikbaar_is`
+(`tests/test_documentcijfers_integration.py`) staat een faalgeval bij het bestaande geval van
+`liquide_middelen`: `source_check_target` voor `bruto_schuld_totaal` op het boekjaareinde geeft
+geen vragen en geen documenten. Zonder de wijziging faalt de test, omdat er een vraag en een
+document terugkomen.

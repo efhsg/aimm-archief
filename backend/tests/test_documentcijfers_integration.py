@@ -1135,6 +1135,13 @@ def test_broncontrole_opdracht_leest_de_eerste_bronpost_na_ook_als_ze_bruikbaar_
         }
         with runtime.dossier() as dossier:
             assert broncontrole_opdracht.opdracht(dossier, cast(Any, run)) == verwacht
+    # Bugfix dataset-voor-elk-aandeel (R1-F2): het schuldtotaal leest alleen een document als
+    # geen bronwaarde telt (`open_requirements`); de broncontrole vraagt het nooit.
+    with runtime.evidence() as evidence:
+        debt = evidence.source_check_target(
+            company_id, security_id, "bruto_schuld_totaal", None, year.end
+        )
+    assert (debt.questions, debt.documents) == ((), ())
     assert client.post(path, headers=origin).status_code == 422
     assert len(reader.requests) == asked
 

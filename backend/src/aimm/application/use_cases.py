@@ -73,6 +73,7 @@ from aimm.evidence.api import (
     market_observation_scope,
     prepare_document,
     prepare_web_document,
+    primary_listing_request,
     read_in_parts,
     report_refusal,
     report_window,
@@ -84,6 +85,7 @@ from aimm.evidence.contracts import (
     CONTRACT_NOTICE,
     FIGURE_SOURCE_TYPES,
     FX_DATASET,
+    PRIMARY_LISTING_OF,
     PROVIDER,
     REPORT_MAX_AGE,
     REPORT_SEARCH_MAX_CANDIDATES,
@@ -495,6 +497,10 @@ def import_eodhd(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
     haar eerst opnieuw, zonder leveranciersrequest (`Evidence.renormalize`); ook als daarna
     een request volgt, zodat een mislukt request haar niet onder de oude versie laat.
 
+    Noemt een fundamentals-levering een andere hoofdnotering (`General.PrimaryTicker`), dan
+    telt de levering van die code, met de eigen code in de importparameters; mislukt zij, dan
+    blijft de actuele dataset staan, bij de eerste import de eigen levering.
+
     Plannen en vastleggen zijn elk één transactie; de leveranciersrequest valt daartussen,
     buiten een open transactie. De lock houdt overlappende imports tegen.
     """
@@ -509,7 +515,17 @@ def import_eodhd(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
             if request is None:
                 return ImportResult(renormalized, evidence.status(target.listing_id, dataset, now))
         response = provider.fetch(request)
+        primary = primary_listing_request(request, response)
+        primary_response = None if primary is None else provider.fetch(primary)
         with open_evidence() as evidence:
+            if primary is not None and primary_response is not None:
+                # De fundamentals van de hoofdnotering; de eigen levering alleen bij de eerste
+                # import, zodat een mislukte hoofdnotering de actuele dataset laat staan.
+                if evidence.status(target.listing_id, dataset, now).last_success is None:
+                    evidence.record_import(target, request, response)
+                parameters = {**primary.parameters, PRIMARY_LISTING_OF: target.code}
+                request, response = replace(primary, parameters=parameters), primary_response
+                target = replace(target, code=primary.code)
             record = evidence.record_import(target, request, response)
             # Commit bij het verlaten van deze context, vóór het resultaat terugkomt.
             return ImportResult(record, evidence.status(target.listing_id, dataset, now))

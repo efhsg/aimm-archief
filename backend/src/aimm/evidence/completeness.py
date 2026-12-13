@@ -2445,7 +2445,7 @@ def open_requirements(
     (documentcijfers: alleen deze worden gevraagd). Alleen begrippen in `read`, de
     leesbehoefte van rekenkern, rapport en modelvragen, met de perioden uit de catalogus. Een
     begrip met bron E komt alleen van de leverancier en wordt nooit in een document gezocht
-    (bruto-schuld-grote-jaarverslagen)."""
+    (zoals `contractverplichtingen`)."""
     required = _readable_requirements(calendar, reference_date, read)
     return tuple(
         row

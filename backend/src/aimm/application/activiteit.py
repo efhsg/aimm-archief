@@ -162,12 +162,18 @@ def _imports(pogingen: tuple[ImportPoging, ...], snapshot: datetime | None) -> A
     bron = laatste.provider.upper()
     if laatste.period_to:
         bron += f", {laatste.period_to:%d-%m-%Y}"
+    hoofdnoteringen = "".join(
+        f"; fundamentals van hoofdnotering {p.hoofdnotering}"
+        for p in laatste_pogingen
+        if p.hoofdnotering is not None and p.outcome != "failed"
+    )
     return ActiviteitTaak(
         soort,
         status,
         laatste.fetched_at,
         laatste.recorded_at,
-        uitkomst=f"{_DATASETS[laatste.dataset]} {_RESULTATEN[laatste.outcome]} ({bron})",
+        uitkomst=f"{_DATASETS[laatste.dataset]} {_RESULTATEN[laatste.outcome]} ({bron})"
+        + hoofdnoteringen,
         reden=" · ".join(dict.fromkeys(redenen)) or None,
         gevolg=" ".join(dict.fromkeys(gevolgen)) or None,
         nieuwer_dan_snapshot=any(

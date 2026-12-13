@@ -76,6 +76,9 @@ Canonical-validatie §2 documenteert de bronbevindingen per begrip:
   `bruto_schuld_zonder_leases` af, zoals §3 die waarde bepaalt. Op een boekjaareinde telt de
   ESEF-waarde als EODHD's delen er binnen 0,5% mee overeenkomen en het getelde EODHD-totaal
   meer afwijkt, anders blijft een afwijkend totaal met een melding tellen.
+  Sinds versie 27 (bugfix dataset-voor-elk-aandeel) is de bron E→D: een cijferrun vraagt het
+  jaarverslag alleen als geen gestructureerde waarde telt (`open_requirements`); een geteld
+  totaal blijft ongemoeid, want een stand op een datum wordt niet nagelezen.
 
 - Geen kwartalen (sinds versie 17, kalender-weg): boekjaren komen uit ESEF en aanvullend uit EODHD.
   Kwartalen worden ter plekke berekend. Resultatenrekening, kasstroom en vergelijkbare
@@ -120,7 +123,7 @@ from aimm.evidence.contracts import (
     Sign,
 )
 
-CATALOG_VERSION = 26
+CATALOG_VERSION = 27
 
 _CURRENT = PeriodRequirement("actueel: op de peildatum", reference_date=True)
 _PER_FISCAL_YEAR = PeriodRequirement("per boekjaar: 5 afgesloten boekjaren", fiscal_years=5)
@@ -390,7 +393,7 @@ CATALOG: tuple[Concept, ...] = (
         "Bruto financiële schuld inclusief leaseverplichtingen, zoals de onderneming die als "
         "totaal publiceert (bijvoorbeeld 'Gross debt'); geen nettoschuld.",
         _B_OPENING,
-        "E",
+        "E→D",
         sign=_NN,
     ),
     _amount("minderheidsbelangen", "Minderheidsbelangen", "Minderheidsbelangen", _B, "D"),

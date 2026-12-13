@@ -6939,6 +6939,17 @@
               }
             ],
             "title": "Model Scope Reason"
+          },
+          "primary_listing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Listing"
           }
         },
         "type": "object",
@@ -6951,7 +6962,7 @@
           "checks"
         ],
         "title": "ConfirmationResponse",
-        "description": "De bevestiging voor het dossier, alleen uit lokale gegevens. `missing_sources` zijn de\nbronnen zonder geldige identifier; `gaps` de vereiste perioden die de kalender mist;\n`source_rule` de toegepaste bronregel en `checks` alle controles van de geselecteerde\nESEF-filings. `model_scope_reason` zegt waarom het aandeel buiten de modelvorm valt."
+        "description": "De bevestiging voor het dossier, alleen uit lokale gegevens. `missing_sources` zijn de\nbronnen zonder geldige identifier; `gaps` de vereiste perioden die de kalender mist;\n`source_rule` de toegepaste bronregel en `checks` alle controles van de geselecteerde\nESEF-filings. `model_scope_reason` zegt waarom het aandeel buiten de modelvorm valt;\n`primary_listing` is de hoofdnotering waarvan de actuele fundamentals komen, als die\nafwijkt van de gekozen notering."
       },
       "ConfirmationRowResponse": {
         "properties": {

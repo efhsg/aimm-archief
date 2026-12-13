@@ -1136,7 +1136,8 @@ export async function getConfirmation(securityId: string, signal: AbortSignal): 
   const body = record(await requestJson(`${securityPath(securityId)}/confirmation`, signal));
   return { calendar: list(body.calendar, parseFiscalPeriod), missing_sources: list(body.missing_sources, text),
     gaps: list(body.gaps, parseGap), rows: list(body.rows, parseRow),
-    source_rule: text(body.source_rule), checks: list(body.checks, parseCheck) };
+    source_rule: text(body.source_rule), checks: list(body.checks, parseCheck),
+    primary_listing: nullableText(body.primary_listing ?? null) };
 }
 
 // Eén poging, geen retry; een weigering (422) geeft de melding van de API.
