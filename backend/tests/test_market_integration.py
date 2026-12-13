@@ -107,11 +107,13 @@ def security(  # noqa: PLR0913 — notering en rekenvaluta blijven expliciet
     payload = json.dumps(
         [{"date": d.isoformat(), "close": "12.34"} for d in sorted({P, NOW.date()})]
     ).encode()
+    fake = FakeEodhd()
+    fake.answers["eod"] = (200, payload)
     imported = use_cases.import_eodhd(
         runtime.securities,
         runtime.normalization,
         runtime.import_lock,
-        EodhdClient("synthetisch", "http://eodhd.test/api", lambda _: (200, payload)),
+        EodhdClient("synthetisch", "http://eodhd.test/api", fake),
         security_id=saved.id,
         dataset="eod",
         force=True,

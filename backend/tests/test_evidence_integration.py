@@ -24,6 +24,7 @@ from test_security_identity import AHOLD
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
+from aimm.application.overzicht import overzicht
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.api import EXTRACT_VERSIONS
@@ -34,6 +35,8 @@ from aimm.evidence.contracts import (
     ImportRecord,
     ImportResult,
     NormalizedFacts,
+    ProviderRequest,
+    ProviderResponse,
 )
 from aimm.evidence.normalization import delivery_extract, normalize
 from aimm.securities.contracts import ListingInput, ProviderIdentifierInput
@@ -96,6 +99,80 @@ def _import(
     )
 
 
+@pytest.mark.parametrize("herstel", [None, "eod", "splits"])
+def test_splitsingsdekking_na_koersimport(runtime: Runtime, herstel: Dataset | None) -> None:
+    effect = _security(runtime)
+    fake = FakeEodhd()
+    now = datetime(2026, 12, 9, 12, tzinfo=UTC)
+
+    class Provider:
+        def fetch(self, request: ProviderRequest) -> ProviderResponse:
+            client = EodhdClient("test", "http://eodhd.test/api", fake)
+            return replace(client.fetch(request), fetched_at=now)
+
+    def ophalen(dataset: Dataset) -> None:
+        use_cases.import_eodhd(
+            runtime.securities,
+            runtime.normalization,
+            runtime.import_lock,
+            Provider(),
+            security_id=effect,
+            dataset=dataset,
+            force=False,
+            now=now,
+        )
+
+    def koersen(tot: int) -> bytes:
+        return json.dumps(
+            [
+                {"date": f"2026-12-{dag:02}", "close": 100 if dag < 9 else 50}
+                for dag in range(7, tot + 1)
+            ]
+        ).encode()
+
+    fake.answers["eod"] = (200, koersen(9))
+    ophalen("eod")
+    assert overzicht(runtime.dossier, effect, now).koersen_reden is None
+    now = now.replace(day=10, hour=14)
+    fake.answers["eod"] = (200, koersen(10))
+    if herstel is None:
+        ophalen("eod")
+        ophalen("eod")
+        assert overzicht(runtime.dossier, effect, now).koersen[-1].datum == date(2026, 12, 10)
+        assert len(fake.urls) == 4 and "/splits/" in fake.urls[-1]
+        return
+
+    fake.answers["splits"] = (503, b"")
+    ophalen("eod")
+    beperkt = overzicht(runtime.dossier, effect, now)
+    assert beperkt.slot and beperkt.slot.datum == date(2026, 12, 10)
+    assert beperkt.koersen[-1].datum == date(2026, 12, 9)
+    assert beperkt.koersen_reden and "mislukt" in beperkt.koersen_reden
+    assert len(fake.urls) == 4
+
+    fake.answers["splits"] = (200, b"[]")
+    ophalen(herstel)
+    volledig = overzicht(runtime.dossier, effect, now)
+    assert volledig.koersen_reden is None and volledig.koersen[-1].datum == beperkt.slot.datum
+    ophalen("eod")
+    assert len(fake.urls) == 5 and "/splits/" in fake.urls[-1]
+
+    now = now.replace(day=11, hour=16)
+    fake.answers["eod"] = (200, koersen(11))
+    fake.answers["splits"] = (200, b'[{"date":"2026-12-09","split":"2/0"}]')
+    ophalen("eod")
+    ophalen("eod")
+    gebroken = overzicht(runtime.dossier, effect, now)
+    assert len(fake.urls) == 7
+    assert gebroken.breuken == (date(2026, 12, 9),)
+    assert [k.koers for k in gebroken.koersen] == [100, 100, 50, 50, 50]
+    fake.answers["splits"] = (200, b'[{"date":"2026-12-09","split":"2/1"}]')
+    ophalen("splits")
+    hersteld = overzicht(runtime.dossier, effect, now)
+    assert not hersteld.breuken and hersteld.koersen_reden is None
+    assert [k.koers for k in hersteld.koersen] == [50] * 5
+
+
 def _counts(url: str) -> tuple[int, int, int, int]:
     """(imports, leveringen, koersen, kapitaalhandelingen)."""
     engine = create_engine(url, hide_parameters=True)
@@ -146,7 +223,7 @@ def test_failed_import_keeps_the_last_valid_dataset_current(
         (date(2026, 11, 2), Decimal("12.3400"))
     ]
     # Beide foutieve leveringen zijn bewaard voor diagnose, zonder feiten.
-    assert _counts(test_database_url) == (3, 3, 1, 0)
+    assert _counts(test_database_url) == (4, 4, 1, 0)  # inclusief de lege splitsingslijst
 
 
 # --- Financiële waarnemingen uit fundamentals (F2.7-normalisatie) -----------------------
@@ -423,7 +500,7 @@ def test_versie_5_hernormaliseert_pencedividend_en_behoudt_het_koersbereik(
 
     for dataset in _KOERS_EN_DIVIDEND:
         assert _import(runtime, fake, security_id, dataset, force=False).record is not None
-    assert len(fake.urls) == 2  # alleen de twee eerste imports vroegen de leverancier
+    assert len(fake.urls) == 3  # koersen, splitsingen en dividend
     with runtime.evidence() as evidence:
         (dividend,) = evidence.dataset(listing, "div", _NOW).facts.capital_actions
         koers = next(v for v in oud.values if v.concept == "slotkoers")

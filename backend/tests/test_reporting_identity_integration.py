@@ -159,10 +159,11 @@ def test_volvo_shares_can_confirm_the_same_lei(test_database_url: str, automatic
             success = imported.json()["last_success"]
             assert success["listing_id"] == str(security.listings[0].id)
             assert success["provider_code"] == eodhd
-            assert f"/eod/{eodhd}?" in quotes.urls[-1]
+            assert f"/eod/{eodhd}?" in quotes.urls[-2]
+            assert f"/splits/{eodhd}?" in quotes.urls[-1]
 
         assert len(fake.urls) == (6 if automatic else 0)
-        assert len(quotes.urls) == 2
+        assert len(quotes.urls) == 4
     finally:
         runtime.dispose()
 

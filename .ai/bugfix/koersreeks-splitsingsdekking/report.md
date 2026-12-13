@@ -49,3 +49,11 @@ Gebruik één testnotering en een vaste klok. Alle datums zijn lokale datums in 
 ## Buiten deze opdracht
 
 Geen nieuwe leverancier, periodieke achtergrondtaak, bulkherstel van alle dossiers of algemene verkorting van de geldigheidstermijnen.
+
+## Reparatie
+
+**Oorzaak.** De geldigheid van dertig dagen kon een tekort aan splitsingsgegevens verhullen. Overzicht verwierp bij één onbewezen overgang de hele reeks. De normalisatie verwierp ook de ex-datum als de verhouding ontbrak.
+
+**Wijziging.** Koersen controleert per notering ook bij een actueel slot of de laatste geslaagde splitsingsimport de koersdag dekt. Een aanvulling gebruikt dezelfde importvergrendeling en een eigen transactie. Bedrijfsdata neemt de uitkomst over bij Splitsingen en slaat een dubbele poging over. Een losse import kan een ontbrekende verhouding opnieuw opvragen. Overzicht houdt het slot apart, rekent elk gedekt deel vanuit de ruwe koersen om naar de eigen einddag en geeft de breukdatums door. De kaart toont de oorzaak en de herstelactie naast de beschikbare historie.
+
+**Bewijs.** `test_splitsingsdekking_na_koersimport` controleert met vaste klok en testprovider de lege herlevering, uitval, herstel via beide imports en een onbruikbare en daarna geldige verhouding. `test_overzicht.py` controleert de afzonderlijke aandelenbases, vergelijkingsvensters en grenssignalen. De browserproef in `scripts/invoerbehoud.mjs` controleert op 375 en 1.280 px de lijn met waarschuwing, de periodewissel zonder import en het verdwijnen van de melding na herstel.

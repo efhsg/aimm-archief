@@ -5193,7 +5193,7 @@ class Evidence:
         """De splitsingen uit de laatste geslaagde splitsingsimport van de notering, of None
         zonder zo'n import: dan is de aandelenbasis onbewezen, niet zonder splitsing."""
         record = self._split_import(listing_id)
-        if record is None:
+        if record is None or record.delivery_id is None:
             return None
         return SplitDelivery(
             record.fetched_at.astimezone(LOKALE_ZONE).date(),
@@ -5202,6 +5202,22 @@ class Evidence:
                 for action in self._import_facts(record).capital_actions
                 if action.kind == "split"
             ),
+        )
+
+    def needs_splits(self, listing_id: UUID, *, retry_incomplete: bool) -> bool:
+        """Koersen vult alleen de tijdsdekking aan. Een losse import kan ook een
+        ontbrekende verhouding opnieuw opvragen."""
+        delivery = self.splits(listing_id)
+        if (
+            retry_incomplete
+            and delivery
+            and any(a.numerator is None or a.denominator is None for a in delivery.actions)
+        ):
+            return True
+        prices = self._import_facts(self._store.last_import(listing_id, "eod", successful=True))
+        return any(
+            p.close is not None and (delivery is None or p.trade_date > delivery.known_until)
+            for p in prices.prices
         )
 
     def market_summary(self, listing_id: UUID, now: datetime) -> MarketSummary:
@@ -5225,11 +5241,14 @@ class Evidence:
     def plan_import(
         self, target: ImportTarget, dataset: EodhdDataset, *, force: bool, now: datetime
     ) -> ProviderRequest | None:
-        """Het request voor deze import; None als de dataset actueel is en `force` ontbreekt."""
+        """Een actuele dataset zonder `force` overslaan, tenzij splitsingsdekking ontbreekt."""
         if (
             not force
             and dataset != "wisselkoers"
             and self.status(target.listing_id, dataset, now).freshness == "current"
+            and not (
+                dataset == "splits" and self.needs_splits(target.listing_id, retry_incomplete=True)
+            )
         ):
             return None
         return provider_request(dataset, target.code, now.date())

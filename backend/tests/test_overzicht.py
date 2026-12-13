@@ -11,6 +11,7 @@ from aimm.analytics.overzicht import (
     Splitsingen,
     grenssignaal,
     ingeprijsde_groei,
+    koersreeks,
     koersverandering,
     multiples_op_koers,
     op_basis_van,
@@ -130,6 +131,7 @@ def test_zonder_splitsingslevering_is_de_aandelenbasis_onbewezen() -> None:
         splitsingen=Splitsingen(None),
     )
     assert signaal["vergelijkbaar"] is False and "passage" not in signaal
+    assert koersreeks([(date(2026, 12, 10), Decimal(50))], Splitsingen(None)) == ([], ())
     # Een levering van vóór het slot dekt het venster niet; zonder venster blijft factor één.
     eerder = Splitsingen(date(2026, 11, 1))
     assert splitsingsfactor(eerder, date(2026, 6, 1), date(2026, 12, 10)) is None
@@ -176,6 +178,28 @@ def test_eigen_groei_over_dezelfde_looptijd_als_de_omgekeerde_toets() -> None:
     # Te weinig modeljaren: geen eigen groei en geen verschil.
     kort = ingeprijsde_groei({"jaren": jaren[:2]}, 5, vereist)
     assert kort["verschil"] is None
+
+
+def test_elke_reeks_heeft_een_eigen_einddag_en_vergelijkingsvenster() -> None:
+    dagen = [date(2024, 1, 2), date(2024, 1, 3), date(2025, 12, 10), date(2026, 12, 10)]
+    splitsingen = Splitsingen(
+        GELEVERD,
+        (
+            Splitsing(dagen[1], Decimal(2), Decimal(1)),
+            Splitsing(dagen[2], None, None),
+            Splitsing(dagen[3], Decimal(4), Decimal(1)),
+        ),
+    )
+    reeks, breuken = koersreeks(
+        list(zip(dagen, map(Decimal, [100, 50, 100, 30]), strict=True)), splitsingen
+    )
+    assert [k for _, k in reeks] == [50, 50, 25, 30]
+    verandering = koersverandering(reeks, dagen[-1], breuken)
+    een, drie = verandering["1"], verandering["3"]
+    assert isinstance(een, dict) and een["waarde"] == Decimal("0.2")
+    assert isinstance(drie, dict) and "waarde" not in drie
+    achter = koersverandering(reeks, GELEVERD)["1"]
+    assert isinstance(achter, dict) and "waarde" not in achter
 
 
 def test_koersverandering_per_periode_met_feitelijk_bereik() -> None:

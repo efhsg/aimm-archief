@@ -17,6 +17,7 @@ from sqlalchemy import text
 from test_document_url_integration import FakeWeb
 from test_eerste_analyse import grootbedrijf
 from test_eerste_analyse_integration import Schrijver
+from test_evidence_integration import FakeEodhd
 from test_evidence_normalization import fundamentals_payload
 from test_market_integration import NOW, P, base, runtime, security, snapshot
 from test_security_identity import AHOLD, ASML
@@ -159,15 +160,16 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
                 ),
             ),
         ).id
+        fake = FakeEodhd()
+        fake.answers["eod"] = (
+            200,
+            json.dumps([{"date": day.isoformat(), "close": "12.34"}]).encode(),
+        )
         use_cases.import_eodhd(
             runtime.securities,
             runtime.normalization,
             runtime.import_lock,
-            EodhdClient(
-                "synthetisch",
-                "http://eodhd.test/api",
-                lambda _: (200, json.dumps([{"date": day.isoformat(), "close": "12.34"}]).encode()),
-            ),
+            EodhdClient("synthetisch", "http://eodhd.test/api", fake),
             security_id=effect,
             dataset="eod",
             force=True,
@@ -733,15 +735,13 @@ def test_vrijdagkoers_bruikbaar_voor_zaterdagsnapshot(runtime: Runtime) -> None:
             ),
         ),
     ).id
+    fake = FakeEodhd()
+    fake.answers["eod"] = (200, b'[{"date":"2026-11-27","close":"12.34"}]')
     imported = use_cases.import_eodhd(
         runtime.securities,
         runtime.normalization,
         runtime.import_lock,
-        EodhdClient(
-            "synthetisch",
-            "http://eodhd.test/api",
-            lambda _: (200, b'[{"date":"2026-11-27","close":"12.34"}]'),
-        ),
+        EodhdClient("synthetisch", "http://eodhd.test/api", fake),
         security_id=effect,
         dataset="eod",
         force=True,

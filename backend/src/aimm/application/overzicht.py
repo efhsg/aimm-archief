@@ -22,6 +22,7 @@ from aimm.application.analysis_read import (
     analysenummers,
 )
 from aimm.application.use_cases import Dossier, OpenDossier, slotkoersweigering, snapshot_invoer
+from aimm.evidence.api import price_summary
 from aimm.evidence.contracts import MarketSummary, Snapshot, SplitDelivery
 from aimm.securities.contracts import Listing, Security
 
@@ -69,7 +70,7 @@ class Analysepunt:
 @dataclass(frozen=True, slots=True)
 class Overzicht:
     slot: Slot | None
-    # Slotkoersen op de aandelenbasis van de laatste, oplopend; per periode de verandering.
+    # Slotkoersen op de aandelenbasis van de laatste dag per segment.
     koersen: tuple[Slotkoers, ...]
     koersverandering: AnalyseDocument
     snapshot: OverzichtSnapshot | None
@@ -83,13 +84,13 @@ class Overzicht:
     # De periode van de winst en de datum van de aandelenstand bij de laatste slotkoers.
     waarderingsbasis: AnalyseDocument | None
     analyses: tuple[Analysepunt, ...]
-    # Waarom de koersreeks ontbreekt terwijl er een slot is: een onbewezen aandelenbasis.
+    # Beperkte dekking en ex-datums zonder bekende factor.
     koersen_reden: str | None = None
+    breuken: tuple[date, ...] = ()
 
 
-def _koersnotering(security: Security) -> Listing | None:
+def _koersnotering(security: Security, today: date) -> Listing | None:
     """De notering met precies één geldige EODHD-identifier, zoals Bedrijfsdata."""
-    today = date.today()
     found = [
         listing
         for listing in security.listings
@@ -140,7 +141,7 @@ def _feiten(
     dossier: Dossier,
     security: Security,
     slot: Slot | None,
-    markt: MarketSummary | None,
+    now: datetime,
     splitsingen: reken.Splitsingen,
 ) -> tuple[
     OverzichtSnapshot | None,
@@ -198,7 +199,11 @@ def _feiten(
             "ev_periode": ttm[1] if ttm else {"kind": "boekjaar", "label": str(laatste["jaar"])},
             "aandelen_datum": stand.isoformat(),
         }
-    dividend = _dividendjaren(markt, slot.valuta) if markt and slot else []
+    dividend = (
+        _dividendjaren(dossier.evidence.market_summary(slot.notering_id, now), slot.valuta)
+        if slot
+        else []
+    )
     waardering = reken.waardering(
         historie,
         basis,
@@ -305,39 +310,36 @@ def _maat(document: AnalyseDocument) -> Maat:
 def overzicht(open_dossier: OpenDossier, security_id: UUID, now: datetime) -> Overzicht:
     with open_dossier() as dossier:
         security = dossier.securities.get_security(security_id)
-        notering = _koersnotering(security)
-        markt = dossier.evidence.market_summary(notering.id, now) if notering else None
+        notering = _koersnotering(security, now.date())
+        data = dossier.evidence.dataset(notering.id, "eod", now) if notering else None
+        # Ongecorrigeerd: de einddag voor de splitsingscorrectie verschilt per segment.
+        prijzen = price_summary(data.status, data.facts.prices) if data else None
         splitsingen = _splitsingen(dossier.evidence.splits(notering.id) if notering else None)
-        laatste = markt.prices.last if markt else None
+        laatste = prijzen.last if prijzen else None
         slot = (
             Slot(notering.id, laatste.trade_date, laatste.close, laatste.currency)
             if notering and laatste
             else None
         )
-        info, jaren, cyclus, waardering, basis = _feiten(
-            dossier, security, slot, markt, splitsingen
-        )
+        info, jaren, cyclus, waardering, basis = _feiten(dossier, security, slot, now, splitsingen)
         runs = tuple(dossier.analytics.voor_effect(security_id))
-        koersen = (
-            tuple(Slotkoers(c.trade_date, c.close) for c in markt.prices.closes) if markt else ()
+        reeks, breuken = reken.koersreeks(
+            [(c.trade_date, c.close) for c in prijzen.closes] if prijzen else [], splitsingen
         )
-        # De reeks staat op de basis van het slot; zonder bewezen splitsingen over haar hele
-        # looptijd geen doorlopende lijn en geen verandering (design.md, Koers).
         koersen_reden = None
-        if (
-            koersen
-            and reken.splitsingsfactor(splitsingen, koersen[0].datum, koersen[-1].datum) is None
-        ):
-            koersen = ()
-            koersen_reden = (
-                "Koersreeks niet getoond: de aandelenbasis is onbewezen omdat de "
-                "splitsingslevering ontbreekt, ouder is dan de koersen of een splitsing "
-                "geen verhouding heeft."
-            )
+        if slot and (not reeks or reeks[-1][0] < slot.datum or breuken):
+            if dossier.evidence.status(slot.notering_id, "splits", now).last_failure:
+                koersen_reden = "Splitsingen bijwerken mislukt."
+            elif splitsingen.bekend_tot is None:
+                koersen_reden = "Voor deze notering zijn nog geen splitsingsgegevens opgehaald."
+            elif slot.datum > splitsingen.bekend_tot:
+                koersen_reden = "De splitsingsgegevens dekken het laatste slot nog niet."
+            else:
+                koersen_reden = "De splitsingsverhouding ontbreekt."
         return Overzicht(
             slot,
-            koersen,
-            reken.koersverandering([(k.datum, k.koers) for k in koersen]),
+            tuple(Slotkoers(dag, koers) for dag, koers in reeks),
+            reken.koersverandering(reeks, slot.datum if slot else None, breuken),
             info,
             tuple(jaren),
             cyclus,
@@ -346,4 +348,5 @@ def overzicht(open_dossier: OpenDossier, security_id: UUID, now: datetime) -> Ov
             basis,
             _analysepunten(runs, slot, splitsingen),
             koersen_reden,
+            breuken,
         )

@@ -556,16 +556,57 @@ def _veld(document: Document, *pad: str) -> Json:
 KOERSPERIODEN = (1, 3, 5, 10)
 
 
-def koersverandering(slotkoersen: Sequence[tuple[date, Decimal]]) -> Document:
-    """Per periode van 1, 3, 5 of 10 jaar: laatste / eerste slotkoers - 1 op dezelfde
-    aandelenbasis, exclusief dividend; `van` is de eerste handelsdag, ook bij kortere historie."""
+def koersreeks(
+    ruwe_koersen: Sequence[tuple[date, Decimal]], splitsingen: Splitsingen
+) -> tuple[list[tuple[date, Decimal]], tuple[date, ...]]:
+    """Loop terug vanaf de laatste gedekte koers. Vóór een onbewezen overgang
+    wordt de vorige handelsdag de einddag van een eigen reeks."""
+    dekking = splitsingen.bekend_tot
+    if not ruwe_koersen or dekking is None:
+        return [], ()
+    breuken = tuple(
+        sorted(
+            {
+                s.ex_datum
+                for s in splitsingen.items
+                if ruwe_koersen[0][0] < s.ex_datum <= min(dekking, ruwe_koersen[-1][0])
+                and (not s.teller or not s.noemer)
+            }
+        )
+    )
+    reeks: list[tuple[date, Decimal]] = []
+    einde = None
+    for dag, koers in reversed(ruwe_koersen):
+        if dag > dekking:
+            continue
+        factor = splitsingsfactor(splitsingen, dag, einde) if einde else None
+        if factor is None:
+            einde = dag
+            factor = EEN
+        reeks.append((dag, koers * factor))
+    reeks.reverse()
+    return reeks, breuken
+
+
+def koersverandering(
+    slotkoersen: Sequence[tuple[date, Decimal]],
+    slotdatum: date | None = None,
+    breuken: tuple[date, ...] = (),
+) -> Document:
+    """Het venster eindigt bij het actuele slot, ook bij achterlopende dekking.
+    Alleen een venster op één bewezen aandelenbasis krijgt een verandering."""
     if not slotkoersen:
         return {}
-    laatste_dag, laatste = slotkoersen[-1]
+    einddag, laatste = slotkoersen[-1]
+    laatste_dag = slotdatum or einddag
     uitkomst: Document = {}
     for jaren in KOERSPERIODEN:
         grens = laatste_dag - timedelta(days=round(365.25 * jaren))
-        dag, eerste = next((d, k) for d, k in slotkoersen if d >= grens)
+        start = next(((d, k) for d, k in slotkoersen if d >= grens), None)
+        if start is None or einddag != laatste_dag or (breuken and start[0] < breuken[-1]):
+            uitkomst[str(jaren)] = {"van": (start[0] if start else grens).isoformat()}
+            continue
+        dag, eerste = start
         with localcontext(Context(prec=34)):
             maat = (
                 Maat(laatste / eerste - EEN, "bruikbaar", ())

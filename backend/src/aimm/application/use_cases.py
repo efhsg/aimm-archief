@@ -492,7 +492,8 @@ def import_eodhd(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
     force: bool,
     now: datetime,
 ) -> ImportResult:
-    """Expliciete import van één dataset; zonder `force` slaat een actuele dataset over.
+    """Importeer de gevraagde dataset. Koersen vult ook bij een actueel slot de
+    splitsingsdekking aan onder dezelfde lock, na de eigen transactie.
     Staat de actuele levering onder een oudere normalisatieversie, dan normaliseert Evidence
     haar eerst opnieuw, zonder leveranciersrequest (`Evidence.renormalize`); ook als daarna
     een request volgt, zodat een mislukt request haar niet onder de oude versie laat.
@@ -509,26 +510,44 @@ def import_eodhd(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
     if provider is None:
         raise MissingProviderIdentifierError("EODHD-sleutel ontbreekt")
     with lock():
-        with open_evidence() as evidence:
-            renormalized = evidence.renormalize(target, dataset)
-            request = evidence.plan_import(target, dataset, force=force, now=now)
-            if request is None:
-                return ImportResult(renormalized, evidence.status(target.listing_id, dataset, now))
-        response = provider.fetch(request)
-        primary = primary_listing_request(request, response)
-        primary_response = None if primary is None else provider.fetch(primary)
-        with open_evidence() as evidence:
-            if primary is not None and primary_response is not None:
-                # De fundamentals van de hoofdnotering; de eigen levering alleen bij de eerste
-                # import, zodat een mislukte hoofdnotering de actuele dataset laat staan.
-                if evidence.status(target.listing_id, dataset, now).last_success is None:
-                    evidence.record_import(target, request, response)
-                parameters = {**primary.parameters, PRIMARY_LISTING_OF: target.code}
-                request, response = replace(primary, parameters=parameters), primary_response
-                target = replace(target, code=primary.code)
-            record = evidence.record_import(target, request, response)
-            # Commit bij het verlaten van deze context, vóór het resultaat terugkomt.
-            return ImportResult(record, evidence.status(target.listing_id, dataset, now))
+        result = _import_dataset(open_evidence, provider, target, dataset, force=force, now=now)
+        if dataset == "eod" and result.status.last_success is not None:
+            with open_evidence() as evidence:
+                supplement = evidence.needs_splits(target.listing_id, retry_incomplete=False)
+            if supplement:
+                _import_dataset(open_evidence, provider, target, "splits", force=True, now=now)
+        return result
+
+
+def _import_dataset(  # noqa: PLR0913 — zelfde import onder de bestaande lock
+    open_evidence: OpenEvidence,
+    provider: EodhdPort,
+    target: ImportTarget,
+    dataset: Dataset,
+    *,
+    force: bool,
+    now: datetime,
+) -> ImportResult:
+    with open_evidence() as evidence:
+        renormalized = evidence.renormalize(target, dataset)
+        request = evidence.plan_import(target, dataset, force=force, now=now)
+        if request is None:
+            return ImportResult(renormalized, evidence.status(target.listing_id, dataset, now))
+    response = provider.fetch(request)
+    primary = primary_listing_request(request, response)
+    primary_response = None if primary is None else provider.fetch(primary)
+    with open_evidence() as evidence:
+        if primary is not None and primary_response is not None:
+            # De fundamentals van de hoofdnotering; de eigen levering alleen bij de eerste
+            # import, zodat een mislukte hoofdnotering de actuele dataset laat staan.
+            if evidence.status(target.listing_id, dataset, now).last_success is None:
+                evidence.record_import(target, request, response)
+            parameters = {**primary.parameters, PRIMARY_LISTING_OF: target.code}
+            request, response = replace(primary, parameters=parameters), primary_response
+            target = replace(target, code=primary.code)
+        record = evidence.record_import(target, request, response)
+        # Commit bij het verlaten van deze context, vóór het resultaat terugkomt.
+        return ImportResult(record, evidence.status(target.listing_id, dataset, now))
 
 
 def import_exchange_rate(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
