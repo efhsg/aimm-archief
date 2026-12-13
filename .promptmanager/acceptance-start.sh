@@ -13,7 +13,8 @@
 #   codefragment. De eerste treffer telt; andere tekst, ook een vermelding van een
 #   verify-script, negeert de hook. Alleen dat exacte commando kan draaien. De hook start
 #   dat script eenmaal in een eigen sessie op de achtergrond en wacht er niet op; het leegt,
-#   vult en toetst de omgeving. Een nog lopende proef van dezelfde worktree stopt eerst.
+#   vult en toetst de omgeving. Een nog lopende proef van dezelfde worktree stopt vóór elke
+#   Compose-actie, ook bij een seed.
 #   Het log artifacts/acceptatie/verify-<naam>-live.log begint met "PROEF LOOPT sinds <tijd>",
 #   bevat de uitvoer zonder bekende sleutelwaarden en eindigt met "PROEF EINDE exit <n>":
 #   0 bij exit 0 plus een regel ACCEPTATIEOMGEVING en een geslaagde herstart. Na de proef
@@ -103,6 +104,20 @@ if [ -n "$script" ]; then
     acceptatie_project nieuw
 fi
 
+# Een nog lopende proef van deze worktree stopt vóór elke wijziging aan de omgeving: zij leegt
+# en bouwt dezelfde containers. Eén proef per worktree, dus één pidbestand.
+pid_file=artifacts/acceptatie/proef.pid
+if [ -f "$pid_file" ]; then
+    old=$(cat "$pid_file")
+    if kill -TERM -"$old" 2>/dev/null; then
+        i=0
+        while [ "$i" -lt 10 ] && kill -0 -"$old" 2>/dev/null; do sleep 1; i=$((i + 1)); done
+        kill -KILL -"$old" 2>/dev/null || true
+        echo "Vorige proef gestopt (sessie $old)."
+    fi
+    rm -f "$pid_file"
+fi
+
 docker compose build db api web
 docker compose up -d --wait db
 docker compose run --rm migrate
@@ -115,19 +130,7 @@ if [ -n "$script" ]; then
     log_dir=artifacts/acceptatie
     base=$(basename "$script" .sh)
     log=$log_dir/$base.log
-    pid_file=$log_dir/$base.pid
     mkdir -p "$log_dir"
-    # Een nog lopende proef van deze omgeving stopt eerst: één proef per log.
-    if [ -f "$pid_file" ]; then
-        old=$(cat "$pid_file")
-        if kill -TERM -"$old" 2>/dev/null; then
-            i=0
-            while [ "$i" -lt 10 ] && kill -0 -"$old" 2>/dev/null; do sleep 1; i=$((i + 1)); done
-            kill -KILL -"$old" 2>/dev/null || true
-            echo "Vorige proef gestopt (sessie $old)."
-        fi
-        rm -f "$pid_file"
-    fi
     rm -f "$log"
     # Alleen deze twee waarden komen erbij, en alleen als ze in de .env staan.
     secret() { sed -n "s/^$1=\(..*\)\$/\1/p" .env | tail -n 1; }
@@ -137,18 +140,19 @@ if [ -n "$script" ]; then
     if [ -n "$claude" ]; then CLAUDE_CODE_OAUTH_TOKEN=$claude && export CLAUDE_CODE_OAUTH_TOKEN; fi
     # De proef in een eigen sessie, los van stdin, stdout en stderr van de hook: PromptManager
     # leest de hook tot einde-bestand en timeout signaleert alleen de procesgroep van de hook.
-    # Argumenten: script, log en pidbestand; AIMM_API_KEY alleen voor de redactie, niet voor het script.
+    # Argumenten: script, log en pidbestand; AIMM_API_KEY en AIMM_CONTACT alleen voor de redactie,
+    # niet voor het script. Het script schrijft dit log niet zelf.
     # shellcheck disable=SC2016 # de tekst draait in de achtergrondshell
     proef='
-        script=$1 log=$2 pid_file=$3 api_key=$AIMM_ACCEPTATIE_REDACTIE
-        unset AIMM_ACCEPTATIE_REDACTIE
+        script=$1 log=$2 pid_file=$3 api_key=$AIMM_ACCEPTATIE_REDACTIE contact=$AIMM_ACCEPTATIE_CONTACT
+        unset AIMM_ACCEPTATIE_REDACTIE AIMM_ACCEPTATIE_CONTACT
         # Vervangt bekende sleutelwaarden letterlijk door *** via de awk-omgeving. Het
         # eigen log van het script filtert verify-lib.sh al bij het schrijven (say, stamp).
         # mawk leest een pijp anders per blok; dan loopt het log van een lopende proef achter.
         case $(awk -W version 2>&1) in *mawk*) regels="-W interactive" ;; *) regels= ;; esac
         redact() {
             # shellcheck disable=SC2086 # regels is leeg of twee woorden
-            AIMM_API_KEY=$api_key awk $regels '"'"'BEGIN { split("EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_API_KEY", k, " ") }
+            AIMM_API_KEY=$api_key AIMM_CONTACT=$contact awk $regels '"'"'BEGIN { split("EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_API_KEY AIMM_CONTACT", k, " ") }
             {
                 line = $0
                 for (i in k) {
@@ -190,7 +194,7 @@ if [ -n "$script" ]; then
         rm -f "$pid_file"
         echo "PROEF EINDE exit $rc" >>"$log"
     '
-    AIMM_ACCEPTATIE_REDACTIE=$(value AIMM_API_KEY) setsid sh -c "$proef" aimm-acceptatieproef "$script" "$log" "$pid_file" \
+    AIMM_ACCEPTATIE_REDACTIE=$(value AIMM_API_KEY) AIMM_ACCEPTATIE_CONTACT=$(value AIMM_CONTACT) setsid sh -c "$proef" aimm-acceptatieproef "$script" "$log" "$pid_file" \
         </dev/null >/dev/null 2>&1 &
     echo "Proef gestart op de achtergrond: sh $script --acceptatie; log: $log (eindigt met PROEF EINDE)"
 fi

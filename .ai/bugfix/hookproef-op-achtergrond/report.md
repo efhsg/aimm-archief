@@ -103,3 +103,21 @@ Hergebruik `.promptmanager/acceptance-start.sh`, de redactie van sleutelwaarden 
   uitgewacht; exit 0 aan het eind is getoond op de tweede, korte proef. De time-outtoetsen zijn weg. Zonder de fix
   faalt de 600-s-toets (de oude hook wacht op het script). Run: `sh scripts/verify-acceptance-start.sh`, exit 0,
   `VERIFICATIE GESLAAGD`, 30 stappen.
+
+### Herstelronde R1
+
+- **R1-F1 (één log met PROEF LOOPT en PROEF EINDE):** `verify-proefset-live.sh` en
+  `verify-dataset-voor-elk-aandeel-live.sh` schreven met `--acceptatie` bij afsluiten hun eigen log over
+  `artifacts/acceptatie/verify-<naam>-live.log` (EXIT-trap `bewaar_acceptatielog`, `mv`). Daardoor verdween PROEF LOOPT.
+  Die tweede route is weg; het log komt alleen nog van de hook. De trap redigeerde ook het contactadres, dus de
+  redactie van de hook vervangt nu ook `AIMM_CONTACT` uit de .env door `***`. Net als AIMM_API_KEY gaat het alleen
+  naar de redactie, niet naar het script. Geen ander script schrijft nog naar dat pad.
+- **R1-F2 (stoppen vóór de omgeving wijzigt):** de hook stopt een lopende proef nu na de weigeringen en vóór
+  `docker compose build`, ook bij een seed. Het pidbestand is vast: `artifacts/acceptatie/proef.pid`, één proef per
+  worktree.
+- **R1-F3 (proef van 600 s uitgewacht):** de toets start een eerste proef van 600 s en daarna een tweede. De tweede
+  aanroep moet `Vorige proef gestopt` tonen vóór de nagebootste `Compose-build`, en de eerste sessie mag niet meer
+  leven. Daarna slaapt de tweede proef echt 600 s. Intussen lopen de weigeringstoetsen; die laten haar staan. Aan het
+  eind wacht de toets tot PROEF EINDE (hooguit 660 s). Het log moet dan precies één PROEF LOOPT en één PROEF EINDE
+  hebben, eindigen met `PROEF EINDE exit 0` en alleen uitvoer van de tweede proef bevatten. De toets met exit 1 en
+  `expect_no_secrets` controleren nu ook het contactadres. De verificatie duurt daardoor ongeveer 11 minuten.

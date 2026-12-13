@@ -32,6 +32,7 @@ url="ACCEPTANCE_URL=http://$name.localhost:8999"
 fake_key=synthetisch-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
 fake_token=synthetisch-token-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
 fake_api=synthetisch-api-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+fake_contact=synthetisch-contact-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')@example.org
 
 # Draait de hook in map $dir met naam $hook_name; argumenten: extra omgeving (VAR=waarde).
 dir=$tree
@@ -113,7 +114,7 @@ expect_success() {
 }
 
 expect_no_secrets() {
-    for secret in "$fake_key" "$fake_token"; do
+    for secret in "$fake_key" "$fake_token" "$fake_contact"; do
         for file in "$out" "$tree/$hook_log" "$tree"/artifacts/verify-proef-live-*.log; do
             if [ -f "$file" ] && grep -qF -- "$secret" "$file"; then fail "geheim in ${file#"$base"/}"; fi
         done
@@ -127,6 +128,7 @@ worktree_env() {
         echo "AIMM_HOSTNAME=$1.localhost"
         echo "AIMM_WEB_PORT=8999"
         echo "AIMM_API_KEY=$fake_api"
+        echo "AIMM_CONTACT=$fake_contact"
         echo "EODHD_API_KEY=$fake_key"
         echo 'EODHD_API_KEY='
         echo "CLAUDE_CODE_OAUTH_TOKEN=$fake_token"
@@ -150,6 +152,7 @@ cat >"$fakebin/docker" <<FAKE
 printf '%s\n' "\$*" >>"$state/calls"
 case "\$*" in
     "compose up -d --wait --wait-timeout 60 --no-recreate api web") [ ! -f "$state/up_fail" ] || exit 1 ;;
+    "compose build db api web") echo "Compose-build (nagebootst)" ;;
     "compose up -d --wait db") : >"$state/running" ;;
     "compose run --rm api aimm seed") echo "Seed gereed (nagebootst)" ;;
     "ps -aq --filter label=com.docker.compose.project="*) [ ! -f "$state/running" ] || echo nagebootst1 ;;
@@ -213,12 +216,12 @@ case \$(cat "$ctl/mode") in
         # Diagnostiek via run; de aanroep kopieert \$out terwijl run nog loopt.
         run sh -c 'printf "diagnose via run: %s %s\\n" "\$1" "\$2"; sleep 1; cp "\$3" "\$4"' _ "\$key" "\$token" "\$out" "$ctl/run.out"
         say "diagnose: EODHD_API_KEY=\$key CLAUDE_CODE_OAUTH_TOKEN=\$token"
-        echo "diagnose op stderr: \$key \$token" >&2
+        echo "diagnose op stderr: \$key \$token \$(sed -n 's/^AIMM_CONTACT=//p' .env)" >&2
         fail "nagebootste fout"
         ;;
     noline) say "klaar zonder succesregel" ;;
     sleep)
-        say "slaapt \$(cat "$ctl/sleep")"
+        say "slaapt \$(cat "$ctl/sleep") s als \$(cat "$ctl/naam") proef"
         sleep "\$(cat "$ctl/sleep")"
         keep_project
         ;;
@@ -343,7 +346,7 @@ expect_log 'nagebootste fout'
 [ "$(tail -n 3 "$tree/$hook_log" | sed 's/:.*//' | tr '\n' ';')" = 'Herstart;Herstart;PROEF EINDE exit 1;' ] ||
     fail "migrate en up api web staan niet vlak vóór PROEF EINDE in $hook_log"
 grep -qF 'diagnose: EODHD_API_KEY=***' "$tree/$hook_log" || fail "geen diagnostiek in $hook_log"
-grep -qF 'diagnose op stderr: *** ***' "$tree/$hook_log" || fail "sleutels in stderr niet als *** in $hook_log"
+grep -qF 'diagnose op stderr: *** *** ***' "$tree/$hook_log" || fail "sleutels en contactadres in stderr niet als *** in $hook_log"
 own=$(ls -t "$tree"/artifacts/verify-proef-live-*.log | head -n 1)
 tail -n 3 "$own" >"$base/failure-tail"
 grep -qF 'AFWIJKING in stap ' "$base/failure-tail" || fail "geen afwijking onderaan het proeflog"
@@ -406,29 +409,40 @@ session_alive() {
     return 1
 }
 
-begin "Proef van 600 s: de hook eindigt meteen; een tweede aanroep stopt haar"
+# Wacht tot de proef met naam $1 slaapt; zet first op haar sessie.
+wait_sleep() {
+    i=0
+    until grep -q "slaapt 600 s als $1 proef" "$tree/$hook_log" 2>/dev/null; do
+        [ "$i" -lt 30 ] || fail "de $1 proef slaapt niet"
+        sleep 1
+        i=$((i + 1))
+    done
+    session=$(cat "$tree/artifacts/acceptatie/proef.pid")
+    session_alive "$session" || fail "de $1 proef loopt niet meer"
+    say "  $1 proef slaapt in sessie $session"
+}
+
+begin "Proef van 600 s: de hook eindigt meteen; een tweede aanroep stopt haar vóór Compose"
 mode sleep
 echo 600 >"$ctl/sleep"
+echo eerste >"$ctl/naam"
 feature proef
 expect_rc 0
 expect_url
-i=0
-until grep -q 'slaapt 600' "$tree/$hook_log" 2>/dev/null; do
-    [ "$i" -lt 30 ] || fail "de eerste proef slaapt niet"
-    sleep 1
-    i=$((i + 1))
-done
-first=$(cat "$tree/artifacts/acceptatie/verify-proef-live.pid")
-session_alive "$first" || fail "de eerste proef loopt niet meer"
-say "  eerste proef loopt in sessie $first"
-echo 2 >"$ctl/sleep"
+wait_sleep eerste
+first=$session
+echo tweede >"$ctl/naam"
 feature proef
-expect_success
+expect_rc 0
+expect_url
 expect 'Vorige proef gestopt'
+[ "$(grep -n -e 'Vorige proef gestopt' -e 'Compose-build' "$out" | head -n 1 | sed 's/^[0-9]*://')" = "Vorige proef gestopt (sessie $first)." ] ||
+    fail "de hook bouwde vóór het stoppen van de vorige proef"
 ! session_alive "$first" || fail "de eerste proef loopt nog"
-grep -q 'slaapt 2$' "$tree/$hook_log" || fail "het log is niet van de tweede proef"
-if grep -q 'slaapt 600' "$tree/$hook_log"; then fail "uitvoer van de eerste proef in het log"; fi
-say "  eerste proef gestopt; het log is van de tweede proef"
+wait_sleep tweede
+long=$session
+long_started=$(date +%s)
+say "  eerste proef gestopt vóór de Compose-build; de tweede slaapt 600 s tot het eind van deze verificatie"
 
 begin "Hoofdmap van de clone: weigering zonder Docker"
 mode ok
@@ -462,6 +476,17 @@ expect_no_url
 expect_no_compose
 expect_calls 0
 [ -e "$state/volume/herkenbaar" ] || fail "het gegeven is verdwenen"
+
+begin "De proef van 600 s loopt door de weigeringen heen en eindigt met PROEF EINDE exit 0"
+session_alive "$long" || fail "de proef van 600 s loopt niet meer"
+until grep -q '^PROEF EINDE exit ' "$tree/$hook_log"; do
+    [ $(($(date +%s) - long_started)) -lt 660 ] || fail "geen PROEF EINDE binnen 660 s"
+    sleep 5
+done
+expect_end 0
+grep -q 'slaapt 600 s als tweede proef' "$tree/$hook_log" || fail "het log is niet van de tweede proef"
+if grep -q 'als eerste proef' "$tree/$hook_log"; then fail "uitvoer van de eerste proef in het log"; fi
+say "  na $(($(date +%s) - long_started)) s: één PROEF LOOPT en één PROEF EINDE, van de tweede proef"
 
 source_commit end
 say "VERIFICATIE GESLAAGD"
