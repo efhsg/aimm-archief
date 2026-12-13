@@ -1839,15 +1839,12 @@ def _iso_currency(raw: str) -> str | None:
 
 def _split_adjusted(
     amount: Decimal, day: date, last_day: date, splits: Iterable[CapitalAction]
-) -> Decimal:
+) -> Decimal | None:
     numerator = denominator = Decimal(1)
     for split in splits:
-        if (
-            split.kind == "split"
-            and day < split.ex_date <= last_day
-            and split.numerator is not None
-            and split.denominator is not None
-        ):
+        if split.kind == "split" and day < split.ex_date <= last_day:
+            if not split.numerator or not split.denominator:
+                return None
             numerator *= split.numerator
             denominator *= split.denominator
     return amount if numerator == denominator else amount * denominator / numerator
@@ -1856,7 +1853,7 @@ def _split_adjusted(
 def _missing_split_warning(
     prices: Iterable[PriceObservation], splits: Iterable[CapitalAction], day: date
 ) -> str:
-    split_days = {split.ex_date for split in splits}
+    split_days = {s.ex_date for s in splits if s.numerator and s.denominator}
     ordered = sorted((p for p in prices if p.trade_date <= day), key=lambda p: p.trade_date)
     warnings = []
     for previous, current in pairwise(ordered):
@@ -1879,7 +1876,7 @@ def price_summary(
 ) -> PriceSummary:
     """De laatste slotkoers en de slotkoersen van de vijf jaar tot en met die dag, oplopend.
 
-    De slotkoersen staan op de aandelenbasis van de laatste handelsdag met een slotkoers.
+    Alleen slotkoersen die op de basis van de laatste handelsdag zijn om te rekenen.
     """
     closes = sorted(
         (price.trade_date, price.close, price.currency)
@@ -1894,9 +1891,10 @@ def price_summary(
         status,
         LastClose(last_date, last_close, currency),
         tuple(
-            ClosingPrice(day, _split_adjusted(close, day, last_date, splits))
+            ClosingPrice(day, adjusted)
             for day, close, _ in closes
             if day >= start
+            and (adjusted := _split_adjusted(close, day, last_date, splits)) is not None
         ),
     )
 
@@ -1932,7 +1930,7 @@ def dividend_years(
     """Per kalenderjaar van de ex-datum en per valuta de som van de dividenden per aandeel.
 
     Alleen de vijf volledige kalenderjaren vóór `today`; splitsingen tellen niet en een jaar
-    zonder dividend ontbreekt. Een dividend zonder bedrag maakt de som van zijn jaar en valuta
+    zonder dividend ontbreekt. Een ontbrekend of niet om te rekenen bedrag maakt de jaarsom
     onbekend (None). De valuta komt uit de normalisatie, die bij een dividend zonder geleverde
     valuta die van de notering invult. Oplopend op jaar en dan op valuta.
     """
@@ -5229,7 +5227,7 @@ class Evidence:
         """De splitsingen uit de laatste geslaagde splitsingsimport van de notering, of None
         zonder zo'n import: dan is de aandelenbasis onbewezen, niet zonder splitsing."""
         record = self._split_import(listing_id)
-        if record is None:
+        if record is None or record.delivery_id is None:
             return None
         return SplitDelivery(
             record.fetched_at.astimezone(LOKALE_ZONE).date(),
@@ -5238,6 +5236,22 @@ class Evidence:
                 for action in self._import_facts(record).capital_actions
                 if action.kind == "split"
             ),
+        )
+
+    def needs_splits(self, listing_id: UUID, *, retry_incomplete: bool) -> bool:
+        """Koersen vult alleen de tijdsdekking aan. Een losse import kan ook een
+        ontbrekende verhouding opnieuw opvragen."""
+        delivery = self.splits(listing_id)
+        if (
+            retry_incomplete
+            and delivery
+            and any(a.numerator is None or a.denominator is None for a in delivery.actions)
+        ):
+            return True
+        prices = self._import_facts(self._store.last_import(listing_id, "eod", successful=True))
+        return any(
+            p.close is not None and (delivery is None or p.trade_date > delivery.known_until)
+            for p in prices.prices
         )
 
     def market_summary(self, listing_id: UUID, now: datetime) -> MarketSummary:
@@ -5261,11 +5275,14 @@ class Evidence:
     def plan_import(
         self, target: ImportTarget, dataset: EodhdDataset, *, force: bool, now: datetime
     ) -> ProviderRequest | None:
-        """Het request voor deze import; None als de dataset actueel is en `force` ontbreekt."""
+        """Een actuele dataset zonder `force` overslaan, tenzij splitsingsdekking ontbreekt."""
         if (
             not force
             and dataset != "wisselkoers"
             and self.status(target.listing_id, dataset, now).freshness == "current"
+            and not (
+                dataset == "splits" and self.needs_splits(target.listing_id, retry_incomplete=True)
+            )
         ):
             return None
         return provider_request(dataset, target.code, now.date())

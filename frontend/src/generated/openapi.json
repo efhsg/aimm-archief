@@ -11348,6 +11348,15 @@
               }
             ],
             "title": "Koersen Reden"
+          },
+          "breuken": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Breuken",
+            "default": []
           }
         },
         "type": "object",

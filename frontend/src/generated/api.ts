@@ -3504,6 +3504,11 @@ export interface components {
             analyses: components["schemas"]["Analysepunt"][];
             /** Koersen Reden */
             koersen_reden?: string | null;
+            /**
+             * Breuken
+             * @default []
+             */
+            breuken: string[];
         };
         /** OverzichtSnapshot */
         OverzichtSnapshot: {

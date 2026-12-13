@@ -421,16 +421,16 @@ def test_snapshot_importeert_eerst_verouderde_bedrijfsdata(
             )
 
     first = snapshot(201)  # alleen de afwezige SEC-feiten worden opgehaald
-    assert (len(eodhd.urls), len(sec_calls), inventory(first)) == (2, 1, Decimal(50))
+    assert (len(eodhd.urls), len(sec_calls), inventory(first)) == (3, 1, Decimal(50))
     # Alle datasets actueel, ook `sec`: geen leveranciersrequest.
     assert snapshot(200)["id"] == first["id"]
-    assert (len(eodhd.urls), len(sec_calls)) == (2, 1)
+    assert (len(eodhd.urls), len(sec_calls)) == (3, 1)
 
     # Verouderde fundamentals: eerst importeren, dan de nieuwe waarde vastleggen.
     age_fundamentals()
     eodhd.answers["fundamentals"] = (200, _fundamentals(cik="798354", inventory=70))
     fresh = snapshot(201)
-    assert (len(eodhd.urls), inventory(fresh)) == (3, Decimal(70))
+    assert (len(eodhd.urls), inventory(fresh)) == (4, Decimal(70))
     assert "/fundamentals/" in eodhd.urls[-1]
     # Het snapshot is vastgelegd na de import: Activiteit noemt het niet verouderd.
     assert http.get(f"{base}/activiteit").json()["snapshot_verouderd"] is False
@@ -439,7 +439,7 @@ def test_snapshot_importeert_eerst_verouderde_bedrijfsdata(
     age_fundamentals()
     eodhd.answers["fundamentals"] = (500, b"")
     assert snapshot(200)["id"] == fresh["id"]
-    assert len(eodhd.urls) > 3
+    assert len(eodhd.urls) > 4
     with runtime._engine.begin() as connection:
         outcome = connection.exec_driver_sql(
             "SELECT outcome FROM evidence.imports WHERE dataset = 'fundamentals' "

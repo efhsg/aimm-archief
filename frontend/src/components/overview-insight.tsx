@@ -243,19 +243,29 @@ function segments(points: OverviewPoint[], last: string): Segment[] {
 export function PriceCard({ overview, header, failure }: { overview: Overview | null; header: ReactNode; failure?: ReactNode }) {
   const [years, setYears] = useState<Years>(5);
   const slot = overview?.slot;
+  const change = doc(doc(overview?.koersverandering)[String(years)]);
+  const last = overview?.koersen.at(-1);
+  const from = typeof change.van === "string" ? change.van : overview?.koersen[0]?.datum;
+  const partial = overview?.koersen_reden;
   return <section aria-labelledby="price-heading" className="card">
     <div className="card-h"><h3 id="price-heading">Koers</h3>{header}
       {overview && <Choice label="Periode" options={PERIODS} value={years} onChange={setYears} suffix="jaar" />}</div>
     {failure && <div className="card-b">{failure}</div>}
-    {!overview ? null : slot && overview.koersen_reden ? <div className="card-b">
-      <p className="mono">{money(slot.koers, slot.valuta)} <span className="muted">slot {formatDate(slot.datum)}</span></p>
-      <p role="status">{overview.koersen_reden} <a href="#bedrijfsdata">Naar Bedrijfsdata</a></p></div>
-      : !slot || overview.koersen.length === 0 ? <div className="card-b"><p>Nog geen koersen geïmporteerd. <a href="#bedrijfsdata">Naar Bedrijfsdata</a></p></div>
-      : <PriceChart key={`${slot.notering_id}|${years}`} overview={overview} years={years} />}
+    {!overview ? null : !slot ? <div className="card-b"><p>Nog geen koersen geïmporteerd. <a href="#bedrijfsdata">Naar Bedrijfsdata</a></p></div> : <>
+      {partial && <div className="card-b"><p className="price-last"><span className="mono price-close">{money(slot.koers, slot.valuta)}</span>
+        <span className="muted">slot {formatDate(slot.datum)}</span></p></div>}
+      {last && from && last.datum >= from && <PriceChart key={`${slot.notering_id}|${years}|${last.datum}`}
+        overview={overview} years={years} from={from} change={change} />}
+      {partial && <div className="card-note"><p role="status">
+        {last && last.datum < slot.datum && <>Koersen tot en met {formatDate(last.datum)}. </>}
+        {overview.breuken.map((day) => <span key={day}>Splitsing op {formatDate(day)}. </span>)}
+        {partial} <a href="#bedrijfsdata">Naar Bedrijfsdata</a> om Splitsingen opnieuw te importeren.
+      </p></div>}
+    </>}
   </section>;
 }
 
-function PriceChart({ overview, years }: { overview: Overview; years: Years }) {
+function PriceChart({ overview, years, from, change }: { overview: Overview; years: Years; from: string; change: Doc }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -266,28 +276,32 @@ function PriceChart({ overview, years }: { overview: Overview; years: Years }) {
     return () => observer.disconnect();
   }, []);
   const slot = overview.slot!;
-  const change = doc(doc(overview.koersverandering)[String(years)]);
-  const from = typeof change.van === "string" ? change.van : overview.koersen[0]?.datum ?? slot.datum;
   const closes = overview.koersen.filter((item) => item.datum >= from);
+  const last = closes.at(-1)!;
+  const breaks = overview.breuken.filter((day) => day > from && day <= last.datum);
+  const groups = [from, ...breaks].map((start, index) => {
+    const end = breaks[index];
+    return closes.filter((item) => item.datum >= start && (!end || item.datum < end));
+  }).filter((group) => group.length);
   const [cursor, setCursor] = useState(closes.length - 1);
   // Een gekozen analysepunt; aanwijzen of toetsen op de lijn kiest weer de koers.
   const [picked, setPicked] = useState<string | null>(null);
   const shown = closes[Math.min(cursor, closes.length - 1)];
-  const lines = segments(overview.analyses, slot.datum)
-    .map((segment) => ({ ...segment, from: segment.from < from ? from : segment.from }))
-    .filter((segment) => segment.to >= from);
+  // De analysegrenzen staan op de basis van het actuele slot.
+  const limitStart = groups.at(-1)![0]!.datum;
+  const lines = last.datum !== slot.datum ? [] : segments(overview.analyses, slot.datum)
+    .map((segment) => ({ ...segment, from: segment.from < limitStart ? limitStart : segment.from }))
+    .filter((segment) => segment.to >= limitStart);
   const values = [...closes.map((item) => Number(item.koers)),
     ...lines.flatMap((segment) => [segment.koop, segment.houd, segment.p0].filter((v): v is string => v !== null).map(Number))];
   const min = Math.min(...values), max = Math.max(...values);
   const pad = (max - min) * 0.06 || Math.abs(max) * 0.05 || 1;
   const low = min - pad, high = max + pad;
   const plot = Math.max(0, width - AXIS);
-  const start = Date.parse(from), end = Date.parse(slot.datum);
+  const start = Date.parse(from), end = Date.parse(last.datum);
   const x = (day: string) => end > start ? (Date.parse(day) - start) / (end - start) * plot : plot / 2;
   const y = (value: number) => TOP + (high - value) / (high - low) * (HEIGHT - TOP - BOTTOM);
-  const path = closes.map((item, index) => `${index ? "L" : "M"}${x(item.datum).toFixed(1)} ${y(Number(item.koers)).toFixed(1)}`).join(" ");
-  const area = `${path} L${x(slot.datum).toFixed(1)} ${HEIGHT - BOTTOM} L${x(from).toFixed(1)} ${HEIGHT - BOTTOM} Z`;
-  const firstYear = Number(from.slice(0, 4)), lastYear = Number(slot.datum.slice(0, 4));
+  const firstYear = Number(from.slice(0, 4)), lastYear = Number(last.datum.slice(0, 4));
   const step = Math.max(1, Math.ceil((lastYear - firstYear + 1) / Math.max(1, Math.floor(plot / 60))));
   const yearMarks: number[] = [];
   for (let year = firstYear + 1; year <= lastYear; year += step) yearMarks.push(year);
@@ -310,7 +324,7 @@ function PriceChart({ overview, years }: { overview: Overview; years: Years }) {
     event.preventDefault();
   }
   const full = closes[0]?.datum !== undefined && Date.parse(closes[0].datum) <= end - (years * 365.25 - 7) * 864e5;
-  const label = `Koerslijn ${formatDate(from)} tot ${formatDate(slot.datum)} in ${slot.valuta}, laatste ${money(slot.koers, slot.valuta)}` +
+  const label = `Koerslijn ${formatDate(from)} tot ${formatDate(last.datum)} in ${slot.valuta}, laatste ${money(last.koers, slot.valuta)}` +
     lines.map((segment) => `; analyse ${segment.point.nummer} op ${formatDate(segment.point.koersdatum)}` +
       (segment.p0 ? ` P0 ${money(segment.p0, slot.valuta)}` : "") + (segment.koop ? `, koopgrens ${money(segment.koop, slot.valuta)}` : "") +
       (segment.houd ? `, houdprijs ${money(segment.houd, slot.valuta)}` : "")).join("");
@@ -322,8 +336,8 @@ function PriceChart({ overview, years }: { overview: Overview; years: Years }) {
       <div className="price-head">
         <p className="price-last"><span className="mono price-close">{shown ? money(shown.koers, slot.valuta) : "—"}</span>
           <span className="muted">slot {shown ? formatDate(shown.datum) : ""}</span></p>
-        <p className="mono">{usable(change) ? signed(usable(change)!) : <Missing reason={reasonOf(change)} />}
-          <span className="muted"> {full ? `${years} jaar` : `sinds ${formatDate(from)}`}</span></p>
+        {change.status !== undefined && <p className="mono">{usable(change) ? signed(usable(change)!) : <Missing reason={reasonOf(change)} />}
+          <span className="muted"> {full ? `${years} jaar` : `sinds ${formatDate(from)}`}</span></p>}
       </div>
       <div ref={box} className="price-chart" role="img" aria-label={label} tabIndex={0}
         onPointerMove={pointer} onPointerDown={pointer} onKeyDown={key}>
@@ -333,12 +347,18 @@ function PriceChart({ overview, years }: { overview: Overview; years: Years }) {
             <text className="price-axis" x={plot + 6} y={y(tick)} dominantBaseline="middle">{formatAmount(String(tick), 0, 2)}</text>
           </g>)}
           {yearMarks.map((year) => <text key={year} className="price-axis" x={x(`${year}-01-01`)} y={HEIGHT - 6} textAnchor="middle">{year}</text>)}
-          <path className="price-area" d={area} />
-          <path className="price-path" d={path} />
+          {groups.map((group) => {
+            const first = group[0]!, final = group.at(-1)!;
+            if (group.length === 1) return <circle key={first.datum} className="price-dot" r={3} cx={x(first.datum)} cy={y(Number(first.koers))} />;
+            const path = group.map((item, index) => `${index ? "L" : "M"}${x(item.datum).toFixed(1)} ${y(Number(item.koers)).toFixed(1)}`).join(" ");
+            const area = `${path} L${x(final.datum)} ${HEIGHT - BOTTOM} L${x(first.datum)} ${HEIGHT - BOTTOM} Z`;
+            return <g key={first.datum}><path className="price-area" d={area} /><path className="price-path" d={path} /></g>;
+          })}
+          {breaks.map((day) => <line key={day} className="price-cursor" x1={x(day)} x2={x(day)} y1={TOP} y2={HEIGHT - BOTTOM} />)}
           {lines.map((segment) => <g key={segment.point.id}>
             {segment.koop && <line className="limit-buy" x1={x(segment.from)} x2={x(segment.to)} y1={y(Number(segment.koop))} y2={y(Number(segment.koop))} />}
             {segment.houd && <line className="limit-hold" x1={x(segment.from)} x2={x(segment.to)} y1={y(Number(segment.houd))} y2={y(Number(segment.houd))} />}
-            {segment.p0 && dotDay(segment) >= from && <circle className="analysis-dot" r={segment.point.id === picked ? 6 : 4} cx={x(dotDay(segment))} cy={y(Number(segment.p0))} />}
+            {segment.p0 && dotDay(segment) >= limitStart && <circle className="analysis-dot" r={segment.point.id === picked ? 6 : 4} cx={x(dotDay(segment))} cy={y(Number(segment.p0))} />}
           </g>)}
           {shown && <line className="price-cursor" x1={x(shown.datum)} x2={x(shown.datum)} y1={TOP} y2={HEIGHT - BOTTOM} />}
         </svg>}
@@ -360,7 +380,7 @@ function PriceChart({ overview, years }: { overview: Overview; years: Years }) {
         <span><span className="legend-line legend-hold" aria-hidden="true" /> houdprijs</span>
         <span><span className="legend-dot" aria-hidden="true" /> analyse (P0)</span></p>
     </div>
-    <div className="card-note"><p>Lokale slotkoersen op de aandelenbasis van {formatDate(slot.datum)}, exclusief dividend.</p></div>
+    <div className="card-note"><p>Lokale slotkoersen op de aandelenbasis van {breaks.length ? "de laatste handelsdag per deel" : formatDate(last.datum)}, exclusief dividend.</p></div>
   </>;
 }
 

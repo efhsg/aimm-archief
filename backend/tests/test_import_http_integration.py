@@ -48,8 +48,9 @@ def test_eodhd_http_current_failure_lock_and_boundaries(
         success = first.json()["last_success"]
         assert success["fact_count"] == 1
         assert http.post(path).json()["last_success"] == success
-        assert len(fake.urls) == 1
+        assert len(fake.urls) == 2 and "/splits/" in fake.urls[-1]
         assert http.post(base + "/imports/eodhd/splits").json()["last_success"]["fact_count"] == 0
+        assert len(fake.urls) == 2
         demo = use_cases.seed_demo_security(runtime.securities)
         before = len(fake.urls)
         assert http.post(f"/api/v1/securities/{demo.id}/imports/eodhd/eod").status_code == 422

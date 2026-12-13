@@ -470,8 +470,9 @@ async function listingChoice(page) {
   let choiceRound = 0;
   const notice = "Meer dan één kandidaat heeft beide controles; kies zelf.";
   const status = (dataset, id) => {
-    const stored = id === microsoftId && microsoftDividendExpired;
-    const failed = stored && dataset === "splits" && microsoftSplitFailed;
+    const supplement = id === securityId && choiceRound === 0 && dataset === "splits" && splitFailed;
+    const stored = supplement || (id === microsoftId && microsoftDividendExpired);
+    const failed = supplement ? !published.has("splits") : stored && dataset === "splits" && microsoftSplitFailed;
     const expired = stored && dataset === "div";
     const record = stored ? {
       id: `${id}-${dataset}`, provider: "eodhd", listing_id: id, provider_code: "MSFT.US",
@@ -598,12 +599,16 @@ async function listingChoice(page) {
         await releaseMarketRetry.promise;
       }
       const close = firstImport && published.has("eod") ? "1205.4" : null;
+      const partial = close && !published.has("splits");
+      const history = [{ datum: "2026-12-08", koers: "1180" }, { datum: "2026-12-09", koers: "1190" }];
+      if (close && !partial) history.push({ datum: "2026-12-10", koers: close });
       // Het snapshot van Microsoft draagt geen actuele waardering (geen slotkoers van de eigen
       // notering): Overzicht levert dan geen snapshot, de eerste analyse wel (zoals Analyse).
       return route.fulfill({ json: {
-        slot: close && { notering_id: id, datum: today, koers: close, valuta: "USD" },
-        koersen: close ? [{ datum: today, koers: close }] : [],
-        koersverandering: close ? { 5: { waarde: "0", status: "bruikbaar", redenen: [], van: today } } : {},
+        slot: close && { notering_id: id, datum: "2026-12-10", koers: close, valuta: "USD" },
+        koersen: close ? history : [], breuken: [],
+        koersen_reden: partial ? "Splitsingen bijwerken mislukt." : null,
+        koersverandering: close ? { 5: { van: history[0].datum, ...(!partial && usableValue("0.0215")) } } : {},
         snapshot: null, jaren: [], cyclus: null, gemiddelden: null, waardering: null, waarderingsbasis: null, analyses: [],
       } });
     }
@@ -670,10 +675,7 @@ async function listingChoice(page) {
       if (firstImport && part === "div") await releaseDividend.promise;
       if (firstImport && part === "fundamentals") await releaseFundamentals.promise;
       if (firstImport && part === "esef") await releaseEsef.promise;
-      if (firstImport && part === "splits" && !splitFailed) {
-        splitFailed = true;
-        return route.fulfill({ status: 503, headers: { "X-Request-ID": "fixture" }, json: { detail: splitError } });
-      }
+      if (firstImport && part === "eod") splitFailed = true;
       if (firstImport) published.add(part);
       if (id === asmlId && part === "esef") {
         asmlImporting = true;
@@ -868,6 +870,17 @@ async function listingChoice(page) {
     releaseFirstImport.resolve();
     await expect(price.getByRole("img", { name: /^Koerslijn/ })).toBeVisible(timeout);
     await expect(progress.getByRole("listitem").filter({ hasText: "Koersen" })).toContainText("klaar");
+    const beforePeriod = [...imports];
+    for (const width of [1280, 375]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(price.locator(".price-path")).toBeVisible(timeout);
+      await expect(price.getByRole("status")).toContainText("Splitsingen bijwerken mislukt.");
+      await expect(price.getByRole("link", { name: "Naar Bedrijfsdata" })).toBeVisible();
+      await noHorizontalScroll();
+    }
+    await price.getByRole("button", { name: "1 jaar", exact: true }).click();
+    await expect(price.locator(".price-path")).toBeVisible(timeout);
+    expect(imports).toEqual(beforePeriod);
     releaseDividend.resolve();
     releaseDividendSummary.resolve();
     await expect(progress.getByRole("listitem").filter({ hasText: "Splitsingen" })).toContainText("mislukt", timeout);
@@ -905,13 +918,15 @@ async function listingChoice(page) {
   await expect(step(3)).toContainText("nu", timeout);
   await expect(setup.getByRole("link", { name: "Naar Bevestiging" })).toBeVisible();
   await expect(setup.getByText(`${company} · LEI ${lei}`)).toBeVisible(timeout);
-  await expect.poll(() => imports, timeout).toEqual([...datasets, "sec", "esef", "markt"]);
+  await expect.poll(() => imports, timeout).toEqual(["eod", "div", "fundamentals", "sec", "esef", "markt"]);
   await expect(setup.getByText("SEC-feiten overgeslagen · geen CIK")).toBeVisible(timeout);
   await expect(step(2)).toContainText("onvolledig");
   await expect(setup.getByRole("alert")).toContainText("Splitsingen mislukt:");
   await expect(todo.getByRole("link", { name: "Naar Bedrijfsdata" })).toHaveCount(0);
   await setup.getByRole("button", { name: "Splitsingen opnieuw proberen", exact: true }).click();
-  await expect.poll(() => imports, timeout).toEqual([...datasets, "sec", "esef", "markt", "splits"]);
+  await expect.poll(() => imports, timeout).toEqual(["eod", "div", "fundamentals", "sec", "esef", "markt", "splits"]);
+  await expect(price.getByText(/Splitsingen bijwerken mislukt/)).toHaveCount(0, timeout);
+  await expect(price.locator(".price-path")).toBeVisible(timeout);
   await expect(step(2)).toContainText("klaar", timeout);
   await expect(activityButton).toHaveAttribute("aria-expanded", "false");
   await expect(todo.getByRole("link", { name: "Naar Documenten" })).toBeVisible(timeout);

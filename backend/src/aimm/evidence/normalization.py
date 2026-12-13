@@ -204,13 +204,17 @@ def _splits(payload: object, _: str) -> NormalizedFacts:
         where = f"splits[{index}]"
         ratio = row.get("split")
         parts = ratio.split("/") if isinstance(ratio, str) else []
-        if len(parts) != 2:
-            raise InvalidDeliveryError(f"{where}.split: verwacht teller/noemer")
-        terms = {"numerator": parts[0], "denominator": parts[1]}
-        numerator = _decimal(terms, "numerator", where)
-        denominator = _decimal(terms, "denominator", where)
-        if numerator is None or denominator is None or numerator <= 0 or denominator <= 0:
-            raise InvalidDeliveryError(f"{where}.split: teller en noemer moeten positief zijn")
+        # Ook zonder verhouding blijft de ex-datum een breuk in de reeks.
+        numerator = denominator = None
+        if len(parts) == 2:
+            terms = {"numerator": parts[0], "denominator": parts[1]}
+            try:
+                numerator = _decimal(terms, "numerator", where)
+                denominator = _decimal(terms, "denominator", where)
+            except InvalidDeliveryError:
+                numerator = denominator = None
+            if numerator is None or denominator is None or numerator <= 0 or denominator <= 0:
+                numerator = denominator = None
         actions.append(
             CapitalAction(
                 kind="split",

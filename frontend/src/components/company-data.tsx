@@ -423,8 +423,14 @@ export function CompanyData({ security, rente, onLocked, onReport, onChanged, on
     setResults(initial);
     let count = 0;
     let current = local;
+    let supplemented = false;
+    const splits = (data: Local) => data.datasets.find((d) => d.dataset === "splits" && d.listing_id === eodhdListing);
     try {
       for (const part of parts) {
+        if (part === "splits" && supplemented) {
+          setProgress({ parts, handled: ++count, startedAt });
+          continue;
+        }
         const reason = blocked(part, parts.length === 1);
         if (reason) {
           setResults((old) => ({ ...old, [part]: { outcome: "geblokkeerd", reason } }));
@@ -498,7 +504,16 @@ export function CompanyData({ security, rente, onLocked, onReport, onChanged, on
         // De POST-uitkomst staat vast. Een leesfout verandert die niet en telt niet opnieuw.
         setReading("reading");
         try {
+          const before = splits(current);
           current = await read(new AbortController().signal);
+          // Koersen kan Splitsingen al hebben uitgevoerd, ook als die aanvulling mislukte.
+          if (part === "eod") {
+            const after = splits(current);
+            const failure = after?.last_failure;
+            supplemented = failure?.id !== before?.last_failure?.id || after?.last_success?.id !== before?.last_success?.id;
+            if (supplemented) setResults((old) => ({ ...old, splits: failure
+              ? { outcome: "mislukt", reason: failure.error ?? undefined } : { outcome: "geslaagd" } }));
+          }
           setLocal(current);
           setReading("read");
         } catch (failure) {
