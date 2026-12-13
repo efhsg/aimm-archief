@@ -2,14 +2,13 @@
 
 **Status:** open
 **Methode met bron:** geen rekenwerk. De fundamentals horen bij de uitgevende onderneming, niet bij een notering;
-EODHD noemt per notering de hoofdnotering in `General.PrimaryTicker`. Brutoschuld volgt dezelfde bronvolgorde als
-de andere verplichte begrippen (besluit D2: ESEF > SEC > document > EODHD).
+EODHD noemt per notering de hoofdnotering in `General.PrimaryTicker`. Bij bronverschillen geldt besluit D2.
 **Doel:** elk aandeel binnen de modelvorm krijgt de verplichte begrippen uit de beste beschikbare bron, ongeacht via
 welke notering Erwin het inricht en ongeacht of EODHD de brutoschuld levert.
 **Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes),
 [codestandaard](../../../.claude/rules/coding-standards.md) en [testing.md](../../../.claude/rules/testing.md).
-Hergebruik de bestaande fundamentals-import (`evidence/api.py`, `ProviderRequest` met `v1.1/fundamentals/{code}`), de
-catalogusbron `"E→D"` en de documentvraag van cijfers lezen. Geen nieuw begrip, geen nieuwe bron, geen migratie.
+Hergebruik de fundamentals-import (`evidence/api.py`, `ProviderRequest` met `v1.1/fundamentals/{code}`) en de
+documentvraag van cijfers lezen. Geen nieuw begrip, geen nieuwe bron, geen migratie.
 **Vastgelegd:** 13 december 2026, datadekkingsanalyse van de zeven aandelen op aimm-dev en
 [proefset](../../../project/evaluaties/proefset.md) (U8).
 
@@ -34,20 +33,20 @@ catalogusbron `"E→D"` en de documentvraag van cijfers lezen. Geen nieuw begrip
 
 ## Gewenst gedrag
 
-1. **Fundamentals van de hoofdnotering.** Noemt de fundamentals-levering van een notering in `General.PrimaryTicker`
-   een andere code, dan haalt de import de fundamentals bij die code en gebruikt ze voor het aandeel. Koersen,
-   dividend en splitsingen blijven van de gekozen notering. De import legt beide codes vast; Bevestiging en de
-   activiteit melden "fundamentals van hoofdnotering <code>". Lukt de opvraging bij de hoofdnotering niet, dan blijft
-   de levering van de eigen code staan, met die melding.
-2. **Brutoschuld uit het jaarverslag.** `bruto_schuld_totaal` krijgt de bron `"E→D"`, zoals de andere balansposten.
-   Ontbreekt een gestructureerde waarde, dan vraagt cijfers lezen het aan het jaarverslag. De ESEF-delenroute en de
-   bronvolgorde blijven gelijk; een document dat afwijkt van EODHD wordt een melding volgens D2.
-3. **Wat Erwin daarna ziet:** bij Novo Nordisk op aimm-dev toont Bevestiging na een nieuwe import de vier begrippen
+1. **Fundamentals van de hoofdnotering.** Bij een afwijkende `General.PrimaryTicker` legt de import beide codes
+   vast en gebruikt hij de fundamentals van de hoofdnotering. Alleen bij succes melden Bevestiging
+   en de activiteit "fundamentals van hoofdnotering <code>". Bij mislukking meldt de import de fout en blijft de
+   actuele dataset staan (bij de eerste import die van de eigen code). Koersen, dividend en splitsingen blijven
+   van de gekozen notering.
+2. **Brutoschuld uit het jaarverslag.** Cijfers lezen vraagt `bruto_schuld_totaal` alleen aan het jaarverslag
+   als geen gestructureerde waarde telt. De ESEF-delenroute blijft gelijk.
+3. **Wat Erwin daarna ziet:** bij Novo Nordisk op aimm-dev toont Bevestiging na import en cijfers lezen de vier begrippen
    en vijf boekjaren, met de melding over de hoofdnotering, en kan hij een snapshot en analyse maken.
 
 ## Acceptatie
 
-`sh scripts/verify-dataset-voor-elk-aandeel-live.sh --acceptatie` richt Novo Nordisk in op 0QIU.IL en importeert.
+`sh scripts/verify-dataset-voor-elk-aandeel-live.sh --acceptatie` richt Novo Nordisk in op 0QIU.IL,
+importeert EODHD en ESEF en leest het jaarverslag voor onder meer `leasebetalingen`.
 De proef slaagt als de fundamentals-import NOVO-B.CO als code vastlegt, Bevestiging voor 2025 de vier begrippen niet
 als ontbrekend meldt, er minstens vijf afgesloten boekjaren zijn en het snapshot alle verplichte begrippen heeft.
 - Tests, per regel één normaal en één faalgeval:
@@ -59,7 +58,8 @@ als ontbrekend meldt, er minstens vijf afgesloten boekjaren zijn en het snapshot
 
 ## Beschermde invarianten
 
-- Een aandeel dat al op zijn hoofdnotering staat, doet precies dezelfde opvragingen als nu.
+- Op de hoofdnotering blijven alle opvragingen gelijk behalve de documentvraag uit regel 2.
+- Cijfers lezen laat een geteld gestructureerd schuldtotaal ongemoeid (keuze 4). De afleiding zonder leases uit één EODHD-levering blijft werken (Ahold).
 - Bestaande snapshots, waarnemingen en analyses veranderen niet.
 - De SEC-koppeling via de CIK uit de fundamentals blijft werken; de CIK komt uit de gebruikte levering.
 
