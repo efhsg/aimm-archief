@@ -37,32 +37,8 @@ AIMM_CONTACT=$contact
 export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER AIMM_CONTACT
 datum=$(date -u +%F)
 
-# Met --acceptatie bewaart de proef haar log zelf op het acceptatiepad, zoals de ketenproef:
-# na het opruimen, ook bij een afwijking, en zonder sleutels, token, API-sleutel of contactadres.
-acceptatie_log=$root/artifacts/acceptatie/$naam.log
-bewaar_acceptatielog() {
-    status=$?
-    (set +e; (exit "$status"); cleanup) || status=$?
-    mkdir -p "$(dirname "$acceptatie_log")"
-    G1=$eodhd_key G2=$claude_token G3=${AIMM_KEY:-} G4=$contact awk '
-    {
-        line = $0
-        for (i = 1; i <= 4; i++) {
-            v = ENVIRON["G" i]
-            if (v == "") continue
-            out = ""
-            while ((p = index(line, v)) > 0) {
-                out = out substr(line, 1, p - 1) "***"
-                line = substr(line, p + length(v))
-            }
-            line = out line
-        }
-        print line
-    }' "$log" >"$acceptatie_log.tmp" && mv "$acceptatie_log.tmp" "$acceptatie_log"
-    echo "Acceptatielog: ${acceptatie_log#"$root"/}"
-    exit "$status"
-}
-[ -z "$acceptatie" ] || trap bewaar_acceptatielog EXIT
+# Met --acceptatie schrijft de acceptatiehook de uitvoer naar het acceptatielog, zonder sleutels,
+# token, API-sleutel of contactadres (.promptmanager/acceptance-start.sh).
 
 # De controles na de stappen van de ketenproef; draait na proefset-proef.py zonder haar main().
 controle='

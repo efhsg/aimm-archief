@@ -74,3 +74,50 @@ Hergebruik `.promptmanager/acceptance-start.sh`, de redactie van sleutelwaarden 
 
 - PromptManager zelf en de tijdslimiet van 1800 s.
 - Een snellere proefset (meer aandelen tegelijk).
+
+## Reparatie
+
+- **Oorzaak:** `.promptmanager/acceptance-start.sh` draaide het live-script in de voorgrond onder een vaste
+  scripttijd (hooguit 1500 s) en behandelde een time-out als omgevingsfout. Een proef van 45 minuten werd zo altijd
+  afgebroken, waarna de proefagent hem opnieuw draaide.
+- **Wijziging:** na `up --wait` van api en web start de hook het script met `setsid sh -c` in een eigen sessie, met
+  stdin, stdout en stderr op `/dev/null`, en geeft meteen `ACCEPTANCE_URL` met exit 0. Het achtergrondproces schrijft
+  `PROEF LOOPT sinds <tijd>`, de uitvoer door de bestaande redactie, daarna de bestaande herstart (na een afkeuring
+  `migrate`, dan `up -d --wait --no-recreate api web`, beide als regel `Herstart: …` in het log) en als laatste
+  `PROEF EINDE exit <n>`. Exit 0 zonder `ACCEPTATIEOMGEVING` of een mislukte herstart geeft exit 1 in die regel. Het
+  sessienummer staat in `artifacts/acceptatie/verify-<naam>-live.pid`; een volgende hookaanroep stopt die sessie
+  (TERM, na hooguit 10 s KILL) vóór het nieuwe log. AIMM_API_KEY gaat alleen voor de redactie mee en wordt vóór het
+  script verwijderd. De tijdsrekening (1500 s, reserve, `AIMM_ACCEPTATIE_HOOKTIJD`, `AIMM_ACCEPTATIE_SCRIPTTIJD`) en
+  exit 3 zijn weg; de seed zonder live-script en de weigeringen vóór Docker zijn ongewijzigd.
+- **Gevonden onderweg:** `mawk` (de awk op de runner) leest een pijp per blok, zodat het log van een lopende proef pas
+  aan het eind vulde. De redactie draait daarom bij mawk met `-W interactive`; de laatste logregel is dan actueel,
+  wat de proefagent bij "proef niet afgerond" meldt.
+- **Regels:** [workflow.md](../../../.claude/rules/workflow.md#ontwikkelcyclus) neemt de zin over het wachten op
+  PROEF EINDE letterlijk over en noemt het wachten in de zin over de proef. Om onder 8.000 tekens te blijven (nu
+  7.996) zijn vier zinnen ingekort zonder andere betekenis. README beschrijft de achtergrondstart.
+- **Bewijs:** `scripts/verify-acceptance-start.sh` laat elke hookaanroep binnen 60 s eindigen en wacht daarna op PROEF
+  EINDE. Nieuwe toetsen: een nepscript van 600 s laat de hook binnen 60 s eindigen; een tweede aanroep stopt de eerste
+  sessie (geen levend proces meer) en het log heeft precies één PROEF LOOPT en één PROEF EINDE, van de tweede proef,
+  met `PROEF EINDE exit 0`; een nepscript met exit 1 heeft `Herstart: …migrate` en `Herstart: …up` direct vóór
+  `PROEF EINDE exit 1`; sleutels in stdout en stderr staan als `***` in het log. De proef van 600 s zelf wordt niet
+  uitgewacht; exit 0 aan het eind is getoond op de tweede, korte proef. De time-outtoetsen zijn weg. Zonder de fix
+  faalt de 600-s-toets (de oude hook wacht op het script). Run: `sh scripts/verify-acceptance-start.sh`, exit 0,
+  `VERIFICATIE GESLAAGD`, 30 stappen.
+
+### Herstelronde R1
+
+- **R1-F1 (één log met PROEF LOOPT en PROEF EINDE):** `verify-proefset-live.sh` en
+  `verify-dataset-voor-elk-aandeel-live.sh` schreven met `--acceptatie` bij afsluiten hun eigen log over
+  `artifacts/acceptatie/verify-<naam>-live.log` (EXIT-trap `bewaar_acceptatielog`, `mv`). Daardoor verdween PROEF LOOPT.
+  Die tweede route is weg; het log komt alleen nog van de hook. De trap redigeerde ook het contactadres, dus de
+  redactie van de hook vervangt nu ook `AIMM_CONTACT` uit de .env door `***`. Net als AIMM_API_KEY gaat het alleen
+  naar de redactie, niet naar het script. Geen ander script schrijft nog naar dat pad.
+- **R1-F2 (stoppen vóór de omgeving wijzigt):** de hook stopt een lopende proef nu na de weigeringen en vóór
+  `docker compose build`, ook bij een seed. Het pidbestand is vast: `artifacts/acceptatie/proef.pid`, één proef per
+  worktree.
+- **R1-F3 (proef van 600 s uitgewacht):** de toets start een eerste proef van 600 s en daarna een tweede. De tweede
+  aanroep moet `Vorige proef gestopt` tonen vóór de nagebootste `Compose-build`, en de eerste sessie mag niet meer
+  leven. Daarna slaapt de tweede proef echt 600 s. Intussen lopen de weigeringstoetsen; die laten haar staan. Aan het
+  eind wacht de toets tot PROEF EINDE (hooguit 660 s). Het log moet dan precies één PROEF LOOPT en één PROEF EINDE
+  hebben, eindigen met `PROEF EINDE exit 0` en alleen uitvoer van de tweede proef bevatten. De toets met exit 1 en
+  `expect_no_secrets` controleren nu ook het contactadres. De verificatie duurt daardoor ongeveer 11 minuten.

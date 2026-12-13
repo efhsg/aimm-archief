@@ -8,10 +8,12 @@
 # Toetst: één aanroep met losse argumenten en alleen EODHD_API_KEY en
 # CLAUDE_CODE_OAUTH_TOKEN erbij (feature en bugfix), herstart leegt de omgeving, de seed
 # zonder commando of taakpad, alleen het exacte commando draait (andere tekst telt niet),
-# een ontbrekend script weigert vóór de eerste Docker-actie, falen, time-out en
+# een ontbrekend script weigert vóór de eerste Docker-actie, falen en
 # geen geheimen in uitvoer, logs of de .out van run (ook niet tijdens de aanroep), en
-# de weigeringen van live_project vóór elke Compose-actie; een nieuwe omgeving start;
-# na een afgekeurde proef start de hook api en web opnieuw.
+# de weigeringen van live_project vóór elke Compose-actie; een nieuwe omgeving start.
+# De hook start de proef op de achtergrond en eindigt meteen; het log eindigt met PROEF
+# EINDE, na een afgekeurde proef pas na migrate en een herstart van api en web, en een
+# tweede aanroep stopt de lopende proef.
 # De geheimen zijn synthetisch.
 set -u
 [ $# -eq 0 ] || { echo 'Gebruik: sh scripts/verify-acceptance-start.sh' >&2; exit 2; }
@@ -30,6 +32,7 @@ url="ACCEPTANCE_URL=http://$name.localhost:8999"
 fake_key=synthetisch-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
 fake_token=synthetisch-token-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
 fake_api=synthetisch-api-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+fake_contact=synthetisch-contact-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')@example.org
 
 # Draait de hook in map $dir met naam $hook_name; argumenten: extra omgeving (VAR=waarde).
 dir=$tree
@@ -40,13 +43,33 @@ hook() {
     say "\$ (cd ${dir#"$base"/} && env -i PATH HOME DOCKER_HOST $* sh .promptmanager/acceptance-start.sh $hook_name)"
     t0=$(date +%s)
     { (cd "$dir" && env -i PATH="$fakebin:$PATH" HOME="$HOME" DOCKER_HOST=unix:///nagebootst "$@" \
-        sh .promptmanager/acceptance-start.sh "$hook_name") 2>&1; echo $? >"$rc_file"; } </dev/null | tee "$out" | stamp
+        sh .promptmanager/acceptance-start.sh "$hook_name" 9>&-) 2>&1; echo $? >"$rc_file"; } </dev/null | tee "$out" | stamp
     rc=$(cat "$rc_file")
     elapsed=$(($(date +%s) - t0))
     say "  exit $rc na $elapsed s"
+    [ "$elapsed" -lt 60 ] || fail "de hook eindigde pas na $elapsed s"
     # Het proefscript maakt per seconde één eigen log.
     sleep 1
 }
+
+# Wacht hooguit 60 s op de regel PROEF EINDE van de achtergrondproef.
+wait_end() {
+    i=0
+    until grep -q '^PROEF EINDE exit ' "$tree/$hook_log" 2>/dev/null; do
+        [ "$i" -lt 60 ] || fail "geen PROEF EINDE in $hook_log na 60 s"
+        sleep 1
+        i=$((i + 1))
+    done
+    say "  $(tail -n 1 "$tree/$hook_log")"
+}
+# Na PROEF EINDE: één proef in het log, met exit $1 als laatste regel.
+expect_end() {
+    wait_end
+    [ "$(grep -c '^PROEF LOOPT sinds ' "$tree/$hook_log")" -eq 1 ] && [ "$(grep -c '^PROEF EINDE ' "$tree/$hook_log")" -eq 1 ] ||
+        fail "$hook_log heeft niet precies één PROEF LOOPT en één PROEF EINDE"
+    [ "$(tail -n 1 "$tree/$hook_log")" = "PROEF EINDE exit $1" ] || fail "laatste logregel is niet PROEF EINDE exit $1"
+}
+expect_log() { grep -qF -- "$1" "$tree/$hook_log" || fail "$hook_log mist: $1"; }
 
 feature() {
     task=$1
@@ -86,11 +109,12 @@ expect_call() {
 expect_success() {
     expect_rc 0
     expect_url
+    expect_end 0
     [ "$(grep -c ACCEPTATIEOMGEVING "$tree/$hook_log")" -eq 1 ] || fail "$hook_log heeft niet precies één regel ACCEPTATIEOMGEVING"
 }
 
 expect_no_secrets() {
-    for secret in "$fake_key" "$fake_token"; do
+    for secret in "$fake_key" "$fake_token" "$fake_contact"; do
         for file in "$out" "$tree/$hook_log" "$tree"/artifacts/verify-proef-live-*.log; do
             if [ -f "$file" ] && grep -qF -- "$secret" "$file"; then fail "geheim in ${file#"$base"/}"; fi
         done
@@ -104,6 +128,7 @@ worktree_env() {
         echo "AIMM_HOSTNAME=$1.localhost"
         echo "AIMM_WEB_PORT=8999"
         echo "AIMM_API_KEY=$fake_api"
+        echo "AIMM_CONTACT=$fake_contact"
         echo "EODHD_API_KEY=$fake_key"
         echo 'EODHD_API_KEY='
         echo "CLAUDE_CODE_OAUTH_TOKEN=$fake_token"
@@ -127,7 +152,8 @@ cat >"$fakebin/docker" <<FAKE
 printf '%s\n' "\$*" >>"$state/calls"
 case "\$*" in
     "compose up -d --wait --wait-timeout 60 --no-recreate api web") [ ! -f "$state/up_fail" ] || exit 1 ;;
-    "compose up -d --wait db") [ ! -f "$state/delay" ] || sleep "\$(cat "$state/delay")"; : >"$state/running" ;;
+    "compose build db api web") echo "Compose-build (nagebootst)" ;;
+    "compose up -d --wait db") : >"$state/running" ;;
     "compose run --rm api aimm seed") echo "Seed gereed (nagebootst)" ;;
     "ps -aq --filter label=com.docker.compose.project="*) [ ! -f "$state/running" ] || echo nagebootst1 ;;
     "inspect -f "*) cat "$state/working_dir" ;;
@@ -190,11 +216,15 @@ case \$(cat "$ctl/mode") in
         # Diagnostiek via run; de aanroep kopieert \$out terwijl run nog loopt.
         run sh -c 'printf "diagnose via run: %s %s\\n" "\$1" "\$2"; sleep 1; cp "\$3" "\$4"' _ "\$key" "\$token" "\$out" "$ctl/run.out"
         say "diagnose: EODHD_API_KEY=\$key CLAUDE_CODE_OAUTH_TOKEN=\$token"
-        echo "diagnose op stderr: \$key \$token" >&2
+        echo "diagnose op stderr: \$key \$token \$(sed -n 's/^AIMM_CONTACT=//p' .env)" >&2
         fail "nagebootste fout"
         ;;
     noline) say "klaar zonder succesregel" ;;
-    sleep) sleep 600 ;;
+    sleep)
+        say "slaapt \$(cat "$ctl/sleep") s als \$(cat "$ctl/naam") proef"
+        sleep "\$(cat "$ctl/sleep")"
+        keep_project
+        ;;
 esac
 STUB
 rule='`sh scripts/verify-proef-live.sh --acceptatie`'
@@ -302,18 +332,21 @@ expect_no_url
 expect_no_docker
 expect_calls 0
 
-begin "Scriptfalen met diagnostiek: exit 3, stap en URL, geen geheimen"
+begin "Scriptfalen met diagnostiek: migrate en herstart vóór PROEF EINDE exit 1, geen geheimen"
 mode fail
 feature proef
-expect_rc 3
+expect_rc 0
 expect_log_ref
-expect 'ACCEPTANCE_STEP=Stap '
-expect 'AFWIJKING in stap '
-expect 'nagebootste fout'
 expect_url
+expect_end 1
+expect_log 'AFWIJKING in stap '
+expect_log 'nagebootste fout'
 [ "$(tail -n 2 "$state/calls" | tr '\n' ';')" = 'compose run --rm migrate;compose up -d --wait --wait-timeout 60 --no-recreate api web;' ] ||
     fail "geen migratie en herstart van api en web na de afgekeurde proef"
+[ "$(tail -n 3 "$tree/$hook_log" | sed 's/:.*//' | tr '\n' ';')" = 'Herstart;Herstart;PROEF EINDE exit 1;' ] ||
+    fail "migrate en up api web staan niet vlak vóór PROEF EINDE in $hook_log"
 grep -qF 'diagnose: EODHD_API_KEY=***' "$tree/$hook_log" || fail "geen diagnostiek in $hook_log"
+grep -qF 'diagnose op stderr: *** *** ***' "$tree/$hook_log" || fail "sleutels en contactadres in stderr niet als *** in $hook_log"
 own=$(ls -t "$tree"/artifacts/verify-proef-live-*.log | head -n 1)
 tail -n 3 "$own" >"$base/failure-tail"
 grep -qF 'AFWIJKING in stap ' "$base/failure-tail" || fail "geen afwijking onderaan het proeflog"
@@ -331,11 +364,12 @@ for case in reserve reserve-zonder-uitvoer; do
     begin "Docker-reserveringsfout met onvolledig opruimen: $case"
     mode "$case"
     feature proef
-    expect_rc 3
-    expect 'kan poort 8600 niet reserveren via Docker'
-    expect 'Docker-reservering geweigerd: *** ***'
-    expect 'daemon niet bereikbaar'
+    expect_rc 0
     expect_url
+    expect_end 1
+    expect_log 'kan poort 8600 niet reserveren via Docker'
+    expect_log 'Docker-reservering geweigerd: *** ***'
+    expect_log 'daemon niet bereikbaar'
     own=$(ls -t "$tree"/artifacts/verify-proef-live-*.log | head -n 1)
     grep -qF 'containerdiagnostiek' "$own" || fail "containerdiagnostiek ontbreekt"
     grep -qF 'OPRUIMEN ONVOLLEDIG' "$own" || fail "onvolledige opruimpoging ontbreekt"
@@ -348,51 +382,67 @@ for case in reserve reserve-zonder-uitvoer; do
     expect_no_secrets
 done
 
-begin "Herstart na de afgekeurde proef faalt: exit 1 zonder URL"
-mode fail
+begin "Herstart na een geslaagde proef faalt: PROEF EINDE exit 1"
+mode ok
 : >"$state/up_fail"
 feature proef
+expect_rc 0
+expect_url
+expect_end 1
 rm -f "$state/up_fail"
-expect_rc 1
-expect 'Omgeving kwam na de voorbereiding niet op'
-expect_no_url
+expect_log 'Omgeving kwam na de proef niet op'
 
-begin "Exit 0 zonder ACCEPTATIEOMGEVING"
+begin "Exit 0 zonder ACCEPTATIEOMGEVING: PROEF EINDE exit 1"
 mode noline
 feature proef
-expect_rc 1
-expect_log_ref
-expect_no_url
+expect_rc 0
+expect_end 1
+expect_log 'zonder regel ACCEPTATIEOMGEVING'
 
-begin "Script-time-out (scripttijd 5 s)"
+# Levend, niet-zombieproces in sessie $1.
+session_alive() {
+    for stat in /proc/[0-9]*/stat; do
+        fields=$(sed 's/^.*) //' "$stat" 2>/dev/null) || continue
+        set -- "$1" $fields
+        [ "$5" != "$1" ] || [ "$2" = Z ] || return 0
+    done
+    return 1
+}
+
+# Wacht tot de proef met naam $1 slaapt; zet first op haar sessie.
+wait_sleep() {
+    i=0
+    until grep -q "slaapt 600 s als $1 proef" "$tree/$hook_log" 2>/dev/null; do
+        [ "$i" -lt 30 ] || fail "de $1 proef slaapt niet"
+        sleep 1
+        i=$((i + 1))
+    done
+    session=$(cat "$tree/artifacts/acceptatie/proef.pid")
+    session_alive "$session" || fail "de $1 proef loopt niet meer"
+    say "  $1 proef slaapt in sessie $session"
+}
+
+begin "Proef van 600 s: de hook eindigt meteen; een tweede aanroep stopt haar vóór Compose"
 mode sleep
-feature proef AIMM_ACCEPTATIE_SCRIPTTIJD=5
-expect_rc 1
-expect time-out
-expect_log_ref
-expect_no_url
-[ "$elapsed" -lt 25 ] || fail "time-out duurde $elapsed s"
-
-begin "Vertraagde omgevingsstart: resterende hooktijd korter dan de scriptlimiet"
-echo 8 >"$state/delay"
-feature proef AIMM_ACCEPTATIE_HOOKTIJD=120 AIMM_ACCEPTATIE_SCRIPTTIJD=40
-expect_rc 1
-expect time-out
-expect_log_ref
-expect_no_url
-given=$(sed -n 's/^Voorbereiding: .*(hooguit \([0-9]*\) s).*$/\1/p' "$out")
-[ -n "$given" ] && [ "$given" -lt 40 ] || fail "scripttijd ${given:-onbekend} is niet korter dan de scriptlimiet 40"
-[ "$elapsed" -lt 120 ] || fail "time-outmelding na $elapsed s, niet vóór de hooktijd van 120 s"
-say "  scripttijd $given s; melding na $elapsed s"
-
-begin "Geen scripttijd over: het script start niet"
-echo 25 >"$state/delay"
-feature proef AIMM_ACCEPTATIE_HOOKTIJD=50
-expect_rc 1
-expect 'niet gestart'
-expect_no_url
-expect_calls 0
-rm -f "$state/delay"
+echo 600 >"$ctl/sleep"
+echo eerste >"$ctl/naam"
+feature proef
+expect_rc 0
+expect_url
+wait_sleep eerste
+first=$session
+echo tweede >"$ctl/naam"
+feature proef
+expect_rc 0
+expect_url
+expect 'Vorige proef gestopt'
+[ "$(grep -n -e 'Vorige proef gestopt' -e 'Compose-build' "$out" | head -n 1 | sed 's/^[0-9]*://')" = "Vorige proef gestopt (sessie $first)." ] ||
+    fail "de hook bouwde vóór het stoppen van de vorige proef"
+! session_alive "$first" || fail "de eerste proef loopt nog"
+wait_sleep tweede
+long=$session
+long_started=$(date +%s)
+say "  eerste proef gestopt vóór de Compose-build; de tweede slaapt 600 s tot het eind van deze verificatie"
 
 begin "Hoofdmap van de clone: weigering zonder Docker"
 mode ok
@@ -426,6 +476,17 @@ expect_no_url
 expect_no_compose
 expect_calls 0
 [ -e "$state/volume/herkenbaar" ] || fail "het gegeven is verdwenen"
+
+begin "De proef van 600 s loopt door de weigeringen heen en eindigt met PROEF EINDE exit 0"
+session_alive "$long" || fail "de proef van 600 s loopt niet meer"
+until grep -q '^PROEF EINDE exit ' "$tree/$hook_log"; do
+    [ $(($(date +%s) - long_started)) -lt 660 ] || fail "geen PROEF EINDE binnen 660 s"
+    sleep 5
+done
+expect_end 0
+grep -q 'slaapt 600 s als tweede proef' "$tree/$hook_log" || fail "het log is niet van de tweede proef"
+if grep -q 'als eerste proef' "$tree/$hook_log"; then fail "uitvoer van de eerste proef in het log"; fi
+say "  na $(($(date +%s) - long_started)) s: één PROEF LOOPT en één PROEF EINDE, van de tweede proef"
 
 source_commit end
 say "VERIFICATIE GESLAAGD"
