@@ -62,6 +62,7 @@ soort van de uitkomst verandert.
 
 `sh scripts/verify-proefset-live.sh --acceptatie --alleen ASML.AS,LULU.US`
 
-Erwin opent daarna de rapporten van ASML en Lululemon. ASML toont de herschaalde EBIT en afschrijvingen als berekening
-met factor. Lululemon toont **geen oordeel** bij een opening op Q2 terwijl Q3 bekend is, of een advies op Q3
+Erwin opent daarna de rapporten van ASML en Lululemon. ASML toont EBIT en afschrijvingen als berekening met de
+werkelijk gebruikte formule en onderliggende feiten. Bij herschaling volgens de bestaande grondslagtoets staat ook
+de factor in de formule. Lululemon toont **geen oordeel** bij een opening op Q2 terwijl Q3 bekend is, of een advies op Q3
 als Q3 in het snapshot staat.
