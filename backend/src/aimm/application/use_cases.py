@@ -63,6 +63,7 @@ from aimm.evidence.api import (
     ReportingSource,
     SearchPort,
     WebSource,
+    concepts,
     counts_for_analysis,
     document_source,
     find_reporting_identity,
@@ -80,6 +81,7 @@ from aimm.evidence.api import (
     search_instruments,
     select_reports,
     skipped_in,
+    snapshot_overview,
 )
 from aimm.evidence.contracts import (
     CONTRACT_NOTICE,
@@ -1928,6 +1930,7 @@ def _analysewaarde(waarde: SnapshotValue) -> SnapshotGetal:
         "eenheid": waarde.unit,
         "valuta": waarde.currency,
         "oorsprong": waarde.origin,
+        **({"regel": waarde.formula} if waarde.formula else {}),
         "bronnen": bronnen,
     }
     if waarde.choice_id is not None:
@@ -2051,6 +2054,7 @@ def _koersgetal(bron: Snapshot, getal: SnapshotGetal) -> SnapshotGetal | None:
     omrekening, herkomst = gevonden
     if omrekening.waarde is None:
         return None
+    berekening = herkomst["fx_datum"] is not None or herkomst["koerseenheid"] != 1
     return replace(
         getal,
         waarde=omrekening.waarde,
@@ -2058,8 +2062,23 @@ def _koersgetal(bron: Snapshot, getal: SnapshotGetal) -> SnapshotGetal | None:
             **getal.herkomst,
             "valuta": cast(SnapshotCurrency, bron.currency).calculation.currency,
             "omrekening": herkomst,
+            **({"oorsprong": "afgeleid", "regel": koersformule(herkomst)} if berekening else {}),
         },
     )
+
+
+def koersformule(omrekening: AnalyseDocument) -> str:
+    """De factoren van de opgeslagen P0, ook voor runs van vóór de herkomstlabels."""
+    regel = (
+        f"{omrekening['oorspronkelijke_koers']} {omrekening['koersvaluta']} "
+        f"* koerseenheid {omrekening['koerseenheid']}"
+    )
+    if omrekening.get("fx_datum"):
+        regel += (
+            f" * wisselkoers {omrekening['wisselkoers']} "
+            f"({omrekening['valutapaar']}, {omrekening['fx_datum']})"
+        )
+    return regel
 
 
 def _jaarkoers(bron: Snapshot, koers: SnapshotSource | None, valuta: str | None) -> Json:
@@ -2107,7 +2126,7 @@ def snapshot_invoer(dossier: Dossier, bron: Snapshot) -> SnapshotInvoer:
         for rij in bron.completeness.combinations
         if rij.concept == "aandelen_uitstaand" and rij.status == "ontbrekend"
         for reden in rij.reasons
-        if "splitsing" in reden
+        if "splitsing" in reden.split()  # "importeer splitsingen" bewijst geen splitsing
     }
     historie: list[AnalyseDocument] = [
         {
@@ -2149,6 +2168,40 @@ def snapshot_invoer(dossier: Dossier, bron: Snapshot) -> SnapshotInvoer:
     getallen = (
         _analysewaarde(waarde) for waarde in bron.values if counts_for_analysis(bron, waarde)
     )
+    overzicht = snapshot_overview(bron)
+    catalogus = {c.key: c for c in concepts()}
+    tekorten: dict[str, AnalyseDocument] = {}
+    for begrip, status in overzicht.readiness.items():
+        if status != "ontbrekend" or begrip not in catalogus or begrip == "slotkoers":
+            continue
+        rij = next(
+            (
+                r
+                for r in bron.completeness.combinations
+                if r.concept == begrip and r.obligation == "V"
+            ),
+            None,
+        )
+        if rij is not None and not (rij.period or rij.on_date):
+            continue
+        periode = rij.period if rij else None
+        concept = catalogus[begrip]
+        tekorten[begrip] = {
+            "eenheid": concept.unit,
+            "teken": concept.sign,
+            "valuta": (bron.currency.calculation.currency if bron.currency else koersvaluta)
+            if concept.unit == "bedrag"
+            else None,
+            "periode": {
+                "kind": periode.kind,
+                "start": str(periode.start),
+                "end": str(periode.end),
+                "label": periode.label,
+            }
+            if periode
+            else None,
+            "datum": None if periode else str(rij.on_date if rij else bron.reference_date),
+        }
     return SnapshotInvoer(
         bron.id,
         bron.reference_date,
@@ -2161,6 +2214,9 @@ def snapshot_invoer(dossier: Dossier, bron: Snapshot) -> SnapshotInvoer:
         boekjaren[-1].end if boekjaren else None,
         tuple(historie),
         opening_reden,
+        gereedheid=overzicht.readiness,
+        verouderd=overzicht.stale,
+        tekorten=tekorten,
         peildatum_aandelen_reden=aandelen_redenen.get(bron.reference_date),
         ttm_redenen={
             row.concept: reason

@@ -611,6 +611,7 @@ class CompletenessResult:
     outcome: CompletenessOutcome
     combinations: tuple[CombinationResult, ...]
     concepts: tuple[ConceptSummary, ...]
+    latest_quarter: date | None = None
 
     @property
     def obligations(self) -> tuple[ObligationSummary, ...]:
@@ -1763,6 +1764,8 @@ class ConfirmationOverview:
     checks: tuple[FilingCheck, ...] = ()
     model_scope_reason: str | None = None
     primary_listing: str | None = None
+    readiness: dict[str, str] = field(default_factory=dict)
+    stale: str | None = None
 
 
 MarketConversion = Literal[
@@ -1836,8 +1839,8 @@ class SnapshotSource:
 class SnapshotValue:
     """Eén opgenomen combinatie: de waarde zelf, met herkomst.
 
-    Bij `bevestigd` staan alle bronwaarden in `sources`; bij `afgeleid` (esef-leidend-4) een
-    nul met als bronnen het jaaranker en de aanwezige EODHD-kwartalen. `keuze` met keuze-ID
+    Bij `bevestigd` staan alle bronwaarden in `sources`. Bij `afgeleid` staan daar de
+    onderliggende feiten en geeft `formula` de berekening. `keuze` met keuze-ID
     en reden staat alleen in een snapshot van vóór besluit D2; dat blijft zo leesbaar.
     `document_confirmed` zegt of een documentwaarde de waarde draagt. `notice` is de melding
     uit de bevestiging (besluit D2): elk verschil met bronnen en waarden.
@@ -1855,6 +1858,7 @@ class SnapshotValue:
     choice_id: UUID | None = None
     choice_reason: str | None = None
     notice: str | None = None
+    formula: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

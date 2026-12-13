@@ -43,7 +43,7 @@ def fcfe_perpetuiteit(
     terminaal: Terminaal,
     buffer_n: Decimal,
     h: int,
-    k_e: Decimal,
+    k_e: Decimal | None,
 ) -> Waardering:
     """A.7-A.8: normaliseer winst, waardeer de perpetuïteit en leid P[N], P[H] en V0 af,
     alles met één k_e: die van de run (scenario-DCF, risico in kasstromen en gewichten)."""
@@ -53,10 +53,14 @@ def fcfe_perpetuiteit(
     ebit_norm = laatste.ebit + laatste.sbc_kosten - cashbeloning
     ebt_norm = ebit_norm - schuldrente
     ni_norm = ebt_norm - max(ebt_norm, NUL) * laatste.belastingtarief
-    overtollig = max(laatste.eind.cash - buffer_n, NUL)
-    redenen = _eindfase_redenen(ni_norm, terminaal, k_e)
+    overtollig = max(laatste.eind.cash - buffer_n, NUL) if laatste.eind.cash is not None else None
+    redenen = (
+        ("Marktgegevens voor k_e ontbreken.",)
+        if k_e is None
+        else _eindfase_redenen(ni_norm, terminaal, k_e)
+    )
     herinvestering = fcfe = None
-    if redenen:
+    if k_e is None or redenen or laatste.eind.aandelen is None or overtollig is None:
         tv = p_n = v0 = p_h = Maat(None, "onbeschikbaar", redenen)
     else:
         groei = terminaal.groei
@@ -64,7 +68,7 @@ def fcfe_perpetuiteit(
         fcfe = ni_norm * (EEN + groei) * (EEN - herinvestering)
         tv_waarde = fcfe / (k_e - groei)
         p_n_waarde = (tv_waarde + overtollig) / laatste.eind.aandelen
-        dividenden = tuple(jaar.dividend_per_aandeel for jaar in jaren)
+        dividenden = tuple(jaar.dividendbedrag_per_aandeel for jaar in jaren)
         tv = Maat(tv_waarde, "bruikbaar", ())
         p_n = Maat(p_n_waarde, "bruikbaar", ())
         v0 = Maat(economische_pv(dividenden, p_n_waarde, k_e), "bruikbaar", ())
@@ -101,11 +105,18 @@ def waarderingsstatus(
 
 
 def waarderingscontroles(
-    waarde: Waardering, jaren: tuple[Jaarbrug, ...], terminaal: Terminaal, h: int, k_e: Decimal
+    waarde: Waardering,
+    jaren: tuple[Jaarbrug, ...],
+    terminaal: Terminaal,
+    h: int,
+    k_e: Decimal | None,
 ) -> tuple[Controle, ...]:
     """A.13: sluit de eindfase en de opsplitsing van de contante waarde op H aan."""
     if (
-        waarde.fcfe_n_plus_1 is None
+        k_e is None
+        or jaren[-1].eind.aandelen is None
+        or waarde.overtollige_cash is None
+        or waarde.fcfe_n_plus_1 is None
         or waarde.tv.waarde is None
         or waarde.p_n.waarde is None
         or waarde.v0.waarde is None
@@ -131,8 +142,7 @@ def waarderingscontroles(
             )
             for naam, eenheid in aansluitingen
         )
-    laatste = jaren[-1]
-    dividenden = tuple(jaar.dividend_per_aandeel for jaar in jaren[:h])
+    dividenden = tuple(jaar.dividendbedrag_per_aandeel for jaar in jaren[:h])
     winst_volgend_jaar = waarde.ni_norm * (EEN + terminaal.groei)
     herinvestering = winst_volgend_jaar * terminaal.groei / terminaal.rendement_nieuw_eigen_vermogen
     return (
@@ -146,7 +156,7 @@ def waarderingscontroles(
         controle(
             "prijs op N",
             waarde.tv.waarde + waarde.overtollige_cash,
-            waarde.p_n.waarde * laatste.eind.aandelen,
+            waarde.p_n.waarde * jaren[-1].eind.aandelen,
             "bedrag",
         ),
         controle(
@@ -173,11 +183,13 @@ EBITDA_REDEN = "EBITDA niet positief"
 LEASE_REDEN = "Beperkt vergelijkbaar: historie met leaseschuld, model na leasekosten."
 
 
-def terugkerende_fcfe(jaar: Jaarbrug) -> Decimal:
+def terugkerende_fcfe(jaar: Jaarbrug) -> Decimal | None:
     """FCFE op H na schuldrente op eindschuld, belasting en economische SBC, zonder kasrente
     of schuldmutaties (Damodaran, consistentie van multiples)."""
     ebt = jaar.ebit - jaar.eind.bruto_schuld * jaar.schuldrentevoet
     nettowinst = ebt - max(ebt, NUL) * jaar.belastingtarief
+    if jaar.cash_fcf is None or jaar.nettowinst is None:
+        return None
     return jaar.cash_fcf - jaar.sbc_addback - jaar.nettowinst + nettowinst
 
 
@@ -190,7 +202,9 @@ def horizonbrug(jaar: Jaarbrug, methode: Methode, ev_posten: EvPosten | None) ->
         afschrijvingen=jaar.afschrijvingen,
         nettowinst=jaar.nettowinst,
         fcfe=terugkerende_fcfe(jaar),
-        overtollige_cash=max(jaar.eind.cash - jaar.buffer, NUL),
+        overtollige_cash=max(jaar.eind.cash - jaar.buffer, NUL)
+        if jaar.eind.cash is not None
+        else None,
         ev_posten=ev_posten,
         operationele_leases=methode.leases == "operationeel",
     )

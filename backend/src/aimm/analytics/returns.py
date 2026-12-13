@@ -170,9 +170,9 @@ def langetermijnrendement(
     """A.9: gebruik uitsluitend een volledig uitkeerbare reeks en geldige perpetuïteit."""
     if invoer.methode.uitkeringsbasis == "beleid":
         return Maat(None, "onbeschikbaar", ("Het beleidspad is geen capaciteitswaardering.",))
-    if waarde.fcfe_n_plus_1 is None:
+    if waarde.fcfe_n_plus_1 is None or jaren[-1].eind.aandelen is None:
         return Maat(None, "onbeschikbaar", waarde.v0.redenen)
-    dividenden = tuple(jaar.dividend_per_aandeel for jaar in jaren)
+    dividenden = tuple(jaar.dividendbedrag_per_aandeel for jaar in jaren)
     vervolgkasstroom = waarde.fcfe_n_plus_1 / jaren[-1].eind.aandelen
     rendement = _lt_rendement(invoer.p0, dividenden, vervolgkasstroom, groei)
     if rendement <= groei:
@@ -182,6 +182,13 @@ def langetermijnrendement(
 
 def vergelijk_index(rendement: Maat, invoer: Invoer) -> Indexvergelijking:
     """A.8-A.9: vergelijk gelijke maten met indexrendement van uiterlijk de peildatum van P0."""
+    if invoer.markt is None:
+        return Indexvergelijking(
+            indexrendement=None,
+            status="niet vergelijkbaar",
+            verschil=None,
+            redenen=("Marktgegevens ontbreken.",),
+        )
     index = invoer.markt.indexrendement
     indexdatum, p0_datum = index.peildatum, invoer.peildatum
     if (indexdatum.jaar, indexdatum.maand, indexdatum.dag) > (
@@ -310,12 +317,13 @@ def weeg_scenarios(invoer: Invoer, scenarios: tuple[ScenarioVoorWeging, ...]) ->
     dividenden = tuple(
         sum(
             (
-                scenario.gewicht * scenario.jaren[tijd].dividend_per_aandeel
+                scenario.gewicht * scenario.jaren[tijd].dividendbedrag_per_aandeel
                 for scenario in scenarios
             ),
             NUL,
         )
         for tijd in range(invoer.h)
+        if invoer.opening.aandelen is not None
     )
     verkoop = _gewogen_verkoop(scenarios)
     horizon, controles = horizonrendement(invoer.p0, invoer.q, dividenden, verkoop)
@@ -348,7 +356,7 @@ def stresstoets(invoer: Invoer, scenario: Scenariouitvoer, grens: Maat) -> Stres
     verlies_p0 = verlies_grens = verkoop
     if verkoop.waarde is not None:
         ontvangst = verkoop.waarde + sum(
-            (jaar.dividend_per_aandeel for jaar in scenario.jaren[: invoer.h]), NUL
+            (jaar.dividendbedrag_per_aandeel for jaar in scenario.jaren[: invoer.h]), NUL
         )
         verlies_p0 = Maat(EEN - ontvangst / invoer.p0, verkoop.status, verkoop.redenen)
         if grens.status == "bruikbaar" and grens.waarde is not None and grens.waarde > NUL:
@@ -380,6 +388,8 @@ OUDE_REFERENTIE_REDEN = "Referentie van vóór deze rekenversie kan SBC terugtel
 
 
 def huidige_fcfe_multiple(invoer: Invoer, cash_p0: Decimal) -> Maat:
+    if invoer.opening.aandelen is None:
+        return Maat(None, "onbeschikbaar", ("Aandelenstand op de peildatum ontbreekt.",))
     if invoer.core_fcfe_referentie is None:
         return Maat(None, "onbeschikbaar", (OUDE_REFERENTIE_REDEN,))
     if invoer.core_fcfe_referentie <= NUL:
@@ -391,12 +401,16 @@ def huidige_fcfe_multiple(invoer: Invoer, cash_p0: Decimal) -> Maat:
     )
 
 
-def multiplebasis(brug: Horizonbrug, aanname: Multipleverkoop) -> tuple[Decimal, Decimal] | Maat:
-    """Kasstroombasis en optelling bij de uitkomst van multiple maal kasstroombasis."""
+def multiplebasis(
+    brug: Horizonbrug, aanname: Multipleverkoop
+) -> tuple[Decimal, Decimal, Decimal] | Maat:
+    """Kasstroombasis, correctie en aandelen voor de prijs per aandeel."""
+    if brug.aandelen is None or brug.cash is None or brug.overtollige_cash is None:
+        return Maat(None, "onbeschikbaar", ("Aandelenstand op de peildatum ontbreekt.",))
     if isinstance(aanname, FcfeVerkoop):
-        if brug.fcfe <= NUL:
+        if brug.fcfe is None or brug.fcfe <= NUL:
             return Maat(None, "onbeschikbaar", ("FCFE van jaar H niet positief",))
-        return brug.fcfe, brug.overtollige_cash
+        return brug.fcfe, brug.overtollige_cash, brug.aandelen
     ebitda = brug.ebit + brug.afschrijvingen
     if ebitda <= NUL:
         return Maat(None, "onbeschikbaar", (EBITDA_REDEN,))
@@ -404,7 +418,7 @@ def multiplebasis(brug: Horizonbrug, aanname: Multipleverkoop) -> tuple[Decimal,
         return Maat(None, "onbeschikbaar", (LEASE_REDEN,))
     if brug.ev_posten is None:
         raise ValueError("EV/EBITDA-verkoop vereist ev_posten")
-    return ebitda, -ev_correctie(brug.bruto_schuld, brug.cash, brug.ev_posten)
+    return ebitda, -ev_correctie(brug.bruto_schuld, brug.cash, brug.ev_posten), brug.aandelen
 
 
 def multipleprijs(brug: Horizonbrug, aanname: Multipleverkoop, multiple: Maat) -> Maat:
@@ -413,8 +427,8 @@ def multipleprijs(brug: Horizonbrug, aanname: Multipleverkoop, multiple: Maat) -
         return multiple
     if isinstance(basis, Maat):
         return basis
-    kasstroom, correctie = basis
-    prijs = (multiple.waarde * kasstroom + correctie) / brug.aandelen
+    kasstroom, correctie, aandelen = basis
+    prijs = (multiple.waarde * kasstroom + correctie) / aandelen
     if prijs < NUL:
         reden = (
             "nettoschuld boven ondernemingswaarde"
@@ -433,10 +447,8 @@ def omslagmultiple(
     basis = multiplebasis(brug, aanname)
     if isinstance(basis, Maat):
         return basis
-    kasstroom, correctie = basis
-    return Maat(
-        (vereiste_prijs * brug.aandelen - correctie) / kasstroom, grens.status, grens.redenen
-    )
+    kasstroom, correctie, aandelen = basis
+    return Maat((vereiste_prijs * aandelen - correctie) / kasstroom, grens.status, grens.redenen)
 
 
 def eindmultiple(brug: Horizonbrug, aanname: Verkoopaanname, p_h: Maat) -> Maat:
@@ -454,7 +466,7 @@ def eindmultiple(brug: Horizonbrug, aanname: Verkoopaanname, p_h: Maat) -> Maat:
         return Maat(None, status, p_h.redenen or ("Economische waarde op H ontbreekt.",))
     if not prijs.is_finite() or prijs < NUL:
         return Maat(None, "onbeschikbaar", ("Economische waarde op H is geen geldige prijs.",))
-    if brug.aandelen <= NUL:
+    if brug.aandelen is None or brug.aandelen <= NUL:
         return Maat(None, "onbeschikbaar", ("Het aantal aandelen op H is niet positief.",))
     if isinstance(aanname, EvEbitdaVerkoop) and brug.ev_posten is None:
         return Maat(None, "onbeschikbaar", ("EV-posten voor de verkoopbrug op H ontbreken.",))
@@ -494,9 +506,9 @@ def gewogen_omslagmultiple(
             basis = multiplebasis(brug, aanname)
             if isinstance(basis, Maat):
                 return basis
-            kasstroom, correctie = basis
-            helling += scenario.gewicht * kasstroom / brug.aandelen
-            vast += scenario.gewicht * correctie / brug.aandelen
+            kasstroom, correctie, aandelen = basis
+            helling += scenario.gewicht * kasstroom / aandelen
+            vast += scenario.gewicht * correctie / aandelen
         else:
             prijs = scenario.gekozen_verkoop.waarde
             if prijs is None:
@@ -523,7 +535,11 @@ def fcfe_toets(
         aanname = FcfeVerkoop(naam="P/FCFE op H", p_fcfe="zonder herwaardering")
         status, redenen = financieringsstatus(basis.liquiditeit[: invoer.h + 1])
         verkoop = kwalificeer(multipleprijs(brug, aanname, multiple), status, redenen)
-    dividenden = tuple(jaar.dividend_per_aandeel for jaar in basis.jaren[: invoer.h])
+    dividenden = (
+        tuple(jaar.dividendbedrag_per_aandeel for jaar in basis.jaren[: invoer.h])
+        if brug.aandelen is not None
+        else ()
+    )
     rendement, _ = horizonrendement(invoer.p0, invoer.q, dividenden, verkoop)
     return FcfeToets(
         referentie=invoer.core_fcfe_referentie,

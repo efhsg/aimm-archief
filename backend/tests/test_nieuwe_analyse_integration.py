@@ -297,9 +297,10 @@ def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang t
     assert respons.json()["ouder_nummer"] is not None
     # Het antwoord draagt de serververgelijking van na de opslag, gelijk aan een herlezing.
     assert respons.json()["snapshots"] == client.get(f"{pad}/snapshots", headers=_HEADERS).json()
-    # Een nieuwe 201 start automatisch de opdracht; in deze proef faalt zij dicht.
-    opdracht = client.get(f"{pad}/{variant}", headers=_HEADERS).json()["aanbevelingsopdracht"]
-    assert opdracht["status"] == "mislukt" and opdracht["reden"]
+    # De variant behoudt de berekening. Bij dit onvolledige snapshot volgt geen advies.
+    detail = client.get(f"{pad}/{variant}", headers=_HEADERS).json()
+    opdracht = detail["aanbevelingsopdracht"]
+    assert opdracht is None and "ontbreekt" in detail["geen_oordeel"]
     herhaald = post(ouder, factor_twee)
     assert herhaald.status_code == 200 and herhaald.json()["id"] == variant
     assert (
@@ -335,6 +336,7 @@ def test_nieuwe_analyse_via_http(  # noqa: PLR0915 — één keten van toegang t
     assert (herkomst["p0"]["reden"], herkomst["p0"]["handelsdatum"]) == (_REDEN, "2026-11-20")
     assert herkomst["opening.aandelen"]["reden"] == _REDEN
     assert herkomst["opening.omzet"] == {"reden": "Synthetische openingsstand"}
+    assert "opening.omzet mist een bron" in str(run.geen_oordeel)
     normvelden = ("q", "houdgrens", "verliesbudget", "concentratiegrens")
     details = [client.get(f"{pad}/{id_}", headers=_HEADERS).json() for id_ in (ouder, variant)]
     assert {norm: Decimal(profiel[norm]) for norm in normvelden} == {
@@ -391,8 +393,7 @@ def test_eigen_kansen_en_koopnorm_via_http(  # noqa: PLR0915 — één keten van
         "normen": {"q": "0.11"},
     }
 
-    # De aanbevelingsopdracht start na opslag op de achtergrond (eigen proef elders); hier
-    # telt alleen dat zij start. Tijdens de variantaanmaak geen netwerk.
+    # Ook eigen kansen en normen heffen de ontbrekende marktgegevens niet op.
     gestart: list[UUID] = []
     monkeypatch.setattr(
         http_routes,
@@ -424,7 +425,7 @@ def test_eigen_kansen_en_koopnorm_via_http(  # noqa: PLR0915 — één keten van
     respons = post(body | {"reden": reden})
     assert respons.status_code == 201, respons.text
     variant = respons.json()["id"]
-    assert gestart == [UUID(variant)]
+    assert gestart == []
     with runtime.dossier() as dossier:
         run = dossier.analytics.toon(UUID(variant))
         assert dossier.analytics.herhaal(run.id) == ()
@@ -453,6 +454,7 @@ def test_eigen_kansen_en_koopnorm_via_http(  # noqa: PLR0915 — één keten van
 
     assert zonder_gewicht(run.aannames) == zonder_gewicht(ouderrun.aannames)
     detail = client.get(f"{pad}/{variant}", headers=_HEADERS).json()
+    assert "ontbreekt" in detail["geen_oordeel"] and detail["aanbevelingsopdracht"] is None
     verschil = next(v for v in detail["invoerverschillen"] if v["pad"] == "q")["nieuw"]
     assert (Decimal(verschil["waarde"]), verschil["bron"], verschil["reden"]) == (
         Decimal("0.11"),

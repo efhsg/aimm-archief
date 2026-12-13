@@ -602,7 +602,8 @@ def test_documentketen_2a_verschoven_regel_houdt_waarneming_en_een_documentbron(
         runtime.securities, runtime.normalization, security_id, None, datetime.now(UTC)
     )
     (value,) = [v for v in made.snapshot.values if v.concept == "netto_omzet"]
-    assert value.origin == "bevestigd"
+    assert value.origin == "afgeleid" and value.value == Decimal(1_234_000_000)
+    assert value.formula == "600000000 + 634000000"
     # De som rust op twee regels: het snapshot noemt elke regel als documentbron (2b).
     cells = [s for s in value.sources if s.source == "document"]
     assert [(s.origin, s.position, s.value, s.quote) for s in cells] == [
@@ -615,6 +616,7 @@ def test_documentketen_2a_verschoven_regel_houdt_waarneming_en_een_documentbron(
         f"/api/v1/securities/{security_id}/snapshots/{made.snapshot.id}", headers=_HEADERS
     )
     assert response.status_code == 200, response.text
+    assert response.json()["readiness"]["netto_omzet"] == "berekening"
     assert [
         s["found_position"]
         for v in response.json()["values"]

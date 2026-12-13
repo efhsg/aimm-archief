@@ -83,7 +83,11 @@ def nieuwe_analyse(  # noqa: PLR0913, PLR0917 — de aanvraag blijft expliciet
         except InvalidSnapshotError as error:
             raise SnapshotNotFoundError(str(error)) from None
         made = maak_run(dossier, security, bron, ouder, **({} if eigen is None else asdict(eigen)))
-        opdracht = start_in_dossier(dossier, made.run.id, provider) if made.created else None
+        opdracht = (
+            start_in_dossier(dossier, made.run.id, provider)
+            if made.created and not made.run.geen_oordeel
+            else None
+        )
         try:
             # Een gelijktijdig gewist snapshot of ouder is ook hier niet-gevonden.
             samenvatting = analysis_read.analyse_in_dossier(

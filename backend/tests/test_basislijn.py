@@ -211,7 +211,10 @@ def test_overige_nietkas_zonder_resultaat_voor_belasting(gebruik_basislijn: bool
     assert invoer.scenarios[0].jaren[0].overige_nietkas == 17
     herkomst = cast(Document, opgelost["herkomst"])
     pad = f"scenarios[{scenario['rol']}].jaren"
-    assert herkomst[f"{pad}[1].overige_nietkas"] == {"reden": "Eigen kasaanname."}
+    assert herkomst[f"{pad}[1].overige_nietkas"] == {
+        "reden": "Eigen kasaanname.",
+        "bron": "aannamebestand",
+    }
     lacunes = [v.tekst for v in invoer.beslissende_lacunes]
     if gebruik_basislijn:
         assert all(j.overige_nietkas == 0 for j in invoer.scenarios[0].jaren[1:])
@@ -334,7 +337,23 @@ def test_alle_scenariojaren_en_eigen_waarden_zonder_reden() -> None:
                 verwacht.update({k: item[k] for k in ("mediaan", "bronjaren") if k in item})
                 assert herkomst[pad] == verwacht
     opening["werkkapitaal"] = -123
-    assert los_op(data, boekjaar(), PROFIEL)[0].opening.werkkapitaal == -123
+    with pytest.raises(ValueError, match=r"opening\.werkkapitaal"):
+        los_op(data, boekjaar(), PROFIEL)
+    opening["werkkapitaal"] = {"waarde": -123, "reden": "Seizoenscorrectie"}
+    _, zonder_bron = los_op(data, boekjaar(), PROFIEL)
+    assert "opening.werkkapitaal mist een bron" in str(zonder_bron["geen_oordeel"])
+    assert "opening.werkkapitaal" not in cast(Document, zonder_bron["advies_aannames"])
+    opening["werkkapitaal"] = {
+        "waarde": -123,
+        "reden": "Seizoenscorrectie",
+        "bron": "Eigen balans, p. 8",
+    }
+    invoer, opgelost = los_op(data, boekjaar(), PROFIEL)
+    assert invoer.opening.werkkapitaal == -123
+    assert cast(Document, opgelost["advies_aannames"])["opening.werkkapitaal"] == {
+        "reden": "Seizoenscorrectie",
+        "bron": "Eigen balans, p. 8",
+    }
     cast(Document, data["methode"])["leases"] = "operationeel"
     with pytest.raises(ValueError, match="afschrijvingsratio ontbreekt"):
         los_op(data, boekjaar(), PROFIEL)
@@ -559,7 +578,12 @@ def test_basis_j1_vraagt_minder_werkkapitaal_en_niets_bij_vlakke_omzet(kwartaal:
             for jaar in cast(list[Document], scenario["jaren"]):
                 jaar.pop("werkkapitaalratio")
                 jaar["omzetgroei"] = groei
-        invoer, _ = los_op(data, _jaar(ASML, contract, kwartaal=kwartaal), PROFIEL)
+        invoer, opgelost = los_op(data, _jaar(ASML, contract, kwartaal=kwartaal), PROFIEL)
+        if kwartaal:
+            bron = cast(Document, cast(Document, opgelost["herkomst"])["opening.werkkapitaal"])
+            assert bron["oorsprong"] == "afgeleid" and bron["bron"] == "basislijn"
+            assert bron["regel"] == "werkkapitaalratio * opening.omzet"
+            assert bron["boekjaar"] == "2025"
         return bereken(invoer).scenarios[0].jaren[0].delta_werkkapitaal
 
     # Basis J1 bij 10% groei: -41,1 mln met en +1.207,35 mln zonder contractverplichtingen.

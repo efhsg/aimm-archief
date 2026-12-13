@@ -153,6 +153,9 @@ class SnapshotInvoer:
     # De melding van Evidence bij contractverplichtingen zonder kortlopend bedrag op het
     # laatste boekjaareinde; None zonder bronsignaal.
     contract_melding: str | None = None
+    gereedheid: dict[str, str] = field(default_factory=dict)
+    verouderd: str | None = None
+    tekorten: dict[str, Document] = field(default_factory=dict)
 
     def zoek(
         self, begrip: str, *, periode: Json = None, datum: str | None = None
@@ -204,6 +207,11 @@ class Run:
     invoerhash: str
     tijdstip: datetime
     eerste_analyse_id: UUID | None = None
+
+    @property
+    def geen_oordeel(self) -> str | None:
+        reden = self.opgeloste_invoer.get("geen_oordeel")
+        return reden if isinstance(reden, str) else None
 
 
 class RunBronOntbreektError(ValueError):

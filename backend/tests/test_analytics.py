@@ -244,6 +244,7 @@ def test_a12_voorbeeld_2_eindwaarde() -> None:
     k_e in het aannamebestand telt niet mee."""
     # Jaarwinst 100 en capex 100 laten openingscash 80 staan.
     invoer = _invoer(jaren=(replace(JAAR, ebitmarge=EEN, capexratio=EEN),))
+    assert invoer.markt is not None
     invoer = replace(
         invoer,
         markt=replace(invoer.markt, rf=replace(invoer.markt.rf, waarde=D(".03"))),
@@ -437,6 +438,7 @@ def test_marge_en_indexvergelijking() -> None:
     assert uitkomst.indexvergelijking.redenen
 
     invoer = _voorbeeld_3()
+    assert invoer.markt is not None
     index = invoer.markt.indexrendement
     eerder = replace(index, peildatum=Datum(jaar=2026, maand=11, dag=20))
     capaciteit = bereken(replace(invoer, markt=replace(invoer.markt, indexrendement=eerder)))
@@ -522,6 +524,7 @@ def test_tekstvoorbehoud_lost_op_tot_item_zonder_bron() -> None:
 @pytest.mark.parametrize("veld", [None])
 def test_ontbrekende_marktgegevens_melden_veldnaam(naam: str, veld: str | None) -> None:
     invoer = _invoer()
+    assert invoer.markt is not None
     bronwaarde = cast(Bronwaarde, getattr(invoer.markt, naam))
     ontbrekend = cast(Bronwaarde, None)
     if veld is not None:
@@ -837,6 +840,7 @@ def test_fcfe_op_h_zonder_sbc_terugtelling() -> None:
         uitvoer = bereken(invoer)
         basis = next(s for s in uitvoer.scenarios if s.rol == "basis")
         jaar_h = basis.jaren[0]
+        assert jaar_h.cash_fcf is not None
         assert basis.horizonbrug.fcfe == jaar_h.cash_fcf - jaar_h.sbc_addback == 40
         assert basis.gekozen_verkoop == uitvoer.p_fcfe_toets.verkoopprijs
     # Bij volledige terugtelling ligt de fysieke kasstroom 5 SBC boven de FCFE op H.
@@ -942,6 +946,7 @@ def test_eindmultiple_fcfe_keert_de_verkoopbrug_met_overtollige_kas_om() -> None
     basis = next(s for s in uitvoer.scenarios if s.rol == "basis")
     brug = basis.horizonbrug
     verkoop = basis.verkoopaanname
+    assert brug.overtollige_cash is not None
     assert isinstance(verkoop, FcfeVerkoop) and brug.overtollige_cash > 0
     prijs = Maat(D(25), "bruikbaar", ())
     einde = eindmultiple(brug, verkoop, prijs)
@@ -1040,6 +1045,7 @@ def test_omslag_k_e_zoekt_boven_g_en_rekent_terug() -> None:
     omslag = bereken(invoer).omslag_k_e
     assert omslag.waarde is not None and omslag.waarde > D(".02")
     markt = invoer.markt
+    assert markt is not None
     with localcontext() as context:
         context.prec = 34
         rf = omslag.waarde - markt.beta.waarde * markt.erp.waarde
@@ -1152,6 +1158,12 @@ def test_kw_bij_p0_zonder_peildatumaandelen_valt_terug_op_boekjaaraandelen_met_r
     kw = cast(Document, cast(Document, historie["bij_p0"])["kw"])
     assert (kw["waarde"], kw["status"]) == (D(10), "bruikbaar")
     assert kw["redenen"] == ["aandelen per boekjaareinde 2025: geen aandelenstand op de peildatum"]
+    reden = "De kwartaalstand ligt vóór de splitsing 11/10."
+    na_splitsing = _historie(
+        [jaar], {"p0": D(20)}, uitvoer, None, {"aandelen": None, "aandelen_reden": reden}
+    )
+    geweigerd = cast(Document, cast(Document, na_splitsing["bij_p0"])["kw"])
+    assert geweigerd["waarde"] is None and geweigerd["redenen"] == [reden]
 
 
 def test_kwaliteitsmaatstaven_asml_2025_en_noemer_nul() -> None:

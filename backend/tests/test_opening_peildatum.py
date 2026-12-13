@@ -41,6 +41,7 @@ from aimm.analytics.snapshotvariant import snapshotvariant
 from aimm.application import use_cases
 from aimm.application.bootstrap import VERPLICHTING, Runtime
 from aimm.application.eerste_analyse_prompt import vraag as analyse_prompt
+from aimm.application.rapport_schema import Bronnen
 from aimm.application.use_cases import snapshot_invoer
 from aimm.evidence.completeness import (
     check_completeness,
@@ -310,6 +311,7 @@ def test_opening_vult_weggelaten_posten_en_agentwaarde_wint() -> None:
         assert invoer.opening.werkkapitaal == D(-1457) / D(92352) * invoer.opening.omzet
     herkomst = cast(Document, cast(Document, opgelost["herkomst"])["opening.werkkapitaal"])
     assert herkomst["regel"] == "werkkapitaalratio * opening.omzet"
+    assert herkomst["oorsprong"] == "afgeleid" and herkomst["bron"] == "basislijn"
     assert opgelost["openingsdatum"] == {
         "datum": KWARTAAL.isoformat(),
         "soort": "kwartaal",
@@ -359,6 +361,7 @@ def test_opening_omzet_is_het_laatste_boekjaar() -> None:
     invoer, opgelost = los_op(data, snapshot, PROFIEL)
     assert invoer.opening.omzet == D(89354000000)
     assert cast(Document, opgelost["herkomst"])["opening.omzet"] == {"reden": "Eigen omzet"}
+    assert "opening.omzet mist een bron" in str(opgelost["geen_oordeel"])
 
     verwijzing: Json = {"snapshot": "netto_omzet", "periode": "2024"}
     cast(Document, data["opening"])["omzet"] = {"waarde": verwijzing, "reden": "ESEF 2024"}
@@ -598,6 +601,27 @@ def _ttm_levering(geval: str) -> tuple[str, FiscalPeriod]:
     return json.dumps(payload), boekjaar
 
 
+def test_herschaalde_ebit_en_afschrijvingen_in_de_bronnoten() -> None:
+    levering, jaar = _ttm_levering("ttm")
+    feiten = normalize("fundamentals", levering, "USD").financials
+    bronnen = tuple(SourceValue("eodhd", "L1", f) for f in feiten)
+    opening, _ = opening_values((jaar,), bronnen, P, quarter_balance_keys(levering), "USD")
+    begrippen = ("bedrijfsresultaat_ifrs", "afschrijvingen_amortisatie")
+    jaarwaarden = tuple(
+        replace(_jaaromzet(jaar, str(_STROMEN[k][2] * D(".88"))), concept=k) for k in begrippen
+    )
+    waarden, _ = ttm_values((jaar,), bronnen, P, opening, "USD", year_values=jaarwaarden)
+    noten = Bronnen()
+    for begrip in begrippen:
+        waarde = next(w for w in waarden if w.concept == begrip and w.on_date == P)
+        assert waarde.value == _STROMEN[begrip][2] * D("1.1")
+        assert waarde.origin == "afgeleid" and len(waarde.sources) == 6
+        (nummer,) = noten.snapshotwaarde(waarde)
+        noot = noten.rijen[nummer - 1]
+        assert noot["soort"] == "berekening"
+        assert all(t in noot["title"] for t in ("factor 1.1", "ESEF", "EODHD", str(waarde.value)))
+
+
 def _ttm_snapshot(env: Omgeving, geval: str) -> SnapshotInvoer:
     levering, boekjaar = _ttm_levering(geval)
     feiten = normalize("fundamentals", levering, "USD").financials
@@ -686,7 +710,7 @@ def _toets_ev_posten(env: Omgeving, run: Run, *, beleggingen_op_kwartaal: bool) 
         "beleggingen",
     ],
 )
-def test_ttm_van_levering_tot_opgeslagen_analyse(geval: str) -> None:
+def test_ttm_van_levering_tot_opgeslagen_analyse(geval: str) -> None:  # noqa: PLR0915
     env = Omgeving()
     bron = _ttm_snapshot(env, geval)
     # AF-04: zonder ev_posten (geval ttm) of met een agentverwijzing naar het boekjaareinde
@@ -724,10 +748,9 @@ def test_ttm_van_levering_tot_opgeslagen_analyse(geval: str) -> None:
     if ttm_omzet:
         assert periode == {"kind": "ttm", "end": str(KWARTAAL)}
         bronnen = cast(list[Document], herkomst["bronnen"])
-        assert (len(str(bronnen[0]["vindplaats"]).split("; ")), [b["bron"] for b in bronnen]) == (
-            4,
-            ["eodhd"],
-        )
+        assert herkomst["oorsprong"] == "afgeleid" and "TTM" in str(herkomst["regel"])
+        assert len({b["vindplaats"] for b in bronnen}) == 4
+        assert [b["bron"] for b in bronnen] == ["eodhd"] * 4
     else:
         assert periode["label"] == "2025"
         reden = {
@@ -831,12 +854,17 @@ def test_nieuwe_analyse_herkiest_automatische_omzet_en_behoudt_expliciete_omzet(
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("zonder_kas", [False, True])
 def test_ttm_van_eodhd_tot_bewaard_snapshot_en_run(
-    runtime: Runtime, capsys: pytest.CaptureFixture[str]
+    runtime: Runtime, capsys: pytest.CaptureFixture[str], zonder_kas: bool
 ) -> None:
     aandeel = replace(AHOLD, listings=(replace(AHOLD.listings[0], currency="USD"),))
     effect = _security(runtime, aandeel, ("eodhd", "VRZN.AS"))
     levering, _ = _ttm_levering("ttm")
+    if zonder_kas:
+        payload = json.loads(levering)
+        del payload["Financials"]["Balance_Sheet"]["quarterly"][str(KWARTAAL)]["cash"]
+        levering = json.dumps(payload)
     fake = FakeEodhd()
     fake.answers["fundamentals"] = (200, levering.encode())
     fake.answers["eod"] = (200, b'[{"date":"2026-11-02","close":"284.55"}]')
@@ -871,11 +899,21 @@ def test_ttm_van_eodhd_tot_bewaard_snapshot_en_run(
         bewaard = dossier.analytics.toon(run.id)
         assert dossier.analytics.herhaal(run.id) == ()
         assert dossier.evidence.snapshot(bron.company_id, bron.id) == bron
+    assert bron.completeness.latest_quarter == KWARTAAL
+    herkomst = cast(Document, bewaard.opgeloste_invoer["herkomst"])
+    assert "TTM =" in str(cast(Document, herkomst["opening.omzet"])["regel"])
     values = cast(Document, bewaard.opgeloste_invoer["waarden"])
+    if zonder_kas:
+        assert cast(Document, values["opening"])["omzet"] == D(471098000000) * D(".8")
+        assert bewaard.geen_oordeel and "opening 2026-06-30 verouderd" in bewaard.geen_oordeel
+        assert str(KWARTAAL) in bewaard.geen_oordeel
+        return
+    assert "verouderd" not in (bewaard.geen_oordeel or "")
     assert cast(Document, values["opening"])["omzet"] == D(471098000000)
     historie = cast(Document, bewaard.uitvoer["historie"])
     ev = cast(Document, cast(Document, historie["bij_p0"])["ev_ebitda"])
     assert ev["waarde"] == pytest.approx(D("18.379"), abs=D(".001"))
+    assert ev["met_aanname"] is False
     assert ev["periode"] == {"kind": "ttm", "end": str(KWARTAAL)}
 
 
@@ -1082,7 +1120,11 @@ def test_ttm_op_de_grondslag_van_het_boekjaar(
         assert "zijn nul of verschillen in teken" in reden
         return
     assert {d: v.value for d, v in omzet.items()} == {P: ttm, date(2025, 9, 30): vorige}
-    assert omzet[P].sources[0].value == D(485)
+    assert all(v.origin == "afgeleid" and v.formula for v in omzet.values())
+    assert sum(s.value for s in omzet[P].sources[:4]) == D(485)
+    assert ("factor" in str(omzet[P].formula)) == (telt == "484")
+    if telt == "484":
+        assert [s.value for s in omzet[P].sources[4:]] == [D(484), D(440)]
     melding = omzet[P].notice
     if telt == "441":
         assert melding is None

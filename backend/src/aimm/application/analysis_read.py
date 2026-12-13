@@ -149,7 +149,7 @@ class Analyse:
     methode: AnalyseDocument
     h: int
     n: int
-    eigenvermogenskosten: Decimal
+    eigenvermogenskosten: Decimal | None
     p0_bron: AnalyseDocument
     opening: AnalyseDocument
     openingsherkomst: AnalyseDocument
@@ -200,6 +200,7 @@ class Analyse:
     kans_onder_eis: AnalyseDocument | None = None
     # Het volgmoment van het rapport: periode, uiterlijke datum en drempel; None zonder.
     volgmoment: str | None = None
+    geen_oordeel: str | None = None
 
 
 def _object(waarde: Json) -> Document:
@@ -642,9 +643,6 @@ def _basislijnpaden(run: Run) -> set[str]:
         if isinstance(item, dict) and "waarde" in item and item["waarde"] == waarde:
             gelijk.add(pad)
 
-    vergelijk(
-        "opening.werkkapitaal", "opening.werkkapitaal", _object(waarden["opening"])["werkkapitaal"]
-    )
     for i, scenario in enumerate(_objecten(waarden["scenarios"])):
         for nr, jaar in enumerate(_objecten(scenario["jaren"]), 1):
             for veld, waarde in jaar.items():
@@ -708,8 +706,11 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
         methode=_object(waarden["methode"]),
         h=int(_getal(waarden["h"])),
         n=int(_getal(waarden["n"])),
-        eigenvermogenskosten=_getal(uitvoer["eigenvermogenskosten"]),
+        eigenvermogenskosten=_getal(uitvoer["eigenvermogenskosten"])
+        if uitvoer["eigenvermogenskosten"] is not None
+        else None,
         p0_bron=_object(herkomst["p0"]),
+        geen_oordeel=run.geen_oordeel,
         opening=_object(waarden["opening"]),
         openingsherkomst={
             veld: {

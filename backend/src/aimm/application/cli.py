@@ -1090,6 +1090,8 @@ def _run_analyse(runtime: Runtime, args: argparse.Namespace) -> int:
                 ouder_id=None if nieuw else args.run_id,
             )
             print(f"Run {made.run.id} ({'nieuw' if made.created else 'bestaand'})")
+            if reden := made.run.geen_oordeel:
+                print(reden, file=sys.stderr)
             return 0
 
         if args.action == "herhaal":

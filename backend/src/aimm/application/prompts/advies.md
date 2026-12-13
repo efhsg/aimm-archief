@@ -30,7 +30,7 @@ Fracties zijn geen procenten; omslaggewicht staat in procentpunten en is een ben
 ## Uitvoer
 
 Alleen JSON volgens het schema.
-- Een compacte these en concreet tegenbewijs; 1–3 dragende aannames met anker, bereik, tegenbewijs, omslagvoorwaarde en bronnen.
+- Een compacte these met de dragende aannames uit `M.aannames_met_bron`, hun reden en concreet tegenbewijs; 1–3 dragende aannames met anker, bereik, tegenbewijs, omslagvoorwaarde en bronnen.
 - Elke onderbouwing (kwaliteitsoordeel, kans, risico en zo nodig afwijking) begint met een kop van 1–40 tekens gevolgd door ': ' en telt hooguit 300 tekens.
 - Draagt de analyse de modelzone niet, of ontbreekt haar label, wijk dan af: de afwijkingstekst noemt het beslissende rungegeven en citeert een meegeleverde passage die het economische punt draagt. Zonder passende passage volg je de modelzone en noem je de zwakte in het tegenbewijs.
 - KOPEN alleen bij q gehaald.

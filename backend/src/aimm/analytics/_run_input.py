@@ -2,7 +2,7 @@
 
 import json
 import re
-from dataclasses import MISSING, asdict, fields, is_dataclass
+from dataclasses import MISSING, asdict, fields, is_dataclass, replace
 from datetime import date
 from decimal import Decimal, InvalidOperation, localcontext
 from types import UnionType
@@ -26,7 +26,7 @@ from aimm.analytics.basislijn import (
 )
 from aimm.analytics.contracts import Datum, EvEbitdaVerkoop, Invoer
 from aimm.analytics.leesbehoefte import leest
-from aimm.analytics.marktinvoer import markt_uit_snapshot
+from aimm.analytics.marktinvoer import OntbrekendeMarktinvoerError, markt_uit_snapshot
 from aimm.analytics.rapportinvoer import valutaverschil
 from aimm.analytics.run_contracts import (
     EIGENAAR,
@@ -299,17 +299,34 @@ def _aanname(waarde: Json, pad: str, redenen: dict[str, str], eigenaar: set[str]
         if pad == "opening.omzet" and "periode" in velden:
             _omzetperiode(waarde["periode"])
             velden.remove("periode")
+        bron = waarde.get("bron")
+        if (
+            pad in _EENHEDEN
+            and pad != "p0"
+            and isinstance(bron, str)
+            and not isinstance(waarde.get("waarde"), dict)
+        ):
+            velden.remove("bron")
         vorm = omhulling(waarde, velden)
         if not vorm or not isinstance(reden, str) or not reden.strip():
             raise ValueError(f"{pad or 'aannamebestand'} vereist een waarde met een reden")
         redenen[pad] = reden
-        if "bron" in waarde:
+        if bron == EIGENAAR:
             eigenaar.add(pad)
         return waarde["waarde"]
     return waarde
 
 
 def _ontvouw(waarde: Json, pad: str, redenen: dict[str, str], eigenaar: set[str]) -> Json:
+    if pad == "ontbrekende_invoer" and isinstance(waarde, dict):
+        for begrip, item in waarde.items():
+            if (
+                isinstance(item, dict)
+                and isinstance(reden := item.get("reden"), str)
+                and reden.strip()
+            ):
+                redenen[veldpad(pad, begrip)] = reden
+        return waarde
     # Oude modelkasbasis vervalt vóór ontvouwen, ongeacht de vorm van subvelden.
     if pad.endswith(".kasbasis") and ".jaren[" in pad:
         return None
@@ -452,7 +469,7 @@ def _ev_bij_p0(snapshot: SnapshotInvoer, start: Openingsdatum) -> Document:
     ]
     uitkomst: Document = {
         "aandelen": aandelen[0].waarde if len(aandelen) == 1 else None,
-        "aandelen_reden": snapshot.peildatum_aandelen_reden,
+        "aandelen_reden": None if len(aandelen) == 1 else snapshot.peildatum_aandelen_reden,
         "peildatum": str(snapshot.peildatum),
         "jaareinde": None
         if snapshot.laatste_boekjaareinde is None
@@ -560,6 +577,7 @@ def _vul_opening_in(
                 bronnen.setdefault(sleutel, []).append(str(bron.get("vindplaats")))
         afgeleid: Document = {
             "verwijzing": {"regel": regel, "datum": dag},
+            "regel": regel,
             "eenheid": "bedrag",
             "valuta": start.posten["voorraden"].herkomst.get("valuta"),
             "oorsprong": "afgeleid",
@@ -628,6 +646,27 @@ def _terugvalvoorbehoud(
     )
 
 
+def _ontbrekende_aandelen(
+    snapshot: SnapshotInvoer, opening: Document, herkomst: Document
+) -> list[str]:
+    if snapshot.gereedheid.get("aandelen_uitstaand") != "ontbrekend":
+        return []
+    peil: Document = {"snapshot": "aandelen_uitstaand", "datum": str(snapshot.peildatum)}
+    waarde = opening.get("aandelen")
+    if not isinstance(waarde, dict) or not is_verwijzing(waarde):
+        return []
+    if waarde != peil:
+        raise ValueError("opening.aandelen vereist de aandelenstand op de peildatum")
+    if snapshot.zoek("aandelen_uitstaand", datum=str(snapshot.peildatum)):
+        return []
+    opening["aandelen"] = None
+    herkomst["opening.aandelen"] = {
+        "verwijzing": peil,
+        "ontbrekend": snapshot.peildatum_aandelen_reden or "aandelen_uitstaand ontbreekt",
+    }
+    return ["opening.aandelen"]
+
+
 def _vul_in(
     waarden: Document, snapshot: SnapshotInvoer, redenen: dict[str, str]
 ) -> tuple[Document, Document]:
@@ -635,21 +674,26 @@ def _vul_in(
     if not isinstance(opening, dict):
         raise ValueError("opening vereist een object")
     fouten: list[str] = []
-    herkomst: Document = {pad: {"reden": reden} for pad, reden in redenen.items()}
+    herkomst: Document = {
+        pad: {"reden": reden}
+        if pad.startswith("opening.")
+        else {"reden": reden, "bron": "aannamebestand"}
+        for pad, reden in redenen.items()
+    }
     start = openingsdatum(snapshot)
     openingsveld = _vul_opening_in(waarden, opening, start, herkomst, snapshot)
     gevuld = cast(list[Json], openingsveld["posten"])
     klaar = [*gevuld, *_vul_omzet_in(opening, snapshot, start, herkomst)]
+    klaar.extend(_ontbrekende_aandelen(snapshot, opening, herkomst))
     for pad in [p for p in _EENHEDEN if p not in klaar]:
         object_, veld = (waarden, pad) if pad == "p0" else (opening, pad.removeprefix("opening."))
         waarde = object_.get(veld)
         reden = redenen.get(pad)
         if not isinstance(waarde, dict) or not is_verwijzing(waarde):
-            if pad != "opening.werkkapitaal" and (veld not in object_ or reden is None):
+            if pad == "opening.werkkapitaal" and veld not in object_:
+                continue  # De basislijn vult de waarde en haar formule samen.
+            if veld not in object_ or reden is None:
                 fouten.append(f"{pad} vereist een aanname met reden of een snapshotverwijzing")
-            else:
-                # Werkkapitaal mag zonder reden of na de opening uit de basislijn komen.
-                herkomst[pad] = {"reden": reden} if reden is not None else {}
             continue
         if waarde == OPENINGSVERWIJZING:
             fouten.append(f"{pad}: het snapshot heeft deze post niet op de openingsdatum")
@@ -690,6 +734,7 @@ def _vul_basislijn_in(waarden: Document, snapshot: SnapshotInvoer, herkomst: Doc
             houder[veld] = item["waarde"]
             herkomst[pad] = {
                 "bron": "basislijn",
+                **({"oorsprong": "afgeleid"} if pad == "opening.werkkapitaal" else {}),
                 "boekjaar": item["boekjaar"],
                 "regel": item["regel"],
                 **{
@@ -916,11 +961,29 @@ def _omzetperiode_uit_reden(reden: str) -> Document | None:
     return {"kind": "ttm", "end": einde.isoformat()}
 
 
-def _bewaar_omzetperiode(aannames: Document, herkomst: Document) -> None:
+def _bewaar_openingsbron(aannames: Document, herkomst: Document) -> None:
     originele_opening = aannames.get("opening")
     if isinstance(originele_opening, dict) and "reden" in originele_opening:
         originele_opening = originele_opening.get("waarde")
-    aanname = originele_opening.get("omzet") if isinstance(originele_opening, dict) else None
+    if not isinstance(originele_opening, dict):
+        return
+    for veld, item in originele_opening.items():
+        gegevens = herkomst.get(f"opening.{veld}")
+        if (
+            isinstance(item, dict)
+            and "bron" in item
+            and isinstance(gegevens, dict)
+            and "reden" in gegevens
+            and "verwijzing" not in gegevens
+        ):
+            bron = item["bron"]
+            if (
+                isinstance(bron, str)
+                and bron.strip()
+                and bron.strip().casefold() != "aannamebestand"
+            ):
+                gegevens["bron"] = bron.strip()
+    aanname = originele_opening.get("omzet")
     omzetbron = herkomst.get("opening.omzet")
     if (
         not isinstance(aanname, dict)
@@ -940,17 +1003,72 @@ def _bewaar_omzetperiode(aannames: Document, herkomst: Document) -> None:
         omzetbron["periode"] = periode
 
 
+def _aanvullen(snapshot: SnapshotInvoer, invoer: Json) -> tuple[SnapshotInvoer, Document]:
+    """Neem alleen gemotiveerde vervangingen op in de rekenkopie. Historie blijft feitelijk."""
+    if not isinstance(invoer, dict):
+        raise ValueError("ontbrekende_invoer vereist een object")
+    extra = []
+    aannames: Document = {}
+    for begrip, item in invoer.items():
+        doel = snapshot.tekorten.get(begrip)
+        if doel is None:
+            raise ValueError(f"{begrip} is geen gevraagd tekort")
+        if not isinstance(item, dict) or not all(
+            isinstance(item.get(k), str) and str(item[k]).strip() for k in ("reden", "bron")
+        ):
+            continue
+        waarde = _decimaal(item.get("waarde"), begrip)
+        if begrip == "aandelen_uitstaand" and (
+            waarde <= 0 or str(item["bron"]).strip().casefold() == "aannamebestand"
+        ):
+            continue
+        if doel["teken"] == "niet-negatief" and waarde < 0:
+            raise ValueError(f"{begrip} mag niet negatief zijn")
+        periode = cast(Document | None, doel["periode"])
+        dag = date.fromisoformat(str(doel["datum"])) if doel["datum"] else None
+        if snapshot.zoek(begrip, periode=periode, datum=str(dag) if dag else None):
+            raise ValueError(f"{begrip} heeft al een snapshotwaarde")
+        bron: Document = {
+            **doel,
+            "oorsprong": "aanname",
+            "bron": item["bron"],
+            "reden": item["reden"],
+            "waarde": waarde,
+        }
+        aannames[begrip] = bron
+        extra.append(SnapshotGetal(begrip, periode, dag, waarde, str(doel["eenheid"]), bron))
+    return replace(snapshot, waarden=(*snapshot.waarden, *extra)), aannames
+
+
+def _vul_markt_in(
+    waarden: Document, snapshot: SnapshotInvoer
+) -> tuple[Document, OntbrekendeMarktinvoerError | None]:
+    if "markt" in waarden:
+        if waarden["markt"] is None:
+            raise ValueError("markt vereist expliciete marktgegevens")
+        return {}, None
+    try:
+        markt, herkomst = markt_uit_snapshot(snapshot)
+    except OntbrekendeMarktinvoerError as fout:
+        if snapshot.gereedheid.get(fout.begrip) != "ontbrekend":
+            raise
+        # Geen vervangende getallen voor CAPM. Projecties en kasbrug blijven mogelijk.
+        waarden["markt"] = None
+        return {}, fout
+    waarden["markt"] = document_van(markt)
+    return herkomst, None
+
+
 def los_op(
     aannames: Document, snapshot: SnapshotInvoer, profiel: Beslisprofiel | Run
 ) -> tuple[Invoer, Document]:
     eigenaar: set[str] = set()
     waarden, redenen = ontvouw(aannames, eigenaar)
-    marktbron: Document = {}
-    if "markt" not in waarden:
-        markt, marktbron = markt_uit_snapshot(snapshot)
-        waarden["markt"] = document_van(markt)
+    snapshot, aanvullingen = _aanvullen(snapshot, waarden.pop("ontbrekende_invoer", {}))
+    redenen = {k: v for k, v in redenen.items() if not k.startswith("ontbrekende_invoer.")}
+    marktbron, markttekort = _vul_markt_in(waarden, snapshot)
     herkomst, openingsveld = _vul_in(waarden, snapshot, redenen)
-    _bewaar_omzetperiode(aannames, herkomst)
+    _bewaar_openingsbron(aannames, herkomst)
     herkomst.update(_verwijder_kasbasis(waarden))
     basis = _vul_basislijn_in(waarden, snapshot, herkomst)
     herkomst.update(marktbron)
@@ -1006,10 +1124,61 @@ def los_op(
             "EV/EBITDA-verkoop vereist ev_posten; het snapshot mist " + ", ".join(ev_ontbreekt)
         )
     return invoer, {
+        **_adviesbasis(snapshot, aanvullingen, herkomst, markttekort),
         "basislijn": basis,
         "waarden": {**document_van(invoer), "houdgrens": houdgrens},
         "herkomst": herkomst,
         "snapshot_peildatum": snapshot.peildatum.isoformat(),
         "aanvullend": aanvullend,
         "openingsdatum": openingsveld,
+    }
+
+
+def _adviesbasis(
+    snapshot: SnapshotInvoer,
+    aanvullingen: Document,
+    herkomst: Document,
+    markttekort: OntbrekendeMarktinvoerError | None,
+) -> Document:
+    for info in herkomst.values():
+        if isinstance(info, dict) and info.get("oorsprong") == "aanname":
+            info.pop("verwijzing", None)
+    herkomst.update({f"ontbrekende_invoer.{k}": v for k, v in aanvullingen.items()})
+    oorzaken = {}
+    if snapshot.peildatum_aandelen_reden:
+        oorzaken["aandelen_uitstaand"] = (
+            f"aandelen_uitstaand ontbreekt. {snapshot.peildatum_aandelen_reden}"
+        )
+    if markttekort:
+        oorzaken[markttekort.begrip] = str(markttekort)
+    tekorten = [
+        oorzaken.get(k, f"{k} ontbreekt")
+        for k, status in snapshot.gereedheid.items()
+        if status == "ontbrekend" and k not in aanvullingen
+    ]
+    for pad, info in herkomst.items():
+        if (
+            pad.startswith("opening.")
+            and isinstance(info, dict)
+            and "reden" in info
+            and "verwijzing" not in info
+            and not info.get("regel")
+            and not info.get("bron")
+        ):
+            tekorten.append(f"{pad} mist een bron")
+    if snapshot.verouderd:
+        tekorten.insert(0, snapshot.verouderd)
+    aannames: Document = {
+        pad: info
+        for pad, info in herkomst.items()
+        if isinstance(info, dict)
+        and info.get("reden")
+        and info.get("bron")
+        and not (info.get("bron") == "basislijn" and "regel" in info)
+        and "verwijzing" not in info
+    }
+    return {
+        "advies_aannames": aannames,
+        "gereedheid": {**snapshot.gereedheid, **dict.fromkeys(aanvullingen, "aanname")},
+        "geen_oordeel": "Geen oordeel. " + "; ".join(tekorten) if tekorten else None,
     }

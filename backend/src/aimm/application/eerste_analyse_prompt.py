@@ -69,6 +69,19 @@ def aannamevorm(*, ev_ebitda: bool = True) -> dict[str, object]:
         "description": "Gemotiveerd zoekinterval voor de gewogen omslag-k_e; grenzen als fracties.",
     }
     vorm["required"].append("k_e_zoekinterval")
+    vorm["properties"]["ontbrekende_invoer"] = {
+        "type": "object",
+        "additionalProperties": {
+            "type": "object",
+            "properties": {
+                "waarde": {"type": "number"},
+                "reden": {"type": "string"},
+                "bron": {"type": "string"},
+            },
+            "required": ["waarde", "reden", "bron"],
+            "additionalProperties": False,
+        },
+    }
     vorm["properties"]["beslissende_lacunes"] = {
         "type": "array",
         "maxItems": 8,
@@ -129,6 +142,9 @@ def vraag(  # noqa: PLR0913 — horizon is de keuze van de belegger (spec 36)
     invoer = json.dumps(
         {
             "snapshot": asdict(snapshot),
+            "gereedheid": snapshotinvoer.gereedheid,
+            "verouderd": snapshotinvoer.verouderd,
+            "gevraagde_invoer": snapshotinvoer.tekorten,
             "boekjaarhistorie": snapshotinvoer.historie,
             **ttm_kolom(snapshotinvoer),
             **(

@@ -115,7 +115,25 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
         marktbegrip_lock=runtime.marktbegrip_lock,
     )
     snapshot = _snapshot(runtime, effect)
-    run = UUID(_nieuwe_run(analyse, snapshot, effect, _aannames()))
+    aannames = _aannames()
+    opening = aannames["opening"]
+    assert isinstance(opening, dict)
+    for post in opening.values():
+        assert isinstance(post, dict)
+        post["bron"] = "Proefbalans p. 1"
+    with runtime.dossier() as dossier:
+        tekorten = use_cases.snapshot_invoer(dossier, snapshot).tekorten
+    # Zonder splitsingenimport is geen splitsing vastgesteld.
+    assert "aandelen_uitstaand" in tekorten
+    aannames["ontbrekende_invoer"] = {
+        begrip: {
+            "waarde": 1,
+            "reden": "Synthetische waarde voor de adviesproef",
+            "bron": "Proefdossier",
+        }
+        for begrip in tekorten
+    }
+    run = UUID(_nieuwe_run(analyse, snapshot, effect, aannames))
     dekking(runtime, test_database_url, effect, document, date(2026, 11, 3))
     with runtime.evidence() as evidence:
         zoekrun = evidence.report_search(effect)

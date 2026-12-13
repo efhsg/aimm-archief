@@ -25,7 +25,8 @@ def start(
 ) -> Aanbevelingsopdracht:
     with open_dossier() as dossier:
         dossier.securities.get_security(effect_id)
-        dossier_run(dossier, run_id, effect_id)
+        if reden := dossier_run(dossier, run_id, effect_id).geen_oordeel:
+            raise ValueError(reden)
         return start_in_dossier(dossier, run_id, provider)
 
 
@@ -54,6 +55,8 @@ def uitvoer(
             if dossier.opdrachten.laatste(opdracht.run_id) != opdracht:
                 return
             run = dossier_run(dossier, opdracht.run_id)
+            if run.geen_oordeel:
+                raise ValueError(run.geen_oordeel)
             onderneming = dossier.securities.get_security(run.effect_id).company_id
             snapshot = dossier.evidence.snapshot(onderneming, run.snapshot_id)
             passages = dossier.evidence.snapshot_passages(run.effect_id, snapshot)

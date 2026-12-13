@@ -20,6 +20,8 @@ def _datum(item: SnapshotGetal) -> date:
 
 
 def _bron(item: SnapshotGetal) -> str:
+    if item.herkomst.get("oorsprong") == "aanname":
+        return f"Aanname uit {item.herkomst['bron']} ({item.herkomst['reden']})"
     bronnen = item.herkomst.get("bronnen")
     return "; ".join(
         f"{b.get('bron')}: {b.get('vindplaats')} (datum {b.get('datum') or _datum(item)})"
@@ -35,6 +37,14 @@ def _bronwaarde(item: SnapshotGetal) -> Bronwaarde:
         bron=_bron(item),
         peildatum=Datum(jaar=dag.year, maand=dag.month, dag=dag.day),
     )
+
+
+class OntbrekendeMarktinvoerError(ValueError):
+    """Een ontbrekende marktpost, onderscheiden van ongeldige invoer."""
+
+    def __init__(self, begrip: str, reden: str) -> None:
+        super().__init__(reden)
+        self.begrip = begrip
 
 
 def markt_uit_snapshot(snapshot: SnapshotInvoer) -> tuple[Markt, Document]:
@@ -79,11 +89,17 @@ def markt_uit_snapshot(snapshot: SnapshotInvoer) -> tuple[Markt, Document]:
                 filter_=op_jaareinde if begrip == "bruto_schuld_totaal" else None,
             )
         if item is None or (item.datum is None and item.periode is None):
-            if begrip == "aandelen_uitstaand" and snapshot.peildatum_aandelen_reden is not None:
-                raise weiger(snapshot.peildatum_aandelen_reden)
-            if begrip in ("slotkoers", "aandelen_uitstaand"):
+            if begrip == "aandelen_uitstaand":
+                reden = (
+                    snapshot.peildatum_aandelen_reden
+                    or f"{begrip} ontbreekt op de peildatum {snapshot.peildatum}"
+                )
+                raise OntbrekendeMarktinvoerError(begrip, str(weiger(reden)))
+            if begrip == "slotkoers":
                 raise weiger(f"{begrip} ontbreekt op de peildatum {snapshot.peildatum}")
-            raise weiger(f"{begrip} ontbreekt voor het laatste afgesloten boekjaar")
+            raise OntbrekendeMarktinvoerError(
+                begrip, str(weiger(f"{begrip} ontbreekt voor het laatste afgesloten boekjaar"))
+            )
         return item
 
     rf, beta, erp, tarief, schuld, koers, aandelen = (
@@ -111,6 +127,8 @@ def markt_uit_snapshot(snapshot: SnapshotInvoer) -> tuple[Markt, Document]:
             peildatum=Datum(jaar=indexdag.year, maand=indexdag.month, dag=indexdag.day),
         )
         indexherkomst = {
+            "oorsprong": "afgeleid",
+            "regel": indexreden,
             "reden": indexreden,
             "bronnen": [
                 bron
@@ -166,5 +184,5 @@ def markt_uit_snapshot(snapshot: SnapshotInvoer) -> tuple[Markt, Document]:
         "markt.rf": rf.herkomst,
         "markt.erp": erp.herkomst,
         "markt.indexrendement": indexherkomst,
-        "markt.beta": {"reden": reden},
+        "markt.beta": {"oorsprong": "afgeleid", "regel": reden, "reden": reden},
     }
