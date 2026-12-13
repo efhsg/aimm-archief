@@ -1834,15 +1834,12 @@ def _iso_currency(raw: str) -> str | None:
 
 def _split_adjusted(
     amount: Decimal, day: date, last_day: date, splits: Iterable[CapitalAction]
-) -> Decimal:
+) -> Decimal | None:
     numerator = denominator = Decimal(1)
     for split in splits:
-        if (
-            split.kind == "split"
-            and day < split.ex_date <= last_day
-            and split.numerator is not None
-            and split.denominator is not None
-        ):
+        if split.kind == "split" and day < split.ex_date <= last_day:
+            if not split.numerator or not split.denominator:
+                return None
             numerator *= split.numerator
             denominator *= split.denominator
     return amount if numerator == denominator else amount * denominator / numerator
@@ -1851,7 +1848,7 @@ def _split_adjusted(
 def _missing_split_warning(
     prices: Iterable[PriceObservation], splits: Iterable[CapitalAction], day: date
 ) -> str:
-    split_days = {split.ex_date for split in splits}
+    split_days = {s.ex_date for s in splits if s.numerator and s.denominator}
     ordered = sorted((p for p in prices if p.trade_date <= day), key=lambda p: p.trade_date)
     warnings = []
     for previous, current in pairwise(ordered):
@@ -1874,7 +1871,7 @@ def price_summary(
 ) -> PriceSummary:
     """De laatste slotkoers en de slotkoersen van de vijf jaar tot en met die dag, oplopend.
 
-    De slotkoersen staan op de aandelenbasis van de laatste handelsdag met een slotkoers.
+    Alleen slotkoersen die op de basis van de laatste handelsdag zijn om te rekenen.
     """
     closes = sorted(
         (price.trade_date, price.close, price.currency)
@@ -1889,9 +1886,10 @@ def price_summary(
         status,
         LastClose(last_date, last_close, currency),
         tuple(
-            ClosingPrice(day, _split_adjusted(close, day, last_date, splits))
+            ClosingPrice(day, adjusted)
             for day, close, _ in closes
             if day >= start
+            and (adjusted := _split_adjusted(close, day, last_date, splits)) is not None
         ),
     )
 
@@ -1927,7 +1925,7 @@ def dividend_years(
     """Per kalenderjaar van de ex-datum en per valuta de som van de dividenden per aandeel.
 
     Alleen de vijf volledige kalenderjaren vóór `today`; splitsingen tellen niet en een jaar
-    zonder dividend ontbreekt. Een dividend zonder bedrag maakt de som van zijn jaar en valuta
+    zonder dividend ontbreekt. Een ontbrekend of niet om te rekenen bedrag maakt de jaarsom
     onbekend (None). De valuta komt uit de normalisatie, die bij een dividend zonder geleverde
     valuta die van de notering invult. Oplopend op jaar en dan op valuta.
     """

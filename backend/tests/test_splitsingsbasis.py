@@ -95,6 +95,15 @@ def test_googl_koerslijn_en_melding_zonder_splitsingsregel(
     assert summary.closes[1].close == Decimal("2227.07")
 
 
+def test_ex_datum_zonder_verhouding_laat_koerswaarschuwing_staan(
+    googl: tuple[Evidence, MagicMock, SourceListings],
+) -> None:
+    evidence, store, listings = googl
+    onvolledig = normalize("splits", '[{"date":"2022-07-18","split":"20/0"}]', "USD")
+    store.facts.side_effect = [_PRICES, onvolledig]
+    assert "2022-07-18" in evidence.market_values(uuid4(), listings, _DAY)[2]["slotkoers"]
+
+
 def test_novo_dividendjaar_op_basis_van_laatste_koersdag() -> None:
     actions = (
         CapitalAction("dividend", date(2023, 3, 24), amount=Decimal("8.15"), currency="DKK"),
@@ -104,6 +113,12 @@ def test_novo_dividendjaar_op_basis_van_laatste_koersdag() -> None:
     (year,) = dividend_years(actions, _NOW.date(), (split,), split.ex_date)
     assert year.year == 2023 and year.currency == "DKK" and year.amount is not None
     assert abs(year.amount - Decimal("7.08")) <= Decimal(".01")
+
+    # Eén bedrag vóór de breuk maakt de hele jaarsom onbekend. Op de ex-datum
+    # staat het dividend al op de nieuwe basis.
+    breuk = CapitalAction("split", actions[1].ex_date)
+    assert dividend_years(actions, _NOW.date(), (breuk, split), split.ex_date)[0].amount is None
+    assert dividend_years(actions[1:], _NOW.date(), (breuk, split), split.ex_date)[0].amount == 3
 
 
 @pytest.mark.parametrize("filed", ["2022-02-02", "2022-07-18", None])
