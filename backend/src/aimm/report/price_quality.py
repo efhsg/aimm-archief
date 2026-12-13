@@ -21,6 +21,7 @@ from aimm.report.canvas import (
     ParagraphStyle,
     fit_paragraph,
     glyph_width,
+    meld_opmaak,
     stringWidth,
 )
 from aimm.report.fonts import register_fonts
@@ -86,7 +87,10 @@ class Pen:
                 alignment=align,
             ),
         )
-        p, h = fit_paragraph(p, w, maxh if measure else min(maxh, 1123 - y))
+        fitted, h = fit_paragraph(p, w, maxh if measure else min(maxh, 1123 - y))
+        if not measure and fitted is not p:
+            meld_opmaak(self.c, "ingekort", p.getPlainText())
+        p = fitted
         if not measure and h > 0:
             p.drawOn(self.c, x, 1123 - y - h)
         return float(h)
@@ -136,9 +140,14 @@ class Pen:
 
 
 def pack(
-    points: list[tuple[float, Any]], low: float, high: float, gap: float = 4
+    points: list[tuple[float, Any]],
+    low: float,
+    high: float,
+    gap: float = 4,
+    melding: tuple[Any, str] | None = None,
 ) -> list[list[Any]]:
-    """Pack label positions only; values and point locations never move."""
+    """Pack label positions only; values and point locations never move. Passen de labels
+    niet, dan staan ze volledig binnen [low, high], met overlap en een opmaakregel."""
     result = sorted(points, key=lambda a: a[0])
     out: list[list[Any]] = []
     for y, label in result:
@@ -148,7 +157,10 @@ def pack(
         for i in range(len(out) - 2, -1, -1):
             out[i][0] = min(out[i][0], out[i + 1][0] - gap)
     if out and out[0][0] < low:
-        raise ValueError("Prijs en kwaliteit: grafieklabels passen niet.")
+        if melding is not None:
+            meld_opmaak(melding[0], "grafieklabels met overlap", melding[1])
+        for item in out:
+            item[0] = max(item[0], low)
     return out
 
 
@@ -305,7 +317,13 @@ def fan(p: Pen, d: Data, x: float, y: float, w: float) -> float:
                 None if kind == "basis" else [3 * scale, 2 * scale],
             )
         p.dot(xx(205), yy(row["value"]), (4 if kind == "basis" else 3.5) * scale, COLORS[kind])
-    packed = pack([(yy(r["value"]), r) for r in ends], top + 8, top + 98 * scale, 11 * scale)
+    packed = pack(
+        [(yy(r["value"]), r) for r in ends],
+        top + 8,
+        top + 98 * scale,
+        11 * scale,
+        (p.c, " · ".join(fmt(r["value"]) for r in ends)),
+    )
     for ly, r in packed:
         if abs(ly - yy(r["value"])) > 2:
             p.line(xx(209), yy(r["value"]), xx(212), ly, TEXT_COLORS[r["kind"]], 0.5)
@@ -395,7 +413,13 @@ def ladder(p: Pen, d: Data, y: float) -> None:
         kind = r["kind"]
         p.dot(q, y + 66, 5.5 if kind == "basis" else 4.5, COLORS[kind])
         labels.append((q, r))
-    positions = pack(labels, 60, 734, 85)
+    positions = pack(
+        labels,
+        60,
+        734,
+        85,
+        (p.c, " · ".join(SHORT[r["kind"]] + " " + trim(r["value"]) for _, r in labels)),
+    )
     for q, r in positions:
         p.label(
             SHORT[r["kind"]] + " " + trim(r["value"]),
