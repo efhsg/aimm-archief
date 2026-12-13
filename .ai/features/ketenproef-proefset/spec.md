@@ -33,10 +33,17 @@ de API, zoals de UI haar gebruikt. Geen productcode, geen nieuw begrip, geen nie
      `LEESBEHOEFTE` (`verplicht=True`, of nul buiten de modelvorm); ontbrekende verplichte begrippen; aantal
      afwijkingen tussen bronnen uit het snapshot; opening (datum en bron); status van de analyse; rapport ja of nee;
      duur.
+   - **Dekking per analysedoel:** een tabel met de verplichte begrippen als rijen en de aandelen als kolommen. Elke
+     cel noemt de leidende bron (ESEF, SEC, document, EODHD) en de status: beschikbaar, ontbreekt, of conflict. De
+     rijen staan in twee blokken, zoals `LEESBEHOEFTE` ze indeelt: **kwaliteit** (de stromen van het laatste
+     boekjaar) en **prijs** (de balans per jaareinde en `aandelen_uitstaand` en `slotkoers` op de peildatum).
+   - **Conflicten:** per verplicht begrip met een conflict de leidende bron en waarde, de afwijkende bron en waarde
+     en het verschil in procenten, uit de bestaande meldingen van het snapshot.
    - **Oorzaken:** groepeer weigeringen op melding zonder aandeelnamen, getallen en datums. Groepeer ontbrekende
-     verplichte begrippen op begrip en melding. Toon elke oorzaak met de aandelen en hun uitdagingen uit proefset.tsv,
-     meeste aandelen eerst.
-4. **Wat Erwin daarna ziet:** één verslag met zeventien regels en een lijst oorzaken op gewicht. Die lijst is de
+     verplichte begrippen op begrip en melding, en conflicten op begrip en bronpaar. Toon elke oorzaak met de
+     aandelen en hun uitdagingen uit proefset.tsv, meeste aandelen eerst.
+4. **Wat Erwin daarna ziet:** één verslag met zeventien regels, per analysedoel welke bron elk verplicht begrip
+   levert en hoe volledig en eenduidig dat is, en een lijst oorzaken op gewicht. Die lijst is de
    invoer voor de volgende fixes.
 
 ## Meetbare acceptatie
@@ -52,6 +59,8 @@ de API, zoals de UI haar gebruikt. Geen productcode, geen nieuw begrip, geen nie
 
 - Elk aandeel heeft een eindstand: klaar, of een stap met een melding. Geen regel zegt "onbekend" zonder reden.
 - Twee aandelen met dezelfde oorzaak staan in één groep.
+- Uit de dekkingstabel blijkt per aandeel of het prijsoordeel en het kwaliteitsoordeel op beschikbare en eenduidige
+  verplichte begrippen rusten.
 - De groepen zeggen genoeg om er zonder het log een fix op te schrijven.
 
 ## Beschermde invarianten
@@ -69,6 +78,10 @@ oorzaak duidelijk genoeg is voor één fix.
 
 ## Aannames en risico's
 
+- De proef ziet alleen wat de code meldt. Een model dat bij een sector misleidt zonder melding (U15, Realty Income),
+  blijft onzichtbaar; dat toetst de controle van een analyse door de beleggingsexpert, niet deze proef.
+- De leidende bron volgt de bronvolgorde (besluit D2). Is de leidende waarde fout en de afwijkende juist, dan
+  toont de proef het conflict maar niet welke juist is.
 - Duur: uit de [tweede breedteproef](../../../project/evaluaties/breedteproef-2.md) 30–45 minuten per aandeel,
   vooral cijfers lezen. Sequentieel is dat negen tot twaalf uur; het log meldt de duur per aandeel.
 - De uitkomst hangt af van live bronnen en de agent; twee proeven kunnen verschillen. Het verslag vergelijkt niet met
@@ -77,6 +90,8 @@ oorzaak duidelijk genoeg is voor één fix.
 
 ## Buiten deze opdracht
 
+- **Optionele begrippen en tekstbegrippen** in de dekkingstabel: de rekenkern leest ze niet als voorwaarde, dus ze
+  veranderen het oordeel niet; het snapshot toont ze al.
 - **De fixes voor de oorzaken:** elk een eigen opdracht na het verslag.
 - **Herhaling op een schema:** pas als het verslag na de fixes stabiel is.
 - **Vergelijking tussen proeven** en een dashboard in de UI.
