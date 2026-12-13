@@ -356,7 +356,7 @@ def _curve(p: Drawing, v: Data, spec: Data) -> None:
             topmarks.append(
                 dict(x=x, label="bij Ke " + pct(data["ke"]) + " → " + number(fund) + "×", lane=1)
             )
-    for item in label_positions(topmarks, 42, 553, 289, 8.5):
+    for item in label_positions(topmarks, 42, 553, 289, 8.5, canvas=p.canvas):
         # Two lanes, entirely above the plot. Only labels move.
         t(
             item["label"],

@@ -15,7 +15,14 @@ import math
 from collections.abc import Callable
 from typing import Any
 
-from aimm.report.canvas import SCENARIO_COLORS, Drawing, glyph_width, stringWidth, ticks
+from aimm.report.canvas import (
+    SCENARIO_COLORS,
+    Drawing,
+    glyph_width,
+    meld_opmaak,
+    stringWidth,
+    ticks,
+)
 from aimm.report.text import citation_text, display_date, labelled_text
 from aimm.report.text import plain_text as plain
 
@@ -178,7 +185,10 @@ def draw(c: Any, data: Data) -> Data | None:
         )
         explanation_height, full_height = _explanation_height(explanation_text, cash_height, text)
     cash_height = full_height
-    require(row3 + cash_height <= 784, "inhoud past niet op pagina; kort inhoudelijk in.")
+    if row3 + cash_height > 784:  # opmaak weigert nooit: de blokken lopen over de voetregel
+        meld_opmaak(
+            c, "kasbrug en kasbuffer met overlap", "de blokken lopen door over de voetregel"
+        )
     box(36, row2, 257, growth_height, border=LINE)
     box(302, row2, 257, facts_height, border=LINE)
     _growth(cp["growth"], row2, text, line, box)
@@ -188,7 +198,7 @@ def draw(c: Any, data: Data) -> Data | None:
         _facts(cp["vulnerability"], 302, row2, 257, facts_height, text, line, box)
     box(36, row3, 286, cash_height, border=LINE)
     box(331, row3, 228, cash_height, border=LINE)
-    _cash_bridge(bridge, row3, text, line, box, height=cash_height)
+    _cash_bridge(bridge, row3, text, line, box, height=cash_height, canvas=c)
     rest = _cash_buffer(cp["cash_buffer"], row3, text, line)
     if moved:
         rest = {**(rest or {"rows": []}), "explanation": moved}
@@ -196,7 +206,7 @@ def draw(c: Any, data: Data) -> Data | None:
         box(36, row3 + 196, 523, cash_height - 196, border=LINE)
         text(explanation_text, 48, row3 + 202, 499, 8.5, maxh=explanation_height)
     if cp["growth"].get("source_rows"):
-        _source_rows(cp["growth"], row3 + cash_height + 9, 784, text, line, box)
+        _source_rows(cp["growth"], row3 + cash_height + 9, 784, text, line, box, canvas=c)
     line(x, 789, x + w, 789)
     history = cp["growth"]["history"]
     last = history[-1]["period_end"] if history else None
@@ -415,10 +425,11 @@ def _source_rows(
     box: BoxFn,
     *,
     measure: bool = False,
+    canvas: Any = None,
 ) -> float:
     """AIMM: per boekjaar en per waarde alle bronnummers; een cel mag meerdere regels
-    beslaan. Wat niet boven `limit` past, wordt geweigerd. Geeft de hoogte van het blok;
-    `measure` tekent niets."""
+    beslaan. Rijen die niet boven `limit` passen, vervallen met een opmaakregel. Geeft de
+    hoogte van het blok; `measure` tekent niets."""
     x = 48
     w = 499
     colw = (w - 70) / 2
@@ -434,7 +445,9 @@ def _source_rows(
             citation_text(row["secondary_refs"]) or "–",
         )
         room = limit - 6 - cursor
-        require(room > 0, "bronnen per boekjaar passen niet op de pagina.")
+        if room <= 0:
+            meld_opmaak(canvas, "Bronnen per boekjaar ingekort", " · ".join(cells))
+            continue
         height = max(
             text(cell, left, cursor, width, 8.5, maxh=room, measure=True)
             for (left, width), cell in zip(cols, cells, strict=True)
@@ -719,7 +732,14 @@ def _amount(value_: float) -> str:
 
 
 def _cash_bridge(
-    bridge: Data, top: float, text: TextFn, line: LineFn, box: BoxFn, *, height: float = 196
+    bridge: Data,
+    top: float,
+    text: TextFn,
+    line: LineFn,
+    box: BoxFn,
+    *,
+    height: float = 196,
+    canvas: Any = None,
 ) -> None:
     """AIMM: de opgeslagen jaarbrug J1, één rij per stroom; staven vanaf nul, geen cumulatie."""
     x = 48
@@ -752,7 +772,8 @@ def _cash_bridge(
         text(bridge["note"], x, cursor + 4, w, 9.5, color=MUTED, maxh=top + 190 - cursor)
         return
     step = min(14.0, (top + 190 - cursor) / len(rows))
-    require(step >= 10.5, "kasbrug past niet op de pagina.")
+    if step < 10.5:  # opmaak weigert nooit: de rijen staan dichter, met overlap
+        meld_opmaak(canvas, "kasbrug met overlap", " · ".join(row["name"] for row in rows))
     scale = max(abs(row["value"]) for row in rows) or 1.0
     plotleft, plotright = x + 128, x + 206
     for row in rows:

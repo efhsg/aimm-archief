@@ -34,8 +34,8 @@ from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.cli import _ORIGIN
 from aimm.application.rapport_schema import schema8
 from aimm.evidence.contracts import SOURCE_NAMES, FiscalPeriod, SourceKind
-from aimm.report import render
-from aimm.report.canvas import Drawing
+from aimm.report import audit, render
+from aimm.report.canvas import Drawing, Paragraph
 
 
 def test_vijf_paginas_en_gelijke_bytes_bij_gelijke_invoer() -> None:
@@ -312,8 +312,10 @@ def test_p5_houdt_ruimte_voor_acht_voorbehouden_bij_tien_alternatieven(
     assert set(ids) == set(vindplaatsen)
     vervolg = [(p, tekst) for p, tekst, _ in paginas_getekend if p > 5]
     assert any("vervolg van p. 5" in tekst for _, tekst in vervolg)
-    # Oordelen, volgmoment en begrippen blijven, volledig, op de laatste vervolgpagina.
-    laatste = max(p for p, _ in vervolg)
+    # Oordelen, volgmoment en begrippen blijven, volledig, op de laatste vervolgpagina vóór de
+    # opmaakregels.
+    opmaak = {p for p, tekst in vervolg if tekst == "VERANTWOORDING · Opmaak"}
+    laatste = max(p for p, _ in vervolg if p not in opmaak)
     slot = " ".join(tekst for p, tekst in vervolg if p == laatste)
     assert "Begrippen" in slot and all(r["name"] in slot for r in view["risks"])
     assert "past niet op deze pagina" not in slot
@@ -622,3 +624,109 @@ def test_volgmoment_noemt_eerste_bericht_na_de_opening(opening: str, verwacht: s
     kalender = (FiscalPeriod("boekjaar", "2025", date(2025, 2, 3), date(2026, 2, 1), "esef"),)
     invoer = replace(invoer, run=replace(invoer.run, opgeloste_invoer=opgelost), kalender=kalender)
     assert rapport_schema.volgmoment(invoer).split("\n")[0] == verwacht
+
+
+def _opmaak_render(
+    data: Any, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> tuple[list[str], list[str]]:
+    """Render; geeft de in de PDF getekende voorpaginateksten en de opmaakregels in de
+    verantwoording."""
+    getekend: list[str] = []
+    regels: list[str] = []
+    opmaak, tekenen = audit.draw_opmaak, Paragraph.drawOn
+
+    def teken(p: Any, *a: Any, **k: Any) -> Any:
+        getekend.append(p.getPlainText())
+        return tekenen(p, *a, **k)
+
+    def verantwoord(c: Any, d: Any, eerste: int, r: list[str]) -> int:
+        regels.extend(r)
+        return opmaak(c, d, eerste, r)
+
+    monkeypatch.setattr(Paragraph, "drawOn", teken)
+    monkeypatch.setattr(audit, "draw_opmaak", verantwoord)
+    caplog.clear()
+    pdf = render(data)
+    assert pdf.startswith(b"%PDF-")
+    assert [r.getMessage() for r in caplog.records if r.name == "aimm.report"] == regels
+    return getekend, regels
+
+
+def test_opmaak_kort_te_lange_tekst_in_met_een_opmaakregel(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Regel 1 en 3: een te lange tekst krimpt en eindigt op '…', met precies één opmaakregel;
+    een passende tekst blijft ongewijzigd en geeft geen opmaakregel."""
+    data = schema8(rapportinvoer())
+    getekend, regels = _opmaak_render(data, monkeypatch, caplog)
+    assert data["cover"]["meta_left"] in getekend and regels == []
+    lang = "Een lange metaregel over koers en peildatum. " * 20
+    data["cover"]["meta_left"] = lang
+    getekend, regels = _opmaak_render(data, monkeypatch, caplog)
+    ingekort = [t for t in getekend if t.endswith("…") and lang.startswith(t[:-1].rstrip())]
+    assert ingekort
+    assert regels == ["Opmaak: p. 1, ingekort: " + lang.strip()]
+
+
+def test_botsende_staaflabels_lululemon_geven_volledige_getallen(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Regel 2 en 3, Lululemon nr. 1 (M2, ronde 4): marges 22,2/23,7/19,9 met een modellijn op
+    20% en notities botsten; voorheen 409 'tekst te lang voor vast handoff-vak: staaflabels'.
+    Nu staan alle getallen volledig, met één opmaakregel. Een omzetlabel dat past, behoudt
+    zijn bronnummer; past het niet, dan vervalt alleen het bronnummer, met een opmaakregel."""
+    data = schema8(rapportinvoer())
+    marges = (0.222, 0.237, 0.199)
+    data["cover"]["margins"] = {
+        "reason": None,
+        "notes": [["groei 2023: geblokkeerd", "groei 2023: geblokkeerd"]],
+        "model": 0.20,
+        "model_label": "model 20,0%",
+        "rows": [
+            {"year": str(2023 + i), "underlying": m, "reported": m} for i, m in enumerate(marges)
+        ],
+    }
+
+    def omzet(refs: list[int]) -> dict[str, Any]:
+        return {
+            "unit": "mrd USD",
+            "notes": [["groei 2023: geblokkeerd", "groei 2023: geblokkeerd"]],
+            "missing_reason": None,
+            "rows": [
+                {
+                    "year": str(2023 + i),
+                    "value": v,
+                    "label": f"{v:.1f}".replace(".", ","),
+                    "refs": refs,
+                    "growth": 0.1,
+                    "growth_label": "+10,0%",
+                }
+                for i, v in enumerate((9.6, 10.6, 11.1))
+            ],
+        }
+
+    data["cover"]["revenue"] = omzet([3])
+    getekend, regels = _opmaak_render(data, monkeypatch, caplog)
+    assert {"22,2", "23,7", "19,9"} <= set(getekend)
+    assert {"9,6 [3]", "10,6 [3]", "11,1 [3]"} <= set(getekend)
+    assert regels == [
+        "Opmaak: p. 1, staaflabels met overlap: "
+        + " · ".join(label for label in ("22,2", "23,7", "19,9") for _ in range(2))
+    ]
+    data["cover"]["revenue"] = omzet([101, 102, 103, 104])
+    getekend, regels = _opmaak_render(data, monkeypatch, caplog)
+    assert {"9,6", "10,6", "11,1"} <= set(getekend)
+    assert regels[1:] == [
+        f"Opmaak: p. 1, bronnummer weggelaten: {label} [101] [102] [103] [104]"
+        for label in ("9,6", "10,6", "11,1")
+    ]
+    # R1-F1, Ahold-proef: de scenariomultiples in het waarderingsvak bleven alleen '…'.
+    keuze = "Keuze: neg 5,5×; tegen 5,9×; basis 6,2×; pos 6,8×"  # noqa: RUF001
+    reden = keuze + " [1] [2] [3] [4] " + "Nog geen norm: dit onderdeel ontbreekt. " * 8
+    data["cover"]["valuation"]["reason"] = reden
+    getekend, regels = _opmaak_render(data, monkeypatch, caplog)
+    assert keuze + " …" in getekend
+    vol = " ".join(reden.split())
+    assert [r for r in regels if keuze in r] == [
+        f"Opmaak: p. 1, {vak}: {vol}" for vak in ("bronnummer weggelaten", "ingekort")
+    ]
