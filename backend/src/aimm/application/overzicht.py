@@ -22,7 +22,6 @@ from aimm.application.analysis_read import (
     analysenummers,
 )
 from aimm.application.use_cases import Dossier, OpenDossier, slotkoersweigering, snapshot_invoer
-from aimm.evidence.api import price_summary
 from aimm.evidence.contracts import MarketSummary, Snapshot, SplitDelivery
 from aimm.securities.contracts import Listing, Security
 
@@ -311,9 +310,12 @@ def overzicht(open_dossier: OpenDossier, security_id: UUID, now: datetime) -> Ov
     with open_dossier() as dossier:
         security = dossier.securities.get_security(security_id)
         notering = _koersnotering(security, now.date())
-        data = dossier.evidence.dataset(notering.id, "eod", now) if notering else None
         # Ongecorrigeerd: de einddag voor de splitsingscorrectie verschilt per segment.
-        prijzen = price_summary(data.status, data.facts.prices) if data else None
+        prijzen = (
+            dossier.evidence.price_history(notering.id, now, max(reken.KOERSPERIODEN))
+            if notering
+            else None
+        )
         splitsingen = _splitsingen(dossier.evidence.splits(notering.id) if notering else None)
         laatste = prijzen.last if prijzen else None
         slot = (

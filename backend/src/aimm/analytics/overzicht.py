@@ -5,6 +5,7 @@ kasbrug (`kasbrug`) en de grensafstand (`decision`); alleen de mediaan, de EV/EB
 FCF- en dividendrendement en de splitsingsvergelijking zijn hier nieuw (design.md, Rekenbasis).
 """
 
+from calendar import monthrange
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -588,6 +589,11 @@ def koersreeks(
     return reeks, breuken
 
 
+def _kalendergrens(dag: date, jaren: int) -> date:
+    jaar = dag.year - jaren
+    return date(jaar, dag.month, min(dag.day, monthrange(jaar, dag.month)[1]))
+
+
 def koersverandering(
     slotkoersen: Sequence[tuple[date, Decimal]],
     slotdatum: date | None = None,
@@ -600,9 +606,19 @@ def koersverandering(
     einddag, laatste = slotkoersen[-1]
     laatste_dag = slotdatum or einddag
     uitkomst: Document = {}
-    for jaren in KOERSPERIODEN:
-        grens = laatste_dag - timedelta(days=round(365.25 * jaren))
+    grenzen = {
+        jaren: laatste_dag - timedelta(days=round(365.25 * jaren))
+        for jaren in KOERSPERIODEN
+        if jaren != 10
+    }
+    grenzen[10] = _kalendergrens(laatste_dag, 10)
+    for jaren, grens in grenzen.items():
         start = next(((d, k) for d, k in slotkoersen if d >= grens), None)
+        # Bij achterlopende dekking telt alleen het bereik van de getekende koersen.
+        if jaren == 10 and (
+            start is None or start[0] >= min(grenzen[5], _kalendergrens(einddag, 5))
+        ):
+            continue
         if start is None or einddag != laatste_dag or (breuken and start[0] < breuken[-1]):
             uitkomst[str(jaren)] = {"van": (start[0] if start else grens).isoformat()}
             continue
@@ -613,5 +629,6 @@ def koersverandering(
                 if eerste > NUL
                 else niet_van_toepassing("Eerste slotkoers is niet positief.")
             )
-        uitkomst[str(jaren)] = {**document_van(maat), "van": dag.isoformat()}
+        volledig = dag == grens if jaren == 10 else (einddag - dag).days >= jaren * 365.25 - 7
+        uitkomst[str(jaren)] = {**document_van(maat), "van": dag.isoformat(), "volledig": volledig}
     return uitkomst

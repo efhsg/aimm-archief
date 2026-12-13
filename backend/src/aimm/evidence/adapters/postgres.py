@@ -38,6 +38,7 @@ from aimm.evidence.contracts import (
     CapitalActionKind,
     CheckOutcome,
     Citation,
+    ClosingPrice,
     CombinationResult,
     CompletenessResult,
     CompletenessStatus,
@@ -1542,6 +1543,25 @@ class PostgresEvidenceStore:
             volume=row.volume,
             currency=row.currency,
         )
+
+    def historical_closes(
+        self, listing_id: UUID, currency: str, start: date, before: date
+    ) -> tuple[ClosingPrice, ...]:
+        rows = self._session.execute(
+            text(
+                "SELECT DISTINCT ON (p.trade_date) p.trade_date, p.close "
+                "FROM evidence.price_observations p "
+                "JOIN evidence.imports i ON i.delivery_id = p.delivery_id "
+                "AND i.normalization_version = p.normalization_version "
+                "WHERE i.listing_id = :listing_id AND i.dataset = 'eod' "
+                "AND i.outcome IN ('published', 'unchanged') AND p.listing_id = :listing_id "
+                "AND p.currency = :currency AND p.close IS NOT NULL "
+                "AND p.trade_date >= :start AND p.trade_date < :before "
+                "ORDER BY p.trade_date, i.fetched_at DESC, i.recorded_at DESC"
+            ),
+            {"listing_id": listing_id, "currency": currency, "start": start, "before": before},
+        )
+        return tuple(ClosingPrice(row.trade_date, row.close) for row in rows)
 
     def closes_from_delivery(
         self, delivery_id: UUID, anchor: SnapshotSource

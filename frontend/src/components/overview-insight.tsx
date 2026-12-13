@@ -242,23 +242,27 @@ function segments(points: OverviewPoint[], last: string): Segment[] {
 
 export function PriceCard({ overview, header, failure }: { overview: Overview | null; header: ReactNode; failure?: ReactNode }) {
   const [years, setYears] = useState<Years>(5);
+  const changes = doc(overview?.koersverandering);
+  const periods = changes["10"] ? PERIODS : PERIODS.slice(0, -1);
+  if (overview && years === 10 && !changes["10"]) setYears(5);
   const slot = overview?.slot;
-  const change = doc(doc(overview?.koersverandering)[String(years)]);
+  const change = doc(changes[String(years)]);
   const last = overview?.koersen.at(-1);
   const from = typeof change.van === "string" ? change.van : overview?.koersen[0]?.datum;
-  const partial = overview?.koersen_reden;
+  const breaks = overview?.breuken.filter((day) => !from || day > from) ?? [];
+  const partial = (!last || last.datum !== slot?.datum || breaks.length > 0) && overview?.koersen_reden;
   return <section aria-labelledby="price-heading" className="card">
     <div className="card-h"><h3 id="price-heading">Koers</h3>{header}
-      {overview && <Choice label="Periode" options={PERIODS} value={years} onChange={setYears} suffix="jaar" />}</div>
+      {overview && <Choice label="Periode" options={periods} value={years} onChange={setYears} suffix="jaar" />}</div>
     {failure && <div className="card-b">{failure}</div>}
     {!overview ? null : !slot ? <div className="card-b"><p>Nog geen koersen geïmporteerd. <a href="#bedrijfsdata">Naar Bedrijfsdata</a></p></div> : <>
       {partial && <div className="card-b"><p className="price-last"><span className="mono price-close">{money(slot.koers, slot.valuta)}</span>
         <span className="muted">slot {formatDate(slot.datum)}</span></p></div>}
-      {last && from && last.datum >= from && <PriceChart key={`${slot.notering_id}|${years}|${last.datum}`}
+      {last && from && last.datum >= from && <PriceChart key={`${slot.notering_id}|${years}|${from}|${last.datum}`}
         overview={overview} years={years} from={from} change={change} />}
       {partial && <div className="card-note"><p role="status">
         {last && last.datum < slot.datum && <>Koersen tot en met {formatDate(last.datum)}. </>}
-        {overview.breuken.map((day) => <span key={day}>Splitsing op {formatDate(day)}. </span>)}
+        {breaks.map((day) => <span key={day}>Splitsing op {formatDate(day)}. </span>)}
         {partial} <a href="#bedrijfsdata">Naar Bedrijfsdata</a> om Splitsingen opnieuw te importeren.
       </p></div>}
     </>}
@@ -302,9 +306,17 @@ function PriceChart({ overview, years, from, change }: { overview: Overview; yea
   const x = (day: string) => end > start ? (Date.parse(day) - start) / (end - start) * plot : plot / 2;
   const y = (value: number) => TOP + (high - value) / (high - low) * (HEIGHT - TOP - BOTTOM);
   const firstYear = Number(from.slice(0, 4)), lastYear = Number(last.datum.slice(0, 4));
-  const step = Math.max(1, Math.ceil((lastYear - firstYear + 1) / Math.max(1, Math.floor(plot / 60))));
-  const yearMarks: number[] = [];
-  for (let year = firstYear + 1; year <= lastYear; year += step) yearMarks.push(year);
+  // Vier monospaced cijfers op 12 px met aan weerszijden wat ruimte.
+  const halfLabel = 18;
+  const yearCenter = (year: number) => Math.max(halfLabel, Math.min(plot - halfLabel, x(`${year}-01-01`)));
+  const yearMarks: { year: number; center: number }[] = [];
+  for (let year = firstYear + 1; year <= lastYear && plot >= 2 * halfLabel; year++) {
+    const center = yearCenter(year);
+    const previous = yearMarks.at(-1);
+    if (previous && center - previous.center < 2 * halfLabel) continue;
+    if (previous && year < lastYear && yearCenter(lastYear) - center < 2 * halfLabel) continue;
+    yearMarks.push({ year, center });
+  }
   const pick = (index: number) => { setPicked(null); setCursor(Math.max(0, Math.min(closes.length - 1, index))); };
   function pointer(event: PointerEvent<HTMLDivElement>) {
     const left = event.currentTarget.getBoundingClientRect().left;
@@ -323,7 +335,6 @@ function PriceChart({ overview, years, from, change }: { overview: Overview; yea
     else return;
     event.preventDefault();
   }
-  const full = closes[0]?.datum !== undefined && Date.parse(closes[0].datum) <= end - (years * 365.25 - 7) * 864e5;
   const label = `Koerslijn ${formatDate(from)} tot ${formatDate(last.datum)} in ${slot.valuta}, laatste ${money(last.koers, slot.valuta)}` +
     lines.map((segment) => `; analyse ${segment.point.nummer} op ${formatDate(segment.point.koersdatum)}` +
       (segment.p0 ? ` P0 ${money(segment.p0, slot.valuta)}` : "") + (segment.koop ? `, koopgrens ${money(segment.koop, slot.valuta)}` : "") +
@@ -337,7 +348,7 @@ function PriceChart({ overview, years, from, change }: { overview: Overview; yea
         <p className="price-last"><span className="mono price-close">{shown ? money(shown.koers, slot.valuta) : "—"}</span>
           <span className="muted">slot {shown ? formatDate(shown.datum) : ""}</span></p>
         {change.status !== undefined && <p className="mono">{usable(change) ? signed(usable(change)!) : <Missing reason={reasonOf(change)} />}
-          <span className="muted"> {full ? `${years} jaar` : `sinds ${formatDate(from)}`}</span></p>}
+          <span className="muted"> {change.volledig ? `${years} jaar` : `sinds ${formatDate(from)}`}</span></p>}
       </div>
       <div ref={box} className="price-chart" role="img" aria-label={label} tabIndex={0}
         onPointerMove={pointer} onPointerDown={pointer} onKeyDown={key}>
@@ -346,7 +357,7 @@ function PriceChart({ overview, years, from, change }: { overview: Overview; yea
             <line className="price-grid" x1={0} x2={plot} y1={y(tick)} y2={y(tick)} />
             <text className="price-axis" x={plot + 6} y={y(tick)} dominantBaseline="middle">{formatAmount(String(tick), 0, 2)}</text>
           </g>)}
-          {yearMarks.map((year) => <text key={year} className="price-axis" x={x(`${year}-01-01`)} y={HEIGHT - 6} textAnchor="middle">{year}</text>)}
+          {yearMarks.map(({ year, center }) => <text key={year} className="price-axis" x={center} y={HEIGHT - 6} textAnchor="middle">{year}</text>)}
           {groups.map((group) => {
             const first = group[0]!, final = group.at(-1)!;
             if (group.length === 1) return <circle key={first.datum} className="price-dot" r={3} cx={x(first.datum)} cy={y(Number(first.koers))} />;

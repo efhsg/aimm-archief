@@ -526,6 +526,12 @@ class _EvidenceStore(Protocol):
         de notering, met haar levering; bij gelijke handelsdag die van de nieuwste import."""
         ...
 
+    def historical_closes(
+        self, listing_id: UUID, currency: str, start: date, before: date
+    ) -> tuple[ClosingPrice, ...]:
+        """Per handelsdag vanaf start tot vóór before de laatst geleverde slotkoers."""
+        ...
+
     def closes_from_delivery(
         self, delivery_id: UUID, anchor: SnapshotSource
     ) -> tuple[PriceObservation, ...]:
@@ -5209,6 +5215,21 @@ class Evidence:
     def dataset(self, listing_id: UUID, dataset: Dataset, now: datetime) -> DatasetContent:
         status = self.status(listing_id, dataset, now)
         return DatasetContent(status, self._import_facts(status.last_success))
+
+    def price_history(self, listing_id: UUID, now: datetime, years: int) -> PriceSummary:
+        """Vul de actuele vijfjaarsreeks alleen aan met oudere, ongecorrigeerde slotkoersen."""
+        data = self.dataset(listing_id, "eod", now)
+        current = price_summary(data.status, data.facts.prices)
+        last = current.last
+        if last is None:
+            return current
+        older = self._store.historical_closes(
+            listing_id,
+            last.currency,
+            _years_back(last.trade_date, years),
+            _years_back(last.trade_date, _PRICE_YEARS),
+        )
+        return replace(current, closes=older + current.closes)
 
     def _import_facts(self, record: ImportRecord | None) -> NormalizedFacts:
         if record is None or record.delivery_id is None:

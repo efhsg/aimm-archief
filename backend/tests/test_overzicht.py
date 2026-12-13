@@ -203,15 +203,26 @@ def test_elke_reeks_heeft_een_eigen_einddag_en_vergelijkingsvenster() -> None:
 
 
 def test_koersverandering_per_periode_met_feitelijk_bereik() -> None:
-    koersen = [(date(2022, 1, 3), Decimal(80)), (date(2025, 12, 10), Decimal(90))]
-    koersen.append((date(2026, 12, 10), Decimal(100)))
-    verandering = koersverandering(koersen)
-    een, tien = verandering["1"], verandering["10"]
+    koersen = [
+        (date(2021, 12, 10), Decimal(85)),
+        (date(2025, 12, 10), Decimal(90)),
+        (date(2026, 12, 10), Decimal(100)),
+    ]
+    kort = koersverandering(koersen)
+    assert "10" not in kort
+    een = kort["1"]
     assert isinstance(een, dict) and f"{een['waarde']:.4f}" == "0.1111"
-    # Kortere historie dan tien jaar: de eerste handelsdag is het begin.
-    assert (
-        isinstance(tien, dict) and tien["waarde"] == Decimal("0.25") and tien["van"] == "2022-01-03"
-    )
+
+    koersen.insert(0, (date(2021, 12, 9), Decimal(80)))
+    lang = koersverandering(koersen)
+    assert lang["5"] == kort["5"]
+    tien = lang["10"]
+    assert isinstance(tien, dict) and tien["waarde"] == Decimal("0.25")
+    assert tien["van"] == "2021-12-09" and tien["volledig"] is False
+
+    gebroken = koersverandering(koersen, breuken=(date(2021, 12, 10),))
+    assert gebroken["5"] == kort["5"]
+    assert isinstance(gebroken["10"], dict) and "waarde" not in gebroken["10"]
 
 
 def test_dividendrendement_alleen_over_het_laatste_volledige_kalenderjaar() -> None:
