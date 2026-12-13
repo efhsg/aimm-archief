@@ -27,9 +27,9 @@ rapport).
 
 ## Oorzaak
 
-1. **Poort vóór de agent.** `application/eerste_analyse.py:435-442` weigert de eerste analyse als een marktbegrip in
-   het snapshot ontbreekt, ook buiten de modelvorm. De agent krijgt de vraag niet; `los_op` in `_run_input.py`
-   accepteert `markt` alleen als geheel van de agent.
+1. **Marktinvoer.** In `application/eerste_analyse.py:435-442` stopt `_invoer` bij een ontbrekend marktbegrip vóór
+   de agentvraag, ook buiten de modelvorm. `_aannames` (209-211) weigert `markt` van de agent.
+   `los_op` in `_run_input.py` accepteert die alleen als geheel.
 2. **Poort op EV-posten.** `_run_input.py:1003-1007` weigert een EV/EBITDA-verkoop als `ev_posten` onvolledig is; de
    agent kan een ontbrekende post niet met reden aanvullen.
 3. **De proef is strenger dan de gebruiker.** `scripts/proefset-proef.py` stopt een aandeel bij elke deels mislukte
@@ -55,13 +55,12 @@ rapport).
 
 ## Acceptatie
 
-`sh scripts/verify-proefset-live.sh --acceptatie` doorloopt de proefset; de proef slaagt als geen aandeel stopt vóór
-de stap analyse op een oorzaak uit de tabel Symptoom, en als elk aandeel waarvan de agent de ontbrekende invoer
-levert een analyse heeft.
+`sh scripts/verify-proefset-live.sh --acceptatie` doorloopt de proefset. Geen aandeel stopt vóór de stap analyse
+door een oorzaak uit Symptoom. Elk aandeel waarvoor de agent de ontbrekende invoer levert, heeft een analyse.
 - Tests, per regel één normaal en één faalgeval:
-  - **Regel 1:** een snapshot zonder `ongeleverde_sectorbeta` met een agentwaarde met reden geeft een run met die
-    waarde en reden in de herkomst; zonder agentwaarde de bestaande melding. Hetzelfde voor een ontbrekende
-    `minderheidsbelangen` bij een EV/EBITDA-verkoop.
+  - **Regel 1:** ontbreekt `ongeleverde_sectorbeta` in het snapshot, dan meldt de eerste analyse dat aan de agent
+    en vraagt om de waarde. Met waarde en reden volgt een run met beide in de herkomst, zonder waarde volgt
+    de bestaande melding. Idem voor `minderheidsbelangen` bij EV/EBITDA-verkoop.
   - **Regel 2:** geen productcode; de proef zelf is het bewijs.
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
 
