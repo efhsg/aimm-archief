@@ -284,11 +284,26 @@ def importeren(a):
     if taak["status"] == "mislukt":
         stop(f"marktimport mislukt: {taak['reden'] or 'zonder reden'}")
     if taak["status"] == "deels mislukt":
-        # Per marktbegrip zonder geleverde waarde: Inrichten telt Marktgegevens niet mee en het
-        # snapshot volgt toch (company-data.tsx); de melding blijft zichtbaar in de oorzaken.
-        a.melding(f"marktimport deels mislukt: {taak['reden'] or 'zonder reden'}")
+        if not alleen_niet_geleverd(taak["reden"]):
+            # Een leveranciersfout, weigering, ongeldig antwoord of mislukte wisselkoers.
+            stop(f"marktimport deels mislukt: {taak['reden'] or 'zonder reden'}")
+        # Alleen marktbegrippen zonder geleverde waarde: geen verplichte begrippen
+        # (LEESBEHOEFTE); Inrichten telt Marktgegevens niet mee en het snapshot volgt toch
+        # (company-data.tsx). De melding blijft zichtbaar in de oorzaken.
+        a.melding(f"marktimport deels mislukt: {taak['reden']}")
     else:
         log(f"{a.code} marktimport: {taak['status']}")
+
+
+# De reden per marktbegrip als de zoekbeurt niets leverde (application/marktgegevens.py,
+# `_begrippen`); elke andere reden is een fout.
+_NIET_GELEVERD = re.compile(r"[^:;]+: Geen (actuele )?waarde met bron geleverd")
+
+
+def alleen_niet_geleverd(reden):
+    """Of elke deelreden van een deels mislukte marktimport 'geen waarde geleverd' is."""
+    delen = [d.strip() for d in (reden or "").split("; ")]
+    return bool(reden) and all(_NIET_GELEVERD.fullmatch(d) for d in delen)
 
 
 def rapportages(a):
