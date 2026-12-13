@@ -164,9 +164,10 @@ Voor een loop start PromptManager na een geslaagde review
 Het [script](.promptmanager/acceptance-start.sh) weigert in de hoofdmap, bouwt `db`, `api` en
 `web`, migreert en start `api` en `web` met `--wait`; `backup` start niet. Heeft de opdracht
 in `PROMPTMANAGER_TASK_PATH` onder ‘Acceptatietest eigenaar’ (`spec.md`) of ‘Acceptatie’
-(`report.md`) een regel `` `sh scripts/verify-<naam>-live.sh --acceptatie` ``, dan draait de hook
-dat script eenmaal (log `artifacts/acceptatie/verify-<naam>-live.log`); het leegt en vult de
-omgeving. Anders draait `aimm seed` en blijft bestaande data staan. De laatste regel is
+(`report.md`) een regel `` `sh scripts/verify-<naam>-live.sh --acceptatie` ``, dan start de hook
+dat script eenmaal op de achtergrond en wacht er niet op; het leegt en vult de omgeving. Het log
+`artifacts/acceptatie/verify-<naam>-live.log` eindigt met `PROEF EINDE exit <n>`; een nog
+lopende proef van dezelfde worktree stopt eerst. Anders draait `aimm seed` en blijft bestaande data staan. De laatste regel is
 `ACCEPTANCE_URL=http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>`. De omgeving heeft de eigen geheimen
 van de worktree, geen geheimen van aimm-dev, behalve de EODHD-sleutel en de Claude-login.
 `sh scripts/verify-acceptance-start.sh` toetst de hook met een nagebootste `docker`.

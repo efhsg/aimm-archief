@@ -5,7 +5,7 @@
 Neem technische keuzes zelf; leg Erwin alleen scope, risico of iets onomkeerbaars voor.
 Bouw alleen wat de centrale vraag van het [MVP](../../project/aimm_mvp.md) blokkeert; een
 ontbrekend gegeven wordt analistinvoer met reden en bron, door een agent geschreven. De todo
-houdt één regel per item met een link naar het verslag.
+houdt één regel per item, met link naar het verslag.
 Een nieuwe regel vervangt een oude; `CLAUDE.md` en de regels zonder `ui.md` blijven samen
 onder 8.000 tekens.
 
@@ -22,13 +22,15 @@ Bouwen in een worktree, review door een andere sessie (`/review-changes`), herst
 review zonder bevindingen gaat direct naar `/finalize-changes`; na herstel volgt geen tweede
 review. Een spec past op één pagina, met doel, vereiste kwaliteit en bij rekenwerk de methode met bron bovenaan en de koppen
 Resultaat, Meetbare acceptatie, Beoordeelbare acceptatie, Beschermde invarianten en
-Acceptatietest eigenaar. De servercontroles draaien de verify-scripts uit Meetbare acceptatie, de proef
-alleen de Acceptatietest eigenaar: het script maakt de proefdata, de eigenaar opent en kijkt. Elk resultaat zegt
-wat de eigenaar daarna ziet. Wijzigt een opdracht de UI, dan staat in dezelfde commit een `design.md` naast. Voor live-data begint precies één regel onder
-Acceptatietest eigenaar (bij een bugfix onder Acceptatie) met
-`` `sh scripts/verify-<naam>-live.sh --acceptatie` ``, zonder `--keep`. De proef leest
-`artifacts/acceptatie/verify-<naam>-live.log`. Een opdracht die de ketenproef uitbreidt, zet
-haar map bij haar stappen in de stappentabel van dat script.
+Acceptatietest eigenaar. De servercontroles draaien de verify-scripts uit Meetbare acceptatie;
+de proef wacht op de proefdata, de eigenaar opent en kijkt. Elk resultaat zegt wat de eigenaar
+daarna ziet. Een UI-wijziging krijgt in dezelfde commit `design.md`. Voor live-data begint
+precies één regel onder Acceptatietest eigenaar (bij een bugfix onder Acceptatie) met
+`` `sh scripts/verify-<naam>-live.sh --acceptatie` ``, zonder `--keep`. Voor live-data draait de
+proef het script niet zelf; zij wacht op de regel PROEF EINDE in
+`artifacts/acceptatie/verify-<naam>-live.log`, hooguit 55 minuten, en meldt anders 'proef niet
+afgerond' met de laatste logregel. Een opdracht die de ketenproef uitbreidt, zet
+haar map in de stappentabel van dat script.
 
 Een spec gebruikt bestaande mechanismen in plaats van een tweede route en geeft een verwacht
 getal een vindplaats en tolerantie; een eigen narekening is nooit een eis. Een nieuwe spec gaat
@@ -45,4 +47,4 @@ Bij verschil beslist de bronvolgorde ESEF > SEC > document > EODHD (besluit D2);
 
 De lus bouwt `.ai/features/<naam>/spec.md` of `.ai/bugfix/<naam>/report.md` op
 `delivery/run-<n>-<naam>` tot en met `scripts/release.sh`.
-Een fout in PromptManager zelf wordt een bugfixrapport in de PromptManager-repository.
+Een fout in PromptManager wordt een bugfixrapport in diens repository.
