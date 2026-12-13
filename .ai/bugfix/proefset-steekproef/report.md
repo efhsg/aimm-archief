@@ -46,4 +46,4 @@ omdat de hook alleen het exacte commando `sh scripts/verify-<naam>-live.sh --acc
 ## Buiten deze opdracht
 
 - Een steekproef per opdracht (aandelen afgeleid uit de opdracht).
-- De hook en het wachten op PROEF EINDE: [hookproef-op-achtergrond](../hookproef-op-achtergrond/report.md).
+- De hook en het wachten op PROEF EINDE: [hookproef-op-achtergrond](../.archive/hookproef-op-achtergrond/report.md).

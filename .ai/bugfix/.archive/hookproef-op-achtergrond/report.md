@@ -4,8 +4,8 @@
 **Doel:** een live-proef van elke duur draait in de acceptatie precies één keer, zonder afbreken en zonder tweede
 uitvoering. Met de ketenproef over de proefset (ongeveer 45 minuten) scheelt dat ongeveer 25 minuten per
 acceptatieronde.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes),
-[codestandaard](../../../.claude/rules/coding-standards.md) en [testing.md](../../../.claude/rules/testing.md).
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes),
+[codestandaard](../../../../.claude/rules/coding-standards.md) en [testing.md](../../../../.claude/rules/testing.md).
 Hergebruik `.promptmanager/acceptance-start.sh`, de redactie van sleutelwaarden daarin en
 `scripts/verify-acceptance-start.sh`. Geen wijziging in PromptManager.
 **Vastgelegd:** 13 december 2026, runs 519 en 531.
@@ -37,7 +37,7 @@ Hergebruik `.promptmanager/acceptance-start.sh`, de redactie van sleutelwaarden 
    LOOPT en één PROEF EINDE heeft. De hook geeft meteen `ACCEPTANCE_URL` terug met exit 0. De tijdsrekening voor het
    script (1500 s, reserve, afbreken, `AIMM_ACCEPTATIE_HOOKTIJD`, `AIMM_ACCEPTATIE_SCRIPTTIJD`) vervalt. Zonder
    live-script blijft de seed zoals nu.
-2. **De proef draait het script niet zelf.** In [workflow.md](../../../.claude/rules/workflow.md#ontwikkelcyclus) wordt
+2. **De proef draait het script niet zelf.** In [workflow.md](../../../../.claude/rules/workflow.md#ontwikkelcyclus) wordt
    "De proef leest `artifacts/acceptatie/verify-<naam>-live.log`" vervangen door: "Voor live-data draait de proef het
    script niet zelf; zij wacht op de regel PROEF EINDE in `artifacts/acceptatie/verify-<naam>-live.log`, hooguit
    55 minuten, en meldt anders 'proef niet afgerond' met de laatste logregel." De zin over wat de proef draait
@@ -92,7 +92,7 @@ Hergebruik `.promptmanager/acceptance-start.sh`, de redactie van sleutelwaarden 
 - **Gevonden onderweg:** `mawk` (de awk op de runner) leest een pijp per blok, zodat het log van een lopende proef pas
   aan het eind vulde. De redactie draait daarom bij mawk met `-W interactive`; de laatste logregel is dan actueel,
   wat de proefagent bij "proef niet afgerond" meldt.
-- **Regels:** [workflow.md](../../../.claude/rules/workflow.md#ontwikkelcyclus) neemt de zin over het wachten op
+- **Regels:** [workflow.md](../../../../.claude/rules/workflow.md#ontwikkelcyclus) neemt de zin over het wachten op
   PROEF EINDE letterlijk over en noemt het wachten in de zin over de proef. Om onder 8.000 tekens te blijven (nu
   7.996) zijn vier zinnen ingekort zonder andere betekenis. README beschrijft de achtergrondstart.
 - **Bewijs:** `scripts/verify-acceptance-start.sh` laat elke hookaanroep binnen 60 s eindigen en wacht daarna op PROEF
@@ -121,3 +121,57 @@ Hergebruik `.promptmanager/acceptance-start.sh`, de redactie van sleutelwaarden 
   eind wacht de toets tot PROEF EINDE (hooguit 660 s). Het log moet dan precies één PROEF LOOPT en één PROEF EINDE
   hebben, eindigen met `PROEF EINDE exit 0` en alleen uitvoer van de tweede proef bevatten. De toets met exit 1 en
   `expect_no_secrets` controleren nu ook het contactadres. De verificatie duurt daardoor ongeveer 11 minuten.
+
+<!-- promptmanager-loop-run-trace run=536 -->
+### Runspoor looprun #536
+
+Dit runspoor vat het opgeslagen bewijs van looprun #536 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 536
+- Keten: `Bugfix`
+- Branch: `delivery/run-536-hookproef-op-achtergrond` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `2d13f1b1912d`, spec `8716197e27ac`
+
+#### Release
+
+- Releasecommit: `f4edc2476d08`
+- Mergecommit: `8cd3f7c86562`
+- Gedeployde commit: `8cd3f7c86562`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `sh scripts/verify-compose-setup.sh`, `sh scripts/verify-acceptance-start.sh`
+- Testdienst hergebruikt van item #9239 (basis `489fd8bdf9b0`): geen
+- Opdracht `sh scripts/check.sh 489fd8bdf9b0de04a1e9e6e6eab9a61562e0b5c8`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `2d13f1b1912d`, spec `8716197e27ac`
+- Opdracht `sh scripts/verify-compose-setup.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `2d13f1b1912d`, spec `8716197e27ac`
+- Opdracht `sh scripts/verify-acceptance-start.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `2d13f1b1912d`, spec `8716197e27ac`
+- Eerdere controlerondes: 1
+
+#### Hoofdbranch
+
+- Hoofdbranch `2abcc05fa2a4` samengevoegd vóór de review: merge `489fd8bdf9b0`
+- Controles op het samengevoegde resultaat (item #9239): uitkomst green
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel FAIL, score 5, gecontroleerde versie inhoud `6dbe4bc7a605`, spec `8716197e27ac`, bevindingen: 3
+  - hoog: De echte proefset vervangt bij afsluiten via haar EXIT-trap het acceptatielog door haar eigen log, waardoor de door de hook geschreven PROEF LOOPT verdwijnt en het vereiste log met precies één begin- en eindregel ontbreekt.
+  - hoog: Een tweede hookaanroep bouwt, migreert en start de gedeelde omgeving voordat zij de vorige proef stopt, terwijl die proef via scripts/verify-live-lib.sh zelf de omgeving leegt en opbouwt, waardoor beide tegelijk dezelfde containers kunnen wijzigen en de tweede aanroep al vóór het stoppen kan misluk…
+  - hoog: De voorgeschreven toets op succesvolle voltooiing van een proef van 600 seconden ontbreekt doordat de tweede aanroep die proef afbreekt en alleen de proef van twee seconden op PROEF EINDE exit 0 controleert, zodat voortijdig afbreken van langdurige proeven onopgemerkt kan blijven.
+  - Tegelijk met de controles (item #9239): controles green in 39 s, review in 31 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel PASS, score 9, gecontroleerde versie inhoud `2d13f1b1912d`, spec `8716197e27ac`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #9248): controles green in 638 s, review in 25 s
+
+#### Acceptatieproeven
+
+- Versie `f4edc2476d08`: ONVOLLEDIG
+
+#### Eigenaarsbesluiten
+
+- 2026-12-13 19:29:33: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
