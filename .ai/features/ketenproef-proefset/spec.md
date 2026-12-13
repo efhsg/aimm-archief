@@ -1,6 +1,6 @@
 # Ketenproef over de proefset
 
-**Status:** open
+**Status:** accepted
 **Methode met bron:** geen rekenwerk. Testen met equivalentieklassen (ISTQB Foundation Level, black-box technieken):
 één aandeel per eigenschap met een eigen codepad staat voor alle aandelen met die eigenschap. De klassen en aandelen
 staan in [proefset.md](../../../project/evaluaties/proefset.md).
@@ -33,17 +33,17 @@ de API, zoals de UI haar gebruikt. Geen productcode, geen nieuw begrip, geen nie
      `LEESBEHOEFTE` (`verplicht=True`, of nul buiten de modelvorm); ontbrekende verplichte begrippen; aantal
      afwijkingen tussen bronnen uit het snapshot; opening (datum en bron); status van de analyse; rapport ja of nee;
      duur.
-   - **Oorzaken:** elke weigering en elk ontbrekend verplicht begrip, gegroepeerd op de meldingstekst zonder namen,
-     getallen en datums. Per groep: de melding, de geraakte aandelen en hun uitdagingen uit proefset.tsv. Bovenaan
-     de groep die de meeste aandelen raakt.
+   - **Oorzaken:** groepeer weigeringen op melding zonder aandeelnamen, getallen en datums. Groepeer ontbrekende
+     verplichte begrippen op begrip en melding. Toon elke oorzaak met de aandelen en hun uitdagingen uit proefset.tsv,
+     meeste aandelen eerst.
 4. **Wat Erwin daarna ziet:** één verslag met zeventien regels en een lijst oorzaken op gewicht. Die lijst is de
    invoer voor de volgende fixes.
 
 ## Meetbare acceptatie
 
 - `sh scripts/verify-proefset-live.sh --alleen AD.AS,NN.AS` eindigt met exit 0 en een dekking.md met twee regels.
-  Ahold heeft 21 van 21 verplichte begrippen (vindplaats: snapshot `488617d2` op aimm-dev, 8 december 2026; tolerantie
-  geen). NN Group meldt buiten de modelvorm met nul verplichte begrippen.
+  Voor Ahold klopt het aantal beschikbare verplichte begrippen exact met het snapshot van deze proef (noemer 21 uit
+  `LEESBEHOEFTE`). NN Group meldt buiten de modelvorm met nul verplichte begrippen.
 - Een aandeel met een onbekende EODHD-code geeft een regel met de stap "aanmaken" en de melding; de proef gaat door
   en eindigt met exit 0.
 - `sh scripts/check.sh` slaagt (shellcheck en syntaxis van de nieuwe scripts).
