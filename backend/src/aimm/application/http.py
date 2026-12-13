@@ -104,7 +104,7 @@ from aimm.equity_intelligence.contracts import (
     NoteNotFoundError,
     NoteRevisionConflictError,
 )
-from aimm.evidence.api import search_exchanges
+from aimm.evidence.api import search_exchanges, snapshot_overview
 from aimm.evidence.contracts import (
     DOCUMENT_MAX_BYTES,
     DOCUMENT_MEDIA_TYPES,
@@ -1001,11 +1001,9 @@ class SnapshotSourceResponse(BaseModel):
 
 class SnapshotValueResponse(BaseModel):
     """Eén opgenomen waarde, met herkomst zoals opgeslagen: bij `bevestigd` de dragende
-    bronwaarden met vindplaats, bij `keuze` ook keuze-ID en reden. Bij `afgeleid` een nul met
-    als bronnen het jaaranker en de aanwezige EODHD-kwartalen, of bij
-    `bruto_schuld_zonder_leases` het verschil `bruto_schuld_totaal` min `leaseverplichtingen`
-    met hun EODHD-waarden als bronnen. `document_confirmed` zegt of een documentwaarde de
-    waarde draagt; `notice` is de melding van besluit D2 (elk verschil met bronnen en waarden)."""
+    bronwaarden met vindplaats, bij `keuze` ook keuze-ID en reden. Bij `afgeleid` staan de
+    onderliggende feiten en de formule. `document_confirmed` zegt of een documentwaarde de
+    waarde draagt. `notice` is de melding van besluit D2 (elk verschil met bronnen en waarden)."""
 
     concept: str
     period: ReportingPeriod | None
@@ -1019,6 +1017,7 @@ class SnapshotValueResponse(BaseModel):
     choice_id: UUID | None
     choice_reason: str | None
     notice: str | None = None
+    formula: str | None = None
 
 
 class SnapshotCurrencyResponse(BaseModel):
@@ -1043,6 +1042,8 @@ class SnapshotResponse(SnapshotSummaryResponse):
     source_rule: SourceRule | None
     calculation_currency: SnapshotCurrencyResponse | None
     completeness: list[CombinationResult]
+    readiness: dict[str, str]
+    stale: str | None
     model_scope_reason: str | None = None
 
     @classmethod
@@ -1051,6 +1052,7 @@ class SnapshotResponse(SnapshotSummaryResponse):
     ) -> SnapshotResponse:
         """Het snapshot met per documentbron met tekst haar vindplaats (documentketen 2b)."""
         summary = SnapshotSummaryResponse.from_contract(snapshot)
+        overzicht = snapshot_overview(snapshot)
         currency = snapshot.currency
 
         def source(s: SnapshotSource) -> dict[str, object]:
@@ -1078,6 +1080,8 @@ class SnapshotResponse(SnapshotSummaryResponse):
                 quote_unit=currency.quote_unit,
             ),
             completeness=list(snapshot.completeness.combinations),
+            readiness=overzicht.readiness,
+            stale=overzicht.stale,
             model_scope_reason=snapshot.model_scope_reason,
         )
 
@@ -3097,6 +3101,8 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: P
             )
         except SecurityNotFoundError, analysis_read.AnalysisNotFoundError:
             raise HTTPException(status_code=404, detail="Analyse niet gevonden") from None
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from None
         background_tasks.add_task(_aanbeveling_achtergrond, runtime, opdracht)
         return opdracht
 

@@ -11,6 +11,7 @@ from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
+from rapport_fixture import rapportinvoer
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 from test_bevestiging_http_integration import _block_network, _counts
@@ -38,9 +39,11 @@ from aimm.analytics.runs import json_tekst
 from aimm.application import eerste_analyse, use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
+from aimm.application.rapport_schema import schema8
 from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.contracts import FX_DATASET, ExchangeRate, ImportTarget
+from aimm.report import render
 from aimm.securities.contracts import CreateSecurity, ListingInput, ProviderIdentifierInput
 
 pytestmark = pytest.mark.integration
@@ -481,6 +484,18 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # no
         "fx_datum": "2026-11-02",
         "oorzaak": None,
     }
+    company_id = use_cases.get_security(runtime.securities, effect).company_id
+    with runtime.dossier() as dossier:
+        bron = dossier.evidence.snapshot(company_id, eerste)
+    rapport = schema8(replace(rapportinvoer(), run=ouder, snapshot=bron, aanbeveling=None))
+    tegel = rapport["business_page"]["price_quality_data"]["tiles"][0]
+    assert tegel["label"] == "KOERS P0 · M"
+    noten = [b for b in rapport["sources7"] if b["id"] in rapport["cover"]["price_refs"]]
+    assert [b["soort"] for b in noten] == ["feit", "feit", "berekening"]
+    assert all(
+        t in noten[-1]["title"] for t in ("12.34 EUR", "1.10", "EUR → USD", "13.574", "2026-11-02")
+    )
+    assert render(rapport).startswith(b"%PDF-")
     (jaar,) = opgelost["aanvullend"]["historie"]
     assert (jaar["jaar"], jaar["koers"]["slotkoers"]) == ("2025", Decimal("11.44"))
     assert jaar["koers"]["omrekening"]["fx_datum"] == "2025-12-24"

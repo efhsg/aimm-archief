@@ -5374,7 +5374,14 @@
             "title": "N"
           },
           "eigenvermogenskosten": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Eigenvermogenskosten"
           },
           "p0_bron": {
@@ -5696,6 +5703,17 @@
               }
             ],
             "title": "Volgmoment"
+          },
+          "geen_oordeel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Geen Oordeel"
           }
         },
         "type": "object",
@@ -12946,6 +12964,24 @@
             "type": "array",
             "title": "Completeness"
           },
+          "readiness": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Readiness"
+          },
+          "stale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale"
+          },
           "model_scope_reason": {
             "anyOf": [
               {
@@ -12969,7 +13005,9 @@
           "values",
           "source_rule",
           "calculation_currency",
-          "completeness"
+          "completeness",
+          "readiness",
+          "stale"
         ],
         "title": "SnapshotResponse",
         "description": "Het snapshot met zijn opgenomen waarden, de opgeslagen bronregel met controles (None\nbij een snapshot van vóór esef-leidend-1), de valuta (None bij een snapshot van vóór\nspec 11), de volledigheidscontrole per vereiste combinatie en waarom het aandeel buiten de\nmodelvorm viel (`model_scope_reason`)."
@@ -13243,6 +13281,17 @@
               }
             ],
             "title": "Notice"
+          },
+          "formula": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Formula"
           }
         },
         "type": "object",
@@ -13260,7 +13309,7 @@
           "choice_reason"
         ],
         "title": "SnapshotValueResponse",
-        "description": "Eén opgenomen waarde, met herkomst zoals opgeslagen: bij `bevestigd` de dragende\nbronwaarden met vindplaats, bij `keuze` ook keuze-ID en reden. Bij `afgeleid` een nul met\nals bronnen het jaaranker en de aanwezige EODHD-kwartalen, of bij\n`bruto_schuld_zonder_leases` het verschil `bruto_schuld_totaal` min `leaseverplichtingen`\nmet hun EODHD-waarden als bronnen. `document_confirmed` zegt of een documentwaarde de\nwaarde draagt; `notice` is de melding van besluit D2 (elk verschil met bronnen en waarden)."
+        "description": "Eén opgenomen waarde, met herkomst zoals opgeslagen: bij `bevestigd` de dragende\nbronwaarden met vindplaats, bij `keuze` ook keuze-ID en reden. Bij `afgeleid` staan de\nonderliggende feiten en de formule. `document_confirmed` zegt of een documentwaarde de\nwaarde draagt. `notice` is de melding van besluit D2 (elk verschil met bronnen en waarden)."
       },
       "SourceRule": {
         "properties": {

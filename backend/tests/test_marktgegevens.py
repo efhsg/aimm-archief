@@ -13,6 +13,7 @@ from uuid import uuid4
 
 import pytest
 import test_marktinvoer as marktinvoer
+from rapport_fixture import rapportinvoer
 from test_eerste_analyse import Omgeving, P
 from test_market import NOW, market
 from test_rapporten_zoeken import _codex
@@ -21,6 +22,7 @@ from aimm.analytics._run_input import los_op
 from aimm.analytics.contracts import Datum, Maat
 from aimm.analytics.returns import vergelijk_index
 from aimm.application import eerste_analyse, marktgegevens, use_cases
+from aimm.application.rapport_schema import schema8
 from aimm.evidence.adapters.claude import ClaudeReportFinder, ClaudeSearchJsonReader
 from aimm.evidence.adapters.codex import CodexSearchJsonReader
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
@@ -40,6 +42,7 @@ from aimm.evidence.contracts import (
 )
 from aimm.evidence.market import market_day, select_market
 from aimm.evidence.normalization import delivery_extract
+from aimm.report import render
 from aimm.securities.contracts import Listing, ProviderIdentifier
 
 
@@ -417,7 +420,10 @@ def test_eerste_analyse_leest_alleen_startsnapshot(monkeypatch: pytest.MonkeyPat
     env.snapshot_maker.assert_not_called()
 
 
-def test_eerste_analyse_met_ontbrekend_begrip_geen_beurt(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("met_bron", [False, True])
+def test_eerste_analyse_vraagt_ontbrekende_erp(
+    monkeypatch: pytest.MonkeyPatch, met_bron: bool
+) -> None:
     env = MarktOmgeving(monkeypatch)
     env.dossier.evidence.snapshot.return_value = replace(
         env.snapshot,
@@ -425,14 +431,41 @@ def test_eerste_analyse_met_ontbrekend_begrip_geen_beurt(monkeypatch: pytest.Mon
             v for v in env.snapshot.values if v.concept not in {"erp", "impliciet_indexrendement"}
         ),
     )
+    env.uitvoer[0]["ontbrekende_invoer"] = {
+        "erp": {
+            "waarde": "0.0463",
+            "reden": "Premie op koersdag",
+            "bron": "Proefrapport p. 1" if met_bron else " ",
+        }
+    }
     opdracht = eerste_analyse.start(env.open, env.effect, "codex")
-    eerste_analyse.uitvoer(env.open, opdracht, env.schrijver)
-    assert env.opdracht is not None and env.opdracht.status == "mislukt"
-    assert (
-        env.opdracht.reden == "Marktgegevens ontbreken: Aandelenrisicopremie. "
-        "Importeer ze in Bedrijfsdata en maak een nieuw snapshot."
-    )
-    assert not env.vragen and not env.zoekvragen and not env.urls
+    advies = eerste_analyse.uitvoer(env.open, opdracht, env.schrijver)
+    assert "erp" in json.loads(env.vragen[0].rsplit("\n", 1)[1])["gevraagde_invoer"]
+    assert env.opdracht is not None
+    if met_bron:
+        assert advies and env.opdracht.status == "gereed"
+        assert "Premie op koersdag" in str(env.runs[0].opgeloste_invoer["advies_aannames"])
+    else:
+        assert not advies and env.opdracht.status == "gereed"
+        (run,) = env.runs
+        assert run.geen_oordeel and "erp ontbreekt" in run.geen_oordeel
+        assert run.uitvoer["eigenvermogenskosten"] is None
+        scenarios = run.uitvoer["scenarios"]
+        assert isinstance(scenarios, list) and len(scenarios) == 4
+        assert all(isinstance(s, dict) and s["jaren"] for s in scenarios)
+        assert env.dossier.analytics.herhaal(run.id) == ()
+        rapport = schema8(
+            replace(
+                rapportinvoer(),
+                run=run,
+                snapshot=env.dossier.evidence.snapshot.return_value,
+                aanbeveling=None,
+            )
+        )
+        assert rapport["advice"] == "GEEN OORDEEL"
+        assert render(rapport).startswith(b"%PDF-")
+        env.dossier.opdrachten.start.assert_not_called()
+    assert not env.zoekvragen and not env.urls
     env.snapshot_maker.assert_not_called()
 
 
@@ -621,6 +654,7 @@ def test_index_op_de_koersdatum_van_p0(
     aannames.pop("markt")
     aannames["p0"] = {"snapshot": "slotkoers", "datum": t.isoformat()}
     invoer, _ = los_op(aannames, replace(bron, waarden=waarden), marktinvoer.PROFIEL)
+    assert invoer.markt is not None
     index = invoer.markt.indexrendement
     dag = t if rf == ".04" else P - timedelta(days=1)
     assert (index.waarde, index.peildatum) == (

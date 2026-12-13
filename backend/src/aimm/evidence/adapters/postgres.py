@@ -591,6 +591,7 @@ def _value_json(value: SnapshotValue) -> dict[str, object]:
         "document_confirmed": value.document_confirmed,
         "choice_id": None if value.choice_id is None else str(value.choice_id),
         "choice_reason": value.choice_reason,
+        **({"formula": value.formula} if value.formula else {}),
         **({"notice": value.notice} if value.notice is not None else {}),
     }
 
@@ -669,6 +670,7 @@ def _completeness_json(
         extra[_CURRENCY_KEY] = _currency_json(currency)
     return extra | {
         "outcome": result.outcome,
+        "latest_quarter": result.latest_quarter.isoformat() if result.latest_quarter else None,
         "combinations": [
             {
                 "concept": c.concept,
@@ -765,6 +767,7 @@ def _snapshot_value_from(value: Any) -> SnapshotValue:
         choice_id=None if value["choice_id"] is None else UUID(value["choice_id"]),
         choice_reason=value["choice_reason"],
         notice=value.get("notice"),
+        formula=value.get("formula"),
     )
 
 
@@ -803,6 +806,7 @@ def _to_snapshot(row: Row[*tuple[Any, ...]]) -> Snapshot:
         company_id=row.company_id,
         reference_date=row.reference_date,
         catalog_version=row.catalog_version,
+        latest_quarter=_date_or_none(completeness.get("latest_quarter")),
         outcome=_literal(completeness["outcome"], ("volledig", "onvolledig"), "outcome"),
         combinations=tuple(
             CombinationResult(

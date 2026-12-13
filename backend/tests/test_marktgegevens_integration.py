@@ -15,7 +15,7 @@ from uuid import UUID
 import pytest
 from sqlalchemy import text
 from test_document_url_integration import FakeWeb
-from test_eerste_analyse import grootbedrijf
+from test_eerste_analyse import dividendwijzigingen, grootbedrijf
 from test_eerste_analyse_integration import Schrijver
 from test_evidence_integration import FakeEodhd
 from test_evidence_normalization import fundamentals_payload
@@ -226,7 +226,16 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
     runtime.marktbronnen = replace(runtime.marktbronnen, web=web, zoeker=zoeker)
     _, data = grootbedrijf()
     data = json.loads(json.dumps(data).replace(P.isoformat(), day.isoformat()))
-    schrijver = Schrijver(leveringen=[data])
+    leveringen = [data]
+    if fout:
+        # Het oude snapshot heeft omzet 1.000 bij 881 miljoen aandelen. Behoud
+        # de schaalcontrole en laat de herstelbeurt het onmogelijke dividend weghalen.
+        _, herstel = grootbedrijf()
+        for scenario in cast(list[dict[str, Any]], herstel["scenarios"]):
+            for jaar in scenario["waarde"]["jaren"]:
+                jaar["dividendvloer"] = {"waarde": 0, "eenheid": "bedrag_per_aandeel"}
+        leveringen.append(dividendwijzigingen(herstel))
+    schrijver = Schrijver(leveringen=leveringen)
     runtime.adviesschrijver = schrijver
     importpath = base(effect) + "/marktimports"
     assert client.post(importpath, headers=_HEADERS).status_code == 202
@@ -244,13 +253,25 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
         assert all(f"{naam}:" in taak["reden"] for naam in namen)
         assert client.post(path, headers=_HEADERS).status_code == 202
         opdracht = client.get(path, headers=_HEADERS).json()["opdracht"]
-        assert opdracht["status"] == "mislukt" and opdracht["reden"] == (
-            "Marktgegevens ontbreken: "
-            + ", ".join(namen)
-            + ". Importeer ze in Bedrijfsdata en maak een nieuw snapshot."
+        assert opdracht["status"] == "gereed", opdracht
+        detailpad = base(effect) + "/analyses/" + opdracht["run_id"]
+        analyse = client.get(detailpad, headers=_HEADERS).json()
+        assert (
+            "Geen oordeel" in analyse["geen_oordeel"] and "erp ontbreekt" in analyse["geen_oordeel"]
         )
-        assert len(zoeker.vragen) == 3 and schrijver.vragen == []
-        assert client.get(base(effect) + "/analyses", headers=_HEADERS).json() == []
+        assert analyse["eigenvermogenskosten"] is None
+        assert analyse["aanbevelingsopdracht"] is None
+        pdf = client.get(detailpad + "/rapport.pdf", headers=_HEADERS)
+        assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF-")
+        assert len(zoeker.vragen) == 3 and schrijver.vragen
+        gevraagd = json.loads(schrijver.vragen[0].rsplit("\n", 1)[1])["gevraagde_invoer"]
+        assert {
+            "risicovrije_rente",
+            "erp",
+            "wettelijk_belastingtarief",
+            "ongeleverde_sectorbeta",
+        } <= gevraagd.keys()
+        assert len(client.get(base(effect) + "/analyses", headers=_HEADERS).json()) == 1
         with runtime.dossier() as dossier:
             assert len(dossier.evidence.snapshots(oud.company_id)) == 1
         return

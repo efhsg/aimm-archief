@@ -87,7 +87,10 @@ def test_gekozen_horizon_via_api_en_opslag(app_runtime: Runtime, test_database_u
     assert overige["mediaan"] == pytest.approx(Decimal(198000000) / Decimal(92352000000))
     assert overige["bronjaren"] == ["2025"]
     herkomst = cast(Document, run.opgeloste_invoer["herkomst"])
-    assert herkomst["scenarios[negatief].jaren[1].overige_nietkas"] == {"reden": "Eigen kasaanname"}
+    assert herkomst["scenarios[negatief].jaren[1].overige_nietkas"] == {
+        "reden": "Eigen kasaanname",
+        "bron": "aannamebestand",
+    }
     assert cast(Document, run.opgeloste_invoer["waarden"])["h"] == 3
     assert (
         client.get(f"/api/v1/securities/{effect}/analyses/{run.id}", headers=_HEADERS).json()["h"]
@@ -236,6 +239,9 @@ def test_eerste_analyse_tot_aanbeveling_en_pdf(
     app_runtime: Runtime, test_database_url: str
 ) -> None:
     env, fout = ahold_replay()
+    # De replay vermeldt de drie balansposten en hun datum in de reden.
+    wk = cast(Document, cast(Document, fout["opening"])["werkkapitaal"])
+    wk["bron"] = "Snapshot 2025-12-28, voorraden, handelsvorderingen en leveranciers"
     with patch(__name__ + ".bron", return_value=env.snapshot):
         effect, snapshot = voorbereid(
             app_runtime, test_database_url, citaat="groei met risico op margedruk"

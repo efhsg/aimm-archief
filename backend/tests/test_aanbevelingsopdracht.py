@@ -143,6 +143,23 @@ class Omgeving:
         aanbevelingsopdracht.uitvoer(self.open, opdracht or self.start(), self.schrijver)
 
 
+def test_verouderde_opening_blokkeert_handmatig_advies_en_opdracht() -> None:
+    env = Omgeving()
+    env.dossier.analytics.toon.return_value = replace(
+        env.run,
+        opgeloste_invoer={
+            **env.run.opgeloste_invoer,
+            "geen_oordeel": "Geen oordeel. Opening verouderd",
+        },
+    )
+    with pytest.raises(ValueError, match="Opening verouderd"):
+        env.start()
+    with pytest.raises(ValueError, match="Opening verouderd"):
+        aanbeveling_vastleggen(env.open, env.run.id, _advies())
+    env.dossier.opdrachten.start.assert_not_called()
+    env.dossier.evidence.cite.assert_not_called()
+
+
 def test_geslaagde_provider_auteur_citaten_en_status() -> None:
     env = Omgeving()
     with patch.object(aanbevelingsopdracht._logger, "info") as log:

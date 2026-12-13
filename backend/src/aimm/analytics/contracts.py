@@ -33,9 +33,9 @@ class Stand:
     """Bedragen en aandelen staan op dezelfde schaal. Prijzen zijn per gewoon aandeel."""
 
     omzet: Decimal
-    cash: Decimal
+    cash: Decimal | None
     bruto_schuld: Decimal
-    aandelen: Decimal
+    aandelen: Decimal | None
     werkkapitaal: Decimal
 
 
@@ -153,14 +153,14 @@ class EvPosten:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Horizonbrug:
-    aandelen: Decimal
+    aandelen: Decimal | None
     bruto_schuld: Decimal
-    cash: Decimal
+    cash: Decimal | None
     ebit: Decimal
     afschrijvingen: Decimal
-    nettowinst: Decimal
-    fcfe: Decimal
-    overtollige_cash: Decimal
+    nettowinst: Decimal | None
+    fcfe: Decimal | None
+    overtollige_cash: Decimal | None
     ev_posten: EvPosten | None
     operationele_leases: bool
 
@@ -197,7 +197,7 @@ class Invoer:
     n: int
     opening: Stand
     scenarios: tuple[Scenario, ...]
-    markt: Markt
+    markt: Markt | None
     q: Decimal
     zoekinterval: GroeiInterval
     marges: tuple[Decimal, ...]
@@ -219,35 +219,42 @@ class Jaarbrug:
     schuldrentevoet: Decimal
     belastingtarief: Decimal
     schuldrente: Decimal
-    cashrente: Decimal
-    ebt: Decimal
-    belasting: Decimal
-    nettowinst: Decimal
+    cashrente: Decimal | None
+    ebt: Decimal | None
+    belasting: Decimal | None
+    nettowinst: Decimal | None
     afschrijvingen: Decimal
     sbc_kosten: Decimal
     sbc_addback: Decimal
-    sbc_aandelen: Decimal
+    sbc_aandelen: Decimal | None
     delta_werkkapitaal: Decimal
     overige_nietkas: Decimal
     cashcorrectie: Decimal
-    cfo: Decimal
+    cfo: Decimal | None
     capex: Decimal
     leaseaflossing: Decimal
-    cash_fcf: Decimal
-    cash_fcfe: Decimal
+    cash_fcf: Decimal | None
+    cash_fcfe: Decimal | None
     nieuwe_schuld: Decimal
     aflossing: Decimal
     emissieopbrengst: Decimal
     externe_aandelen: Decimal
-    inkoopcash: Decimal
-    ingekochte_aandelen: Decimal
-    gewoon_dividend: Decimal
-    cash_voor_sweep: Decimal
-    extra_dividend: Decimal
-    dividend: Decimal
-    dividend_per_aandeel: Decimal
+    inkoopcash: Decimal | None
+    ingekochte_aandelen: Decimal | None
+    gewoon_dividend: Decimal | None
+    cash_voor_sweep: Decimal | None
+    extra_dividend: Decimal | None
+    dividend: Decimal | None
+    dividend_per_aandeel: Decimal | None
     cashbeleid: Cashbeleid
     buffer: Decimal
+
+    @property
+    def dividendbedrag_per_aandeel(self) -> Decimal:
+        """Alleen voor paden met een bekende aandelenstand."""
+        if self.dividend_per_aandeel is None:
+            raise ValueError("Dividend per aandeel ontbreekt")
+        return self.dividend_per_aandeel
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -286,7 +293,7 @@ class Waardering:
     ni_norm: Decimal
     cashbeloning_norm: Decimal
     schuldrente_norm: Decimal
-    overtollige_cash: Decimal
+    overtollige_cash: Decimal | None
     herinvesteringsfractie: Decimal | None
     fcfe_n_plus_1: Decimal | None
     tv: Maat
@@ -297,7 +304,7 @@ class Waardering:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Indexvergelijking:
-    indexrendement: Bronwaarde
+    indexrendement: Bronwaarde | None
     status: Literal["vergelijkbaar", "beperkt vergelijkbaar", "niet vergelijkbaar"]
     verschil: Decimal | None
     redenen: tuple[str, ...]
@@ -389,8 +396,8 @@ class Stresstoets:
 class FcfeToets:
     referentie: Decimal | None
     overtollige_cash_p0: Decimal
-    overtollige_cash_h: Decimal
-    fcfe_h: Decimal
+    overtollige_cash_h: Decimal | None
+    fcfe_h: Decimal | None
     multiple: Decimal | None
     verkoopprijs: Maat
     irr: Maat
@@ -409,7 +416,7 @@ class Uitvoer:
     waarderingslabel: str
     calculation_version: int
     contractversie: str
-    eigenvermogenskosten: Decimal
+    eigenvermogenskosten: Decimal | None
     scenarios: tuple[Scenariouitvoer, ...]
     gewogen: GewogenUitvoer
     omgekeerde_toets: OmgekeerdeToets

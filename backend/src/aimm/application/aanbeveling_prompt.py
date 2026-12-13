@@ -189,6 +189,7 @@ def vraag(
     # Basis J1 bouwt haar kasbedragen op vanuit de omzet, niet vanuit de slotkoers.
     modelvaluta = str(_gegevens(herkomst.get("opening.omzet")).get("valuta") or "ontbrekend")
     model = {
+        "aannames_met_bron": run.opgeloste_invoer.get("advies_aannames", {}),
         "modelzone": uitvoer.get("modelzone"),
         "gewogen_irr": gewogen.get("irr") if isinstance(gewogen, dict) else None,
         "q": waarden.get("q"),

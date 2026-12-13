@@ -391,6 +391,8 @@ def _boekjaarpost(waarden: Document, begrip: str) -> Decimal | None:
 def kasrendement_j1(uitvoer: Uitvoer, invoer: Invoer) -> Maat:
     """FCFE van Basis in jaar 1 gedeeld door de beurswaarde P0 maal openingsaandelen."""
     basis = next((s for s in uitvoer.scenarios if s.rol == "basis"), None)
+    if invoer.opening.aandelen is None:
+        return Maat(None, "onbeschikbaar", ("Aandelenstand op de peildatum ontbreekt.",))
     fcfe = basis.jaren[0].cash_fcfe if basis is not None and basis.jaren else None
     return _quotient(
         fcfe,
@@ -410,6 +412,8 @@ def _bij_p0(
     """AF-12: K/W op boekjaarwinst met peildatumaandelen; EV/EBITDA op TTM, kwartaalbalans
     en peildatumaandelen, of volledig op het laatste boekjaar. Elke multiple noemt haar
     periode en de datum van haar aandelenstand."""
+    if isinstance(ev_bij_p0, dict) and isinstance(reden := ev_bij_p0.get("aandelen_reden"), str):
+        p0_aandelen_reden = reden
     bij_p0 = document_van(historische_multiples(p0, waarden, aandelen_reden=p0_aandelen_reden))
     if not isinstance(ev_bij_p0, dict):
         return bij_p0
@@ -571,9 +575,9 @@ def curve_heeft_verkoopmaatstaf(grondslag: Document, basis: Document) -> bool:
         maatbasis = multiplebasis(brug, verkoop)
         if isinstance(maatbasis, Maat):
             return False
-        kasstroom, correctie = maatbasis
+        kasstroom, correctie, aandelen = maatbasis
         return all(
-            controle(naam, verwacht / brug.aandelen, opgeslagen, "bedrag per aandeel").status
+            controle(naam, verwacht / aandelen, opgeslagen, "bedrag per aandeel").status
             == "geslaagd"
             for naam, verwacht, opgeslagen in (
                 ("maatstaf op H", kasstroom, noemer),
@@ -595,10 +599,10 @@ def _curvegrondslag(uitvoer: Uitvoer) -> tuple[Decimal, dict[Scenariorol, Decima
         maatbasis = multiplebasis(brug, aanname)
         if isinstance(maatbasis, Maat):
             return None
-        kasstroom, correctie = maatbasis
-        netto_brug_op_h[scenario.rol] = correctie / brug.aandelen
+        kasstroom, correctie, aandelen = maatbasis
+        netto_brug_op_h[scenario.rol] = correctie / aandelen
         if scenario.rol == "basis":
-            maatstaf_op_h = kasstroom / brug.aandelen
+            maatstaf_op_h = kasstroom / aandelen
     return maatstaf_op_h, netto_brug_op_h
 
 
@@ -827,6 +831,17 @@ def bereken_run(
             for jaar in cast(list[Document], historie["boekjaren"]):
                 for veld in KWALITEIT_JAAR:
                     cast(Document, jaar["maatstaven"]).pop(veld)
+        waardering = _waardering(basis, invoer, houdgrens, houdprijs)
+        if "advies_aannames" in opgelost:
+            _object(waardering["gewogen_v0"])["met_aanname"] = True  # scenario's
+            _object(_object(historie["op_h"])["ev_ebitda"])["met_aanname"] = True
+            bij_p0 = historie.get("bij_p0")
+            if isinstance(bij_p0, dict) and isinstance(bij_p0.get("ev_ebitda"), dict):
+                ev = _object(bij_p0["ev_ebitda"])
+                ev["met_aanname"] = "p0" in _object(opgelost["advies_aannames"]) or (
+                    ev.get("aandelen_datum") == opgelost.get("snapshot_peildatum")
+                    and "ontbrekende_invoer.aandelen_uitstaand" in herkomst
+                )
         return {
             **uitvoer,
             "gevoeligheidsraster": raster(invoer, houdgrens),
@@ -875,7 +890,7 @@ def bereken_run(
             "kasbrugtoets": kasbrugtoets(invoer, uitvoer, extra, herkomst),
             "kasrendement_j1": document_van(kasrendement_j1(basis, invoer)),
             "waardering": {
-                **_waardering(basis, invoer, houdgrens, houdprijs),
+                **waardering,
                 "curve": _waarderingscurve(
                     basis, invoer, houdgrens, historie, met_eindmultiple=met_eindmultiple
                 ),

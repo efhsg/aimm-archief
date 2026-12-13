@@ -730,7 +730,7 @@ export function GrowthCard({ run, point, overview }: { run: Analysis; point: Ove
       <summary>Modelaannames</summary>
       <dl className="band-detail">
         <div><dt>P0</dt><dd className="mono">{money(p0, run.samenvatting.valuta)} · {formatDate(run.samenvatting.koersdatum)}</dd></div>
-        <div><dt>Kapitaalkosten kₑ</dt><dd className="mono">{pct(run.eigenvermogenskosten)}</dd></div>
+        <div><dt>Kapitaalkosten kₑ</dt><dd className="mono">{run.eigenvermogenskosten === null ? "onbeschikbaar" : pct(run.eigenvermogenskosten)}</dd></div>
         {(run.aannames?.stroken ?? []).filter((s) => s.sleutel !== "omzet" && s.sleutel !== "kans").map((strip) =>
           <div key={strip.sleutel}><dt>{strip.naam}</dt><dd className="mono">{strip.gewogen === null ? (strip.gewogen_reden ?? "—")
             : strip.eenheid === "procent" ? pct(strip.gewogen) : strip.eenheid === "multiple" ? formatMultiple(strip.gewogen, 1) : formatAmount(strip.gewogen, 2)}</dd></div>)}

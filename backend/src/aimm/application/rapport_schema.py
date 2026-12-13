@@ -26,7 +26,7 @@ from aimm.application.analysis_read import (
     voorbehouden,
     zonder_oude_voorbehouden,
 )
-from aimm.application.use_cases import snapshot_boekjaren
+from aimm.application.use_cases import koersformule, snapshot_boekjaren
 from aimm.equity_intelligence.contracts import Aanbeveling, Onderbouwingsregel
 from aimm.evidence.actualiteit import due_in_window, periods_until
 from aimm.evidence.contracts import (
@@ -236,7 +236,13 @@ class Bronnen:
         if sleutel not in self._sleutels:
             nummer = len(self.rijen) + 1
             self._sleutels[sleutel] = nummer
-            self.rijen.append({"id": nummer, **bron})
+            soort = {
+                "snapshot": "feit",
+                "document": "feit",
+                "analist": "aanname",
+                "berekening": "berekening",
+            }[bron["kind"]]
+            self.rijen.append({"id": nummer, "soort": soort, **bron})
         return self._sleutels[sleutel]
 
     def snapshotwaarde(self, waarde: SnapshotValue) -> list[int]:
@@ -246,6 +252,24 @@ class Bronnen:
         gebruikte vindplaatsen, en de datum of het datumbereik van de gebruikte waarden. De
         vindplaats per waarde blijft in Evidence en het snapshot.
         """
+        if waarde.origin == "afgeleid":
+            naam = waarde.concept.replace("_", " ")
+            dag = waarde.period.end if waarde.period else waarde.on_date
+            feiten = ", ".join(
+                dict.fromkeys(f"{SOURCE_NAMES[b.source]} {b.origin[:8]}" for b in waarde.sources)
+            )
+            regel = waarde.formula or waarde.notice or "afgeleid uit snapshot"
+            return [
+                self.nummer(
+                    ("berekening", waarde.concept, str(dag)),
+                    {
+                        "title": f"{naam} ({dag}) · {regel} = {waarde.value} · {feiten}",
+                        "short_title": naam,
+                        "kind": "berekening",
+                        "volledig": True,
+                    },
+                )
+            ]
         return sorted({self._herkomst(bron, waarde) for bron in waarde.sources})
 
     def _oorsprong(self, bron: SourceKind, oorsprong: str, *dagen: date) -> int:
@@ -440,7 +464,9 @@ def _context(invoer: Rapportinvoer) -> _Context:
     modelzone = statusmaat(uitvoer.get("modelzone"), "modelzone")
     zone = _zonelabel(uitvoer.get("modelzone"))
     advies = (
-        invoer.aanbeveling.uitkomst
+        "GEEN OORDEEL"
+        if run.geen_oordeel
+        else invoer.aanbeveling.uitkomst
         if invoer.aanbeveling is not None
         else zone
         if zone is not None
@@ -573,12 +599,40 @@ def _invoerbronnen(ctx: _Context, invoer: Document, bron: Json) -> list[int]:
     return sorted(set(nummers))
 
 
+def _p0_omrekening(ctx: _Context) -> Document | None:
+    bron = _object(ctx.herkomst.get("p0", {}), "herkomst.p0")
+    fx = bron.get("omrekening")
+    if isinstance(fx, dict) and (fx.get("fx_datum") or fx.get("koerseenheid", 1) != 1):
+        return fx
+    return None
+
+
 def _p0_bronnen(ctx: _Context) -> list[int]:
     """De bron van P0 volgens de vastgelegde herkomst: de snapshotwaarde waarnaar de run
     verwijst, anders de analistinvoer, ook als een slotkoers toevallig hetzelfde bedrag heeft."""
     waarde = p0_waarde(ctx.invoer.run, ctx.invoer.snapshot)
     if waarde is not None:
-        return ctx.bronnen.snapshotwaarde(waarde)
+        refs = ctx.bronnen.snapshotwaarde(waarde)
+        if fx := _p0_omrekening(ctx):
+            for item in ctx.invoer.snapshot.values:
+                if (
+                    item.concept == "wisselkoers"
+                    and item.on_date == waarde.on_date
+                    and fx.get("fx_datum")
+                ):
+                    refs.extend(ctx.bronnen.snapshotwaarde(item))
+            refs.append(
+                ctx.bronnen.nummer(
+                    ("p0",),
+                    {
+                        "kind": "berekening",
+                        "short_title": "Koers P0",
+                        "volledig": True,
+                        "title": f"P0 = {koersformule(fx)} = {ctx.waarden['p0']} {ctx.valuta}",
+                    },
+                )
+            )
+        return sorted(set(refs))
     bron = _object(ctx.herkomst.get("p0", {}), "herkomst.p0")
     return ctx.bronnen.analist(bron.get("reden") or "P0 uit het aannamebestand")
 
@@ -646,7 +700,20 @@ def _uitkering(ctx: _Context) -> Data:
     for veld in ("dividend", "inkoop", "uitgifte", "beurswaarde"):
         onderdeel = gegevens.get(veld)
         if isinstance(onderdeel, dict):
-            refs += _invoerbronnen(ctx, onderdeel, onderdeel.get("bron"))
+            if veld == "beurswaarde" and onderdeel.get("waarde") is not None:
+                refs.append(
+                    ctx.bronnen.nummer(
+                        ("beurswaarde",),
+                        {
+                            "kind": "berekening",
+                            "short_title": "Beurswaarde",
+                            "title": "Beurswaarde = P0 × uitstaande aandelen bij P0",
+                            "volledig": True,
+                        },
+                    )
+                )
+            elif veld != "beurswaarde":
+                refs += _invoerbronnen(ctx, onderdeel, onderdeel.get("bron"))
     dividendbron = _object(gegevens.get("dividend"), "dividend")
     betaald = _betaald_dividend(ctx)
     refs += betaald["source_refs"]
@@ -1136,21 +1203,19 @@ def _eindmultiple_basis(ctx: _Context) -> list[str]:
     return [kort, kort]
 
 
-def _pagina1(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data:
+def _adviesvak(ctx: _Context, zone: str | None, rechts: str) -> tuple[Data, str, str | None]:
     run = ctx.uitvoer
-    methode = _object(run.get("methode"), "methode")
-    if methode.get("kasstroombasis") != "fcfe":
-        raise ValueError("kasstroombasis ontbreekt of is onbekend")
-    zone = _zonelabel(run.get("modelzone"))
     aanbeveling = ctx.invoer.aanbeveling
     afwijkend = aanbeveling is not None and (zone is None or zone != ctx.advies)
-    q_tekst = procent(ctx.q, 1).replace(",0%", "%")
-    h_tekst = "uit" if ctx.houdgrens is None else procent(ctx.houdgrens, 1).replace(",0%", "%")
-    p0_refs = _p0_bronnen(ctx)
-    koersbereik = _koersbereik(ctx)  # na P0: de levering houdt het nummer van P0
-    rechts = " ".join([f"slotkoers {datum_kort(ctx.koersdatum)}", *(f"[{n}]" for n in p0_refs)])
-    if aanbeveling is not None:
-        advies: Data = {"label": "ADVIES · O", "text": _ADVIEZEN.get(ctx.advies, ctx.advies)}
+    blokkade = ctx.invoer.run.geen_oordeel
+    if blokkade:
+        advies: Data = {
+            "label": "ADVIES",
+            "text": "geen oordeel",
+            "status": blokkade.removeprefix("Geen oordeel. "),
+        }
+    elif aanbeveling is not None:
+        advies = {"label": "ADVIES · O", "text": _ADVIEZEN.get(ctx.advies, ctx.advies)}
         rechts += " · advies " + datum_kort(aanbeveling.tijdstip.date())
     elif zone is not None:
         advies = {"label": "ADVIES · M", "text": _ADVIEZEN.get(zone, zone)}
@@ -1158,15 +1223,33 @@ def _pagina1(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data
         advies = {"label": "ADVIES", "text": "geen advies", "status": ctx.modelzone.kort()}
     advies["boundary"] = (
         _op_de_grens(_object(run["grensafstanden"], "grensafstanden"))
-        if "grensafstanden" in run
+        if not blokkade and "grensafstanden" in run
         else None
     )
     duiding = None
-    if afwijkend and aanbeveling is not None:
+    if blokkade:
+        duiding = blokkade
+    elif afwijkend and aanbeveling is not None:
         duiding = (
             f"Modelzone {zone if zone is not None else ctx.modelzone.reden()} (M) · "
             f"these (O): {aanbeveling.these}"
         )
+    return advies, rechts, duiding
+
+
+def _pagina1(ctx: _Context, ladder: Data, curve: Data, ankers: Document) -> Data:
+    run = ctx.uitvoer
+    methode = _object(run.get("methode"), "methode")
+    if methode.get("kasstroombasis") != "fcfe":
+        raise ValueError("kasstroombasis ontbreekt of is onbekend")
+    zone = _zonelabel(run.get("modelzone"))
+    q_tekst = procent(ctx.q, 1).replace(",0%", "%")
+    h_tekst = "uit" if ctx.houdgrens is None else procent(ctx.houdgrens, 1).replace(",0%", "%")
+    p0_refs = _p0_bronnen(ctx)
+    koersbereik = _koersbereik(ctx)  # na P0: de levering houdt het nummer van P0
+    label = "P0 (M)" if _p0_omrekening(ctx) else "slotkoers"
+    rechts = " ".join([f"{label} {datum_kort(ctx.koersdatum)}", *(f"[{n}]" for n in p0_refs)])
+    advies, rechts, duiding = _adviesvak(ctx, zone, rechts)
     irr = ctx.irr.waarde if ctx.irr.bruikbaar else None
     ke = getal(run.get("eigenvermogenskosten"))
     waardering = _object(run.get("waardering"), "waardering")
@@ -1378,7 +1461,7 @@ def _kasfan(ctx: _Context) -> Data:
     einden: list[Data] = [
         {"kind": _SKILLROL.get(str(p["rol"]), "basis"), "value": getal(p["waarde"])}
         for item in _lijst(toets.get("scenario_op_h", []), "scenario_op_h")
-        if isinstance((p := item), dict)
+        if isinstance((p := item), dict) and getal(p["waarde"]) is not None
     ]
     deler, schaal = _schaal([p["value"] for p in punten + einden])
     for punt in punten + einden:
@@ -1702,7 +1785,11 @@ def _pagina2(ctx: _Context, ladder: Data) -> Data:
         "waarderingsmaten uit de run, historie uit het snapshot.",
         "tiles": [
             {
-                "label": "KOERS P0 · F",
+                "label": "KOERS P0 · M"
+                if _p0_omrekening(ctx)
+                else "KOERS P0 · F"
+                if p0_waarde(ctx.invoer.run, ctx.invoer.snapshot)
+                else "KOERS P0 · aanname",
                 "value": ctx.geld(ctx.p0),
                 "lines": [
                     f"koersdatum {datum_kort(ctx.koersdatum)} "
@@ -1890,15 +1977,27 @@ def _tegels(ctx: _Context, waardering: Document) -> list[Data]:
     def tegel(label: str, herkomst: str, waarde: str, *delen: str) -> Data:
         return {"label": label, "provenance": herkomst, "value": waarde, "sub": " · ".join(delen)}
 
+    v0_label = "gewogen V0"
+    if _object(waardering["gewogen_v0"], "gewogen_v0").get("met_aanname"):
+        v0_label += " met aannames"
+    ev_label = "EV/EBITDA bij P0"
+    bij_p0 = historie.get("bij_p0")
+    multiple = bij_p0.get("ev_ebitda") if isinstance(bij_p0, dict) else None
+    if (
+        isinstance(multiple, dict)
+        and multiple.get("waarde") is not None
+        and "met_aanname" in multiple
+    ):
+        ev_label += " met aanname" if multiple["met_aanname"] else " op feiten"
     return [
-        tegel("Waarde bij k_e", "M", gewogen, "gewogen V0", *gewogen_reden, ke_tekst, basistekst),
+        tegel("Waarde bij k_e", "M", gewogen, v0_label, *gewogen_reden, ke_tekst, basistekst),
         tegel("Ingeprijsde groei", "M", groei, *groei_reden, zoekinterval),
         tegel("Omslag-k_e", "M", omslag, *omslag_reden, "tegenover " + ke_tekst),
         tegel(
             "Tegenover historie",
             "F/M",
             ev,
-            ": ".join(["EV/EBITDA bij P0", *ev_reden]),
+            ": ".join([ev_label, *ev_reden]),
             *filter(None, (_ev_periode(historie), bandtekst)),
         ),
     ]
@@ -2276,6 +2375,11 @@ def _kasbrug(ctx: _Context, basis: Document | None) -> Data:
         return blok | {"note": ontbreekt("jaarbrug J1 van het Basispad")}
     blok["legacy_note"] = "Kasbrugtoets: niet in deze versie"
     j1 = _object(jaren[0], "Basis jaren[0]")
+    if (
+        ctx.invoer.run.calculation_version >= 7
+        and _object(j1.get("eind"), "eind").get("cash") is None
+    ):
+        return blok  # De kasbrugtoets toont de beschikbare posten zonder de onberekenbare eindkas.
 
     def rij(naam: str, veld: str, teken: str, waarde: Json = None) -> Data:
         bron = j1.get(veld) if waarde is None else waarde
@@ -2365,7 +2469,9 @@ _BEGRIPPEN = (
 
 def _modelzone(ctx: _Context) -> tuple[str, str]:
     """Het begrip modelzone met de herkomst van het advies zoals de voorpagina die toont."""
-    if ctx.invoer.aanbeveling is not None:
+    if ctx.invoer.run.geen_oordeel:
+        advies = ctx.invoer.run.geen_oordeel
+    elif ctx.invoer.aanbeveling is not None:
         advies = "het advies is oordeel (O)"
     elif _zonelabel(ctx.uitvoer.get("modelzone")) is not None:
         advies = "zonder aanbeveling volgt het advies de modelzone (M)"
@@ -2580,7 +2686,12 @@ def _pagina5(ctx: _Context) -> Data:
     # Een losse bron, zoals een citaat of een Evidence-herkomst, houdt haar eigen regel
     # (`items`). Het aannamebestand staat één keer, met (`groups`) haar bronmarkeringen per
     # datum (`parts`).
-    badges = {"snapshot": "F", "document": "O", "analist": "F"}
+    badges = {
+        "snapshot": "Feit",
+        "document": "Feit",
+        "analist": "Aanname",
+        "berekening": "Berekening",
+    }
     bronnen: list[Data] = []
     soorten: dict[tuple[str, str], dict[str, list[tuple[int, str, str]]]] = {}
     for bron in ctx.bronnen.rijen:
@@ -2860,6 +2971,61 @@ def _broncontrolepagina(ctx: _Context) -> Data | None:
     }
 
 
+def _herkomstnoten(ctx: _Context, cover: Data) -> None:
+    """Koppel het oordeel en de maten aan de volledige noten in de verantwoording."""
+    run = ctx.invoer.run
+    for v in ctx.invoer.snapshot.values:
+        if v.origin == "afgeleid" and v.on_date == ctx.invoer.snapshot.reference_date:
+            ctx.bronnen.snapshotwaarde(v)
+    wk = ctx.herkomst.get("opening.werkkapitaal")
+    if isinstance(wk, dict) and wk.get("regel"):
+        ctx.bronnen.nummer(
+            ("werkkapitaal",),
+            {
+                "title": f"Werkkapitaal · {wk['regel']} · "
+                f"{wk.get('bron', 'snapshot')} {wk.get('boekjaar', '')}",
+                "short_title": "Werkkapitaal",
+                "kind": "berekening",
+                "volledig": True,
+            },
+        )
+    aannames = run.opgeloste_invoer.get("advies_aannames")
+    if not isinstance(aannames, dict):
+        return
+    nummers = []
+    for pad, info in sorted(
+        aannames.items(), key=lambda p: not p[0].startswith("ontbrekende_invoer.")
+    ):
+        if not isinstance(info, dict):
+            continue
+        naam = _POSTNAMEN.get(pad, pad.removeprefix("ontbrekende_invoer.").replace("_", " "))
+        bedrag = f" = {info['waarde']}" if "waarde" in info else ""
+        nummers.extend(
+            ctx.bronnen.analist(f"{naam}{bedrag} · {info['reden']} · {info['bron']}", volledig=True)
+        )
+    if nummers and not run.geen_oordeel:
+        verwijzing = f"[{nummers[0]}–{nummers[-1]}]" if len(nummers) > 1 else f"[{nummers[0]}]"
+        cover["advice"]["label"] += " · aannames " + verwijzing
+    if run.geen_oordeel:
+        nummer = ctx.bronnen.nummer(
+            ("gereedheid",),
+            {
+                "kind": "snapshot",
+                "title": run.geen_oordeel,
+                "short_title": "Gereedheid",
+                "volledig": True,
+            },
+        )
+        cover["advice"]["label"] += f" · tekorten [{nummer}]"
+    historie = _object(ctx.uitvoer["historie"], "historie")
+    bij_p0 = historie.get("bij_p0")
+    ev = bij_p0.get("ev_ebitda") if isinstance(bij_p0, dict) else None
+    uitleg = "V0 met aannames"
+    if isinstance(ev, dict) and ev.get("waarde") is not None:
+        uitleg += " · EV/EBITDA bij P0 " + ("met aanname" if ev.get("met_aanname") else "op feiten")
+    cover["legend"] = "F feit · M modelberekening · O oordeel · " + uitleg + " · bronnen p. 5"
+
+
 def schema8(invoer: Rapportinvoer) -> Data:
     """Het schema-8-object voor `aimm.report.render`; ValueError bij onvolledige invoer."""
     ctx = _context(invoer)
@@ -2886,6 +3052,7 @@ def schema8(invoer: Rapportinvoer) -> Data:
     pagina4 = _pagina4(ctx)
     rasterpagina = _rasterpagina(ctx)
     bronpagina = _broncontrolepagina(ctx)
+    _herkomstnoten(ctx, cover)
     pagina5 = _pagina5(ctx)  # na de andere pagina's: het bronregister is dan volledig
     security = invoer.security
     return {

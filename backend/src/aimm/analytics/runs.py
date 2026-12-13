@@ -149,6 +149,8 @@ def _valideer_variant(
     _verwijder_kasbasis(oud)
     _verwijder_kasbasis(nieuw)
     oude_redenen, redenen = _veldherkomst(oude_redenen), _veldherkomst(redenen)
+    if "ontbrekende_invoer" in oud and snapshot_id != ouder.snapshot_id:
+        redenen["ontbrekende_invoer"] = "Tekorten opnieuw beoordeeld op het nieuwe snapshot"
     if "markt" not in nieuw:
         redenen["markt"] = "Marktinvoer uit het eigen snapshot"
     # Alleen wat AIMM nu uit het eigen snapshot vult, of wat het daar niet vindt, is

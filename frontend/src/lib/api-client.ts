@@ -1188,6 +1188,7 @@ function parseSnapshotValue(value: unknown): SnapshotValueInfo {
     value: text(item.value), unit: pick(["bedrag", "aantal", "bedrag_per_aandeel", "fractie", "verhouding", "tekst"] as const, item.unit), currency: nullableText(item.currency),
     origin: pick(["bevestigd", "keuze", "afgeleid"] as const, item.origin), sources: list(item.sources, parseSnapshotSource),
     document_confirmed: item.document_confirmed, choice_id: nullableText(item.choice_id),
+    formula: nullableText(item.formula ?? null),
     choice_reason: nullableText(item.choice_reason), notice: nullableText(item.notice ?? null),
   };
 }
@@ -1214,6 +1215,8 @@ function parseSnapshot(value: unknown): SnapshotInfo {
       listing_currency: nullableText(currency.listing_currency), quote_unit: text(currency.quote_unit),
     },
     completeness: list(item.completeness, parseCombination),
+    readiness: Object.fromEntries(Object.entries(record(item.readiness ?? {})).map(([key, value]) => [key, text(value)])),
+    stale: nullableText(item.stale ?? null),
   };
 }
 
