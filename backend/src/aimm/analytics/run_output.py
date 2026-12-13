@@ -827,6 +827,17 @@ def bereken_run(
             for jaar in cast(list[Document], historie["boekjaren"]):
                 for veld in KWALITEIT_JAAR:
                     cast(Document, jaar["maatstaven"]).pop(veld)
+        waardering = _waardering(basis, invoer, houdgrens, houdprijs)
+        if "advies_aannames" in opgelost:
+            _object(waardering["gewogen_v0"])["met_aanname"] = True  # scenario's
+            _object(_object(historie["op_h"])["ev_ebitda"])["met_aanname"] = True
+            bij_p0 = historie.get("bij_p0")
+            if isinstance(bij_p0, dict) and isinstance(bij_p0.get("ev_ebitda"), dict):
+                ev = _object(bij_p0["ev_ebitda"])
+                ev["met_aanname"] = "p0" in _object(opgelost["advies_aannames"]) or (
+                    ev.get("aandelen_datum") == opgelost.get("snapshot_peildatum")
+                    and "ontbrekende_invoer.aandelen_uitstaand" in herkomst
+                )
         return {
             **uitvoer,
             "gevoeligheidsraster": raster(invoer, houdgrens),
@@ -875,7 +886,7 @@ def bereken_run(
             "kasbrugtoets": kasbrugtoets(invoer, uitvoer, extra, herkomst),
             "kasrendement_j1": document_van(kasrendement_j1(basis, invoer)),
             "waardering": {
-                **_waardering(basis, invoer, houdgrens, houdprijs),
+                **waardering,
                 "curve": _waarderingscurve(
                     basis, invoer, houdgrens, historie, met_eindmultiple=met_eindmultiple
                 ),

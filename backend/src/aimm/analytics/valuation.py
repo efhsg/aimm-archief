@@ -43,7 +43,7 @@ def fcfe_perpetuiteit(
     terminaal: Terminaal,
     buffer_n: Decimal,
     h: int,
-    k_e: Decimal,
+    k_e: Decimal | None,
 ) -> Waardering:
     """A.7-A.8: normaliseer winst, waardeer de perpetuïteit en leid P[N], P[H] en V0 af,
     alles met één k_e: die van de run (scenario-DCF, risico in kasstromen en gewichten)."""
@@ -54,9 +54,13 @@ def fcfe_perpetuiteit(
     ebt_norm = ebit_norm - schuldrente
     ni_norm = ebt_norm - max(ebt_norm, NUL) * laatste.belastingtarief
     overtollig = max(laatste.eind.cash - buffer_n, NUL)
-    redenen = _eindfase_redenen(ni_norm, terminaal, k_e)
+    redenen = (
+        ("Marktgegevens voor k_e ontbreken.",)
+        if k_e is None
+        else _eindfase_redenen(ni_norm, terminaal, k_e)
+    )
     herinvestering = fcfe = None
-    if redenen:
+    if k_e is None or redenen:
         tv = p_n = v0 = p_h = Maat(None, "onbeschikbaar", redenen)
     else:
         groei = terminaal.groei
@@ -101,11 +105,16 @@ def waarderingsstatus(
 
 
 def waarderingscontroles(
-    waarde: Waardering, jaren: tuple[Jaarbrug, ...], terminaal: Terminaal, h: int, k_e: Decimal
+    waarde: Waardering,
+    jaren: tuple[Jaarbrug, ...],
+    terminaal: Terminaal,
+    h: int,
+    k_e: Decimal | None,
 ) -> tuple[Controle, ...]:
     """A.13: sluit de eindfase en de opsplitsing van de contante waarde op H aan."""
     if (
-        waarde.fcfe_n_plus_1 is None
+        k_e is None
+        or waarde.fcfe_n_plus_1 is None
         or waarde.tv.waarde is None
         or waarde.p_n.waarde is None
         or waarde.v0.waarde is None

@@ -176,6 +176,7 @@ def test_regel3_ytd_uit_een_10q_is_boekjaar_plus_ytd_min_vorige_ytd() -> None:
     omzet, _ = _omzet_ttm(94_219_600_000)  # gelijk aan de EODHD-route: geen melding
     assert omzet is not None
     assert omzet.value == D(376878400000) + D(94_219_600_000)
+    assert omzet.origin == "afgeleid" and "vorig YTD" in str(omzet.formula)
     assert [s.source for s in omzet.sources] == ["sec", "sec", "document"]
     assert {s.on_date for s in omzet.sources} == {KWARTAAL}
     assert omzet.notice is None

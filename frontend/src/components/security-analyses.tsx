@@ -170,7 +170,7 @@ function Provenance({ value, money, field = "", withPeriod = true }: {
   value: Record<string, Value>; money: Formatter; field?: string; withPeriod?: boolean;
 }) {
   if (value.bron === "basislijn") {
-    return <span className="muted">Afgeleid uit boekjaar {String(value.boekjaar)}</span>;
+    return <span className="muted">Berekening uit boekjaar {String(value.boekjaar)}{typeof value.regel === "string" && ` · ${value.regel}`}</span>;
   }
   const { bronnen, reden, verwijzing, periode, handelsdatum, oorsprong, omrekening } = value;
   const rest = omit(value, ["bronnen", "reden", "verwijzing", "periode", "handelsdatum", "oorsprong", "eenheid", "valuta", "omrekening"]);
@@ -494,6 +494,10 @@ function Outcome({ run, onNew, onAdvice }: { run: Analysis; onNew: () => void; o
   const norms = zone === "KOPEN" ? `boven ${buy}` :
     zone === "HOUDEN" ? `onder ${buy}${holding ? `, boven ${holding}` : ""}` :
       zone === "VERKOPEN" ? `onder ${holding ?? buy}` : buyTest;
+  if (run.geen_oordeel) return <div className="analysis-outcome">
+    <p className="analysis-zone"><Badge tone="warn">geen oordeel</Badge></p>
+    <p>{run.geen_oordeel}</p>
+  </div>;
   if (blocked) return <div className="analysis-outcome">
     <p className="analysis-zone"><span className="muted">Modelzone</span>
       <Badge>{String(doc(run.modelzone).status)}</Badge></p>
@@ -788,7 +792,7 @@ function BuyerAtHorizon({ run }: { run: Analysis }) {
       <p className="muted">Verkoopmultiple voor {formatPercent(head.q, 0, 2)}: {run.gewogen_omslagmultiple == null ? missing :
         firstReason(run.gewogen_omslagmultiple) ?? statusText(run.gewogen_omslagmultiple)}</p>}
     {ke !== null ? <p>Op kasstromen gewaardeerd krijgt die koper <span className="mono">{formatPercent(ke)}</span>, tegen{" "}
-      <span className="mono">{formatPercent(run.eigenvermogenskosten)}</span> kapitaalkosten
+      <span className="mono">{run.eigenvermogenskosten === null ? "onbeschikbaar" : formatPercent(run.eigenvermogenskosten)}</span> kapitaalkosten
       {index !== null && <> en <span className="mono">{formatPercent(index)}</span> voor de index</>}.
       <Duiding value={run.omslag_k_e} /></p> :
       <p className="muted">Omslag-kₑ: {run.omslag_k_e == null ? missing : firstReason(run.omslag_k_e) ?? statusText(run.omslag_k_e)}</p>}
@@ -1667,6 +1671,7 @@ function adviceLine(run: Analysis): { badge: string | null; line: string } {
     `gestart ${formatDateTime(order.gestart)} · tot het klaar is geldt ${advice.uitkomst} van ${formatDateTime(advice.tijdstip)}` :
     `gestart ${formatDateTime(order.gestart)}` };
   if (order?.status === "mislukt") return { badge: "mislukt", line: `${failureText(order.reden)} · ${formatDateTime(order.gestart)}` };
+  if (run.geen_oordeel) return { badge: null, line: "geen oordeel" };
   if (!advice) return { badge: null, line: "nog geen advies" };
   const relation = advice.uitkomst === zoneOf(run.modelzone) ? "gelijk aan de modelzone" : "wijkt af van de modelzone";
   return { badge: null, line: `${advice.uitkomst} · ${relation} · ${formatDateTime(advice.tijdstip)}` };
@@ -1790,6 +1795,7 @@ function Thesis({ run }: { run: Analysis }) {
 function AdviceBody({ run, securityId, visit, onLocked, onStarted }: {
   run: Analysis; securityId: string; visit: number; onLocked: () => void; onStarted: (order: Order) => void;
 }) {
+  if (run.geen_oordeel) return <p>{run.geen_oordeel}</p>;
   return <>
     <AdviceSummary run={run} />
     <Timeline run={run} />

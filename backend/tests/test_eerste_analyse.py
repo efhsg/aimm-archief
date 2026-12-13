@@ -101,6 +101,9 @@ def invoer() -> Document:
         "snapshot": "aandelen_uitstaand",
         "datum": P.isoformat(),
     }
+    for item in cast(Document, data["opening"]).values():
+        if isinstance(item, dict) and "reden" in item:
+            item["bron"] = "Proefbalans p. 1"
     data["h"] = data["n"] = 5
     for scenario in cast(list[Document], data["scenarios"]):
         jaren = cast(list[Document], scenario["jaren"])
@@ -708,7 +711,9 @@ def test_eerste_analyse_noemt_splitsing_bij_ontbrekende_peildatumstand() -> None
     env.uitvoer = [data]
     env.voer_uit()
     assert env.opdracht is not None and env.opdracht.status == "mislukt"
-    assert env.opdracht.reden == f"Marktinvoer boekjaar 2025: {reden}"
+    assert env.opdracht.reden and "Geen oordeel" in env.opdracht.reden
+    assert "aandelen_uitstaand" not in snapshot_invoer(env.dossier, env.snapshot).tekorten
+    assert f"Marktinvoer boekjaar 2025: {reden}" in env.opdracht.reden
     assert not env.runs
 
 
@@ -790,9 +795,17 @@ def grootbedrijf() -> tuple[Omgeving, Document]:
     data["opening"] = {
         "omzet": {"snapshot": "netto_omzet", "periode": "2025"},
         "aandelen": {"snapshot": "aandelen_uitstaand", "datum": P.isoformat()},
-        "bruto_schuld": {"waarde": 18403000000, "reden": "Proefbalans."},
-        "cash": {"waarde": 3547000000, "reden": "Proefbalans."},
-        "werkkapitaal": {"waarde": -1457000000, "reden": "Proefbalans."},
+        "bruto_schuld": {
+            "waarde": 18403000000,
+            "reden": "Proefbalans.",
+            "bron": "Proefbalans p. 1",
+        },
+        "cash": {"waarde": 3547000000, "reden": "Proefbalans.", "bron": "Proefbalans p. 1"},
+        "werkkapitaal": {
+            "waarde": -1457000000,
+            "reden": "Proefbalans.",
+            "bron": "Proefbalans p. 1",
+        },
     }
     for scenario in cast(list[Document], data["scenarios"]):
         inhoud = cast(Document, scenario["waarde"])
@@ -900,12 +913,15 @@ def test_nulopening_laat_rentevoet_op_boekjaar_en_eigen_waarde_staan(
         for nr, jaar in enumerate(cast(list[Document], scenario["jaren"]), 1):
             assert jaar[renteveld] == Decimal("0.03")
             pad = f"scenarios[{scenario['rol']}].jaren[{nr}].{renteveld}"
-            assert cast(Document, run.opgeloste_invoer["herkomst"])[pad] == {"reden": reden}
+            assert cast(Document, run.opgeloste_invoer["herkomst"])[pad] == {
+                "reden": reden,
+                "bron": "aannamebestand",
+            }
     assert env.dossier.analytics.herhaal(run.id) == ()
 
 
 @pytest.mark.parametrize("afwijkend", [False, True])
-def test_analyse_verbergt_alleen_gelijke_werkkapitaalreden_zonder_runmutatie(
+def test_analyse_behoudt_ook_gelijke_werkkapitaalreden_zonder_runmutatie(
     afwijkend: bool,
 ) -> None:
     env, data = basislijnproef()
@@ -916,6 +932,7 @@ def test_analyse_verbergt_alleen_gelijke_werkkapitaalreden_zonder_runmutatie(
     )
     cast(Document, data["opening"])["werkkapitaal"] = {
         "waarde": -1400000000 if afwijkend else -1457000000,
+        "bron": "Proefjaarverslag 2025, p. 10",
         "reden": reden,
     }
     env.uitvoer = [data]
@@ -930,12 +947,12 @@ def test_analyse_verbergt_alleen_gelijke_werkkapitaalreden_zonder_runmutatie(
         for p in cast(list[Document], cast(Document, gelezen.broncontrole)["posten"])
         if p["post"] == "opening.werkkapitaal"
     )
-    assert post["herkomst"] == (reden if afwijkend else "")
-    assert ("reden" in cast(Document, gelezen.openingsherkomst["werkkapitaal"])) is afwijkend
+    assert post["herkomst"] == reden
+    assert cast(Document, gelezen.openingsherkomst["werkkapitaal"])["reden"] == reden
     redenen = [
         r.reden for r in gelezen.aannameredenen if r.aannamepad.aanname == "opening.werkkapitaal"
     ]
-    assert redenen == ([reden] if afwijkend else [])
+    assert redenen == [reden]
     assert run == voor
     assert (
         cast(Document, cast(Document, run.opgeloste_invoer["herkomst"])["opening.werkkapitaal"])[
@@ -1088,7 +1105,11 @@ def rapportproef(*, alleen_netto: bool) -> tuple[Omgeving, Document]:
     )
     env.dossier.evidence.snapshots.return_value = (env.snapshot,)
     env.dossier.evidence.snapshot.return_value = env.snapshot
-    cast(Document, data["opening"])["werkkapitaal"] = {"waarde": 0, "reden": "Proefbalans."}
+    cast(Document, data["opening"])["werkkapitaal"] = {
+        "waarde": 0,
+        "reden": "Proefbalans.",
+        "bron": "Proefbalans p. 1",
+    }
     cast(Document, cast(Document, data["methode"])["waarde"])["leases"] = "financiering"
     with localcontext() as context:
         context.prec = 60  # De ratio's moeten op kernprecisie exact deze proefbedragen geven.
@@ -1708,7 +1729,7 @@ def test_kern_vult_rapportinvoer_tot_in_het_rapport(monkeypatch: pytest.MonkeyPa
     assert payout["source_refs"]
     # De beurswaarde (P0 maal aandelen) blijft haar eigen regel; het dividend is een
     # snapshotwaarde.
-    assert {bronnen[n]["kind"] for n in payout["source_refs"]} <= {"snapshot", "analist"}
+    assert {bronnen[n]["kind"] for n in payout["source_refs"]} == {"snapshot", "berekening"}
     assert any(bronnen[n]["kind"] == "snapshot" for n in payout["source_refs"])
     definitie = rapport["company_page"]["cash_bridge"]["definition"]
     nummers = [int(n) for n in re.findall(r"\[(\d+)\]", definitie)]
@@ -1926,3 +1947,89 @@ def test_herziening_verklaart_een_gewijzigde_kasbrugberekening_opnieuw() -> None
     assert run.id == env.opdracht.run_id and run.ouder_id == vertrekpunt.id
     assert run.aannames["kasbrugafwijking"] == nieuw
     assert cast(Document, run.uitvoer["kasbrugtoets"])["redenen"] in ([nieuw["reden"]], [])
+
+
+@pytest.mark.parametrize(
+    "geval", ["verouderd", "uitgelijnd", "ontbrekend", "aanname", "zonder_bron", "werkkapitaal"]
+)
+def test_gereedheid_van_snapshot_tot_advies_en_rapport(geval: str) -> None:
+    env = Omgeving()
+    jaar = next(v.period for v in env.snapshot.values if v.concept == "netto_omzet")
+    opening = date(2026, 6, 30)
+    nieuwste = date(2026, 9, 30) if geval == "verouderd" else date(2026, 7, 3)
+    standen = tuple(
+        SnapshotValue(
+            k,
+            None,
+            P,
+            Decimal(10),
+            "bedrag",
+            "EUR",
+            "bevestigd",
+            (SnapshotSource("sec", "Q2", k, Decimal(10), opening),),
+            False,
+        )
+        for k in (
+            "liquide_middelen",
+            "bruto_schuld_totaal",
+            "voorraden",
+            "handelsvorderingen",
+            "schulden_aan_leveranciers",
+        )
+    )
+    gat = geval in ("ontbrekend", "aanname", "zonder_bron")
+    rij = CombinationResult("capex_totaal", "V", "ontbrekend", jaar, None, None)
+    env.snapshot = replace(
+        env.snapshot,
+        values=env.snapshot.values + standen,
+        completeness=replace(
+            env.snapshot.completeness, combinations=(rij,) if gat else (), latest_quarter=nieuwste
+        ),
+    )
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    if geval == "werkkapitaal":
+        cast(Document, env.uitvoer[0]["opening"])["werkkapitaal"] = {
+            "waarde": -123,
+            "reden": "Seizoenscorrectie",
+        }
+    if geval in ("aanname", "zonder_bron"):
+        env.uitvoer[0]["ontbrekende_invoer"] = {
+            "capex_totaal": {
+                "waarde": 5,
+                "reden": "Investeringen volgens kasstroom",
+                "bron": "Jaarverslag p. 12" if geval == "aanname" else "",
+            }
+        }
+    advies = env.voer_uit()
+    assert env.opdracht and env.opdracht.status == "gereed", env.opdracht
+    run = env.runs[-1]
+    context = json.loads(env.vragen[0].rsplit("\n", 1)[1])
+    assert ("capex_totaal" in context["gevraagde_invoer"]) == gat
+    assert (context["gereedheid"].get("opening") == "verouderd") == (geval == "verouderd")
+    assert len(cast(list[Json], run.uitvoer["scenarios"])) == 4
+    waardering = cast(Document, run.uitvoer["waardering"])
+    assert cast(Document, waardering["gewogen_v0"])["met_aanname"] is True
+    historie = cast(Document, run.uitvoer["historie"])
+    assert cast(Document, cast(Document, historie["op_h"])["ev_ebitda"])["met_aanname"] is True
+    rapport = schema8(replace(rapportinvoer(), run=run, snapshot=env.snapshot, aanbeveling=None))
+    assert rapport["business_page"]["price_quality_data"]["tiles"][0]["label"] == "KOERS P0 · F"
+    assert "V0 met aannames" in rapport["confidence_page"]["valuation_view"]["tiles"][0]["sub"]
+    assert render(rapport).startswith(b"%PDF-")
+    if geval in ("aanname", "uitgelijnd"):
+        assert advies and run.geen_oordeel is None
+        if geval == "aanname":
+            assert any(
+                n["soort"] == "aanname"
+                and "Investeringen volgens kasstroom" in n["title"]
+                and "Jaarverslag p. 12" in n["title"]
+                for n in rapport["sources7"]
+            )
+    else:
+        assert not advies and rapport["advice"] == "GEEN OORDEEL"
+        reden = {
+            "verouderd": "verouderd",
+            "werkkapitaal": "opening.werkkapitaal mist een bron",
+        }.get(geval, "capex_totaal")
+        assert reden in rapport["cover"]["advice"]["status"]
+        env.dossier.opdrachten.start.assert_not_called()

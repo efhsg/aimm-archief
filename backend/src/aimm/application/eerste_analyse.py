@@ -51,7 +51,6 @@ from aimm.application.eerste_analyse_voortgang import (
 )
 from aimm.application.prompts import prompt as promptdocument
 from aimm.application.use_cases import Dossier, OpenDossier
-from aimm.evidence.api import concepts
 from aimm.evidence.contracts import Snapshot
 
 _logger = logging.getLogger(__name__)
@@ -274,6 +273,9 @@ def _afronden(
     actief = dossier.eerste_analyses.laatste(opdracht.effect_id, lock=True)
     if actief is None or actief.id != opdracht.id or actief.status != "bezig":
         return None
+    if run_id is not None and (reden := dossier.analytics.toon(run_id).geen_oordeel):
+        advies = False
+        opdracht = replace(opdracht, reden=reden)
     dossier.eerste_analyses.bewaar(
         replace(
             opdracht,
@@ -373,6 +375,8 @@ class _KasbrugContext:
 
 
 def _herstelreden(run: Run) -> str | None:
+    if run.uitvoer["eigenvermogenskosten"] is None:
+        return _kasbrugherstel(run)
     zone = run.uitvoer.get("modelzone")
     redenen = []
     if isinstance(zone, dict) and zone.get("status") != "bruikbaar":
@@ -432,14 +436,6 @@ def _invoer(
         weigering = use_cases.p0_weigering(snapshot)
         if weigering is not None:
             raise ValueError(weigering)
-        ontbrekend = dossier.evidence.missing_snapshot_market_concepts(snapshot)
-        if ontbrekend:
-            namen = {concept.key: concept.name for concept in concepts()}
-            raise ValueError(
-                "Marktgegevens ontbreken: "
-                + ", ".join(namen[c.key] for c in ontbrekend)
-                + ". Importeer ze in Bedrijfsdata en maak een nieuw snapshot."
-            )
         profiel = dossier.analytics.profiel()
         herkomst = opdracht.id
         if opdracht.run_id is not None:
@@ -529,10 +525,23 @@ def _zonder_feit(oud: Json, nieuw: Json) -> bool:
     return (
         isinstance(oud, dict)
         and isinstance(nieuw, dict)
-        and set(oud) == set(nieuw) == {"waarde", "reden"}
+        and {"waarde", "reden"} <= oud.keys() <= {"waarde", "reden", "bron"}
+        and {"waarde", "reden"} <= nieuw.keys() <= {"waarde", "reden", "bron"}
         and oud["reden"] == nieuw["reden"]
         and oud["waarde"] != nieuw["waarde"]
     )
+
+
+def _uitval(error: Exception, snapshot: SnapshotInvoer | None) -> str:
+    if not isinstance(error, ValueError):
+        return "Eerste analyse afgebroken"
+    if snapshot:
+        ontbrekend = [k for k, v in snapshot.gereedheid.items() if v == "ontbrekend"]
+        if ontbrekend or snapshot.verouderd:
+            return "Geen oordeel. " + "; ".join(
+                filter(None, [snapshot.verouderd, *ontbrekend, str(error)])
+            )
+    return str(error)
 
 
 def uitvoer(  # noqa: PLR0915 — de herstellus houdt pogingen, opslag en afronding samen
@@ -545,6 +554,7 @@ def uitvoer(  # noqa: PLR0915 — de herstellus houdt pogingen, opslag en afrond
     Met een `vertrekpunt_id` herziet de beurt diens aannames en wordt de run zijn variant;
     houdt die volgens Analytics dezelfde invoer, dan is de opdracht gereed zonder nieuwe run."""
     versie, model = None, None
+    snapshotwaarden: SnapshotInvoer | None = None
     laatste_tussenrun: Run | None = None
     stappen = Stappen(open_dossier, opdracht)
     stappen.begin("snapshot", 1, opdracht.gestart)
@@ -607,7 +617,11 @@ def uitvoer(  # noqa: PLR0915 — de herstellus houdt pogingen, opslag en afrond
                 if herstel and poging < 2:
                     laatste_tussenrun = laatste_run
                     raise ValueError(herstel)
-                stappen.einde("klaar" if aanbeveling is not None or bestaand else "mislukt")
+                stappen.einde(
+                    "klaar"
+                    if aanbeveling is not None or bestaand or laatste_run.geen_oordeel
+                    else "mislukt"
+                )
                 return aanbeveling
             except IdentiekeVariantError:
                 # Resultaat 3: Analytics bewaarde niets; de getoonde analyse blijft staan,
@@ -643,7 +657,7 @@ def uitvoer(  # noqa: PLR0915 — de herstellus houdt pogingen, opslag en afrond
                 )
     except Exception as error:
         stappen.einde("mislukt")
-        reden = str(error) if isinstance(error, ValueError) else "Eerste analyse afgebroken"
+        reden = _uitval(error, snapshotwaarden if laatste_tussenrun is None else None)
         with open_dossier() as dossier:
             return _afronden(
                 dossier,

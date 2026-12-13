@@ -79,10 +79,18 @@ def test_cli_bewaart_markt_herhaalt_en_herlaadt_voor_opvolger(  # noqa: PLR0915 
     oud = use_cases.make_snapshot(
         runtime.securities, runtime.normalization, effect, P, NOW
     ).snapshot
-    status, _, fout = cli("run", "--effect", str(effect), "--snapshot", str(oud.id))
-    assert status == 1 and "risicovrije_rente" in fout and "2025" in fout
+    status, uit, fout = cli("run", "--effect", str(effect), "--snapshot", str(oud.id))
+    assert status == 0 and "Geen oordeel" in fout and "risicovrije_rente" in fout and "2025" in fout
+    gedeeltelijk = UUID(uit.split()[1])
     with runtime.dossier() as dossier:
-        assert dossier.analytics.voor_effect(effect) == ()
+        bewaard = dossier.analytics.toon(gedeeltelijk)
+        assert bewaard.geen_oordeel == fout.strip()
+        assert cast(Document, bewaard.opgeloste_invoer["waarden"])["markt"] is None
+        assert dossier.analytics.herhaal(gedeeltelijk) == ()
+    geweigerd = client.post(
+        base(effect) + f"/analyses/{gedeeltelijk}/aanbevelingsopdracht", headers=_HEADERS
+    )
+    assert geweigerd.status_code == 422 and geweigerd.json()["detail"] == bewaard.geen_oordeel
     bronnen = json.loads((Path(__file__).parent / "fixtures/market-observations.json").read_text())
     for bron in bronnen:
         doc = client.post(

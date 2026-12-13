@@ -1397,7 +1397,7 @@ export interface components {
             /** N */
             n: number;
             /** Eigenvermogenskosten */
-            eigenvermogenskosten: string;
+            eigenvermogenskosten: string | null;
             p0_bron: components["schemas"]["AnalyseDocument"];
             opening: components["schemas"]["AnalyseDocument"];
             openingsherkomst: components["schemas"]["AnalyseDocument"];
@@ -1451,6 +1451,8 @@ export interface components {
             kans_onder_eis?: components["schemas"]["AnalyseDocument"] | null;
             /** Volgmoment */
             volgmoment?: string | null;
+            /** Geen Oordeel */
+            geen_oordeel?: string | null;
         };
         AnalyseDocument: {
             [key: string]: components["schemas"]["JsonValue"];
@@ -4144,6 +4146,12 @@ export interface components {
             calculation_currency: components["schemas"]["SnapshotCurrencyResponse"] | null;
             /** Completeness */
             completeness: components["schemas"]["CombinationResult"][];
+            /** Readiness */
+            readiness: {
+                [key: string]: string;
+            };
+            /** Stale */
+            stale: string | null;
             /** Model Scope Reason */
             model_scope_reason?: string | null;
         };
@@ -4214,11 +4222,9 @@ export interface components {
         /**
          * SnapshotValueResponse
          * @description Eén opgenomen waarde, met herkomst zoals opgeslagen: bij `bevestigd` de dragende
-         *     bronwaarden met vindplaats, bij `keuze` ook keuze-ID en reden. Bij `afgeleid` een nul met
-         *     als bronnen het jaaranker en de aanwezige EODHD-kwartalen, of bij
-         *     `bruto_schuld_zonder_leases` het verschil `bruto_schuld_totaal` min `leaseverplichtingen`
-         *     met hun EODHD-waarden als bronnen. `document_confirmed` zegt of een documentwaarde de
-         *     waarde draagt; `notice` is de melding van besluit D2 (elk verschil met bronnen en waarden).
+         *     bronwaarden met vindplaats, bij `keuze` ook keuze-ID en reden. Bij `afgeleid` staan de
+         *     onderliggende feiten en de formule. `document_confirmed` zegt of een documentwaarde de
+         *     waarde draagt. `notice` is de melding van besluit D2 (elk verschil met bronnen en waarden).
          */
         SnapshotValueResponse: {
             /** Concept */
@@ -4250,6 +4256,8 @@ export interface components {
             choice_reason: string | null;
             /** Notice */
             notice?: string | null;
+            /** Formula */
+            formula?: string | null;
         };
         /**
          * SourceRule

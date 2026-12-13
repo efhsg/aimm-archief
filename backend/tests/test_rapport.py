@@ -326,7 +326,7 @@ def test_p5_houdt_ruimte_voor_acht_voorbehouden_bij_tien_alternatieven(
         for nummer in range(int(begin), int(eind or begin) + 1)
     }
     for vindplaats, nummer in ids.items():
-        label = f"F [{nummer}] {vindplaats}"
+        label = f"Aanname [{nummer}] {vindplaats}"
         op_p5 = any(tekst == label for tekst, _ in p5)
         op_vervolg = any(tekst == label for _, tekst in vervolg)
         assert op_p5 != op_vervolg, label  # precies één keer, met eigen bronnummer

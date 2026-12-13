@@ -182,6 +182,13 @@ def langetermijnrendement(
 
 def vergelijk_index(rendement: Maat, invoer: Invoer) -> Indexvergelijking:
     """A.8-A.9: vergelijk gelijke maten met indexrendement van uiterlijk de peildatum van P0."""
+    if invoer.markt is None:
+        return Indexvergelijking(
+            indexrendement=None,
+            status="niet vergelijkbaar",
+            verschil=None,
+            redenen=("Marktgegevens ontbreken.",),
+        )
     index = invoer.markt.indexrendement
     indexdatum, p0_datum = index.peildatum, invoer.peildatum
     if (indexdatum.jaar, indexdatum.maand, indexdatum.dag) > (

@@ -79,6 +79,7 @@ function exchange(value: SnapshotValueInfo, listing: string | null): string {
 
 function provenance(value: SnapshotValueInfo, rule: string | null): string {
   if (value.origin === "keuze") return `keuze: ${value.choice_reason ?? "zonder reden"}`;
+  if (value.origin === "afgeleid" && value.formula) return `berekening · ${value.formula}`;
   const [total, leases] = value.sources;
   if (value.origin === "afgeleid" && value.concept === "bruto_schuld_zonder_leases" && total && leases)
     return `afgeleid: bruto schuld inclusief leases ${amount(total.value, value.currency)} min leaseverplichtingen ${amount(leases.value, value.currency)}`;
@@ -318,6 +319,12 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
           ...(unit && snapshot.values.length > 0 ? [unit] : []), ...counts].join(" · ")}
       </p>
       {rekenvaluta && <p className="card-note">{rekenvaluta}</p>}
+      {snapshot.stale && <p><Badge tone="warn">verouderd</Badge> {snapshot.stale}</p>}
+      <details open={Object.values(snapshot.readiness).includes("ontbrekend")}>
+        <summary>Gereedheid voor analyse</summary>
+        <ul>{Object.entries(snapshot.readiness).map(([key, status]) =>
+          <li key={key}>{key === "opening" ? "Opening" : name(key)} · {status}</li>)}</ul>
+      </details>
       {shown.length > 0 && <div className="table-box">
         <table className="table table-stack" aria-label="Opgenomen waarden">
           <thead><tr><th scope="col">Begrip</th><th scope="col">Boekjaar</th>
@@ -349,7 +356,7 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
             <td>{name(value.concept)}</td><td data-label="Geldt voor">{value.currency ?? "onderneming"}</td>
             <td>{value.on_date ? formatDate(value.on_date) : "—"}</td>
             <td className="num">{value.concept === "ongeleverde_sectorbeta" ? formatMultiple(value.value) : formatPercent(value.value)}</td>
-            <td>{value.sources.map((source) => <div key={source.origin}>
+            <td>{value.sources.map((source) => <div key={`${source.origin}|${source.source_path}`}>
               {source.document_id && <SourceLink source={source} securityId={securityId} snapshotId={snapshot.id} />}
               {source.reason && <p>{source.reason}</p>}
             </div>)}{marketWarnings.has(value.concept) && <p>{marketWarnings.get(value.concept)}</p>}</td>

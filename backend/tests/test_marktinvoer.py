@@ -86,7 +86,11 @@ def test_vier_bronwaarden_en_vijf_traceerbare_beta_invoeren() -> None:
         "aandelen_uitstaand",
     ):
         assert begrip + ".txt passage 1" in markt.beta.bron
-    assert herkomst["markt.beta"] == {"reden": markt.beta.bron}
+    assert herkomst["markt.beta"] == {
+        "oorsprong": "afgeleid",
+        "regel": markt.beta.bron,
+        "reden": markt.beta.bron,
+    }
     for veld, begrip, dag in (
         (markt.rf, "risicovrije_rente", 19),
         (markt.erp, "erp", 1),
@@ -137,6 +141,8 @@ def test_indexrendement_afgeleid_zonder_opgeslagen_waarde() -> None:
     premiebronnen = bron.waarden[2].herkomst["bronnen"]
     assert isinstance(rentebronnen, list) and isinstance(premiebronnen, list)
     assert herkomst["markt.indexrendement"] == {
+        "oorsprong": "afgeleid",
+        "regel": reden,
         "reden": reden,
         "bronnen": rentebronnen + premiebronnen,
     }
@@ -209,6 +215,7 @@ def test_oplossen_vult_alleen_ontbrekende_markt_en_behoudt_aannames() -> None:
     invoer.pop("markt")
     zonder = deepcopy(invoer)
     nieuw, opgelost = los_op(invoer, snapshot(), PROFIEL)
+    assert nieuw.markt is not None
     assert nieuw.markt.beta.waarde == D("1.03761")
     assert nieuw.markt != oud.markt
     assert "markt.beta" in cast(Document, opgelost["herkomst"])

@@ -47,6 +47,8 @@ def aanbeveling_vastleggen(
     now = datetime.now(UTC)
     with open_dossier() as dossier:
         run = dossier_run(dossier, run_id)
+        if run.geen_oordeel:
+            raise ValueError(run.geen_oordeel)
         if opdracht_id is not None:
             if dossier.opdrachten is None:
                 raise ValueError("Opdrachtopslag ontbreekt")

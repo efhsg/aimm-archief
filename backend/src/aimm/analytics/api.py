@@ -320,9 +320,11 @@ def _valideer_tijdas_en_opening(invoer: Invoer) -> None:
         raise ValueError("opening.aandelen moet positief zijn")
 
 
-def _kapitaalkosten(invoer: Invoer) -> Decimal:
+def _kapitaalkosten(invoer: Invoer) -> Decimal | None:
     """A.8: valideer de marktbronnen en bepaal k_e uit CAPM."""
     markt = invoer.markt
+    if markt is None:
+        return None
     if not isinstance(markt, Markt):
         raise ValueError("markt vereist expliciete marktgegevens")
     for naam, bronwaarde in (
@@ -406,13 +408,13 @@ def _projectie(
 
 
 def _waardeer_scenario(
-    invoer: Invoer, scenario: Scenario, jaren: tuple[Jaarbrug, ...], k_e: Decimal
+    invoer: Invoer, scenario: Scenario, jaren: tuple[Jaarbrug, ...], k_e: Decimal | None
 ) -> Waardering:
     return fcfe_perpetuiteit(jaren, scenario.terminaal, scenario.bufferpad[-1], invoer.h, k_e)
 
 
 def _economisch_scenario(
-    invoer: Invoer, scenario: Scenario, k_e: Decimal
+    invoer: Invoer, scenario: Scenario, k_e: Decimal | None
 ) -> tuple[tuple[Jaarbrug, ...], tuple[Liquiditeit, ...], Waardering]:
     """A.4-A.8: bereken jaarbrug, liquiditeit en economische waardering."""
     jaren, pad = _projectie(invoer, scenario)
@@ -487,7 +489,7 @@ class _LichtScenario:
 
 @dataclass(frozen=True, slots=True)
 class _Scenarioparameters:
-    k_e: Decimal
+    k_e: Decimal | None
     basis: Scenario
     cash_p0: Decimal
     fcfe_multiple: Maat
@@ -824,7 +826,7 @@ def _scenarioparameters(invoer: Invoer, verkoopmultiple_factor: Decimal) -> _Sce
 
 def _scenarios(
     invoer: Invoer, verkoopmultiple_factor: Decimal
-) -> tuple[Decimal, Scenario, Decimal, Maat, tuple[Scenariouitvoer, ...]]:
+) -> tuple[Decimal | None, Scenario, Decimal, Maat, tuple[Scenariouitvoer, ...]]:
     """A.1-A.10: reken de vier scenario's door, zonder gewogen toetsen."""
     parameters = _scenarioparameters(invoer, verkoopmultiple_factor)
     scenarios = tuple(
@@ -879,7 +881,15 @@ def bereken(
                 invoer, scenarios, gewogen.koopgrens, gewogen.dividenden
             ),
             omslag_k_e=_omslag_k_e(invoer, scenarios),
-            omgekeerde_toets=_omgekeerde_toets(invoer, basis, k_e),
+            omgekeerde_toets=_omgekeerde_toets(invoer, basis, k_e)
+            if k_e is not None
+            else OmgekeerdeToets(
+                interval=invoer.zoekinterval,
+                vaste_invoer=_zonder_voorbehouden(invoer),
+                aantal_oplossingen=0,
+                omzetgroei=basisuitvoer.waardering.v0,
+                terugrekening=None,
+            ),
         )
 
 

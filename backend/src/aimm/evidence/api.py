@@ -1656,6 +1656,11 @@ def is_prior_ttm(value: SnapshotValue, reference_date: date) -> bool:
     )
 
 
+def snapshot_overview(snapshot: Snapshot) -> ConfirmationOverview:
+    """De opgeslagen verplichtingen, zonder het actuele dossier opnieuw te lezen."""
+    return overview((), snapshot, (), reference_date=snapshot.reference_date, obligations={})
+
+
 def counts_for_analysis(snapshot: Snapshot, value: SnapshotValue) -> bool:
     """Telt een opgenomen waarde in een analyse (besluit valuta, punt 2): een bedrag of winst
     per aandeel alleen in de rekenvaluta van het snapshot, zodat geen analyse een koers naast
@@ -3524,8 +3529,8 @@ class Evidence:
         missing += market_missing
         # De openingsdatum (spec 33) vult de vijf balansposten alleen samen op de peildatum.
         extra_on_date: set[str] = set()
+        quarterly = self._sec_quarter_values(fundamentals, reference_date)
         if not occupied.intersection(OPENING_CONCEPTS):
-            quarterly = self._sec_quarter_values(fundamentals, reference_date)
             opening, opening_missing = opening_values(
                 state.calendar,
                 state.values,
@@ -3575,6 +3580,9 @@ class Evidence:
             ),
             self._obligations_for(state),
             extra_on_date=extra_on_date,
+        )
+        completeness = replace(
+            completeness, latest_quarter=self._latest_quarter(state, quarterly, reference_date)
         )
         warnings = market_warnings(selected, calculation.currency, reference_date)
         if warnings:
@@ -3641,6 +3649,20 @@ class Evidence:
         ook van rijen zonder genormaliseerde post. Alleen lokaal."""
         return tuple(k for x in self._eodhd_extracts(values) for k in x.quarter_balance_keys)
 
+    def _latest_quarter(
+        self, state: _Inputs, quarterly: tuple[SourceValue, ...], reference_date: date
+    ) -> date | None:
+        # Ook een stroom zonder bruikbare balans bewijst een nieuwer kwartaal.
+        quarters = self._published_quarters(state, reference_date)
+        quarters.update(v.observation.provider_key for v in quarterly)
+        for extract in self._eodhd_extracts(state.values):
+            quarters.update(
+                k
+                for k in extract.quarter_balance_keys
+                if extract.quarter_filing_dates.get(k, k) <= reference_date
+            )
+        return max((k for k in quarters if k <= reference_date), default=None)
+
     def _published_quarters(self, inputs: _Inputs, day: date) -> set[date]:
         """De kwartaaldatums waarvan publicatie uiterlijk op `day` vaststaat: een
         EODHD-`filing_date` in de levering van de bronwaarden, of een actieve documentwaarde
@@ -3704,9 +3726,23 @@ class Evidence:
                 ),
             )
 
-        return tuple(
-            replace(v, sources=tuple(q for s in v.sources for q in quoted(s))) for v in values
-        )
+        def with_sources(value: SnapshotValue) -> SnapshotValue:
+            groups = tuple(quoted(s) for s in value.sources)
+            result = replace(value, sources=tuple(s for group in groups for s in group))
+            # Alleen de eerste bron telt (D2). Een tweede, samengestelde bevestiging
+            # verandert de soort van een rechtstreeks overgenomen filingwaarde niet.
+            if (
+                groups
+                and len(groups[0]) > 1
+                and not is_text(value.concept)
+                and value.origin == "bevestigd"
+            ):
+                return replace(
+                    result, origin="afgeleid", formula=" + ".join(str(s.value) for s in groups[0])
+                )
+            return result
+
+        return tuple(with_sources(value) for value in values)
 
     def _with_availability(
         self, values: tuple[SnapshotValue, ...], listings: SourceListings

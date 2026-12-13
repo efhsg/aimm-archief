@@ -85,6 +85,7 @@ from aimm.evidence.contracts import (
     RowWait,
     RowWaitKind,
     Ruling,
+    Snapshot,
     SnapshotSource,
     SnapshotValue,
     SourceKind,
@@ -1912,7 +1913,7 @@ def _eodhd_ttm(
             if not total:
                 found[concept] = "leveranciersnul zonder bevestiging"
                 continue
-            basis = _ttm_basis(concept, year, annual, year_values, total)
+            basis = _ttm_basis(concept, year, annual, year_values, total, origin=origin)
             if isinstance(basis, str):
                 found[concept] = basis
                 continue
@@ -1949,9 +1950,10 @@ def _ytd_total(  # noqa: PLR0913 — de invoer blijft expliciet
         total,
         "bedrag",
         currency,
-        "bevestigd",
+        "afgeleid",
         tuple(replace(s, on_date=key) for s in (*ytd, *annual.sources)),
         document_confirmed=confirmed,
+        formula=f"boekjaar {annual.value} + YTD {ytd[0].value} - vorig YTD {ytd[1].value}",
     )
 
 
@@ -2123,13 +2125,15 @@ def _ytd_document(
     return None
 
 
-def _ttm_basis(
+def _ttm_basis(  # noqa: PLR0913 — levering en beide grondslagen blijven expliciet
     concept: str,
     year: FiscalPeriod,
     annual: FinancialObservation,
     year_values: tuple[SnapshotValue, ...],
     total: Decimal,
-) -> tuple[Decimal, str] | str | None:
+    *,
+    origin: str,
+) -> tuple[Decimal, str, tuple[SnapshotSource, ...]] | str | None:
     """De grondslagtoets: de EODHD-jaarwaarde van het toetsjaar naast de snapshotwaarde die
     voor dat boekjaar telt (besluit D2). Factor en melding als die meer dan 0,5% afwijkt; None
     zonder boekjaarwaarde, als EODHD zelf telt of binnen 0,5%; een reden als herschalen geen
@@ -2158,19 +2162,34 @@ def _ttm_basis(
     if (total > 0) != (reference > 0):
         return f"de kwartaalsom heeft een ander teken dan de jaarwaarden {year.label}"
     factor = counted.value / reference
-    return factor, (
+    notice = (
         f"Herschaald naar de grondslag van boekjaar {year.label}: {name} telt "
         f"{counted.value}, EODHD-jaarwaarde {reference}, factor {factor:.4f}."
     )
 
+    return (
+        factor,
+        notice,
+        (*counted.sources, SnapshotSource("eodhd", origin, annual.source_path, reference)),
+    )
 
-def _rebased(value: SnapshotValue, basis: tuple[Decimal, str] | None) -> SnapshotValue:
-    """De TTM-waarde maal de factor van de grondslagtoets, met haar melding; de bron houdt
-    de som van de kwartalen."""
+
+def _rebased(
+    value: SnapshotValue, basis: tuple[Decimal, str, tuple[SnapshotSource, ...]] | None
+) -> SnapshotValue:
+    """De TTM-waarde maal de factor van de grondslagtoets, met haar melding; de bronnen houden
+    de vier kwartalen en de jaarwaarden."""
     if basis is None:
         return value
-    factor, notice = basis
-    return replace(value, value=value.value * factor, notice=notice)
+    factor, notice, facts = basis
+    return replace(
+        value,
+        value=value.value * factor,
+        notice=notice,
+        formula=f"TTM = ({str(value.formula).removeprefix('TTM = ')}) * factor {factor} "
+        f"({facts[0].value} / {facts[-1].value})",
+        sources=(*value.sources, *(replace(s, on_date=value.sources[0].on_date) for s in facts)),
+    )
 
 
 def _ttm_value(
@@ -2182,7 +2201,7 @@ def _ttm_value(
 ) -> SnapshotValue:
     total = sum((r.value for r in quarters), Decimal(0))
     key = quarters[-1].provider_key
-    source = SnapshotSource("eodhd", origin, "; ".join(r.source_path for r in quarters), total, key)
+    sources = tuple(SnapshotSource("eodhd", origin, r.source_path, r.value, key) for r in quarters)
     return SnapshotValue(
         concept,
         None,
@@ -2190,9 +2209,10 @@ def _ttm_value(
         total,
         "bedrag",
         currency,
-        "bevestigd",
-        (source,),
+        "afgeleid",
+        sources,
         document_confirmed=False,
+        formula="TTM = " + " + ".join(str(r.value) for r in quarters),
     )
 
 
@@ -2257,6 +2277,11 @@ def _confirmed_value(confirmation: Confirmation) -> SnapshotValue:
             currency=confirmation.currency,
             origin="afgeleid",
             sources=confirmation.derived,
+            formula=(
+                "jaarwaarde - som van de overige kwartalen"
+                if confirmation.value is None
+                else confirmation.notice or " + ".join(str(s.value) for s in confirmation.derived)
+            ),
             document_confirmed=False,
             notice=confirmation.notice,
         )
@@ -2288,7 +2313,7 @@ def _confirmed_value(confirmation: Confirmation) -> SnapshotValue:
 
 def overview(  # noqa: PLR0913 — de invoer blijft expliciet
     calendar: Iterable[FiscalPeriod],
-    result: ConfirmationResult,
+    result: ConfirmationResult | Snapshot,
     manual: Iterable[ManualObservation],
     *,
     reference_date: date,
@@ -2308,6 +2333,59 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
     controles van de
     geselecteerde filings; Evidence deelt de regels zelf in (`usable`, `attention`).
     """
+    if isinstance(result, Snapshot):
+        # Dezelfde controle op het bevroren dossier. De V-regels liggen al vast.
+        required_rows = [c for c in result.completeness.combinations if c.obligation == "V"]
+        origins = {(v.concept, v.period, v.on_date): v.origin for v in result.values}
+        readiness = {
+            c.concept: "ontbrekend"
+            if c.status != "beschikbaar" or (c.concept, c.period, c.on_date) not in origins
+            else "berekening"
+            if origins[c.concept, c.period, c.on_date] == "afgeleid"
+            else "feit"
+            for c in required_rows
+        }
+        for market_key in sorted(MARKET_KEYS):
+            readiness[market_key] = next(
+                (
+                    "berekening" if v.origin == "afgeleid" else "feit"
+                    for v in result.values
+                    if v.concept == market_key
+                ),
+                "ontbrekend",
+            )
+        latest = result.completeness.latest_quarter
+        records: tuple[SnapshotValue | CombinationResult, ...] = (
+            *result.values,
+            *result.completeness.combinations,
+        )
+        end = max(
+            (
+                v.period.end
+                for v in records
+                if v.period and v.period.kind == "boekjaar" and v.period.end <= reference_date
+            ),
+            default=None,
+        )
+        opening = (
+            next(
+                (
+                    v.sources[0].on_date
+                    for v in result.values
+                    if v.concept == OPENING_CONCEPTS[0]
+                    and v.on_date == reference_date
+                    and v.sources
+                ),
+                None,
+            )
+            or end
+        )
+        stale = None
+        if latest and opening and opening + Q4_MARGE < latest <= reference_date:
+            readiness["opening"] = "verouderd"
+            stale = f"opening {opening} verouderd, verslagkwartaal tot {latest} bekend"
+        return ConfirmationOverview((), (), readiness=readiness, stale=stale)
+
     calendar = tuple(calendar)
     manual = tuple(manual)
     found: dict[CombinationKey, Confirmation] = {
@@ -2376,6 +2454,22 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
         tuple(rows),
         tuple(CalendarGap(reason, tuple(keys)) for reason, keys in gaps.items()),
         checks,
+        readiness={
+            row.concept: "ontbrekend"
+            if not row.usable
+            else "berekening"
+            if row.status == "afgeleid"
+            or (
+                row.values
+                and row.unit != "tekst"
+                and (obs := row.values[0].observation) is not None
+                and obs.figure is not None
+                and len(obs.figure.cells) > 1
+            )
+            else "feit"
+            for row in rows
+            if row.required
+        },
     )
 
 

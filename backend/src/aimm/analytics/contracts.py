@@ -197,7 +197,7 @@ class Invoer:
     n: int
     opening: Stand
     scenarios: tuple[Scenario, ...]
-    markt: Markt
+    markt: Markt | None
     q: Decimal
     zoekinterval: GroeiInterval
     marges: tuple[Decimal, ...]
@@ -297,7 +297,7 @@ class Waardering:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Indexvergelijking:
-    indexrendement: Bronwaarde
+    indexrendement: Bronwaarde | None
     status: Literal["vergelijkbaar", "beperkt vergelijkbaar", "niet vergelijkbaar"]
     verschil: Decimal | None
     redenen: tuple[str, ...]
@@ -409,7 +409,7 @@ class Uitvoer:
     waarderingslabel: str
     calculation_version: int
     contractversie: str
-    eigenvermogenskosten: Decimal
+    eigenvermogenskosten: Decimal | None
     scenarios: tuple[Scenariouitvoer, ...]
     gewogen: GewogenUitvoer
     omgekeerde_toets: OmgekeerdeToets

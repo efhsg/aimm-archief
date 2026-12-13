@@ -222,6 +222,7 @@ def snapshotvariant(ouder: Run, snapshot: SnapshotInvoer) -> Document:
     operationeel = _kern(_object(_kern(aannames.get("methode"))).get("leases")) == "operationeel"
     _herlaad_opening(opening, snapshot, operationeel=operationeel, reden=reden)
     if snapshot.id != ouder.snapshot_id:
+        aannames.pop("ontbrekende_invoer", None)
         _behoud_omzet(ouder, opening, snapshot)
     for pad in _HERLADEN:
         gevonden = _houder(aannames, pad)
