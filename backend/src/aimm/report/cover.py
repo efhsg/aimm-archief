@@ -11,6 +11,7 @@ en wordt daarna ingekort; een getallabel dat niet vrij past, staat volledig met 
 
 import itertools
 import math
+import re
 from collections.abc import Sequence
 from typing import Any
 from xml.sax.saxutils import escape
@@ -35,6 +36,8 @@ from aimm.report.text import cover_number as number
 type Data = dict[str, Any]
 
 MIN_SIZE = 11.5
+# Een bedrag, percentage of multiple (regel 2): nooit ingekort.
+_GETAL = re.compile(r"[€$£¥]\s?[−+-]?\d[\d.,]*|[−+-]?\d[\d.,]*\s?[×%]")
 MIN_GAP = 4.0  # kleinste leesbare tussenruimte tussen labels op één regel (#9, #13)
 TEXT = "#1a3540"
 TEXT2 = "#4d6c79"
@@ -126,9 +129,11 @@ class Pen:
         if size < MIN_SIZE:
             raise ValueError("Voorpagina: tekst kleiner dan 11,5 eenheden: " + str(text)[:100])
         limit = maxh if measure else min(maxh, 1273 - y)
-        for s in (size, MIN_SIZE):  # regel 1: eerst krimpen tot de minimale maat, dan inkorten
-            p = Paragraph(
-                str(text) if markup else escape(str(text)),
+        full = str(text)
+
+        def para(content: str, s: float) -> Any:
+            return Paragraph(
+                content if markup else escape(content),
                 ParagraphStyle(
                     "cover",
                     fontName=_font(bold),
@@ -138,13 +143,37 @@ class Pen:
                     alignment=align,
                 ),
             )
-            if p.wrap(w, 2000)[1] <= limit + 0.01:
+
+        def fits(q: Any) -> bool:
+            return bool(q.wrap(w, 2000)[1] <= limit + 0.01)
+
+        for s in (size, MIN_SIZE):  # regel 1: eerst krimpen tot de minimale maat, dan inkorten
+            p = para(full, s)
+            if fits(p):
                 break
-        fitted, h = fit_paragraph(p, w, limit)
+        vak, kaal = None, full
+        if fits(p) or markup or not _GETAL.search(full):
+            fitted, h = fit_paragraph(p, w, limit)
+            vak = None if fitted is p else "ingekort"
+        else:
+            # Regel 2: een bedrag, percentage of multiple blijft heel. Eerst vervalt het
+            # bronnummer; dan wordt alleen tekst na het laatste getal ingekort; anders staat de
+            # tekst volledig, met overlap.
+            kaal = zonder_bronnummer(full)
+            einde = max(m.end() for m in _GETAL.finditer(kaal))
+            fitted = para(kaal, MIN_SIZE)
+            vak = "met overlap"
+            if fits(fitted):
+                vak = "bronnummer weggelaten"
+            elif fits(kort := para(kaal[:einde].rstrip() + " …", MIN_SIZE)):
+                fitted, vak = kort, "ingekort"
+            h = float(fitted.wrap(w, 2000)[1])
         if x < 39.5 or x + w > 860.5:
-            raise ValueError("Voorpagina: tekst buiten pagina: " + str(text)[:60])
-        if not measure and fitted is not p:
-            meld_opmaak(self.canvas, "ingekort", p.getPlainText())
+            raise ValueError("Voorpagina: tekst buiten pagina: " + full[:60])
+        if not measure and vak is not None:
+            if kaal is not full and vak != "bronnummer weggelaten" and re.search(r"\[\d+\]", full):
+                meld_opmaak(self.canvas, "bronnummer weggelaten", p.getPlainText())
+            meld_opmaak(self.canvas, vak, p.getPlainText())
         p = fitted
         if not measure and h > 0:
             p.drawOn(self.canvas, x, 1273 - y - h)

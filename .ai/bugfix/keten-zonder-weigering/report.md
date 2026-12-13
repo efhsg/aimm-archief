@@ -106,3 +106,27 @@ lokaal) en Erwins vraag om het probleem in één keer op te lossen.
   `audit._draw` met vervolg (p. 5 past niet met hooguit acht voorbehouden) en de laatste vervolgpagina van
   p. 5 (vaste begrippenlijst). Naar verwachting begrenst de schema-8-invoer ze, maar dat is niet bewezen.
   Een gegarandeerde doorloop zou nieuwe vervolglogica vragen. Daarom zijn ze niet aangeraakt.
+
+### Herstel R1-F1
+
+- **Oorzaak:** `cover.Pen.text` liet een tekst die na krimpen niet paste altijd over aan `fit_paragraph`.
+  Dat kort alleen in op zinsgrenzen. De ontbreekreden in het waarderingsvak ("Keuze: neg 5,5×; tegen 5,9×;
+  basis 6,2×; pos 6,8× [1] [2] [3] [4] Nog geen norm: …") heeft geen zinsgrens vóór haar eind. Daardoor
+  bleef alleen "…" over en verdwenen de multiples, in strijd met regel 2.
+- **Wijziging:** `cover.Pen.text` volgt nu regel 2 voor elke voorpaginatekst met een bedrag, percentage of
+  multiple (`_GETAL`: valutateken met getal, of getal met % of ×). De stappen:
+  1. Eerst vervallen de bronnummers.
+  2. Past de tekst dan nog niet, dan wordt alleen de tekst na het laatste getal ingekort, op "…".
+  3. Past ook dat niet, dan staat de tekst zonder bronnummers volledig, met overlap.
+  Elk weggelaten bronnummer, elke inkorting en elke overlap krijgt een eigen opmaakregel. Tekst zonder zo'n
+  getal kort in zoals voorheen. Bij de Ahold-proef staat nu "Keuze: neg 5,5×; tegen 5,9×; basis 6,2×;
+  pos 6,8× …" in het vak, met twee opmaakregels: "bronnummer weggelaten" en "ingekort".
+- **Bewijs:** `test_botsende_staaflabels_lululemon_geven_volledige_getallen` zet deze keuzetekst met een
+  lange reden in het waarderingsvak. De test eist dat de PDF (vastgelegd bij `Paragraph.drawOn`) de vier
+  multiples volledig toont, met precies die twee opmaakregels. `_opmaak_render` leest daarvoor nu de
+  getekende paragrafen in plaats van de `fit_paragraph`-uitvoer. De test faalt met de `cover.py` van vóór
+  dit herstel. `test_rapport.py` slaagt (36 tests), net als `test_eerste_analyse.py`,
+  `test_sec_documenten.py` en `test_rapportinvoer.py` (89 tests). `sh scripts/check.sh` slaagt (exit 0).
+- **Niet in deze stap:** R1-F3 (één opmaakregel per overlappend paar staaflabels) is niet blokkerend en niet
+  aangepakt. De staaflabels geven nog één overlapregel per grafiek. Datums vallen niet onder `_GETAL`:
+  daarvoor bestaat op de voorpagina geen eenduidig patroon dat jaartallen in lopende tekst uitsluit.
