@@ -72,7 +72,7 @@ door een oorzaak uit Symptoom. Elk aandeel waarvoor de agent de ontbrekende invo
 
 ## Buiten deze opdracht
 
-- **Hoofdnotering en brutoschuld:** [dataset-voor-elk-aandeel](../dataset-voor-elk-aandeel/report.md).
+- **Hoofdnotering en brutoschuld:** [dataset-voor-elk-aandeel](../.archive/dataset-voor-elk-aandeel/report.md).
 - **Nvidia: "Afwijking van de modelzone vereist afwijking met bron"**, een validatie van de aanbeveling: pas een fix
   als de volgende proef het herhaalt.
 - **Belastinglast met tegengesteld teken** bij Air Liquide en Kendrion: de bronvolgorde kiest al en meldt het
