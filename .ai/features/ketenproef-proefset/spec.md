@@ -71,10 +71,15 @@ de API, zoals de UI haar gebruikt. Geen productcode, geen nieuw begrip, geen nie
 
 ## Acceptatietest eigenaar
 
-`sh scripts/verify-proefset-live.sh --acceptatie` doorloopt de zeventien aandelen en schrijft
-`artifacts/acceptatie/verify-proefset-live.log` en `artifacts/proefset/<datum>/dekking.md`.
-Erwin opent dekking.md. Hij ziet per aandeel hoe ver het kwam en een lijst oorzaken op gewicht, en beoordeelt of elke
+De acceptatiestap voert na het opstarten van de omgeving de volledige live-proef hieronder uit.
+Erwin opent `artifacts/proefset/<datum>/dekking.md`. Hij ziet per aandeel hoe ver het kwam en een lijst oorzaken op gewicht, en beoordeelt of elke
 oorzaak duidelijk genoeg is voor één fix.
+
+### Volledige live-proef na het opstarten
+
+De acceptatiestap draait `sh scripts/verify-proefset-live.sh --acceptatie` buiten de opstart-hook en wacht tot alle
+zeventien aandelen een eindstand hebben. De stap bewaart het gefilterde log van deze proef als
+`artifacts/acceptatie/verify-proefset-live.log` en controleert het bijbehorende `artifacts/proefset/<datum>/dekking.md`.
 
 ## Aannames en risico's
 
