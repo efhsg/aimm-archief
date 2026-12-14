@@ -163,3 +163,27 @@ zonder aanvulling voor de sectorbèta. Zowel de pagina met onbekende datum als
 de Engelstalige noot behield na heropenen de € 12.000 aan minderheidsbelangen.
 De proef controleert ook het bedrag en de rapportuitkomst GEEN OORDEEL.
 Alle twaalf varianten slaagden, evenals de gerichte lint- en typecontrole.
+
+### Grens van de controle op vrije brontekst
+
+Ik heb de bestaande proef `test_verantwoording_per_gevraagde_post` met drie
+nieuwe invoerparen uitgevoerd. Met `Geen bron in het snapshot, analistenaanname`
+en `Eigen inschatting` telde de bèta van 0,71 na heropenen mee. Het rapport
+toonde beide keren KOPEN bij 11,88% eigenvermogenskosten. Met
+`Verslag p. 8 – datum onbekend` weigerde AIMM de analyse wegens ontbrekende
+minderheidsbelangen.
+
+Dezelfde fout werkt twee kanten op. De controle aanvaardt elk tekstdeel dat
+na het wegfilteren van woorden overblijft. Ze kan daardoor een mening als
+vindplaats lezen en een verwijzing samen met de kanttekening weggooien.
+Extra woorden of scheidingstekens lossen dat onderscheid niet op. Een controle
+tegen de werkelijke bronpaden botst met de vaste proef. Daar moet pagina 8
+meetellen, terwijl ik in het snapshot alleen `Proefjaarverslag p. 10` en
+tekstpassages vond.
+
+Mijn voorstel is om `bron` te laten verwijzen naar een vindplaats die AIMM
+bij de vraag uit het snapshot meegeeft. De agent zet kanttekeningen in
+`reden`. Een ontbrekende of onbekende verwijzing laat de waarde open.
+Neem in de vaste proef de onderbouwing van € 12.000 met de bijbehorende
+vindplaats op. Dit beperkt de nu vrije bronkeuze en vraagt een besluit van
+de eigenaar. Ik heb de controle en de proef daarom ongewijzigd gelaten.
