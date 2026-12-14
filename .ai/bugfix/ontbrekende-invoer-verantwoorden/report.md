@@ -71,3 +71,30 @@ de opgeslagen uitkomst en de weergave in analyse en rapport.
 Vergelijk de werkelijk gevraagde begrippen met het proefverslag en de opgeslagen
 analyse. Zijn er geen tekorten, vermeld dat in de proef. Dan leveren de vaste
 gevallen het bewijs voor de verwerking van ontbrekende invoer.
+
+## Onderzoek na Loop 552
+
+Beide terugkerende bronfouten zijn op het laatste checkpoint gereproduceerd.
+Oorzaak, beperkingen van het bewijs en de uitvoerbare proef staan in
+[het onderzoek naar de broncontrole](broncontrole-onderzoek.md).
+
+## Reparatie na onderzoek van Loop 552
+
+Herstel de laatst gebouwde versie van Loop 552 in een aparte branch. Behoud de
+reeds gebouwde verantwoording van elk gevraagd tekort. Een bestaande vindplaats
+is op zichzelf geen bewijs voor een nieuwe waarde. Verwijzingen gebruiken
+bestaande gestructureerde snapshotgegevens; de leesbare bron blijft voor de eigenaar.
+
+Onderbouw een aanvulling met controleerbare snapshotwaarden of documentcellen
+uit de al meegegeven snapshotcitaten. Hergebruik de bestaande documentcijfercontrole
+voor getoonde waarde, schaal, valuta en vindplaats. Leg de gebruikte onderbouwing
+bij de aanname vast; zonder geldig bewijs blijft de waarde open met uitleg.
+Een label van de bron of een ontkenningsfilter bewijst de inhoud niet. Voeg geen
+extra AI-beurt, webverzoek of eigen rekenmethode toe. Laat de inhoudelijke keuze van
+een schatting herkenbaar en beoordeelbaar; claim geen volledige semantische zekerheid.
+
+Corrigeer de positieve bètaproef die nu een citaat over minderheidsbelangen gebruikt.
+Bewijs beide bronregels via de bestaande analyseproef, na teruglezen en in de
+rapportgegevens. Gebruik de twee gevallen en controlegevallen uit het onderzoek.
+Bestaande analyses blijven leesbaar. Test niet tegen `aimm-dev` en merge of release
+niet zonder een latere opdracht.
