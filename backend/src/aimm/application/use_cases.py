@@ -2176,13 +2176,16 @@ def met_aanvulbewijs(
                     doel["valuta"],
                 ):
                     raise ValueError("de snapshotwaarde heeft een andere eenheid of valuta")
-                if (
-                    getal.periode != doel["periode"]
-                    or (str(getal.datum) if getal.datum is not None else None) != doel["datum"]
-                ):
-                    raise ValueError("de snapshotwaarde hoort bij een andere periode of datum")
                 waarde = getal.waarde
-                bronbewijs = {**bewijs, "herkomst": getal.herkomst, "doel": doel}
+                # Het brongegeven blijft feitelijk; de agent motiveert de overname als aanname.
+                bronbewijs = {
+                    **bewijs,
+                    "bronwaarde": waarde,
+                    "bronperiode": getal.periode,
+                    "brondatum": getal.datum.isoformat() if getal.datum else None,
+                    "herkomst": getal.herkomst,
+                    "doel": doel,
+                }
             else:
                 gecontroleerde_cel = _celbewijs(bron, passages, begrip, doel, bewijs)
                 if isinstance(gecontroleerde_cel, str):

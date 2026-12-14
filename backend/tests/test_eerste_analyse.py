@@ -1556,7 +1556,7 @@ def test_aanvulbewijs_hoort_bij_waarde_en_periode(soort: str, geval: str) -> Non
     env.uitvoer = [data]
     env.voer_uit()
     assert env.opdracht
-    if geval == "geldig":
+    if geval == "geldig" or (soort == "snapshot" and geval == "ander_jaar"):
         assert env.opdracht.run_id
         run = env.dossier.analytics.toon(env.opdracht.run_id)
         herkomst = cast(
@@ -1572,6 +1572,94 @@ def test_aanvulbewijs_hoort_bij_waarde_en_periode(soort: str, geval: str) -> Non
         assert ("andere waarde" if geval == "ander_bedrag" else "periode") in str(
             env.opdracht.reden
         )
+
+
+@pytest.mark.parametrize("verzonnen", [False, True])
+def test_diageo_schatting_bewaart_bronjaar_en_doel(verzonnen: bool) -> None:
+    """Bron: Diageo Annual Report 2025 p. 150, USD mln, NCI 2,088.
+
+    De overige cijfers zijn de bestaande synthetische rapportproef, geen Diageo-analyse.
+    """
+    env, data = rapportproef(alleen_netto=False)
+    env.snapshot = _balans_met_tekorten(env.snapshot, "minderheidsbelangen")
+    huidig = ReportingPeriod("boekjaar", "2026", date(2025, 7, 1), date(2026, 6, 30))
+    bronwaarde = Decimal(2088000000)
+    bronpost = SnapshotValue(
+        "minderheidsbelangen",
+        None,
+        date(2025, 6, 30),
+        bronwaarde,
+        "bedrag",
+        "USD",
+        "bevestigd",
+        (
+            SnapshotSource(
+                "document",
+                "proef",
+                "Diageo Annual Report 2025 p. 150",
+                bronwaarde,
+                quote="30 June 2025 ($ million) · Non-controlling interests 2,088",
+            ),
+        ),
+        True,
+    )
+    env.snapshot = replace(
+        env.snapshot,
+        values=tuple(
+            replace(
+                v,
+                period=huidig if v.period else None,
+                on_date=huidig.end if v.on_date == date(2025, 12, 28) else v.on_date,
+                currency="USD" if v.currency == "EUR" else v.currency,
+            )
+            for v in env.snapshot.values
+        )
+        + (bronpost,),
+    )
+    data.pop("ev_posten")
+    data["historische_kasbasis"] = {
+        "2026": {
+            "leasebetalingen_buiten_cfo": True,
+            "vindplaats": "Proefjaarverslag p. 10",
+        }
+    }
+    data.pop("alternatieven", None)
+    cast(Document, data["opening"])["omzet"] = {"snapshot": "netto_omzet", "periode": "2026"}
+    reden = (
+        "Schatting per 30 juni 2026 gelijk aan de bekende stand per 30 juni 2025 "
+        "($ 2,088 mrd); verondersteld gelijkblijven. EABL-transacties kunnen dit wijzigen."
+    )
+    data["ontbrekende_invoer"] = {
+        "minderheidsbelangen": {
+            "waarde": bronwaarde + int(verzonnen),
+            "reden": reden,
+            "bron": "Diageo Annual Report 2025 p. 150",
+            "bewijs": {"snapshot": "minderheidsbelangen", "datum": "2025-06-30"},
+        }
+    }
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    env.uitvoer = [data]
+    env.voer_uit()
+    assert env.opdracht
+    if verzonnen:
+        assert not env.runs
+        assert "andere waarde" in str(env.opdracht.reden)
+        return
+    assert env.opdracht.run_id
+    run = env.dossier.analytics.toon(env.opdracht.run_id)
+    detail = analyse_in_dossier(env.dossier, run.id)
+    aanname = cast(Document, detail.aanvullingen["minderheidsbelangen"])
+    assert aanname["waarde"] == bronwaarde and aanname["oorsprong"] == "aanname"
+    assert cast(Document, aanname["periode"])["end"] == "2026-06-30"
+    bewijs = cast(Document, aanname["bewijs"])
+    assert bewijs["datum"] == "2025-06-30" and bewijs["bronwaarde"] == bronwaarde
+    assert bronpost in env.snapshot.values
+    tekst = detail.invoerverantwoording["minderheidsbelangen"]
+    assert "Schatting" in tekst and reden in tekst
+    assert "30-06-2025" in tekst and "30-06-2026" in tekst
+    rapport = schema8(replace(rapportinvoer(), run=run, snapshot=env.snapshot, aanbeveling=None))
+    assert any(tekst in noot["title"] for noot in rapport["sources7"])
 
 
 def rapportantwoorden(data: Document) -> list[Document]:

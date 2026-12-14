@@ -1065,7 +1065,20 @@ def _antwoord(begrip: str, snapshot: SnapshotInvoer, item: Json) -> tuple[Decima
         return None, f"{fout} {reden}"
     doel = snapshot.tekorten[begrip]
     eenheid = doel["valuta"] or doel["eenheid"]
-    return waarde, f"Schatting in {eenheid} · {waarde} · {item['reden']} · {item['bron']}"
+    bewijs = snapshot.aanvulbewijs[begrip].get("bewijs", {})
+    perioden = ""
+    if isinstance(bewijs, dict) and "bronwaarde" in bewijs:
+        for naam, periode, datum in (
+            ("Bron", bewijs.get("bronperiode"), bewijs.get("brondatum")),
+            ("Schatting", doel["periode"], doel["datum"]),
+        ):
+            if isinstance(periode, dict):
+                perioden += f" · {naam}: {periode['label']} t/m "
+                datum = periode["end"]
+            else:
+                perioden += f" · {naam} per "
+            perioden += f"{date.fromisoformat(str(datum)):%d-%m-%Y}"
+    return waarde, f"Schatting in {eenheid} · {waarde} · {item['reden']} · {item['bron']}{perioden}"
 
 
 def invoerantwoorden(snapshot: SnapshotInvoer, invoer: Json) -> Document:
