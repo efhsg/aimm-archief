@@ -14,7 +14,7 @@ from uuid import uuid4
 import pytest
 import test_marktinvoer as marktinvoer
 from rapport_fixture import rapportinvoer
-from test_eerste_analyse import Omgeving, P
+from test_eerste_analyse import Omgeving, P, celbewijs
 from test_market import NOW, market
 from test_rapporten_zoeken import _codex
 
@@ -425,17 +425,21 @@ def test_eerste_analyse_vraagt_ontbrekende_erp(
     monkeypatch: pytest.MonkeyPatch, met_bron: bool
 ) -> None:
     env = MarktOmgeving(monkeypatch)
-    env.dossier.evidence.snapshot.return_value = replace(
+    env.snapshot = replace(
         env.snapshot,
         values=tuple(
             v for v in env.snapshot.values if v.concept not in {"erp", "impliciet_indexrendement"}
         ),
     )
+    env.dossier.evidence.snapshot.return_value = env.snapshot
     env.uitvoer[0]["ontbrekende_invoer"] = {
         "erp": {
             "waarde": "0.0463",
             "reden": "Premie op koersdag",
-            "bron": "risicovrije_rente.txt passage 1" if met_bron else " ",
+            "bron": "Premiestudie p. 10" if met_bron else " ",
+            "bewijs": celbewijs(
+                env, "2026\nERP  0,0463", label="ERP", column="2026", shown="0,0463"
+            ),
         }
     }
     opdracht = eerste_analyse.start(env.open, env.effect, "codex")

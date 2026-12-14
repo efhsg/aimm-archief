@@ -309,6 +309,7 @@ from aimm.evidence.normalization import (
     sec_financials,
     sec_quarter_financials,
 )
+from aimm.evidence.supplements import check_snapshot_figure as check_snapshot_figure  # noqa: PLC0414 — publieke voordeur
 from aimm.lokale_tijd import LOKALE_ZONE
 
 _DIVIDENDS_FROM = date(2016, 1, 1)

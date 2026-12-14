@@ -740,6 +740,13 @@ def test_eerste_analyse_noemt_splitsing_bij_ontbrekende_peildatumstand(geval: st
                 "waarde": 0 if geval == "nul" else 11,
                 "reden": "Nieuwe stand na splitsing",
                 "bron": "" if geval == "zonder_bron" else "Kapitaalbericht 15 juni p. 1",
+                "bewijs": celbewijs(
+                    env,
+                    "2026-06-15\nAandelen  11",
+                    label="Aandelen",
+                    column="2026-06-15",
+                    shown="11",
+                ),
             }
         }
     if geval == "nul":
@@ -1287,6 +1294,47 @@ def rapportproef(*, alleen_netto: bool) -> tuple[Omgeving, Document]:
     return env, data
 
 
+def celbewijs(  # noqa: PLR0913 — cel, label, kolom, getal en schaal zijn het bestaande bewijscontract
+    env: Omgeving,
+    tekst: str,
+    *,
+    label: str,
+    column: str,
+    shown: str,
+    scale: int = 1,
+) -> Document:
+    """Een echte cel in een meegegeven snapshotpassage, zonder het gevraagde feit te vullen."""
+    positie = 10
+    document = uuid4()
+    bron = SnapshotSource(
+        "document",
+        "proef",
+        "Proefjaarverslag p. 10",
+        Decimal(0),
+        document_id=document,
+        position=positie,
+        quote=tekst,
+    )
+    eerste, *rest = env.snapshot.values
+    env.snapshot = replace(
+        env.snapshot, values=(replace(eerste, sources=(*eerste.sources, bron)), *rest)
+    )
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    env.dossier.evidence.snapshot_passages.return_value = (
+        *env.dossier.evidence.snapshot_passages.return_value,
+        SnapshotPassage(DocumentPassage(document, positie, tekst), uuid4(), (tekst,)),
+    )
+    return {
+        "document_id": str(document),
+        "position": positie,
+        "label": label,
+        "column": column,
+        "shown": shown,
+        "scale": scale,
+    }
+
+
 def _balans_met_tekorten(snapshot: Snapshot, *tekorten: str) -> Snapshot:
     """Dezelfde balans in de twee verslagen en de toelichting bij de beleggingen."""
     waarden = []
@@ -1320,6 +1368,18 @@ def test_eerste_analyse_vraagt_ontbrekende_markt_of_ev_post(begrip: str, gelever
                 "waarde": waarde,
                 "reden": "Schatting uit de toelichting",
                 "bron": "Verslag p. 8",
+                "bewijs": celbewijs(
+                    env,
+                    "Sectorbèta  0,71\n2026"
+                    if begrip == "ongeleverde_sectorbeta"
+                    else "Minderheidsbelangen  12\n2025 — in duizend EUR",
+                    label="Sectorbèta"
+                    if begrip == "ongeleverde_sectorbeta"
+                    else "Minderheidsbelangen",
+                    column="2026" if begrip == "ongeleverde_sectorbeta" else "2025",
+                    shown="0,71" if begrip == "ongeleverde_sectorbeta" else "12",
+                    scale=1 if begrip == "ongeleverde_sectorbeta" else 1000,
+                ),
             }
         }
     elif begrip == "minderheidsbelangen":
@@ -1378,6 +1438,9 @@ def test_eerste_analyse_vraagt_ontbrekende_markt_of_ev_post(begrip: str, gelever
         ("Proefjaarverslag p. 100", "Proefjaarverslag p. 10"),
         ("Ander verslag p. 10", "Proefjaarverslag p. 10"),
         ("Proefjaarverslag p. 10 vermeldt geen sectorbèta", "Verslag p. 8"),
+        ("Proefjaarverslag p. 10 (geen sectorbèta vermeld)", "Proefjaarverslag p. 10"),
+        ("open", "Proefjaarverslag p. 10 onder Minderheidsbelangen"),
+        ("open", "Proefjaarverslag p. 10, onder Minderheidsbelangen"),
     ],
 )
 def test_verantwoording_per_gevraagde_post(geval: str, vindplaats: str) -> None:
@@ -1393,6 +1456,14 @@ def test_verantwoording_per_gevraagde_post(geval: str, vindplaats: str) -> None:
             "waarde": 12000,
             "reden": "12 duizend euro in de balans",
             "bron": vindplaats,
+            "bewijs": celbewijs(
+                env,
+                "2025 — in duizend EUR\nMinderheidsbelangen  12",
+                label="Minderheidsbelangen",
+                column="2025",
+                shown="12",
+                scale=1000,
+            ),
         }
     }
     melding = "antwoord ontbreekt"
@@ -1402,6 +1473,13 @@ def test_verantwoording_per_gevraagde_post(geval: str, vindplaats: str) -> None:
     elif geval != "ontbreekt":
         melding = "bruikbare bron"
         antwoorden[beta] = {"waarde": Decimal("0.71"), "reden": "Sectorgemiddelde", "bron": geval}
+    if geval == "Proefjaarverslag p. 10 (geen sectorbèta vermeld)":
+        cast(Document, antwoorden[beta])["bewijs"] = {
+            **cast(Document, cast(Document, antwoorden[ev])["bewijs"]),
+            "label": "Sectorbèta",
+            "shown": "0,71",
+            "scale": 1,
+        }
     data["ontbrekende_invoer"] = antwoorden
     env.uitvoer = [data]
     env.voer_uit()
@@ -1413,6 +1491,8 @@ def test_verantwoording_per_gevraagde_post(geval: str, vindplaats: str) -> None:
     assert set(uitleg) == set(vraag["gevraagde_invoer"]) == {ev, beta}
     assert set(detail.aanvullingen) == {ev}
     assert cast(Document, detail.aanvullingen[ev])["waarde"] == 12000
+    bewijs = cast(Document, cast(Document, detail.aanvullingen[ev])["bewijs"])
+    assert bewijs["citaat"] == "Minderheidsbelangen 12" and bewijs["revisie"]
     assert vindplaats in uitleg[ev] and melding in uitleg[beta]
     assert detail.eigenvermogenskosten is None and detail.geen_oordeel
     scenario = cast(list[Document], run.uitvoer["scenarios"])[0]
@@ -1423,6 +1503,39 @@ def test_verantwoording_per_gevraagde_post(geval: str, vindplaats: str) -> None:
     assert rapport["advice"] == "GEEN OORDEEL"
     for tekst in uitleg.values():
         assert any(tekst in n["title"] for n in rapport["sources7"])
+
+
+@pytest.mark.parametrize("geldig", [True, False])
+def test_aanvulbewijs_verwijst_naar_een_snapshotwaarde(geldig: bool) -> None:
+    env, data = rapportproef(alleen_netto=False)
+    env.snapshot = _balans_met_tekorten(env.snapshot, "minderheidsbelangen")
+    doel = "minderheidsbelangen"
+    data.pop("ev_posten")
+    data["ontbrekende_invoer"] = {
+        doel: {
+            "waarde": 0 if geldig else 12000,
+            "reden": "Dezelfde stand als de beleggingen",
+            "bron": "Snapshot kortlopende beleggingen",
+            "bewijs": {"snapshot": "kortlopende_beleggingen", "periode": "2025"},
+        },
+    }
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    env.uitvoer = [data]
+    env.voer_uit()
+    assert env.opdracht
+    if geldig:
+        run = env.dossier.analytics.toon(env.opdracht.run_id)
+        bewijs = cast(
+            Document,
+            cast(Document, run.opgeloste_invoer["herkomst"])[
+                "ontbrekende_invoer.minderheidsbelangen"
+            ],
+        )
+        assert bewijs["waarde"] == 0
+        assert cast(Document, bewijs["bewijs"])["snapshot"] == "kortlopende_beleggingen"
+    else:
+        assert not env.runs and "het bewijs levert een andere waarde" in str(env.opdracht.reden)
 
 
 def rapportantwoorden(data: Document) -> list[Document]:
@@ -2243,6 +2356,13 @@ def test_gereedheid_van_snapshot_tot_advies_en_rapport(geval: str) -> None:
                 "waarde": 5,
                 "reden": "Investeringen volgens kasstroom",
                 "bron": "Jaarverslag p. 12" if geval == "aanname" else "",
+                "bewijs": celbewijs(
+                    env,
+                    "2026\nInvesteringen  5\nEUR",
+                    label="Investeringen",
+                    column="2026",
+                    shown="5",
+                ),
             }
         }
     advies = env.voer_uit()

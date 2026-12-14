@@ -267,3 +267,23 @@ Bewijs beide bronregels via de bestaande analyseproef, na teruglezen en in de
 rapportgegevens. Gebruik de twee gevallen en controlegevallen uit het onderzoek.
 Bestaande analyses blijven leesbaar. Test niet tegen `aimm-dev` en merge of release
 niet zonder een latere opdracht.
+
+### Gestructureerde onderbouwing na het onderzoek
+
+De leesbare `bron` bepaalt de toelating niet meer. Een aanvulling draagt `bewijs`:
+een bestaande snapshotverwijzing of document-ID, positie, regellabel, kolomkop,
+getoonde tekst en schaal. Application controleert dit tegen het eigen snapshot.
+Evidence hergebruikt de documentcijfercontrole; Analytics krijgt uitsluitend het
+gecontroleerde resultaat voor precies het gegeven antwoord. Bij de aanname blijven
+het bronbewijs, het gecontroleerde citaat en de uitleesrevisie bewaard.
+
+De positieve bètaproef bevat nu een echte bètacel. In de regressieproef ontbreekt
+die cel op de pagina met minderheidsbelangen, zodat de bèta niet meetelt. Dezelfde
+geldige cel van € 12.000 telt met én zonder komma in de leesbare verwijzing mee.
+De bestaande proef controleert teruglezen, dossiergegevens en GEEN OORDEEL in het
+rapport. Een snapshotverwijzing met een afwijkende opgegeven waarde wordt geweigerd.
+
+Deze controle bewijst getallen en herkomst, niet de economische betekenis van een
+regellabel of de plausibiliteit van een schatting. De agent motiveert die keuze.
+Een vrij berekende schatting zonder één controleerbare snapshotwaarde of documentcel
+blijft open met uitleg. Er komt geen nieuwe AI-beurt of externe bron bij.

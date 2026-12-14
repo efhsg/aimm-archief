@@ -104,7 +104,14 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
 ) -> None:
     effect = _security(runtime)
     _calendar(runtime, effect)
-    document = UUID(_upload(client, effect))
+    document = UUID(
+        _upload(
+            client,
+            effect,
+            b"Resultatenrekening, synthetisch.\n\nNetto-omzet 1.000.\n"
+            b"2025 2026 EUR\nSynthetische waarde  1\n",
+        )
+    )
     # Documentketen 4b: de adviesbron komt uit de passage waar een snapshotcitaat staat.
     use_cases.record_observation(
         runtime.securities,
@@ -130,6 +137,14 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
             "waarde": 1,
             "reden": "Synthetische waarde voor de adviesproef",
             "bron": "bron.txt passage 2",
+            "bewijs": {
+                "document_id": str(document),
+                "position": 2,
+                "label": "Synthetische waarde",
+                "column": "2026",
+                "shown": "1",
+                "scale": 1,
+            },
         }
         for begrip in tekorten
     }
