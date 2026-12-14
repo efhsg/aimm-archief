@@ -20,7 +20,7 @@ als Erwin ze kiest.
 
 - [x] **Schatting uit bestaande bron.** De gemotiveerde Diageo-overname uit 2025 naar 2026 telt als herkenbare aanname mee; technisch gecontroleerd, review PASS en na opdracht `/merge-deploy` uitgerold (`c0aa032c`). [Rapport](../.ai/bugfix/.archive/schatting-uit-bestaande-bron/report.md)
 
-De [ketenproef van run 550](../.ai/bugfix/.archive/ontbrekende-invoer-als-aanname/report.md) is afgekeurd.
+De [proef van run 550](../.ai/bugfix/.archive/ontbrekende-invoer-als-aanname/report.md) is afgekeurd.
 De eerste vijf bevindingen komen uit de review en [acceptatieproef 26779](http://localhost:8503/ai-chat/index?p=36&run=26779); het guidancepunt volgt uit de worktreecontrole van 14 december.
 
 - [ ] **Advies bij afwijking van de modelzone.** Onderzoek waarom Rivian en JPMorgan na de analyse geen rapport kregen. Behoud de bronplicht en toets herstel van het advies.
