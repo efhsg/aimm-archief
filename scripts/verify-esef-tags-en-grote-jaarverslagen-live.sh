@@ -35,7 +35,8 @@ case ${1:-} in
     --acceptatie) mode=keep; acceptatie=1 ;;
     *) usage ;;
 esac
-live_token=${CLAUDE_CODE_OAUTH_TOKEN:-}
+. "$(dirname "$0")/live-sleutel.sh"
+live_token=${CLAUDE_CODE_OAUTH_TOKEN:-$(live_sleutel CLAUDE_CODE_OAUTH_TOKEN)}
 if [ -z "$live_token" ]; then
     echo "Geweigerd: CLAUDE_CODE_OAUTH_TOKEN ontbreekt in de omgeving; er is niets gestart." >&2
     exit 2

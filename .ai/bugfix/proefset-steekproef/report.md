@@ -15,8 +15,8 @@ ongeveer 45 minuten en zeventien analyses, ook als de opdracht één oorzaak rep
 
 ## Oorzaak
 
-Het script kent geen kleinere standaardset voor de acceptatie; `--alleen` kan in de regel onder Acceptatie niet mee,
-omdat de hook alleen het exacte commando `sh scripts/verify-<naam>-live.sh --acceptatie` draait.
+Het script kent geen kleinere standaardset voor de acceptatie. Met `--alleen` kan de proefagent
+wel een expliciete selectie uitvoeren.
 
 ## Gewenst gedrag
 
@@ -46,4 +46,4 @@ omdat de hook alleen het exacte commando `sh scripts/verify-<naam>-live.sh --acc
 ## Buiten deze opdracht
 
 - Een steekproef per opdracht (aandelen afgeleid uit de opdracht).
-- De hook en het wachten op PROEF EINDE: [hookproef-op-achtergrond](../.archive/hookproef-op-achtergrond/report.md).
+- De taakverdeling tussen hook en [proefagent](../proef-door-de-proefagent/report.md).

@@ -77,8 +77,9 @@ while [ $# -gt 0 ]; do
     shift
 done
 codex_volume=aimm-codex
-live_key=${EODHD_API_KEY:-}
-live_token=${CLAUDE_CODE_OAUTH_TOKEN:-}
+. "$(dirname "$0")/live-sleutel.sh"
+live_key=${EODHD_API_KEY:-$(live_sleutel EODHD_API_KEY)}
+live_token=${CLAUDE_CODE_OAUTH_TOKEN:-$(live_sleutel CLAUDE_CODE_OAUTH_TOKEN)}
 if [ "$mode" != login ]; then
     if [ -z "$live_key" ]; then
         echo "Geweigerd: EODHD_API_KEY ontbreekt in de omgeving; er is niets gestart." >&2

@@ -28,6 +28,9 @@
 # vervangen ze door *** voordat een regel het log of de terminal bereikt.
 hidden_eodhd=${EODHD_API_KEY:-}
 hidden_claude=${CLAUDE_CODE_OAUTH_TOKEN:-}
+hidden_api=
+hidden_contact=
+herstart_acceptatie=
 
 # Alleen het wegwerp-env-bestand bepaalt de Compose-variabelen: een geëxporteerde
 # variabele zou daar voorrang op krijgen.
@@ -77,7 +80,7 @@ ts() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 # $1 zonder de meegekregen en de nu gezette geheimen.
 hide() {
     hide_text=$1
-    for hide_value in "$hidden_eodhd" "$hidden_claude" "${EODHD_API_KEY:-}" "${CLAUDE_CODE_OAUTH_TOKEN:-}"; do
+    for hide_value in "$hidden_api" "$hidden_contact" "$hidden_eodhd" "$hidden_claude" "${EODHD_API_KEY:-}" "${CLAUDE_CODE_OAUTH_TOKEN:-}"; do
         [ -n "$hide_value" ] || continue
         hide_out=
         while :; do
@@ -96,7 +99,7 @@ hide() {
 
 # Regels van stdin zonder de geheimen; zonder geheimen ongewijzigd doorgegeven.
 hide_lines() {
-    if [ -z "$hidden_eodhd$hidden_claude${EODHD_API_KEY:-}${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
+    if [ -z "$hidden_api$hidden_contact$hidden_eodhd$hidden_claude${EODHD_API_KEY:-}${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
         cat
         return
     fi
@@ -188,6 +191,9 @@ remove_project() {
 cleanup() {
     status=$?
     trap - EXIT
+    if [ -n "$herstart_acceptatie" ]; then
+        herstel_acceptatie "$status" || status=1
+    fi
     if [ -n "$owned" ]; then
         say "=== Opruimen: wegwerpproject $project"
         remove_project "$project" "$claim_volumes" || [ "$status" -ne 0 ] || status=1

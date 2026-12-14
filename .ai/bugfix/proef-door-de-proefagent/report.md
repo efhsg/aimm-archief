@@ -61,3 +61,17 @@ mocht het script niet draaien ([workflow.md](../../../.claude/rules/workflow.md#
 
 De eigenaar ziet in de lus één acceptatie zonder escalatie, en in `artifacts/proefset/<datum>/dekking.md` alleen
 Lululemon.
+
+## Reparatie
+
+De hook startte zelf een ingekorte proef en stopte bij een volgende aanroep de lopende proef.
+De hook bouwt nu alleen de omgeving en slaat bij een live-regel de seed over. De proefagent
+draait de volledige regel één keer en vergelijkt de aandelen met `dekking.md`.
+
+Zeven scripts die vooraf sleutels eisten, lezen ze bij `--acceptatie` ook uit de worktree-`.env`.
+Na de projectcontrole regelt de live-proef zelf de herstart bij afsluiten, met eerst een migratie
+na een fout. Het logfilter schermt ook de API-sleutel en het contactadres af.
+
+`sh scripts/verify-acceptance-start.sh` toetst met nagebootste Docker twee opeenvolgende
+hookaanroepen met `--alleen` zonder proef of reset, en een aparte proef met synthetische
+sleutels uit `.env`, inclusief herstel na een fout en afscherming in de logs.
