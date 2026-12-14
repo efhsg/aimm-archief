@@ -60,7 +60,7 @@ De data was goed: het snapshot heeft `aandelengebaseerde_beloning` voor 2020–2
 `sh scripts/verify-proefset-live.sh --acceptatie --alleen AD.AS`
 
 De eigenaar ziet een eerste analyse van Ahold Delhaize met advies of **geen oordeel** met reden, en in het rapport
-`sbc_ratio` als "volgt de basislijn". Draai deze lus na [proef-door-de-proefagent](../../proef-door-de-proefagent/report.md),
+`sbc_ratio` als "volgt de basislijn". Draai deze lus na [proef-door-de-proefagent](../proef-door-de-proefagent/report.md),
 anders negeert de hook `--alleen` en draait de volle proefset.
 
 ## Reparatie

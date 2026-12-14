@@ -3,8 +3,8 @@
 **Status:** open
 **Doel:** een acceptatie draait de live-proef precies zoals de spec haar noemt, één keer, en niets breekt de omgeving
 af. Dat lukt met minder onderdelen: de hook bouwt de omgeving, de proefagent draait en beoordeelt de proef.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes) (soepel en licht, eerst weghalen) en
-[testing.md](../../../.claude/rules/testing.md). Hergebruik `.promptmanager/acceptance-start.sh` en
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes) (soepel en licht, eerst weghalen) en
+[testing.md](../../../../.claude/rules/testing.md). Hergebruik `.promptmanager/acceptance-start.sh` en
 `scripts/verify-acceptance-start.sh`. Geen wijziging in PromptManager.
 **Vastgelegd:** run 540.
 
@@ -18,11 +18,11 @@ af. Dat lukt met minder onderdelen: de hook bouwt de omgeving, de proefagent dra
 
 ## Oorzaak
 
-Sinds run 536 ([hookproef-op-achtergrond](../.archive/hookproef-op-achtergrond/report.md)) beheren twee partijen
+Sinds run 536 ([hookproef-op-achtergrond](../hookproef-op-achtergrond/report.md)) beheren twee partijen
 dezelfde omgeving: de hook bouwt haar en start de proef, de proef leegt en bouwt haar opnieuw. Elke extra
 hookaanroep stopt een lopende proef. De hook knipt het script uit de specregel (`acceptance-start.sh` rond regel 90)
 en laat de rest weg. Run 536 loste een tijdslimiet van de hook op door de proef in de hook te houden; de proefagent
-mocht het script niet draaien ([workflow.md](../../../.claude/rules/workflow.md#ontwikkelcyclus)).
+mocht het script niet draaien ([workflow.md](../../../../.claude/rules/workflow.md#ontwikkelcyclus)).
 
 ## Gewenst gedrag
 
@@ -41,7 +41,7 @@ mocht het script niet draaien ([workflow.md](../../../.claude/rules/workflow.md#
 3. **workflow.md wordt korter.** De zinnen over PROEF EINDE, de 55 minuten en "de proef draait het script niet zelf"
    gaan weg; ervoor in de plaats één zin met het doel uit punt 2. De regel `--acceptatie` zonder `--keep` blijft.
 4. `scripts/verify-acceptance-start.sh` verliest de controles op de achtergrondproef; README en
-   [proefset-steekproef](../proefset-steekproef/report.md) verwijzen niet meer naar PROEF EINDE.
+   [proefset-steekproef](../../proefset-steekproef/report.md) verwijzen niet meer naar PROEF EINDE.
 
 ## Meetbare acceptatie
 
@@ -75,3 +75,54 @@ na een fout. Het logfilter schermt ook de API-sleutel en het contactadres af.
 `sh scripts/verify-acceptance-start.sh` toetst met nagebootste Docker twee opeenvolgende
 hookaanroepen met `--alleen` zonder proef of reset, en een aparte proef met synthetische
 sleutels uit `.env`, inclusief herstel na een fout en afscherming in de logs.
+
+<!-- promptmanager-loop-run-trace run=549 -->
+### Runspoor looprun #549
+
+Dit runspoor vat het opgeslagen bewijs van looprun #549 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 549
+- Keten: `Bugfix`
+- Branch: `delivery/run-549-proef-door-de-proefagent` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `d821a479040a`, spec `e40b052e3132`
+
+#### Release
+
+- Releasecommit: `972c02f7953f`
+- Mergecommit: `93a5522867fc`
+- Gedeployde commit: `93a5522867fc`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `sh scripts/verify-1b.sh`, `sh scripts/verify-test-databases.sh`, `sh scripts/verify-deploy.sh`, `sh scripts/verify-release.sh`, `sh scripts/verify-backup.sh`, `sh scripts/verify-compose-setup.sh`, `sh scripts/verify-acceptance-start.sh`, `sh scripts/verify-f2.6.sh`, `sh scripts/verify-invoerbehoud.sh`, `sh scripts/verify-cleanup.sh`
+- Opdracht `sh scripts/check.sh 9d9ddbd4fb87d065e7ff01aa699ca77ed3496e12`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d821a479040a`, spec `e40b052e3132`
+- Opdracht `sh scripts/verify-1b.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d821a479040a`, spec `e40b052e3132`
+- Opdracht `sh scripts/verify-test-databases.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d821a479040a`, spec `e40b052e3132`
+- Opdracht `sh scripts/verify-deploy.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d821a479040a`, spec `e40b052e3132`
+- Opdracht `sh scripts/verify-release.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d821a479040a`, spec `e40b052e3132`
+- Opdracht `sh scripts/verify-backup.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d821a479040a`, spec `e40b052e3132`
+- Opdracht `sh scripts/verify-compose-setup.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d821a479040a`, spec `e40b052e3132`
+- Opdracht `sh scripts/verify-acceptance-start.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d821a479040a`, spec `e40b052e3132`
+- Opdracht `sh scripts/verify-f2.6.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d821a479040a`, spec `e40b052e3132`
+- Opdracht `sh scripts/verify-invoerbehoud.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d821a479040a`, spec `e40b052e3132`
+- Opdracht `sh scripts/verify-cleanup.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `d821a479040a`, spec `e40b052e3132`
+- Eerdere controlerondes: 0
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel PASS, score 9, gecontroleerde versie inhoud `d821a479040a`, spec `e40b052e3132`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #9377): controles green in 249 s, review in 37 s
+
+#### Acceptatieproeven
+
+- Versie `972c02f7953f`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-12-14 12:21:13: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.

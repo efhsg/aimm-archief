@@ -46,4 +46,4 @@ wel een expliciete selectie uitvoeren.
 ## Buiten deze opdracht
 
 - Een steekproef per opdracht (aandelen afgeleid uit de opdracht).
-- De taakverdeling tussen hook en [proefagent](../proef-door-de-proefagent/report.md).
+- De taakverdeling tussen hook en [proefagent](../.archive/proef-door-de-proefagent/report.md).
