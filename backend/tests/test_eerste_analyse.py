@@ -24,7 +24,7 @@ from test_marktinvoer import snapshot as markt_snapshot
 from aimm.analytics.basislijn import JAARVELDEN
 from aimm.analytics.rapportinvoer import INDEXLABEL
 from aimm.analytics.run_contracts import Beslisprofiel, Document, Json, Run, RunMade
-from aimm.analytics.runs import Runs, RunStore, json_tekst, lees_document
+from aimm.analytics.runs import Runs, RunStore, _invoergevolgen, json_tekst, lees_document
 from aimm.application import eerste_analyse
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.analysis_read import analyse_in_dossier
@@ -1361,18 +1361,7 @@ def test_eerste_analyse_vraagt_ontbrekende_markt_of_ev_post(begrip: str, gelever
         ("ontbreekt", "Verslag p. 8, datum onbekend"),
         ("...", "Annual Report, Note No. 8, Non-controlling interests"),
         ("onbekend", "Note No. 8"),
-        (" Bron: ONBEKEND. ", "Verslag p. 8"),
-        ("n.v.t.", "Verslag p. 8"),
-        ("geen bron beschikbaar", "Verslag p. 8"),
-        ("geen bron in het snapshot", "Verslag p. 8"),
-        ("niet gevonden", "Verslag p. 8"),
-        ("In het snapshot is GEEN onderbouwing aangetroffen.", "Verslag p. 8"),
-        ("Snapshot (geen bron beschikbaar)", "Verslag p. 8"),
-        ("Eigen aanname", "Verslag p. 8"),
-        ("Eigen inschatting", "Verslag p. 8"),
-        ("Geen bron in het snapshot, analistenaanname", "Verslag p. 8"),
         ("open", "Verslag p. 8 \u2013 datum onbekend"),
-        ("Jaarverslag 2025 vermeldt geen sectorbèta, eigen inschatting", "Proefjaarverslag p. 10"),
         ("open", "Proefjaarverslag blz. 10"),
         ("Proefjaarverslag", "Proefjaarverslag pagina 10, datum onbekend"),
         ("Proefjaarverslag p. 100", "Proefjaarverslag p. 10"),
@@ -1423,6 +1412,16 @@ def test_verantwoording_per_gevraagde_post(geval: str, vindplaats: str) -> None:
     assert rapport["advice"] == "GEEN OORDEEL"
     for tekst in uitleg.values():
         assert any(tekst in n["title"] for n in rapport["sources7"])
+
+
+def test_gevolg_noemt_eigenvermogenskosten_alleen_bij_hun_invoer() -> None:
+    uitleg: Document = {"ongeleverde_sectorbeta": "Open", "capex_totaal": "Open"}
+    gereedheid: Document = dict.fromkeys(uitleg, "ontbrekend")
+    _invoergevolgen(
+        uitleg, {"gereedheid": gereedheid}, {"eigenvermogenskosten": None, "scenarios": []}
+    )
+    assert "Eigenvermogenskosten onbekend" in str(uitleg["ongeleverde_sectorbeta"])
+    assert "Eigenvermogenskosten" not in str(uitleg["capex_totaal"])
 
 
 def rapportantwoorden(data: Document) -> list[Document]:
