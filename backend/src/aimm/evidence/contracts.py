@@ -47,7 +47,8 @@ MAX_AGE: Mapping[StoredDataset, timedelta] = {
 # Verhoog bij een inhoudelijke wijziging van de normalisatie: bestaande ruwe leveringen
 # kunnen dan opnieuw genormaliseerd worden zonder nieuwe leveranciersrequest.
 # Versie 6 (spec 50): valuta uit de eigen EODHD-rij per financieel bedrag.
-NORMALIZATION_VERSION = 7
+# Versie 8: afzonderlijke leases bij een schuldtotaal dat alleen de leningen bevat.
+NORMALIZATION_VERSION = 8
 # Versie 2 (bugfix werkkapitaal-contractverplichtingen): kortlopende contractverplichtingen.
 # Versie 3 (bugfix eodhd-sec-schuld-en-rentebaten): rentebaten en bruto schuld met leases.
 # Versie 4 (bugfix peildatum-uitkeringsrendement-en-index): betaald dividend uit de 10-K.

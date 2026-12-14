@@ -71,7 +71,6 @@ def test_nieuwste_10k_en_eerste_passende_tag_tellen() -> None:
 
 _SEC_ZEROS = {
     "voorraden": 0,
-    "kortlopende_beleggingen": 0,
     "leasebetalingen": 0,
     "bruto_schuld_totaal": 0,  # geen lening- of leasetag: nul met melding
 }
@@ -85,6 +84,8 @@ _CLOSED_BALANCE = {
 @pytest.mark.parametrize(
     ("tags", "expected"),
     [
+        ({"ShortTermInvestments": [fact(0)]},
+         _SEC_ZEROS | {"kortlopende_beleggingen": 0, "minderheidsbelangen": 0}),
         ({}, _SEC_ZEROS | {"minderheidsbelangen": 0}),
         ({"InventoryNet": [fact(15)], "MarketableSecuritiesCurrent": [fact(7)],
           "MinorityInterest": [fact(17)],

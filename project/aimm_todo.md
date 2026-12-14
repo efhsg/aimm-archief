@@ -18,6 +18,8 @@ als Erwin ze kiest.
 
 ## Open
 
+- [x] **Beleggingen en leases.** Onbekende SEC-beleggingen blijven open en een aantoonbaar exclusief EODHD-totaal krijgt de leases één keer erbij. [Hertoets van 17 aandelen](aimm_implementation_report.md#beleggingen-en-leases-14-december-2026). Klaar op de branch.
+
 - [x] **Schatting uit bestaande bron.** De gemotiveerde Diageo-overname uit 2025 naar 2026 telt als herkenbare aanname mee; technisch gecontroleerd, review PASS en na opdracht `/merge-deploy` uitgerold (`c0aa032c`). [Rapport](../.ai/bugfix/.archive/schatting-uit-bestaande-bron/report.md)
 
 De [proef van run 550](../.ai/bugfix/.archive/ontbrekende-invoer-als-aanname/report.md) is afgekeurd.
