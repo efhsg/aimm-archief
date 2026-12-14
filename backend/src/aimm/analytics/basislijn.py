@@ -11,6 +11,9 @@ from aimm.analytics.leesbehoefte import Periode, leest
 from aimm.analytics.run_contracts import Document, Json, SnapshotGetal, SnapshotInvoer, opzoeking
 
 JAARVELDEN = (
+    "ebitmarge",
+    "capexratio",
+    "sbc_ratio",
     "afschrijvingsratio",
     "werkkapitaalratio",
     "belastingtarief",
@@ -332,7 +335,7 @@ def basislijn(  # noqa: PLR0915 — de regels volgen de invoervelden van één b
     )
     begin = next((j.get("begin") for j in snapshot.historie if j.get("einde") == str(einde)), None)
 
-    def vind(begrip: str, *, balans: bool = False) -> Decimal | None:
+    def jaarpost(begrip: str, *, balans: bool = False) -> SnapshotGetal | None:
         leest(begrip, "laatste_jaareinde" if balans else "laatste_boekjaar")
         item, aantal = opzoeking(
             snapshot,
@@ -350,9 +353,14 @@ def basislijn(  # noqa: PLR0915 — de regels volgen de invoervelden van één b
                 )
             ),
         )
-        return item.waarde if item is not None and aantal == 1 else None
+        return item if aantal == 1 else None
 
-    omzet = vind("netto_omzet")
+    def vind(begrip: str, *, balans: bool = False) -> Decimal | None:
+        post = jaarpost(begrip, balans=balans)
+        return post.waarde if post else None
+
+    jaaromzetpost = jaarpost("netto_omzet")
+    omzet = jaaromzetpost.waarde if jaaromzetpost else None
     voorraad, vorderingen, leveranciers = (
         vind(k, balans=True)
         for k in ("voorraden", "handelsvorderingen", "schulden_aan_leveranciers")
@@ -450,15 +458,23 @@ def basislijn(  # noqa: PLR0915 — de regels volgen de invoervelden van één b
             ("sbc_ratio", "aandelengebaseerde_beloning"),
         ):
             ttm = op_kwartaalopening(snapshot, start, teller)
-            gebruik_ttm = ttm is not None and ttm_omzet is not None
+            boven, onder = (
+                (ttm, ttm_omzet) if ttm and ttm_omzet else (jaarpost(teller), jaaromzetpost)
+            )
             voeg_toe(
                 veld,
                 f"{teller} / netto_omzet",
-                ttm.waarde if gebruik_ttm and ttm else vind(teller),
-                ttm_omzet.waarde if gebruik_ttm and ttm_omzet else omzet,
+                boven.waarde if boven else None,
+                onder.waarde if onder else None,
             )
-            if gebruik_ttm:
-                cast(Document, resultaat[veld])["periode"] = ttm_periode(start)
+            ratio = cast(Document, resultaat[veld])
+            if ttm and ttm_omzet:
+                ratio["periode"] = ttm_periode(start)
+            if boven and onder and "waarde" in ratio:
+                ratio["bronnen"] = [
+                    {"snapshot": post.begrip, "waarde": post.waarde, **post.herkomst}
+                    for post in (boven, onder)
+                ]
         voeg_toe(
             "belastingtarief",
             "belastinglast / resultaat_voor_belasting",

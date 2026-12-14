@@ -5588,6 +5588,14 @@
             "title": "Aannameredenen",
             "default": []
           },
+          "basislijnpaden": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Basislijnpaden",
+            "default": []
+          },
           "kasrendement_j1": {
             "anyOf": [
               {

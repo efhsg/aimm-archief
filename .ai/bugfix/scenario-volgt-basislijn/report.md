@@ -62,3 +62,19 @@ De data was goed: het snapshot heeft `aandelengebaseerde_beloning` voor 2020–2
 De eigenaar ziet een eerste analyse van Ahold Delhaize met advies of **geen oordeel** met reden, en in het rapport
 `sbc_ratio` als "volgt de basislijn". Draai deze lus na [proef-door-de-proefagent](../proef-door-de-proefagent/report.md),
 anders negeert de hook `--alleen` en draait de volle proefset.
+
+## Reparatie
+
+De basislijn berekende `sbc_ratio`, `ebitmarge` en `capexratio` al. Ze ontbraken in de gedeelde lijst voor het
+invoerschema en het aanvullen van scenariojaren. De controle stopte bij de eerste onvolledige aanname. Het
+rapport leidde de herkomst af uit gelijke getallen.
+
+De drie velden volgen nu bij weglaten de bestaande basislijn. De run bewaart per ingevuld jaarveld de regel
+en periode als reden en bij de omzetverhoudingen de gebruikte teller en omzet met hun snapshotbronnen.
+De herstelronde krijgt ontbrekende scenariovelden en onvolledige aannames samen. De prompt benoemt de
+bepalende drivers. De scenariotabel gebruikt de opgeslagen herkomst en houdt gelijke waarden met verschillende
+bronnen apart.
+
+De regressietest in `test_basislijn.py` kreeg vóór de wijziging één van drie foutpaden en nu alle drie.
+`test_eerste_analyse.py` bewijst met €70 mln en €92.352 mln dat een eigen SBC-raming en dezelfde basislijnwaarde
+elk hun herkomst houden. `test_opening_peildatum.py` controleert de TTM-periode in de reden.

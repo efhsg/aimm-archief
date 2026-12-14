@@ -967,16 +967,20 @@ const rowName = (key: string, currency: string | null) => {
   return `${nameOf(key)}${unit ? ` (${unit})` : ""}`;
 };
 
-function ScenarioInputs({ scenario, currency }: { scenario: Record<string, Value>; currency: string | null }) {
+function ScenarioInputs({ scenario, currency, baseline }: {
+  scenario: Record<string, Value>; currency: string | null; baseline: ReadonlySet<string>;
+}) {
+  const source = (key: string, i: number) =>
+    baseline.has(`scenarios[${scenario.rol}].jaren[${i + 1}].${key}`) ? "volgt de basislijn" : "agentaanname";
   const years = Array.isArray(scenario.jaren) ? scenario.jaren.map(doc) : [];
   const buffer = Array.isArray(scenario.bufferpad) ? scenario.bufferpad : null;
   const series: [string, Value[]][] = [...new Set(years.flatMap((year) => Object.keys(year)))]
     .map((key) => [key, years.map((year) => year[key] ?? null)]);
   if (buffer) series.push(["bufferpad", buffer.slice(1, years.length + 1)]);
-  // Een aanname die in alle jaren gelijk is, staat één keer onder de tabel.
-  const constant = (values: Value[]) => years.length > 1 && values.every((value) => same(value, values[0]));
-  const varying = series.filter(([, values]) => !constant(values));
-  const fixed = series.filter(([, values]) => constant(values));
+  const constant = ([key, values]: [string, Value[]]) => years.length > 1 &&
+    values.every((value, i) => same(value, values[0]) && source(key, i) === source(key, 0));
+  const varying = series.filter((row) => !constant(row));
+  const fixed = series.filter(constant);
   const { rol, gewicht, terminaal, verkoopaanname } = scenario;
   const other = omit(scenario, ["rol", "jaren", "bufferpad", "gewicht", "terminaal", "verkoopaanname"]);
   const sale = doc(verkoopaanname);
@@ -987,9 +991,10 @@ function ScenarioInputs({ scenario, currency }: { scenario: Record<string, Value
     {varying.length > 0 && <Table label={`Aannames ${name}`} kind="aannames-jaar" stack={false}
       columns={["Aanname", ...years.map((_, i) => `Jaar ${i + 1}`)]}
       rows={varying.map(([key, values]) => ({ key, cells: [rowName(key, currency),
-        ...years.map((_, i) => <span key={i} className="mono">{cellText(key, values[i], currency)}</span>)] }))} />}
+        ...years.map((_, i) => <div key={i}><span className="mono">{cellText(key, values[i], currency)}</span>
+          {values[i] != null && <div className="muted">{source(key, i)}</div>}</div>)] }))} />}
     <ul className="analysis-values">
-      {fixed.length > 0 && <li>In elk jaar: {fixed.map(([key, values]) => `${nameOf(key).toLowerCase()} ${cellText(key, values[0], currency, true)}`).join(", ")}</li>}
+      {fixed.length > 0 && <li>In elk jaar: {fixed.map(([key, values]) => `${nameOf(key).toLowerCase()} ${cellText(key, values[0], currency, true)}${values[0] == null ? "" : ` (${source(key, 0)})`}`).join(", ")}</li>}
       {buffer && buffer.length > 0 && <li>Kasbuffer bij opening <span className="mono">{cellText("bufferpad", buffer[0], currency, true)}</span></li>}
       {terminal.length > 0 && <li>Terminaal: {terminal.join(", ")}</li>}
       {verkoopaanname != null && <li>Verkoop op H: {typeof sale.naam === "string" ? sale.naam : missing}
@@ -1070,6 +1075,7 @@ function MoreData({ run, parent, money }: { run: Analysis; parent?: AnalysisSumm
   const stress = doc(run.stress);
   const test = run.omgekeerde_toets;
   const fixed = doc(test.vaste_invoer);
+  const baseline = new Set(run.basislijnpaden);
   const interval = doc(test.interval);
   const groei = doc(test.omzetgroei);
   const terugrekening = doc(test.terugrekening);
@@ -1137,7 +1143,7 @@ function MoreData({ run, parent, money }: { run: Analysis; parent?: AnalysisSumm
     </div>
     {Array.isArray(fixed.scenarios) && <section className="analysis-section">
       <h3>Scenario-aannames</h3>
-      {fixed.scenarios.map((item, i) => <ScenarioInputs key={i} scenario={doc(item)} currency={head.valuta} />)}
+      {fixed.scenarios.map((item, i) => <ScenarioInputs key={i} scenario={doc(item)} currency={head.valuta} baseline={baseline} />)}
     </section>}
     <Payout run={run} />
     <section className="analysis-section">

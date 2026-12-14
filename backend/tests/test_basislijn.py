@@ -220,7 +220,7 @@ def test_overige_nietkas_zonder_resultaat_voor_belasting(gebruik_basislijn: bool
         assert all(j.overige_nietkas == 0 for j in invoer.scenarios[0].jaren[1:])
         for nr in range(2, len(jaren) + 1):
             bronveld = cast(Document, herkomst[f"{pad}[{nr}].overige_nietkas"])
-            assert bronveld["reden"] == item["reden"]
+            assert bronveld["voorbehoud"] == item["reden"]
         assert str(item["reden"]) in lacunes.pop(0)
     assert len(lacunes) == 2 and lacunes[0].startswith("Geen kwartaalopening")
     assert lacunes[1] == "Eigen voorbehoud."
@@ -300,6 +300,27 @@ def test_geen_ongeldige_basis_of_terugval(begrip: str, veld: str, waarde: int | 
     assert "waarde" not in item and item["reden"]
 
 
+def test_scenario_meldt_ontbrekende_waarde_en_beide_ontbrekende_redenen() -> None:
+    data = aannames()
+    scenario = cast(list[Document], data["scenarios"])[0]
+    jaren = cast(list[Document], scenario["jaren"])
+    jaren[0].pop("sbc_ratio")
+    jaren[1]["sbc_ratio"] = {"waarde": 0}
+    jaren[2]["capexratio"] = {"waarde": 0, "reden": " "}
+    bron = boekjaar()
+    zonder = replace(
+        bron, waarden=tuple(v for v in bron.waarden if v.begrip != "aandelengebaseerde_beloning")
+    )
+    with pytest.raises(ValueError) as fout:
+        los_op(data, zonder, PROFIEL)
+    pad = f"scenarios[{scenario['rol']}].jaren"
+    assert set(str(fout.value).splitlines()) == {
+        f"{pad}[1].sbc_ratio ontbreekt",
+        f"{pad}[2].sbc_ratio vereist een waarde met een reden",
+        f"{pad}[3].capexratio vereist een waarde met een reden",
+    }
+
+
 def test_alle_scenariojaren_en_eigen_waarden_zonder_reden() -> None:
     data = aannames()
     opening = cast(Document, data["opening"])
@@ -334,7 +355,10 @@ def test_alle_scenariojaren_en_eigen_waarden_zonder_reden() -> None:
                     "boekjaar": "2025",
                     "regel": item["regel"],
                 }
-                verwacht.update({k: item[k] for k in ("mediaan", "bronjaren") if k in item})
+                verwacht["reden"] = f"volgt de basislijn: {item['regel']}, boekjaar 2025"
+                verwacht.update(
+                    {k: item[k] for k in ("mediaan", "bronjaren", "bronnen") if k in item}
+                )
                 assert herkomst[pad] == verwacht
     opening["werkkapitaal"] = -123
     with pytest.raises(ValueError, match=r"opening\.werkkapitaal"):
