@@ -118,6 +118,13 @@ Per snapshot is zichtbaar welke vereiste invoer beschikbaar, ontbrekend of confl
 is. Onbekend blijft onbekend; alleen ontbrekende invoer die een concrete berekening
 nodig heeft blokkeert die berekening.
 
+**Besluit 14 december 2026.** De analyseagent verantwoordt elk gevraagd ontbrekend
+gegeven. Kan hij een waarde onderbouwen, dan noemt hij de waarde, legt hij uit hoe
+hij die afleidt en verwijst hij naar de gebruikte gegevens in het snapshot. De waarde
+blijft herkenbaar als aanname. Anders laat hij de waarde open en legt hij concreet uit
+welk bewijs ontbreekt of waarom de beschikbare gegevens niet bruikbaar zijn.
+De analyse toont wat dit betekent voor de berekening en het oordeel.
+
 De gebruiker kan een financieel gegeven aanvullen of corrigeren met waarde,
 eenheid, valuta waar van toepassing, verslagperiode, bron en reden. Evidence
 bewaart dit als een afzonderlijke handmatige waarneming. Een correctie verwijst

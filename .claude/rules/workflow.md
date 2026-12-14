@@ -3,8 +3,8 @@
 ## Samenwerking
 
 Neem technische keuzes zelf; leg Erwin alleen scope, risico of iets onomkeerbaars voor.
-Bouw alleen wat de centrale vraag van het [MVP](../../project/aimm_mvp.md) blokkeert; een
-ontbrekend gegeven wordt analistinvoer met reden en bron, door een agent geschreven. De todo
+Bouw alleen wat de centrale vraag van het MVP blokkeert. De agent
+[verantwoordt elk gevraagd tekort](../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen). De todo
 houdt één regel per item, met link naar het verslag.
 Een nieuwe regel vervangt een oude; `CLAUDE.md` en de regels zonder `ui.md` blijven samen
 onder 8.000 tekens.
