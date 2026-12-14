@@ -129,6 +129,7 @@ from aimm.evidence.contracts import (
     InvalidDeliveryError,
     InvalidDocumentError,
     ManualObservation,
+    MarketConversion,
     MarketSummary,
     MissingProviderIdentifierError,
     ObservationInput,
@@ -2175,14 +2176,19 @@ def met_aanvulbewijs(
                     doel["valuta"],
                 ):
                     raise ValueError("de snapshotwaarde heeft een andere eenheid of valuta")
+                if (
+                    getal.periode != doel["periode"]
+                    or (str(getal.datum) if getal.datum is not None else None) != doel["datum"]
+                ):
+                    raise ValueError("de snapshotwaarde hoort bij een andere periode of datum")
                 waarde = getal.waarde
-                bronbewijs = {**bewijs, "herkomst": getal.herkomst}
+                bronbewijs = {**bewijs, "herkomst": getal.herkomst, "doel": doel}
             else:
                 gecontroleerde_cel = _celbewijs(bron, passages, begrip, doel, bewijs)
                 if isinstance(gecontroleerde_cel, str):
                     raise ValueError(gecontroleerde_cel)
                 waarde, citaat, revisie = gecontroleerde_cel
-                bronbewijs = {**bewijs, "citaat": citaat, "revisie": str(revisie)}
+                bronbewijs = {**bewijs, "citaat": citaat, "revisie": str(revisie), "doel": doel}
             if waarde != Decimal(str(item["waarde"])):
                 raise ValueError("het bewijs levert een andere waarde")
         except (ValueError, KeyError, InvalidOperation) as error:
@@ -2215,7 +2221,15 @@ def _celbewijs(
     document_id = UUID(str(bewijs["document_id"]))
     if voorstel.added:
         raise ValueError("geef één getoonde cel als onderbouwing")
-    return check_snapshot_figure(bron, passages, document_id, voorstel)
+    target = (
+        TypeAdapter(ReportingPeriod).validate_python(periode)
+        if isinstance(periode, dict)
+        else date.fromisoformat(str(doel["datum"]))
+    )
+    omzetting = TypeAdapter(MarketConversion).validate_python(bewijs.get("conversion", "geen"))
+    return check_snapshot_figure(
+        bron, passages, document_id, voorstel, target, conversion=omzetting
+    )
 
 
 def snapshot_invoer(dossier: Dossier, bron: Snapshot) -> SnapshotInvoer:

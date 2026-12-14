@@ -96,6 +96,14 @@ def aannamevorm(gevraagd: tuple[str, ...] = ()) -> dict[str, object]:
                             "column": tekst,
                             "shown": tekst,
                             "scale": {"type": "integer", "enum": [1, 1000, 1000000, 1000000000]},
+                            "conversion": {
+                                "enum": [
+                                    "geen",
+                                    "procent_naar_fractie",
+                                    "continu_procent_naar_fractie",
+                                    "basispunten_naar_fractie",
+                                ]
+                            },
                         },
                         "required": [
                             "document_id",

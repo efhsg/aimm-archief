@@ -1370,13 +1370,13 @@ def test_eerste_analyse_vraagt_ontbrekende_markt_of_ev_post(begrip: str, gelever
                 "bron": "Verslag p. 8",
                 "bewijs": celbewijs(
                     env,
-                    "Sectorbèta  0,71\n2026"
+                    "Sectorbèta  0,71\n2026-11-28"
                     if begrip == "ongeleverde_sectorbeta"
                     else "Minderheidsbelangen  12\n2025 — in duizend EUR",
                     label="Sectorbèta"
                     if begrip == "ongeleverde_sectorbeta"
                     else "Minderheidsbelangen",
-                    column="2026" if begrip == "ongeleverde_sectorbeta" else "2025",
+                    column="2026-11-28" if begrip == "ongeleverde_sectorbeta" else "2025",
                     shown="0,71" if begrip == "ongeleverde_sectorbeta" else "12",
                     scale=1 if begrip == "ongeleverde_sectorbeta" else 1000,
                 ),
@@ -1505,18 +1505,50 @@ def test_verantwoording_per_gevraagde_post(geval: str, vindplaats: str) -> None:
         assert any(tekst in n["title"] for n in rapport["sources7"])
 
 
-@pytest.mark.parametrize("geldig", [True, False])
-def test_aanvulbewijs_verwijst_naar_een_snapshotwaarde(geldig: bool) -> None:
+@pytest.mark.parametrize("soort", ["snapshot", "cel"])
+@pytest.mark.parametrize("geval", ["geldig", "ander_bedrag", "ander_jaar"])
+def test_aanvulbewijs_hoort_bij_waarde_en_periode(soort: str, geval: str) -> None:
     env, data = rapportproef(alleen_netto=False)
     env.snapshot = _balans_met_tekorten(env.snapshot, "minderheidsbelangen")
     doel = "minderheidsbelangen"
     data.pop("ev_posten")
+    waarde = 0 if soort == "snapshot" else 12000
+    jaar = "2024" if geval == "ander_jaar" else "2025"
+    if soort == "snapshot":
+        if geval == "ander_jaar":
+            post = next(v for v in env.snapshot.values if v.concept == "kortlopende_beleggingen")
+            assert post.period
+            env.snapshot = replace(
+                env.snapshot,
+                values=(
+                    *env.snapshot.values,
+                    replace(
+                        post,
+                        period=replace(
+                            post.period,
+                            label="2024",
+                            start=date(2023, 12, 30),
+                            end=date(2024, 12, 28),
+                        ),
+                    ),
+                ),
+            )
+        bewijs: Document = {"snapshot": "kortlopende_beleggingen", "periode": jaar}
+    else:
+        bewijs = celbewijs(
+            env,
+            f"{jaar} — in duizend EUR\nMinderheidsbelangen  12",
+            label="Minderheidsbelangen",
+            column=jaar,
+            shown="12",
+            scale=1000,
+        )
     data["ontbrekende_invoer"] = {
         doel: {
-            "waarde": 0 if geldig else 12000,
-            "reden": "Dezelfde stand als de beleggingen",
-            "bron": "Snapshot kortlopende beleggingen",
-            "bewijs": {"snapshot": "kortlopende_beleggingen", "periode": "2025"},
+            "waarde": waarde + (1 if geval == "ander_bedrag" else 0),
+            "reden": "De opgegeven bronwaarde",
+            "bron": "Snapshotbron",
+            "bewijs": bewijs,
         },
     }
     env.dossier.evidence.snapshot.return_value = env.snapshot
@@ -1524,18 +1556,22 @@ def test_aanvulbewijs_verwijst_naar_een_snapshotwaarde(geldig: bool) -> None:
     env.uitvoer = [data]
     env.voer_uit()
     assert env.opdracht
-    if geldig:
+    if geval == "geldig":
+        assert env.opdracht.run_id
         run = env.dossier.analytics.toon(env.opdracht.run_id)
-        bewijs = cast(
+        herkomst = cast(
             Document,
             cast(Document, run.opgeloste_invoer["herkomst"])[
                 "ontbrekende_invoer.minderheidsbelangen"
             ],
         )
-        assert bewijs["waarde"] == 0
-        assert cast(Document, bewijs["bewijs"])["snapshot"] == "kortlopende_beleggingen"
+        assert herkomst["waarde"] == waarde
+        assert cast(Document, herkomst["bewijs"])["doel"]
     else:
-        assert not env.runs and "het bewijs levert een andere waarde" in str(env.opdracht.reden)
+        assert not env.runs
+        assert ("andere waarde" if geval == "ander_bedrag" else "periode") in str(
+            env.opdracht.reden
+        )
 
 
 def rapportantwoorden(data: Document) -> list[Document]:
@@ -2351,6 +2387,9 @@ def test_gereedheid_van_snapshot_tot_advies_en_rapport(geval: str) -> None:
             "reden": "Seizoenscorrectie",
         }
     if geval in ("aanname", "zonder_bron"):
+        doel = snapshot_invoer(env.dossier, env.snapshot).tekorten["capex_totaal"]
+        periode = doel["periode"]
+        kolom = str(periode["label"]) if isinstance(periode, dict) else str(doel["datum"])
         env.uitvoer[0]["ontbrekende_invoer"] = {
             "capex_totaal": {
                 "waarde": 5,
@@ -2358,9 +2397,9 @@ def test_gereedheid_van_snapshot_tot_advies_en_rapport(geval: str) -> None:
                 "bron": "Jaarverslag p. 12" if geval == "aanname" else "",
                 "bewijs": celbewijs(
                     env,
-                    "2026\nInvesteringen  5\nEUR",
+                    f"{kolom}\nInvesteringen  5\nEUR",
                     label="Investeringen",
-                    column="2026",
+                    column=kolom,
                     shown="5",
                 ),
             }

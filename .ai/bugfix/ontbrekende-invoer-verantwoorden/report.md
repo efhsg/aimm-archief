@@ -287,3 +287,19 @@ Deze controle bewijst getallen en herkomst, niet de economische betekenis van ee
 regellabel of de plausibiliteit van een schatting. De agent motiveert die keuze.
 Een vrij berekende schatting zonder één controleerbare snapshotwaarde of documentcel
 blijft open met uitleg. Er komt geen nieuwe AI-beurt of externe bron bij.
+
+### Herstel van de onafhankelijke review
+
+De review van `f7a5fedb..0feab727` vond twee hoge bevindingen. Beide zijn hersteld:
+
+- De bronperiode telt nu mee. Een snapshotwaarde moet bij exact dezelfde periode
+  of datum horen. De kolomkop van een documentcel moet het gevraagde periodelabel
+  of de gevraagde einddatum noemen. Het opgeslagen bewijs noemt ook het doel.
+- Marktgegevens hergebruiken `market_source_value` voor fracties, procenten en
+  basispunten. Een procentteken blijft letterlijk in het brongetal staan. Een
+  zelfgekozen schaal kan een marktpercentage niet vervangen.
+
+De bestaande proeven bevatten nu ook een verkeerd bedrag, een vorig boekjaar en
+ERP als fractie, `4,63%` en `463` basispunten. De gerichte 40 gevallen slagen.
+Het doel blijft bronbewijs; economische plausibiliteit van een gekozen cel of proxy
+blijft een inhoudelijk oordeel. Zonder controleerbaar brongetal blijft de post open.

@@ -109,7 +109,7 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
             client,
             effect,
             b"Resultatenrekening, synthetisch.\n\nNetto-omzet 1.000.\n"
-            b"2025 2026 EUR\nSynthetische waarde  1\n",
+            b"2025 2026 2026-11-03 EUR\nSynthetische waarde  1\n",
         )
     )
     # Documentketen 4b: de adviesbron komt uit de passage waar een snapshotcitaat staat.
@@ -141,12 +141,14 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
                 "document_id": str(document),
                 "position": 2,
                 "label": "Synthetische waarde",
-                "column": "2026",
+                "column": str(doel["periode"]["label"])
+                if isinstance(doel["periode"], dict)
+                else str(doel["datum"]),
                 "shown": "1",
                 "scale": 1,
             },
         }
-        for begrip in tekorten
+        for begrip, doel in tekorten.items()
     }
     run = UUID(_nieuwe_run(analyse, snapshot, effect, aannames))
     dekking(runtime, test_database_url, effect, document, date(2026, 11, 3))
