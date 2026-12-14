@@ -1,6 +1,6 @@
 # Schatting uit bestaande bron
 
-**Status:** gebouwd en technisch gecontroleerd; onafhankelijke review PASS op `cfc5b8d8`; eigenaarsacceptatie open.
+**Status:** na opdracht `/merge-deploy` gemerged en uitgerold op `aimm-dev` (`c0aa032c`) op 14 december 2026; onafhankelijke review PASS op `cfc5b8d8`.
 
 ## Symptoom
 
@@ -55,3 +55,6 @@ uitleesbewijs: `artifacts/diageo-schatting.txt`.
 Deze kleine reparatie dekt de gemotiveerde exacte overname uit een ander jaar.
 Vrije berekeningen met meerdere brongetallen vallen buiten deze wijziging. De
 bestaande controle op documentcellen is ongewijzigd. Geen nieuwe controlelaag.
+
+Releasebewijs: `artifacts/release-20261214T164953Z.log`, exit 0. De bouwlogs en
+proef-PDF zijn bewaard in `artifacts/schatting-491/` in de hoofdwerkboom.

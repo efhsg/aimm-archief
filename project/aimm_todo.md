@@ -13,12 +13,12 @@ hebben; afgevinkte regels gaan bij de volgende opruiming naar het [archief](aimm
 waar ook de lijst tot 12 december staat. Specs op schijf (05, 06, 13 en verder) komen hier pas
 als Erwin ze kiest.
 
-**Laatste bevestigde release** op 14 december 2026 om 17.31 uur Nederlandse tijd was `5480ec93`
-(`artifacts/release-20261214T163041Z.log`).
+**Laatste bevestigde release** op 14 december 2026 om 17.50 uur Nederlandse tijd was `c0aa032c`
+(`artifacts/release-20261214T164953Z.log`).
 
 ## Open
 
-- [ ] **Schatting uit bestaande bron.** De gemotiveerde Diageo-overname uit 2025 naar 2026 telt als herkenbare aanname mee; gebouwd en technisch gecontroleerd op `codex/schatting-bronovername`, review PASS; eigenaarsacceptatie en `/merge-deploy` open. [Rapport](../.ai/bugfix/schatting-uit-bestaande-bron/report.md)
+- [x] **Schatting uit bestaande bron.** De gemotiveerde Diageo-overname uit 2025 naar 2026 telt als herkenbare aanname mee; technisch gecontroleerd, review PASS en na opdracht `/merge-deploy` uitgerold (`c0aa032c`). [Rapport](../.ai/bugfix/.archive/schatting-uit-bestaande-bron/report.md)
 
 De [ketenproef van run 550](../.ai/bugfix/.archive/ontbrekende-invoer-als-aanname/report.md) is afgekeurd.
 De eerste vijf bevindingen komen uit de review en [acceptatieproef 26779](http://localhost:8503/ai-chat/index?p=36&run=26779); het guidancepunt volgt uit de worktreecontrole van 14 december.

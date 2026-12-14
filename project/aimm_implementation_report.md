@@ -120,7 +120,7 @@ hierboven beschreven.
 
 ## Schatting uit bestaande bron (14 december 2026)
 
-De [Diageo-reparatie](../.ai/bugfix/schatting-uit-bestaande-bron/report.md) laat de
+De [Diageo-reparatie](../.ai/bugfix/.archive/schatting-uit-bestaande-bron/report.md) laat de
 agent een bestaande snapshotwaarde uit een ander jaar gemotiveerd overnemen als
 schatting. Bronwaarde, eenheid en valuta blijven gecontroleerd; bron en doel blijven
 apart opgeslagen. De bestaande analyseverantwoording en rapportnoten tonen beide
@@ -168,3 +168,19 @@ Controlebewijs gelezen: laag 1 geslaagd met 439 unitgevallen; 130 integratiegeva
 
 - Eigenaarsacceptatie en opdracht `/merge-deploy`.
 - Er is geen nieuwe live Diageo-analyse uitgevoerd; het bewijs betreft de vaste regressieproef met gecontroleerde Diageo-bronstand en overige synthetische rapportinvoer.
+
+
+## Merge en deploy bronovername (14 december 2026)
+
+Merge-commit `c0aa032c`, gepusht naar `main`. Release geslaagd om 17.50 uur
+Nederlandse tijd; log `artifacts/release-20261214T164953Z.log` (exit 0).
+
+DEPLOY GESLAAGD: aimm-dev op c0aa032c.
+
+Alle containers gezond; readiness HTTP 200. Vooraf is back-up
+`/srv/aimm-backups/aimm-20261214T165006Z-manual.dump` gemaakt. De eigenaar gaf
+met `/merge-deploy codex/schatting-bronovername` opdracht tot samenvoegen en uitrollen.
+De bugfixopdracht is gearchiveerd. De bovenstaande bouwlogs en proef-PDF zijn vóór
+opruiming bewaard in `artifacts/schatting-491/`; de oorspronkelijke logpaden verwijzen
+naar de bouwwerkboom. De proef blijft een vaste regressie met overige synthetische
+cijfers; de release betekent geen nieuwe live Diageo-analyse.
