@@ -112,7 +112,10 @@ def test_overzicht_benut_oudere_slotkoersen_uit_eerdere_imports(runtime: Runtime
         _import(runtime, fake, effect, "eod")
 
     kaart = overzicht(runtime.dossier, effect, _NOW)
-    assert [k.koers for k in kaart.koersen] == [20, 35, 45, 60]
+    assert [k.koers for k in kaart.koersen] == [10, 20, 35, 45, 60]
+    alles = kaart.koersverandering["alles"]
+    assert isinstance(alles, dict) and alles["van"] == "2016-11-02"
+    assert alles["waarde"] == Decimal(5) and alles["volledig"] is False
     vijf, tien = kaart.koersverandering["5"], kaart.koersverandering["10"]
     assert isinstance(vijf, dict) and vijf["van"] == "2021-11-03"
     assert isinstance(tien, dict) and tien["van"] == "2016-11-03"

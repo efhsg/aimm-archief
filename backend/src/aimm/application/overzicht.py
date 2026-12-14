@@ -311,11 +311,7 @@ def overzicht(open_dossier: OpenDossier, security_id: UUID, now: datetime) -> Ov
         security = dossier.securities.get_security(security_id)
         notering = _koersnotering(security, now.date())
         # Ongecorrigeerd: de einddag voor de splitsingscorrectie verschilt per segment.
-        prijzen = (
-            dossier.evidence.price_history(notering.id, now, max(reken.KOERSPERIODEN))
-            if notering
-            else None
-        )
+        prijzen = dossier.evidence.price_history(notering.id, now) if notering else None
         splitsingen = _splitsingen(dossier.evidence.splits(notering.id) if notering else None)
         laatste = prijzen.last if prijzen else None
         slot = (

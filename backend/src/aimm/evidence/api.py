@@ -5217,7 +5217,9 @@ class Evidence:
         status = self.status(listing_id, dataset, now)
         return DatasetContent(status, self._import_facts(status.last_success))
 
-    def price_history(self, listing_id: UUID, now: datetime, years: int) -> PriceSummary:
+    def price_history(
+        self, listing_id: UUID, now: datetime, years: int | None = None
+    ) -> PriceSummary:
         """Vul de actuele vijfjaarsreeks alleen aan met oudere, ongecorrigeerde slotkoersen."""
         data = self.dataset(listing_id, "eod", now)
         current = price_summary(data.status, data.facts.prices)
@@ -5227,7 +5229,7 @@ class Evidence:
         older = self._store.historical_closes(
             listing_id,
             last.currency,
-            _years_back(last.trade_date, years),
+            _years_back(last.trade_date, years) if years is not None else date.min,
             _years_back(last.trade_date, _PRICE_YEARS),
         )
         return replace(current, closes=older + current.closes)
