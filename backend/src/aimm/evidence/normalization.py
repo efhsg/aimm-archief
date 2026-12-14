@@ -385,6 +385,24 @@ def _amount(
         if optional:
             return []
         raise
+    path = f"{row_where}.{field}"
+    if concept == "bruto_schuld_totaal":
+        # Alleen een exacte aansluiting op de leningen bewijst dat de leases nog ontbreken.
+        long_term, short_term, lease = _debt_parts(row, row_where)
+        if (
+            long_term is not None
+            and long_term >= 0
+            and short_term is not None
+            and short_term >= 0
+            and lease is not None
+            and lease > 0
+            and value == long_term + short_term
+        ):
+            path += (
+                f" {value} (longTermDebt {long_term} + shortLongTermDebt {short_term})"
+                f" + capitalLeaseObligations {lease}"
+            )
+            value += lease
     return [
         FinancialObservation(
             concept=concept,
@@ -393,7 +411,7 @@ def _amount(
             value=value if factor == 1 else Decimal(0) - value,
             unit="bedrag",
             currency=currency,
-            source_path=f"{row_where}.{field}",
+            source_path=path,
             period_start=_quarter_start(row, provider_key)
             if kind == "kwartaal" and concept in TTM_CONCEPTS
             else None,
@@ -514,6 +532,16 @@ def model_scope_reason(fundamentals: object) -> str | None:
 DEBT_PARTS = ("longTermDebt", "shortLongTermDebt", "capitalLeaseObligations")
 
 
+def _debt_parts(row: Mapping[str, object], key: str) -> tuple[Decimal | None, ...]:
+    parts: list[Decimal | None] = []
+    for field in DEBT_PARTS:
+        try:
+            parts.append(_decimal(row, field, key))
+        except InvalidDeliveryError:
+            parts.append(None)
+    return tuple(parts)
+
+
 def debt_parts(payload_text: str) -> dict[date, tuple[Decimal | None, ...]]:
     """Per sleutel van `Financials.Balance_Sheet.yearly` in een fundamentals-levering de
     velden van `DEBT_PARTS` (None als een veld leeg of onleesbaar is). Een onleesbare
@@ -531,14 +559,8 @@ def debt_parts(payload_text: str) -> dict[date, tuple[Decimal | None, ...]]:
     for key, row in yearly.items():
         if not isinstance(row, dict) or not _DATE.fullmatch(key):
             continue
-        parts: list[Decimal | None] = []
-        for field in DEBT_PARTS:
-            try:
-                parts.append(_decimal(row, field, key))
-            except InvalidDeliveryError:
-                parts.append(None)
         try:
-            found[date.fromisoformat(key)] = tuple(parts)
+            found[date.fromisoformat(key)] = _debt_parts(row, key)
         except ValueError:
             continue
     return found
@@ -769,10 +791,6 @@ _SEC_ZEROS: dict[str, tuple[Callable[[str], bool], str]] = {
         "geen tag voor financiële leases in de 10-K",
     ),
     "voorraden": (lambda tag: "Inventor" in tag, "geen voorraadtag op balansdatum"),
-    "kortlopende_beleggingen": (
-        lambda tag: "ShortTermInvestments" in tag or ("Securities" in tag and "Current" in tag),
-        "geen tag voor kortlopende beleggingen op balansdatum",
-    ),
     "betaalde_rente_buiten_cfo": (lambda _: False, "betaalde rente valt onder US GAAP in CFO"),
 }
 _SEC_END_DAYS = 7
