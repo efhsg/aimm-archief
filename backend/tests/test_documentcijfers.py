@@ -371,8 +371,9 @@ def test_ma4_een_feature_die_aan_blijft_of_een_onbekende_lijst_start_geen_beurt(
 
 
 def _claude_cli(
-    monkeypatch: pytest.MonkeyPatch, stdout: str, returncode: int = 0
+    monkeypatch: pytest.MonkeyPatch, stdout: str | list[str], returncode: int = 0
 ) -> list[dict[str, Any]]:
+    """Een nagebootste Claude CLI; een lijst geeft per beurt de volgende uitvoer."""
     calls: list[dict[str, Any]] = []
 
     def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -381,7 +382,8 @@ def _claude_cli(
             return models
         if command[1:] == ["--version"]:
             return subprocess.CompletedProcess(command, 0, "2.1.326 (Claude Code)\n", "")
-        return subprocess.CompletedProcess(command, returncode, stdout, "")
+        out = stdout.pop(0) if isinstance(stdout, list) else stdout
+        return subprocess.CompletedProcess(command, returncode, out, "")
 
     monkeypatch.setattr("aimm.evidence.adapters.claude.subprocess.run", fake_run)
     return calls
@@ -518,38 +520,49 @@ def _recorded() -> tuple[list[AiTurn], use_cases.OpenEvidence]:
     return turns, open_evidence
 
 
-@pytest.mark.parametrize(
-    ("stdout", "expected"),
-    [
-        (
-            _result(
-                usage={
-                    "input_tokens": 12,
-                    "cache_read_input_tokens": 3400,
-                    "cache_creation_input_tokens": 560,
-                    "output_tokens": 78,
-                },
-                total_cost_usd=0.0123,
-            ),
-            AiUsage("claude", "claude-sonnet-5-5", 12, 3400, 560, 78, Decimal("0.0123")),
-        ),
-        (_result(), AiUsage("claude", "claude-sonnet-5-5")),
-    ],
-)
-def test_claude_legt_het_verbruik_van_een_beurt_vast_ook_zonder_usage(
-    monkeypatch: pytest.MonkeyPatch, stdout: str, expected: AiUsage
-) -> None:
-    _claude_cli(monkeypatch, stdout)
-    turns, open_evidence = _recorded()
-    security_id = uuid4()
-
-    result = use_cases._read_figures(
-        ClaudeFigureReader("token", "claude-sonnet-5-5"), _REQUEST, open_evidence, security_id
+def _usage(input_tokens: int, cost: str) -> str:
+    return _result(
+        usage={
+            "input_tokens": input_tokens,
+            "cache_read_input_tokens": 3400,
+            "cache_creation_input_tokens": 560,
+            "output_tokens": 78,
+        },
+        total_cost_usd=float(cost),
     )
 
-    assert result.reason is None
+
+def _claude_usage(input_tokens: int, cost: str) -> AiUsage:
+    return AiUsage("claude", "claude-sonnet-5-5", input_tokens, 3400, 560, 78, Decimal(cost))
+
+
+@pytest.mark.parametrize(
+    ("stdouts", "expected"),
+    [
+        (
+            [_usage(12, "0.0123"), _usage(40, "0.02")],
+            [_claude_usage(12, "0.0123"), _claude_usage(40, "0.02")],
+        ),
+        ([_result()], [AiUsage("claude", "claude-sonnet-5-5")]),
+    ],
+)
+def test_claude_legt_per_beurt_in_een_cijferrun_het_verbruik_vast_ook_zonder_usage(
+    monkeypatch: pytest.MonkeyPatch, stdouts: list[str], expected: list[AiUsage]
+) -> None:
+    monkeypatch.setattr("aimm.evidence.figures.FIGURE_TEXT_MAX_CHARS", 2)
+    _claude_cli(monkeypatch, stdouts)
+    turns, open_evidence = _recorded()
+    security_id = uuid4()
+    reader = ClaudeFigureReader("token", "claude-sonnet-5-5")
+    request = replace(_REQUEST, pages=("p1", "p2")[: len(stdouts)])
+
+    result = read_in_parts(
+        request, lambda part: use_cases._read_figures(reader, part, open_evidence, security_id)
+    )
+
+    assert (result.reason, result.rejections) == (None, ())
     assert [(t.kind, t.security_id, t.usage) for t in turns] == [
-        ("cijfers lezen", security_id, expected)
+        ("cijfers lezen", security_id, usage) for usage in expected
     ]
 
 

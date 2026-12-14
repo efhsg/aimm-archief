@@ -1,7 +1,8 @@
 """Verouderde documenten in Activiteit (bugfix ai-beurten-op-afroep-en-gemeten), zonder
 database: een release leest niets meer vanzelf; "Documenten lezen" noemt hun aantal."""
 
-from datetime import UTC, datetime
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import cast
 from uuid import UUID, uuid4
@@ -13,6 +14,7 @@ from aimm.application.use_cases import Dossier
 from aimm.evidence.contracts import Document, DocumentExtraction, FigureRun
 
 _NOW = datetime(2026, 12, 14, tzinfo=UTC)
+_LATER = _NOW + timedelta(hours=1)
 
 
 def _document(effect: UUID, name: str) -> Document:
@@ -46,17 +48,29 @@ def _dossier(outdated: tuple[UUID, ...]) -> Dossier:
 
 
 @pytest.mark.parametrize("outdated", [2, 0])
-def test_documenten_lezen_noemt_het_aantal_verouderde_documenten(outdated: int) -> None:
+def test_documenten_lezen_noemt_het_aantal_en_een_mislukt_document_blokkeert_niet(
+    outdated: int,
+) -> None:
     effect = uuid4()
     documents = [_document(effect, "2024.pdf"), _document(effect, "2025.pdf")]
+    waiting = _dossier(tuple(d.id for d in documents[:outdated]))
     before = _lezen(_dossier(()), effect, None, documents)
 
-    taak = _lezen(_dossier(tuple(d.id for d in documents[:outdated])), effect, None, documents)
+    taak = _lezen(waiting, effect, None, documents)
 
     assert before is not None and taak is not None
-    if outdated:
-        assert taak.status == "onvolledig" and taak.reden is not None
-        assert taak.reden.startswith("2 document(en)")
-        assert (taak.resultaat_id, taak.extractie) == (documents[0].id, False)
-    else:
+    if not outdated:
         assert taak == before
+        return
+    assert taak.status == "onvolledig" and taak.reden is not None
+    assert taak.reden.startswith("2 document(en)")
+    assert (taak.resultaat_id, taak.extractie) == (documents[0].id, False)
+
+    first = documents[0]
+    failed = FigureRun(uuid4(), first.id, "mislukt", _LATER, "codex", _LATER, reason="CLI weg")
+    documents[0] = replace(first, figures=failed)
+    taak = _lezen(waiting, effect, None, documents)
+
+    assert taak is not None and taak.status == "mislukt" and taak.reden is not None
+    assert taak.reden.startswith("CLI weg")
+    assert taak.resultaat_id == documents[1].id
