@@ -226,7 +226,7 @@ met de melding over de ontbrekende sectorbèta in het jaarverslag, de variant
 en een zin die de onderbouwing ontkent. De eerste vijf toevoegingen faalden
 vóór de wijziging.
 
-Alle 21 varianten van `test_verantwoording_per_gevraagde_post` controleren na
+De varianten van `test_verantwoording_per_gevraagde_post` (na de triage tien) controleren na
 heropenen de aanvulling, de dossierweergave en de rapportnoten. Daaronder
 vallen ook de eigen inschatting, de analistenaanname en de kanttekening met
 gedachtestreepje. Alleen € 12.000 telde mee. De eigenvermogenskosten bleven
