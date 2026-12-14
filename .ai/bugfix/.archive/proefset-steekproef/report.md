@@ -1,9 +1,12 @@
 # Proefset: een steekproef in de lusacceptatie, de volle set op verzoek
 
-**Status:** open
+**Status:** vervallen op 14 december 2026. Sinds run 549 voert de proefagent de expliciete selectie met `--alleen` uit. Run 550 toetste daarmee de negen gevraagde aandelen. De vaste steekproef van vijf is niet ingevoerd.
+
+## Oorspronkelijk voorstel
+
 **Doel:** een lusacceptatie toetst standaard vijf vaste aandelen en kost dan een derde van nu. De volle set van zeventien
 aandelen draait alleen als Erwin erom vraagt, als meting na een fixronde.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes) en [testing.md](../../../../.claude/rules/testing.md).
 Hergebruik `scripts/proefset.tsv`, de optie `--alleen` en `scripts/verify-proefset-live.sh`. Geen productcode.
 **Vastgelegd:** 13 december 2026. De proefset draaide vandaag vier keer in lusacceptaties; elke keer laat Claude voor
 zeventien aandelen documenten lezen en een eerste analyse opstellen.
@@ -46,4 +49,4 @@ wel een expliciete selectie uitvoeren.
 ## Buiten deze opdracht
 
 - Een steekproef per opdracht (aandelen afgeleid uit de opdracht).
-- De taakverdeling tussen hook en [proefagent](../.archive/proef-door-de-proefagent/report.md).
+- De taakverdeling tussen hook en [proefagent](../proef-door-de-proefagent/report.md).

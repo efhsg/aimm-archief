@@ -52,7 +52,7 @@ daar en in deze tabel samen.
 | Diageo | DGE.LSE | EU | U2 (USD in GBX), U3, U5 (30 juni), U6, U13 | breedteproef |
 | Air Liquide | AI.PA | EU | U6, U17 (Frans), ESEF achter | breedteproef |
 | Nestlé | NESN.SW | EU | U1 zonder ESEF, U4 CHF, U6 | nieuw |
-| Siemens | SIE.DE | EU | U5 (30 september), U12, U17 (Duits) | nieuw |
+| Siemens | SIE.XETRA | EU | U5 (30 september), U12, U17 (Duits) | nieuw |
 | Kendrion | KENDR.AS | EU | U16 small cap | nieuw |
 | Apple | AAPL.US | VS | U1 SEC, U5 (september), U18 | op aimm-dev |
 | Alphabet | GOOGL.US | VS | U8 (klasse A en C), U18 | op aimm-dev |

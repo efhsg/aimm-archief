@@ -1,6 +1,6 @@
 # Proef door de proefagent: de hook levert alleen de omgeving
 
-**Status:** open
+**Status:** afgerond in run 549 op 14 december 2026.
 **Doel:** een acceptatie draait de live-proef precies zoals de spec haar noemt, één keer, en niets breekt de omgeving
 af. Dat lukt met minder onderdelen: de hook bouwt de omgeving, de proefagent draait en beoordeelt de proef.
 **Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes) (soepel en licht, eerst weghalen) en
@@ -41,7 +41,7 @@ mocht het script niet draaien ([workflow.md](../../../../.claude/rules/workflow.
 3. **workflow.md wordt korter.** De zinnen over PROEF EINDE, de 55 minuten en "de proef draait het script niet zelf"
    gaan weg; ervoor in de plaats één zin met het doel uit punt 2. De regel `--acceptatie` zonder `--keep` blijft.
 4. `scripts/verify-acceptance-start.sh` verliest de controles op de achtergrondproef; README en
-   [proefset-steekproef](../../proefset-steekproef/report.md) verwijzen niet meer naar PROEF EINDE.
+   [proefset-steekproef](../proefset-steekproef/report.md) verwijzen niet meer naar PROEF EINDE.
 
 ## Meetbare acceptatie
 

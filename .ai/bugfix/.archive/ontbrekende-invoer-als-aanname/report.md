@@ -1,6 +1,6 @@
 # Ontbrekende invoer als aanname, en een proef die doorgaat zoals de gebruiker
 
-**Status:** open
+**Status:** uitgerold in run 550 op 14 december 2026. De eigenaar accepteerde de release na een afgekeurde ketenproef. [Vervolgpunten](../../../../project/aimm_todo.md#open).
 **Methode met bron:** geen nieuw rekenwerk. Een ontbrekend gegeven wordt analistinvoer met reden en bron, door een
 agent geschreven ([workflow.md](../../../../.claude/rules/workflow.md#samenwerking)); de rekenkern gebruikt dat mechanisme
 al voor de opening (`analytics/_run_input.py`, `_vul_in`: "vereist een aanname met reden of een snapshotverwijzing").
@@ -57,7 +57,7 @@ rapport).
 
 `sh scripts/verify-proefset-live.sh --acceptatie --alleen NN.AS,KENDR.AS,NESN.SW,DGE.LSE,NOVO-B.CO,RIVN.US,JPM.US,O.US,SIE.XETRA`
 doorloopt de negen aandelen uit Gewenst gedrag 3; de steekproef dekt er maar drie. Vereist dat
-[proef-door-de-proefagent](../../proef-door-de-proefagent/report.md) eerst is gemerged, anders valt `--alleen` weg. Geen
+[proef-door-de-proefagent](../proef-door-de-proefagent/report.md) eerst is gemerged, anders valt `--alleen` weg. Geen
 aandeel stopt vóór de stap analyse
 door een oorzaak uit Symptoom. Elk aandeel waarvoor de agent de ontbrekende invoer levert, heeft een analyse.
 - Tests, per regel één normaal en één faalgeval:
