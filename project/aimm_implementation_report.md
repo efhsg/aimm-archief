@@ -81,7 +81,7 @@ setupfout tonen; de feitelijke test- en acceptatiestack werkt.
 
 ### Beoordeling van de ketenproef
 
-[dekking.md](../artifacts/proefset/2026-12-14/dekking.md) bevat NN.AS en DGE.LSE,
+[dekking.md](../artifacts/broncontrole-490/proefset/2026-12-14/dekking.md) bevat NN.AS en DGE.LSE,
 geen andere aandelen. Beide rapporten tonen GEEN OORDEEL. NN is een verzekeraar
 buiten de modelvorm en mist onder andere ERP en risicovrije rente. DGE mist vijf
 verplichte posten en heeft een verouderde opening. De agent motiveert open posten;
@@ -98,7 +98,21 @@ het lege marktbronlabel; daarnaast veranderden schema-opbouw (dezelfde bestaande
 schaal- en omzettingskeuzes) en testtypen. Die wijzigingen zijn met de definitieve
 unit- en integratiecontroles getoetst; de ketenproef is niet opnieuw gestart.
 
-De acceptatieomgeving staat op `http://aimm-broncontrole-490.localhost:8506`.
-De browser bereikte het ontgrendelscherm; er is geen visuele eigenaarsacceptatie
-geclaimd. Merge, push en release zijn niet uitgevoerd. De todo blijft open voor
-de eigenaarsacceptatie.
+Bij afronding van de bouw bereikte de browser het ontgrendelscherm van de
+acceptatieomgeving; er is geen visuele eigenaarsacceptatie geclaimd. Erwin gaf
+daarna met `/merge-deploy` opdracht tot samenvoegen en uitrollen.
+
+
+## Merge en deploy broncontrole (14 december 2026)
+
+Merge-commit `5480ec93`, gepusht naar `main`. Release geslaagd om 17.31 uur
+Nederlandse tijd; log `artifacts/release-20261214T163041Z.log`.
+
+DEPLOY GESLAAGD: aimm-dev op 5480ec93.
+
+Alle containers zijn gezond; de readinesscontrole geeft HTTP 200. Vooraf is
+back-up `/srv/aimm-backups/aimm-20261214T163053Z-manual.dump` gemaakt.
+De bouw- en proeflogs zijn vóór opruiming bewaard in `artifacts/broncontrole-490/`;
+de logpaden in de bovenstaande bewijstabel verwijzen oorspronkelijk naar de werkboom.
+De opdracht is al gearchiveerd. De beperkingen van de broncontrole blijven zoals
+hierboven beschreven.

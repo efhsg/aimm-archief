@@ -1,6 +1,6 @@
 # Ontbrekende invoer verantwoorden
 
-**Status:** gebouwd op `codex/broncontrole-onderbouwing`; eigenaarsacceptatie open · 14 december 2026
+**Status:** na opdracht `/merge-deploy` gemerged en uitgerold op `aimm-dev` (`5480ec93`) · 14 december 2026
 
 **Doel** — Erwin kan per gevraagd tekort nagaan waarom de agent wel of geen waarde
 kon leveren, wat AIMM ermee deed en welk deel van het oordeel daarvan afhangt.
@@ -317,4 +317,5 @@ marktgegevens. DGE heeft een verouderde opening en vijf ontbrekende posten. De
 verklaringen zijn opgeslagen. Schattingen uit een ander boekjaar en vrije
 berekeningen zonder één verifieerbaar brongetal blijven open; de proef maakt die
 beperking concreet. De ketenproef bewijst daarom uitvoering en verantwoording,
-niet dat de data een bruikbaar prijsoordeel toelaten. Eigenaarsacceptatie blijft open.
+niet dat de data een bruikbaar prijsoordeel toelaten. De eigenaar gaf daarna met
+`/merge-deploy` opdracht tot samenvoegen en uitrollen.
