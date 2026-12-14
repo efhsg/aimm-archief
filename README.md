@@ -32,7 +32,7 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/verify-invoerbehoud.sh` | De enige browserproef: onopgeslagen notitietekst overleeft een 401 en ontgrendelen, en een open blok in Bevestiging houdt zijn invoer bij een mislukte herlezing; nagebootste API via `scripts/invoerbehoud.mjs` in de `e2e`-container |
 | `.githooks/` | `pre-commit` (geen code op `main`); actief via `git config core.hooksPath .githooks` |
 | `.promptmanager/compose-setup.sh` | `.env` van een PromptManager-worktree met de Compose-projectnaam van PromptManager |
-| `.promptmanager/acceptance-start.sh` | Acceptatieomgeving van een loop van PromptManager: stack met seeddata of de proefdata van de opdracht, en de URL als laatste regel |
+| `.promptmanager/acceptance-start.sh` | Acceptatieomgeving van een loop van PromptManager: stack met seeddata, en de URL als laatste regel |
 | `compose.yaml` | Diensten `db`, `api`, `web`, `backup` en de eenmalige `migrate`, `test` en `e2e` |
 | `.github/workflows/check.yml` | Lichte CI bij elke push: `scripts/check.sh` |
 
@@ -163,7 +163,8 @@ Het [script](.promptmanager/acceptance-start.sh) weigert in de hoofdmap, bouwt `
 `web`, migreert, draait `aimm seed` en start `api` en `web` met `--wait`; `backup` start niet.
 Bestaande data blijft staan. De laatste regel van de hook is
 `ACCEPTANCE_URL=http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>`. De omgeving heeft de eigen geheimen
-van de worktree, geen geheimen van aimm-dev, behalve de EODHD-sleutel en de Claude-login.
+van de worktree, geen geheimen van aimm-dev, behalve de EODHD-sleutel en het contactadres.
+De hook weigert de projectnaam `aimm-dev` en die van de hoofdmap.
 `sh scripts/verify-acceptance-start.sh` toetst de hook met een nagebootste `docker`.
 
 ## Bijwerken na een merge (aimm-dev)

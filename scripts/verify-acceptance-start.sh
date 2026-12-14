@@ -52,6 +52,16 @@ expect_rc 0
 grep -qx 'compose run --rm api aimm seed' "$state/calls" || fail "geen aimm seed"
 [ "$(tail -n 1 "$state/calls")" = "compose up -d --wait api web" ] || fail "api en web niet gestart"
 
+begin "Projectnaam aimm-dev in de gekoppelde worktree: weigering zonder Docker"
+printf 'COMPOSE_PROJECT_NAME=aimm-dev\nAIMM_HOSTNAME=aimm-dev.localhost\nAIMM_WEB_PORT=8999\n' >"$tree/.env"
+name_eigen=$name
+name=aimm-dev
+hook
+expect_rc 1
+expect 'Geweigerd: project aimm-dev'
+[ ! -s "$state/calls" ] || fail "Docker aangeroepen vóór de weigering: $(head -n 1 "$state/calls")"
+name=$name_eigen
+
 begin "Hoofdmap van de clone: weigering zonder Docker"
 dir=$clone
 hook

@@ -35,6 +35,14 @@ if [ "$git_dir" = "$common_dir" ]; then
     echo "Geweigerd: $root is de hoofdmap (daar draait aimm-dev), geen gekoppelde worktree." >&2
     exit 1
 fi
+# De werkinstantie van de hoofdmap nooit herstarten of seeden, ook niet met een gekopieerde .env.
+main_project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$(dirname "$common_dir")/.env" 2>/dev/null | tail -n 1)
+case $name in
+    aimm-dev | "${main_project:-aimm-dev}")
+        echo "Geweigerd: project $name is de werkinstantie van de hoofdmap." >&2
+        exit 1
+        ;;
+esac
 
 value() { sed -n "s/^$1=//p" .env | tail -n 1; }
 
