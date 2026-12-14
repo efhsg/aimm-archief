@@ -2,13 +2,13 @@
 
 **Status:** open
 **Doel:** documenten zoeken, downloaden, bewaren en lezen is duur en ingewikkeld. AIMM doet het alleen nog
-als de analyse een verplicht gegeven mist dat ESEF, SEC en EODHD niet leveren. Niets meer, niets minder.
+als de analyse een verplicht gegeven mist dat ESEF, SEC en EODHD niet leveren.
 **Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes), [codestandaard](../../../.claude/rules/coding-standards.md)
 en [testing.md](../../../.claude/rules/testing.md). KISS en YAGNI: eerst weghalen. Eén definitie van "gat"
 voor zoeken en lezen; geen nieuwe UI, provider, tabel of instelling.
 **Methode met bron:** geen rekenwerk. De bronvolgorde ESEF > SEC > document > EODHD (besluit D2) en de
 0,5%-regel (`_confirms`, `evidence/completeness.py:717`) blijven gelden voor waarden die er zijn.
-**Vastgelegd:** 15 december 2026. Besluiten Erwin: documenten zijn het laatste middel; alleen verplichte
+**Besluiten Erwin:** documenten zijn het laatste middel; alleen verplichte
 gegevens tellen; geen automatisch nalezen, ook niet bij EODHD; een EODHD-waarde is genoeg.
 
 ## Symptoom
@@ -26,14 +26,14 @@ gegevens tellen; geen automatisch nalezen, ook niet bij EODHD; een EODHD-waarde 
 
 ## Resultaat
 
-1. **Gat.** Een gat is een verplichte leesregel (begrip en periode, `verplicht=True`) zonder bruikbare
-   waarde. Een waarde uit ESEF, SEC of EODHD is bruikbaar, ook als ze uit één bron komt. Eén functie
-   bepaalt de gaten; zoeken en lezen gebruiken haar allebei.
+1. **Gat.** Bij een verplichte leesregel (begrip en periode, `verplicht=True`) is er een gat als een
+   bruikbare waarde ontbreekt en een document die volgens de catalogus kan leveren. Eén waarde uit
+   ESEF, SEC of EODHD volstaat. Eén functie bepaalt de gaten voor zoeken en lezen.
 2. **Zoeken.** Rapporten zoeken vraagt alleen perioden met een gat; zonder gat eindigt het met "niets te
    zoeken". Het weegt de gestructureerde bronnen zoals ze op dat moment zijn opgeslagen.
-3. **Lezen.** Een document krijgt alleen vragen voor de gaten in zijn perioden, plus wat de broncontrole
-   vraagt (`extra`). Zonder vraag geen AI-beurt; het document blijft bewaard. Dat geldt voor elk document,
-   ook een upload.
+3. **Lezen.** Elk document, ook een upload, krijgt alleen vragen over gaten in zijn perioden
+   (bij onbekende periode alle gaten) plus de broncontrole (`extra`). Zonder vraag geen AI-beurt;
+   het document blijft bewaard.
 4. **Weghalen.** Nalezen, de lus voor verouderde eigen waarden, de kwartaalopeningsvragen, de automatische
    tekstvragen, `search_labels` en `with_open_periods` gaan weg met hun tests, voor zover ze alleen dit
    dienden. De broncontrole blijft.
@@ -46,8 +46,8 @@ eerste analyse werkt zonder citaten uit tekstbegrippen.
 
 Tests zonder database en zonder echte beurt, per regel één normaal en één faalgeval:
 
-- **Gat:** een verplichte leesregel zonder bruikbare waarde is een gat; met alleen een EODHD-waarde of
-  een niet-verplichte regel niet.
+- **Gat:** een ontbrekend verplicht cijfer dat een document kan leveren telt mee. Slotkoers,
+  optionele regels en cijfers met alleen een EODHD-waarde tellen niet mee.
 - **Zoeken:** een periode met een gat wordt gezocht; een periode zonder gat niet, ook niet met peildatum.
 - **Lezen:** een document over een periode zonder gat geeft een vraag zonder combinaties en teksten, dus
   geen beurt; met één gat bevat de vraag alleen dat gat.
