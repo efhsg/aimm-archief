@@ -1,8 +1,8 @@
 # Proefset: een steekproef in de lusacceptatie, de volle set op verzoek
 
 **Status:** open
-**Doel:** een lusacceptatie met de proefset kost een derde van nu, zonder dat een gangbare oorzaak ongezien blijft. De
-volle set van zeventien aandelen draait alleen als Erwin erom vraagt, als meting na een fixronde.
+**Doel:** een lusacceptatie toetst standaard vijf vaste aandelen en kost dan een derde van nu. De volle set van zeventien
+aandelen draait alleen als Erwin erom vraagt, als meting na een fixronde.
 **Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
 Hergebruik `scripts/proefset.tsv`, de optie `--alleen` en `scripts/verify-proefset-live.sh`. Geen productcode.
 **Vastgelegd:** 13 december 2026. De proefset draaide vandaag vier keer in lusacceptaties; elke keer laat Claude voor
@@ -21,13 +21,13 @@ omdat de hook alleen het exacte commando `sh scripts/verify-<naam>-live.sh --acc
 ## Gewenst gedrag
 
 1. **Steekproef als kolom.** `scripts/proefset.tsv` krijgt de kolom `steekproef` (`ja` of leeg). Ja voor vijf
-   aandelen die samen de vaakste oorzaken dekken: Ahold (AD.AS, ESEF, EUR), Novo Nordisk (NOVO-B.CO, DKK, ESEF-fouten,
+   aandelen: Ahold (AD.AS, ESEF, EUR), Novo Nordisk (NOVO-B.CO, DKK, ESEF-fouten,
    hoofdnotering), Diageo (DGE.LSE, USD in GBX, halfjaar, accijns), Lululemon (LULU.US, SEC, gebroken boekjaar) en
    NN Group (NN.AS, buiten de modelvorm).
 2. **De acceptatie draait de steekproef.** Met `--acceptatie` en zonder `--alleen` draait het script alleen de
    aandelen met `steekproef` ja. Zonder `--acceptatie` draait het de volle set, zoals nu. `--alleen` gaat altijd voor.
    Het verslag noemt bovenaan "steekproef (5 van 17)" of "volle set".
-3. **Wat Erwin daarna ziet:** een lusacceptatie met de proefset draait vijf aandelen; de volle set draait hij met
+3. **Wat Erwin daarna ziet:** de volle set draait hij met
    `sh scripts/verify-proefset-live.sh` vanuit de hoofdmap of laat hij een agent draaien.
 
 ## Acceptatie
