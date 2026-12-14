@@ -86,5 +86,4 @@ Een 100%-verdeling van herzieningen blijft een open punt. Een vast kwartaalvenst
 
 ## Acceptatietest eigenaar
 
-`sh scripts/verify-ahold-keten-live.sh --acceptatie` zet Ahold klaar via de stap `analistenvisie`.
-Erwin opent het dossier van Ahold, klikt **Analistenvisie** en ziet resultaat 5.
+Erwin importeert Ahold in de acceptatieomgeving, opent het dossier van Ahold, klikt **Analistenvisie** en ziet resultaat 5.

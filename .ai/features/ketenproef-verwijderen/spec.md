@@ -29,7 +29,8 @@ Wat de eigenaar daarna ziet: geen loop of agent start nog een ketenproef, en `sc
 
 - `sh scripts/verify-select.sh` slaagt op de branch.
 - `git grep -nE "verify-proefset-live|proefset-proef|proefset\.tsv|proefset\.md|ketenproef|dekking\.md"` geeft
-  niets buiten de geschiedenis: `.archive/`, `project/aimm_todo_archief.md`, de implementatieverslagen en deze spec.
+  niets buiten de geschiedenis: `.archive/`, `project/aimm_todo_archief.md`, de implementatieverslagen,
+  `project/evaluaties/`, `project/opdrachten/`, `project/onderhoud/` en deze specs.
 
 ## Beoordeelbare acceptatie
 

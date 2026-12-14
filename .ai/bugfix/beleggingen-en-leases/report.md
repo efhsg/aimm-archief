@@ -9,5 +9,3 @@ In de proefset van 14 december 2026 geeft een ontbrekende SEC-tag bij Nvidia nul
 ## Acceptatie
 
 Bij afwezigheid van de beleggingstag blijft de volgende bron beschikbaar. Een expliciete nul blijft staan. Tel afzonderlijke leases op wanneer de balansuitsplitsing bewijst dat ze ontbreken. Toon de gebruikte bedragen in de vindplaats. Verwacht voor de genoemde kwartaalbalans 31.964,157 miljoen USD. Controleer ook een al inclusief totaal en een onvolledige uitsplitsing.
-
-sh scripts/verify-proefset-live.sh --acceptatie
