@@ -69,3 +69,29 @@ is in die run aangepast.
 
 - **Leningen onder een bedrijfseigen tag** (extensie-taxonomie): zoals in kwartaalschuld-uit-sec-10q.
 - **Leases dubbel in EV en EBIT** onder US GAAP: een vraag over de methode, niet over deze bronregel.
+
+## Reparatie
+
+- **Oorzaak.** Zonder bekende leningtag nam `_sec_debt_total` nul aan voor langlopende leningen.
+  De 10-Q-route liet bovendien de reden voor een ontbrekende SEC-schuld weg.
+- **Wijziging.** Alleen in die nultak controleert de berekening nu positieve standen op de
+  balansdatum in de balansvaluta. Ze herkent andere leningposten aan het einde van de us-gaap-tag
+  en slaat de al getelde kortlopende posten over. Bij een treffer vervalt de SEC-schuld.
+  De jaarmelding en de kwartaalopening noemen de tag. De bestaande bronvolgorde blijft gelden.
+- **Bewijs.** In `test_kwartaal_uit_sec_10q.py` faalde de nieuwe proef vóór de wijziging op
+  `NotesPayable`. Voor alle vijf voorbeelden telt nu EODHD met de tag in de melding.
+  De uitgebreide leaseproef houdt de schuld gelijk bij positieve kredietruimte en nominale waarde.
+  De 55 gerichte tests in dat bestand, `test_bruto_schuld.py` en `test_sec_feiten.py` slaagden.
+  Een losse 10-K-proef met `NotesPayable` gaf de reden en geen SEC-schuld. Met daarnaast
+  `LongTermDebt` 50 en leases 10 bleef de SEC-schuld 60.
+
+### R1-F1 — Kredietlijnen in het meervoud
+
+- **Oorzaak.** Het patroon herkende alleen `LineOfCredit`. Daardoor kon een positieve
+  stand onder `LinesOfCreditCurrent` toch samengaan met nul voor leningen (regel 1).
+- **Wijziging.** De gedeelde controle voor 10-K en 10-Q herkent nu ook `LinesOfCredit`,
+  met en zonder `Current` of `Noncurrent`. De controle op opgenomen schuld blijft gelijk.
+- **Bewijs.** De bestaande kwartaaltest faalde vóór de wijziging voor zowel
+  `LinesOfCreditCurrent` als `LinesOfCreditNoncurrent`. Nu telt in beide gevallen EODHD
+  met de tag in de melding. Bij een nulstand en positieve kredietruimte blijft de SEC-schuld
+  gelijk aan de leases. Alle 21 tests in `test_kwartaal_uit_sec_10q.py` slaagden.

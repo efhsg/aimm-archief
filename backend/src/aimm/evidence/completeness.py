@@ -1331,6 +1331,7 @@ def opening_values(  # noqa: PLR0913 — de invoer blijft expliciet
     manual: Iterable[ManualObservation] = (),
     year_values: Iterable[SnapshotValue] = (),
     quarterly: Iterable[SourceValue] = (),
+    debt_notices: Mapping[date, str] | None = None,
 ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
     """De openingsdatum (spec 33): de nieuwste EODHD-kwartaalsleutel meer dan 31 dagen na het
     laatste boekjaareinde en uiterlijk op de peildatum met een volledige opening
@@ -1394,6 +1395,17 @@ def opening_values(  # noqa: PLR0913 — de invoer blijft expliciet
             reference_date,
             currency,
         )
+        debt = found.get("bruto_schuld_totaal")
+        if debt_notices and (debt is None or debt.sources[0].source != "sec"):
+            day = min(debt_notices, key=lambda d: abs(d - key))
+            if abs(day - key) <= Q4_MARGE:
+                if invalid:
+                    invalid["bruto_schuld_totaal"] = "; ".join(
+                        filter(None, (invalid.get("bruto_schuld_totaal"), debt_notices[day]))
+                    )
+                elif debt is not None:
+                    notice = "; ".join(filter(None, (debt.notice, debt_notices[day])))
+                    found[debt.concept] = replace(debt, notice=notice)
         if invalid:
             skipped.append((key, "; ".join(invalid.values())))
             continue
