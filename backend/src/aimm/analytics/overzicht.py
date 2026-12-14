@@ -605,6 +605,18 @@ def koersverandering(
         return {}
     einddag, laatste = slotkoersen[-1]
     laatste_dag = slotdatum or einddag
+
+    def verandering(dag: date, eerste: Decimal, volledig: bool) -> Document:
+        if einddag != laatste_dag or (breuken and dag < breuken[-1]):
+            return {"van": dag.isoformat()}
+        with localcontext(Context(prec=34)):
+            maat = (
+                Maat(laatste / eerste - EEN, "bruikbaar", ())
+                if eerste > NUL
+                else niet_van_toepassing("Eerste slotkoers is niet positief.")
+            )
+        return {**document_van(maat), "van": dag.isoformat(), "volledig": volledig}
+
     uitkomst: Document = {}
     grenzen = {
         jaren: laatste_dag - timedelta(days=round(365.25 * jaren))
@@ -612,6 +624,7 @@ def koersverandering(
         if jaren != 10
     }
     grenzen[10] = _kalendergrens(laatste_dag, 10)
+    langste_van = laatste_dag
     for jaren, grens in grenzen.items():
         start = next(((d, k) for d, k in slotkoersen if d >= grens), None)
         # Bij achterlopende dekking telt alleen het bereik van de getekende koersen.
@@ -619,16 +632,15 @@ def koersverandering(
             start is None or start[0] >= min(grenzen[5], _kalendergrens(einddag, 5))
         ):
             continue
-        if start is None or einddag != laatste_dag or (breuken and start[0] < breuken[-1]):
-            uitkomst[str(jaren)] = {"van": (start[0] if start else grens).isoformat()}
+        langste_van = start[0] if start else grens
+        if start is None:
+            uitkomst[str(jaren)] = {"van": grens.isoformat()}
             continue
         dag, eerste = start
-        with localcontext(Context(prec=34)):
-            maat = (
-                Maat(laatste / eerste - EEN, "bruikbaar", ())
-                if eerste > NUL
-                else niet_van_toepassing("Eerste slotkoers is niet positief.")
-            )
         volledig = dag == grens if jaren == 10 else (einddag - dag).days >= jaren * 365.25 - 7
-        uitkomst[str(jaren)] = {**document_van(maat), "van": dag.isoformat(), "volledig": volledig}
+        uitkomst[str(jaren)] = verandering(dag, eerste, volledig)
+
+    oudste, koers = slotkoersen[0]
+    if oudste < langste_van:
+        uitkomst["alles"] = verandering(oudste, koers, volledig=False)
     return uitkomst

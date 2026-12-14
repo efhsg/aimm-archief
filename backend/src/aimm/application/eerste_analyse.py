@@ -608,6 +608,10 @@ def uitvoer(  # noqa: PLR0915 — de herstellus houdt pogingen, opslag en afrond
                     horizon,
                     aandelen_ontbreken="aandelen_uitstaand" in snapshotwaarden.tekorten,
                 )
+                with open_dossier() as dossier:
+                    snapshotwaarden = use_cases.met_aanvulbewijs(
+                        dossier, opdracht.effect_id, snapshot, snapshotwaarden, aannames
+                    )
                 kasbrug.voorbereiden(aannames, vorige_verklaring, snapshotwaarden, profiel)
                 with open_dossier() as dossier:
                     if dossier.eerste_analyses is None:

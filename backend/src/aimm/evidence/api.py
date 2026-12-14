@@ -309,6 +309,7 @@ from aimm.evidence.normalization import (
     sec_financials,
     sec_quarter_financials,
 )
+from aimm.evidence.supplements import check_snapshot_figure as check_snapshot_figure  # noqa: PLC0414 — publieke voordeur
 from aimm.lokale_tijd import LOKALE_ZONE
 
 _DIVIDENDS_FROM = date(2016, 1, 1)
@@ -3361,15 +3362,14 @@ class Evidence:
 
     def _sec_quarter_values(
         self, fundamentals: ImportRecord | None, reference_date: date
-    ) -> tuple[SourceValue, ...]:
+    ) -> tuple[tuple[SourceValue, ...], dict[date, str]]:
         """De 10-Q-feiten van de actuele SEC-levering, ingediend uiterlijk op de peildatum
         (kwartaal-uit-sec-10q)."""
         delivery_id = self._sec_delivery(fundamentals)
         quarters = self._extract(delivery_id, "sec").sec_quarters
-        return tuple(
-            SourceValue("sec", str(delivery_id), fact)
-            for fact in sec_quarter_financials(quarters, reference_date)
-        )
+        notices: dict[date, str] = {}
+        facts = sec_quarter_financials(quarters, reference_date, debt_notices=notices)
+        return tuple(SourceValue("sec", str(delivery_id), fact) for fact in facts), notices
 
     def _sec_delivery(self, fundamentals: ImportRecord | None) -> UUID | None:
         if fundamentals is None:
@@ -3533,7 +3533,7 @@ class Evidence:
         missing += market_missing
         # De openingsdatum (spec 33) vult de vijf balansposten alleen samen op de peildatum.
         extra_on_date: set[str] = set()
-        quarterly = self._sec_quarter_values(fundamentals, reference_date)
+        quarterly, debt_notices = self._sec_quarter_values(fundamentals, reference_date)
         if not occupied.intersection(OPENING_CONCEPTS):
             opening, opening_missing = opening_values(
                 state.calendar,
@@ -3544,6 +3544,7 @@ class Evidence:
                 manual=state.manual,
                 year_values=values,
                 quarterly=quarterly,
+                debt_notices=debt_notices,
             )
             opening, values, missing = _document_shares(
                 opening, values, missing, market, occupied, reference_date
@@ -5216,7 +5217,9 @@ class Evidence:
         status = self.status(listing_id, dataset, now)
         return DatasetContent(status, self._import_facts(status.last_success))
 
-    def price_history(self, listing_id: UUID, now: datetime, years: int) -> PriceSummary:
+    def price_history(
+        self, listing_id: UUID, now: datetime, years: int | None = None
+    ) -> PriceSummary:
         """Vul de actuele vijfjaarsreeks alleen aan met oudere, ongecorrigeerde slotkoersen."""
         data = self.dataset(listing_id, "eod", now)
         current = price_summary(data.status, data.facts.prices)
@@ -5226,7 +5229,7 @@ class Evidence:
         older = self._store.historical_closes(
             listing_id,
             last.currency,
-            _years_back(last.trade_date, years),
+            _years_back(last.trade_date, years) if years is not None else date.min,
             _years_back(last.trade_date, _PRICE_YEARS),
         )
         return replace(current, closes=older + current.closes)

@@ -14,12 +14,15 @@ import logging
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext, suppress
+from copy import deepcopy
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Literal, cast
 from urllib.parse import urlsplit
 from uuid import UUID
+
+from pydantic import TypeAdapter
 
 from aimm.analytics.api import (
     Koersomrekening,
@@ -63,6 +66,7 @@ from aimm.evidence.api import (
     ReportingSource,
     SearchPort,
     WebSource,
+    check_snapshot_figure,
     concepts,
     counts_for_analysis,
     document_source,
@@ -110,6 +114,7 @@ from aimm.evidence.contracts import (
     DocumentPassage,
     DocumentUpload,
     ExtractedText,
+    FigureProposal,
     FigureProvider,
     FigureReading,
     FigureRequest,
@@ -124,6 +129,7 @@ from aimm.evidence.contracts import (
     InvalidDeliveryError,
     InvalidDocumentError,
     ManualObservation,
+    MarketConversion,
     MarketSummary,
     MissingProviderIdentifierError,
     ObservationInput,
@@ -154,6 +160,7 @@ from aimm.evidence.contracts import (
     Snapshot,
     SnapshotCurrency,
     SnapshotMade,
+    SnapshotPassage,
     SnapshotSource,
     SnapshotValue,
     SourceListings,
@@ -2012,6 +2019,8 @@ def maak_run(  # noqa: PLR0913 — de aanvraag blijft expliciet
     if weigering is not None:
         raise ValueError(weigering)
     invoer = snapshot_invoer(dossier, bron)
+    bron_aannames = aannames if aannames is not None else (ouder.aannames if ouder else {})
+    invoer = met_aanvulbewijs(dossier, security.id, bron, invoer, bron_aannames)
     if aannames is None:
         if ouder is None:
             raise ValueError("Een variant vereist een ouderrun")
@@ -2128,6 +2137,102 @@ def p0_weigering(bron: Snapshot) -> str | None:
     if gevonden is None or gevonden[0].waarde is not None:
         return None
     return WISSELKOERS_ONTBREEKT
+
+
+def met_aanvulbewijs(
+    dossier: Dossier,
+    effect_id: UUID,
+    bron: Snapshot,
+    invoer: SnapshotInvoer,
+    aannames: AnalyseDocument,
+) -> SnapshotInvoer:
+    """Toets nieuwe waarden vóór rekenen én opslaan, via de publieke Evidence-API."""
+    antwoorden = aannames.get("ontbrekende_invoer")
+    if not isinstance(antwoorden, dict):
+        return replace(invoer, aanvulbewijs={})
+    passages = dossier.evidence.snapshot_passages(effect_id, bron)
+    gecontroleerd: dict[str, AnalyseDocument] = {}
+    for begrip, item in antwoorden.items():
+        if begrip not in invoer.tekorten or not isinstance(item, dict) or "waarde" not in item:
+            continue
+        fout: str | None = None
+        bronbewijs: AnalyseDocument = {}
+        try:
+            bewijs = item.get("bewijs")
+            if not isinstance(bewijs, dict):
+                raise ValueError("geen gestructureerd bewijs")
+            doel = invoer.tekorten[begrip]
+            if "snapshot" in bewijs:
+                waarden = invoer.zoek(
+                    str(bewijs["snapshot"]),
+                    periode=bewijs.get("periode"),
+                    datum=str(bewijs["datum"]) if bewijs.get("datum") else None,
+                )
+                if len(waarden) != 1:
+                    raise ValueError("de snapshotverwijzing wijst niet precies één waarde aan")
+                getal = waarden[0]
+                if (getal.eenheid, getal.herkomst.get("valuta")) != (
+                    doel["eenheid"],
+                    doel["valuta"],
+                ):
+                    raise ValueError("de snapshotwaarde heeft een andere eenheid of valuta")
+                waarde = getal.waarde
+                # Het brongegeven blijft feitelijk; de agent motiveert de overname als aanname.
+                bronbewijs = {
+                    **bewijs,
+                    "bronwaarde": waarde,
+                    "bronperiode": getal.periode,
+                    "brondatum": getal.datum.isoformat() if getal.datum else None,
+                    "herkomst": getal.herkomst,
+                    "doel": doel,
+                }
+            else:
+                gecontroleerde_cel = _celbewijs(bron, passages, begrip, doel, bewijs)
+                if isinstance(gecontroleerde_cel, str):
+                    raise ValueError(gecontroleerde_cel)
+                waarde, citaat, revisie = gecontroleerde_cel
+                bronbewijs = {**bewijs, "citaat": citaat, "revisie": str(revisie), "doel": doel}
+            if waarde != Decimal(str(item["waarde"])):
+                raise ValueError("het bewijs levert een andere waarde")
+        except (ValueError, KeyError, InvalidOperation) as error:
+            fout = str(error)
+        gecontroleerd[begrip] = {
+            "antwoord": deepcopy(item),
+            "fout": fout,
+            "bewijs": bronbewijs,
+        }
+    return replace(invoer, aanvulbewijs=gecontroleerd)
+
+
+def _celbewijs(
+    bron: Snapshot,
+    passages: tuple[SnapshotPassage, ...],
+    begrip: str,
+    doel: AnalyseDocument,
+    bewijs: AnalyseDocument,
+) -> tuple[Decimal, str, UUID] | str:
+    periode = doel["periode"]
+    datum = periode.get("end") if isinstance(periode, dict) else doel["datum"]
+    voorstel = TypeAdapter(FigureProposal).validate_python(
+        {
+            **bewijs,
+            "concept": begrip,
+            "period": str(datum),
+            "currency": doel["valuta"],
+        }
+    )
+    document_id = UUID(str(bewijs["document_id"]))
+    if voorstel.added:
+        raise ValueError("geef één getoonde cel als onderbouwing")
+    target = (
+        TypeAdapter(ReportingPeriod).validate_python(periode)
+        if isinstance(periode, dict)
+        else date.fromisoformat(str(doel["datum"]))
+    )
+    omzetting = TypeAdapter(MarketConversion).validate_python(bewijs.get("conversion", "geen"))
+    return check_snapshot_figure(
+        bron, passages, document_id, voorstel, target, conversion=omzetting
+    )
 
 
 def snapshot_invoer(dossier: Dossier, bron: Snapshot) -> SnapshotInvoer:

@@ -27,7 +27,7 @@ from aimm.analytics.basislijn import (
 from aimm.analytics.contracts import Datum, EvEbitdaVerkoop, Invoer
 from aimm.analytics.leesbehoefte import leest
 from aimm.analytics.marktinvoer import OntbrekendeMarktinvoerError, markt_uit_snapshot
-from aimm.analytics.rapportinvoer import _bronnen, valutaverschil
+from aimm.analytics.rapportinvoer import valutaverschil
 from aimm.analytics.run_contracts import (
     EIGENAAR,
     Beslisprofiel,
@@ -1035,49 +1035,16 @@ def _tekst(waarde: Json) -> bool:
     return isinstance(waarde, str) and any(c.isalnum() for c in waarde)
 
 
-def _documentplaats(tekst: str) -> tuple[str, str] | None:
-    """Lees document en positie samen, los van een kanttekening na de positie."""
-    tekst = tekst.strip().casefold()
-    tekst = re.sub(r"\b(?:p|pag|pagina|page|blz|bladzijde)\.?\s*(?=\d)", "p ", tekst)
-    tekst = re.sub(r"\b(?:noot|note)\s+(?:(?:no|nr)\.?\s*)?(?=\d)", "note ", tekst)
-    positie = re.search(r"\b(p|passage|note)\s+(\d+[a-z]?)(?=$|\s*[^\w\s])", tekst)
-    if not positie:
-        return None
-    naam = " ".join(re.findall(r"\w+", tekst[: positie.start()]))
-    return naam, " ".join(positie.groups())
-
-
-def _bruikbare_bron(bron: Json, snapshot: SnapshotInvoer) -> bool:
-    """Accepteer alleen een gegeven of vindplaats die het snapshot zelf aanwijst."""
-    if not isinstance(bron, str) or not _tekst(bron):
-        return False
-    tekst = bron.strip().casefold()
-    gezocht = _documentplaats(tekst)
-    documenten = set()
-    for getal in snapshot.waarden:
-        if tekst == getal.begrip:
-            return True
-        for bronregel in _bronnen(getal):
-            pad = bronregel.get("vindplaats")
-            if not isinstance(pad, str):
-                continue
-            if bronregel.get("bron") != "document":
-                if tekst == pad.strip().casefold():
-                    return True
-            elif gezocht and (plaats := _documentplaats(pad)) and plaats[1] == gezocht[1]:
-                documenten.add(plaats[0])
-    # Een losse noot of pagina moet eenduidig naar één document wijzen.
-    if not gezocht:
-        return False
-    return gezocht[0] in documenten if gezocht[0] else len(documenten) == 1
-
-
 def _schatting(begrip: str, snapshot: SnapshotInvoer, item: Document) -> Decimal:
-    bron = item.get("bron")
     if "waarde" not in item:
         raise ValueError("AIMM mist de waarde bij de bron.")
-    if not _bruikbare_bron(bron, snapshot):
+    if not _tekst(item.get("bron")):
         raise ValueError("AIMM mist een bruikbare bron bij de waarde.")
+    bewijs = snapshot.aanvulbewijs.get(begrip, {})
+    if bewijs.get("antwoord") != item:
+        raise ValueError("AIMM mist een bruikbare bron met controleerbaar bewijs bij de waarde.")
+    if bewijs.get("fout"):
+        raise ValueError(f"AIMM mist een bruikbare bron: {bewijs['fout']}.")
     waarde = _decimaal(item["waarde"], begrip)
     if begrip == "aandelen_uitstaand" and waarde <= 0:
         raise ValueError("AIMM vereist een positieve aandelenstand.")
@@ -1098,7 +1065,20 @@ def _antwoord(begrip: str, snapshot: SnapshotInvoer, item: Json) -> tuple[Decima
         return None, f"{fout} {reden}"
     doel = snapshot.tekorten[begrip]
     eenheid = doel["valuta"] or doel["eenheid"]
-    return waarde, f"Schatting in {eenheid} · {waarde} · {item['reden']} · {item['bron']}"
+    bewijs = snapshot.aanvulbewijs[begrip].get("bewijs", {})
+    perioden = ""
+    if isinstance(bewijs, dict) and "bronwaarde" in bewijs:
+        for naam, periode, datum in (
+            ("Bron", bewijs.get("bronperiode"), bewijs.get("brondatum")),
+            ("Schatting", doel["periode"], doel["datum"]),
+        ):
+            moment = periode["end"] if isinstance(periode, dict) else datum
+            if isinstance(periode, dict):
+                perioden += f" · {naam}: {periode['label']} t/m "
+            else:
+                perioden += f" · {naam} per "
+            perioden += f"{date.fromisoformat(str(moment)):%d-%m-%Y}"
+    return waarde, f"Schatting in {eenheid} · {waarde} · {item['reden']} · {item['bron']}{perioden}"
 
 
 def invoerantwoorden(snapshot: SnapshotInvoer, invoer: Json) -> Document:
@@ -1135,6 +1115,7 @@ def _aanvullen(snapshot: SnapshotInvoer, invoer: Json) -> tuple[SnapshotInvoer, 
             "bron": item["bron"],
             "reden": item["reden"],
             "waarde": waarde,
+            "bewijs": snapshot.aanvulbewijs[begrip]["bewijs"],
         }
         aannames[begrip] = bron
         extra.append(SnapshotGetal(begrip, periode, dag, waarde, str(doel["eenheid"]), bron))

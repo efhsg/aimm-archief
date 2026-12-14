@@ -16,7 +16,7 @@ from aimm.analytics.run_output import historische_waardering
 from aimm.analytics.runs import JAARVELDEN, basislijn, ev_posten_ontbreken, json_tekst, ttm_kolom
 from aimm.application.aanbeveling_prompt import snapshotpassages
 from aimm.application.prompts import prompt
-from aimm.evidence.contracts import Snapshot, SnapshotPassage
+from aimm.evidence.contracts import FIGURE_SCALES, MarketConversion, Snapshot, SnapshotPassage
 
 SCHEMA: dict[str, object] = {
     "type": "object",
@@ -71,9 +71,48 @@ def aannamevorm(gevraagd: tuple[str, ...] = ()) -> dict[str, object]:
     tekst = {"type": "string", "pattern": "[^\\W_]"}
     antwoord = {
         "type": "object",
-        "properties": {"waarde": {"type": "number"}, "reden": tekst, "bron": tekst},
+        "properties": {
+            "waarde": {"type": "number"},
+            "reden": tekst,
+            "bron": tekst,
+            "bewijs": {
+                "oneOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "snapshot": tekst,
+                            "periode": tekst,
+                            "datum": {"type": "string", "format": "date"},
+                        },
+                        "required": ["snapshot"],
+                        "additionalProperties": False,
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "document_id": {"type": "string", "format": "uuid"},
+                            "position": {"type": "integer", "minimum": 1},
+                            "label": tekst,
+                            "column": tekst,
+                            "shown": tekst,
+                            "scale": {"type": "integer", "enum": list(FIGURE_SCALES)},
+                            "conversion": TypeAdapter(MarketConversion).json_schema(),
+                        },
+                        "required": [
+                            "document_id",
+                            "position",
+                            "label",
+                            "column",
+                            "shown",
+                            "scale",
+                        ],
+                        "additionalProperties": False,
+                    },
+                ]
+            },
+        },
         "required": ["reden"],
-        "oneOf": [{"required": ["waarde", "bron"]}, {"maxProperties": 1}],
+        "oneOf": [{"required": ["waarde", "bron", "bewijs"]}, {"maxProperties": 1}],
         "additionalProperties": False,
     }
     vorm["properties"]["ontbrekende_invoer"] = {

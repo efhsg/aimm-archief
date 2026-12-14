@@ -1,15 +1,15 @@
 # Ontbrekende invoer verantwoorden
 
-**Status:** open · 14 december 2026
+**Status:** na opdracht `/merge-deploy` gemerged en uitgerold op `aimm-dev` (`5480ec93`) · 14 december 2026
 
 **Doel** — Erwin kan per gevraagd tekort nagaan waarom de agent wel of geen waarde
 kon leveren, wat AIMM ermee deed en welk deel van het oordeel daarvan afhangt.
-Volg het [MVP-besluit](../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen).
+Volg het [MVP-besluit](../../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen).
 Geen nieuwe rekenmethode of externe bron.
 
 ## Symptoom
 
-In [run 550](../.archive/ontbrekende-invoer-als-aanname/report.md) waren de aanvullingen
+In [run 550](../ontbrekende-invoer-als-aanname/report.md) waren de aanvullingen
 bij alle zeven opgeslagen analyses leeg. De [acceptatieproef](http://localhost:8503/ai-chat/index?p=36&run=26779)
 laat per aandeel niet zien wat gevraagd is en waarom een waarde ontbreekt.
 Of de agent destijds iets had kunnen aanvullen, is onbekend.
@@ -65,6 +65,12 @@ de opgeslagen uitkomst en de weergave in analyse en rapport.
   AIMM meldt wat misging. De post telt niet mee en de geldige aanvulling blijft staan.
 - Vergelijk een volledig snapshot vóór en na de wijziging. Dezelfde invoer levert
   dezelfde bedragen en hetzelfde oordeel zonder nieuwe meldingen.
+
+`sh scripts/verify-proefset-live.sh --acceptatie --alleen NN.AS,DGE.LSE`
+
+Vergelijk de werkelijk gevraagde begrippen met het proefverslag en de opgeslagen
+analyse. Zijn er geen tekorten, vermeld dat in de proef. Dan leveren de vaste
+gevallen het bewijs voor de verwerking van ontbrekende invoer.
 
 ## Reparatie
 
@@ -226,7 +232,7 @@ met de melding over de ontbrekende sectorbèta in het jaarverslag, de variant
 en een zin die de onderbouwing ontkent. De eerste vijf toevoegingen faalden
 vóór de wijziging.
 
-De varianten van `test_verantwoording_per_gevraagde_post` (na de triage tien) controleren na
+Alle 21 varianten van `test_verantwoording_per_gevraagde_post` controleren na
 heropenen de aanvulling, de dossierweergave en de rapportnoten. Daaronder
 vallen ook de eigen inschatting, de analistenaanname en de kanttekening met
 gedachtestreepje. Alleen € 12.000 telde mee. De eigenvermogenskosten bleven
@@ -235,65 +241,81 @@ proef met `Proefjaarverslag blz. 10` in de pdf nagelezen. Het advies was
 GEEN OORDEEL. De 37 gerichte gevallen, de integratieproef met een opgeslagen
 tekstpassage, lint en typecontrole slaagden.
 
-## Triage code review
+## Onderzoek na Loop 552
 
-**Review:** Antigravity / Gemini 4 Neon, PASS t/m `613e4b3`; actuele HEAD bij triage `613e4b3`.
+Beide terugkerende bronfouten zijn op het laatste checkpoint gereproduceerd.
+Oorzaak, beperkingen van het bewijs en de uitvoerbare proef staan in
+[het onderzoek naar de broncontrole](broncontrole-onderzoek.md).
 
-> ### Review delivery/run-552-ontbrekende-invoer-verantwoorden (Antigravity / Gemini 4 Neon)
->
-> PASS (t/m `613e4b3`; scope `1c94d81..613e4b3`).
->
-> **Bevindingen**
-> - [backend/tests/test_eerste_analyse.py:1357](file:///projects/aim/aimm-delivery-run-552-ontbrekende-invoer-verantwoorden/backend/tests/test_eerste_analyse.py#L1357-L1382) — laag — `test_verantwoording_per_gevraagde_post` bevat 21 geparametriseerde varianten waarvan ruim een dozijn tekstvarianten (`onbekend`, `n.v.t.`, `geen bron beschikbaar`, `Eigen aanname`, enz.) restanten zijn van de eerdere woordfilter en in de uiteindelijke implementatie van `_bruikbare_bron` allemaal hetzelfde pad raken; dit overschrijdt [Alleen de kern testen](file:///projects/aim/aimm-delivery-run-552-ontbrekende-invoer-verantwoorden/.claude/rules/testing.md#L14-L18); herstel: beperk de parametrisatie tot één normaal en één faalgeval per bronregel (open, ontbrekend, ongeldige/niet-bestaande bron, fout paginanummer/document, geldige documentverwijzing met alias/noot/kanttekening) `[ZEKER]`
-> - [backend/src/aimm/analytics/runs.py:328](file:///projects/aim/aimm-delivery-run-552-ontbrekende-invoer-verantwoorden/backend/src/aimm/analytics/runs.py#L328-L335) — laag — `_invoergevolgen` kiest via `if begrip in _EV_POSTEN: ... else:` voor elk niet-EV-begrip de tekst `Eigenvermogenskosten {kosten}. Kasstroomprojectie beschikbaar.`, ook voor begrippen als `aandelen_uitstaand` of `capex_totaal` die geen CAPM-invoer zijn; herstel: beperk de eigenvermogenskosten-regel tot de marktbegrippen (`risicovrije_rente`, `erp`, `ongeleverde_sectorbeta`) `[ZEKER]`
->
-> **Open vóór merge**
-> - Volledige laag-1-controle (`sh scripts/check.sh`) op eindcommit `613e4b3` ontbreekt in het verslag (alleen gerichte unit-tests, lint en typecontrole zijn genoemd; frontend-build en OpenAPI-controle vallen onder `check.sh`).
-> - Integratietestselectie uit `sh scripts/verify-select.sh` (`docker compose run --build --rm test ...` voor de geraakte `backend/*`-paden) is niet volledig gerapporteerd op eindcommit `613e4b3`.
-> - Acceptatieproef `sh scripts/verify-proefset-live.sh --acceptatie --alleen NN.AS,DGE.LSE` uit [report.md](file:///projects/aim/aimm-delivery-run-552-ontbrekende-invoer-verantwoorden/.ai/bugfix/ontbrekende-invoer-verantwoorden/report.md#L69) bij de afgesproken acceptatie.
+## Reparatie na onderzoek van Loop 552
 
-**Geldig:** 2 (laag 2) | **Afgewezen:** 1
+Herstel de laatst gebouwde versie van Loop 552 in een aparte branch. Behoud de
+reeds gebouwde verantwoording van elk gevraagd tekort. Een bestaande vindplaats
+is op zichzelf geen bewijs voor een nieuwe waarde. Verwijzingen gebruiken
+bestaande gestructureerde snapshotgegevens; de leesbare bron blijft voor de eigenaar.
 
-### Afgewezen
+Onderbouw een aanvulling met controleerbare snapshotwaarden of documentcellen
+uit de al meegegeven snapshotcitaten. Hergebruik de bestaande documentcijfercontrole
+voor getoonde waarde, schaal, valuta en vindplaats. Leg de gebruikte onderbouwing
+bij de aanname vast; zonder geldig bewijs blijft de waarde open met uitleg.
+Een label van de bron of een ontkenningsfilter bewijst de inhoud niet. Voeg geen
+extra AI-beurt, webverzoek of eigen rekenmethode toe. Laat de inhoudelijke keuze van
+een schatting herkenbaar en beoordeelbaar; claim geen volledige semantische zekerheid.
 
-- Acceptatieproef met `verify-proefset-live.sh` — Erwin besloot op 14 december 2026 de ketenproef
-  en alle live-proeven te verwijderen; bewijs: `.ai/features/ketenproef-verwijderen/spec.md` en
-  `.ai/features/live-proeven-verwijderen/spec.md` op `main`. De regel is uit de Acceptatie gehaald.
+Corrigeer de positieve bètaproef die nu een citaat over minderheidsbelangen gebruikt.
+Bewijs beide bronregels via de bestaande analyseproef, na teruglezen en in de
+rapportgegevens. Gebruik de twee gevallen en controlegevallen uit het onderzoek.
+Bestaande analyses blijven leesbaar. Test niet tegen `aimm-dev` en merge of release
+niet zonder een latere opdracht.
 
-### Geldig
+### Gestructureerde onderbouwing na het onderzoek
 
-- [backend/tests/test_eerste_analyse.py](../../../backend/tests/test_eerste_analyse.py) — laag — elf
-  tekstvarianten zonder pagina of noot volgen in `_documentplaats` hetzelfde afwijspad; herstel:
-  weggehaald. Er blijven tien gevallen, elk met een eigen pad: open, ontbrekend, alleen
-  leestekens, losse noot, kanttekening met gedachtestreepje, `blz.`, documentnaam zonder pagina,
-  fout paginanummer, ander document en tekst na de pagina.
-- [backend/src/aimm/analytics/runs.py](../../../backend/src/aimm/analytics/runs.py) — laag — het
-  gevolg noemde de eigenvermogenskosten ook bij posten die er niet in meetellen, zoals
-  `capex_totaal`. Het voorgestelde herstel is te smal: de herleverde bèta gebruikt ook
-  `wettelijk_belastingtarief`, `bruto_schuld_totaal` en de beurswaarde (`slotkoers`,
-  `aandelen_uitstaand`), dus voor `aandelen_uitstaand` klopte de regel. Herstel: de invoerlijst
-  staat als `KOSTENINVOER` op één plek in `analytics/marktinvoer.py`; `_invoergevolgen` noemt de
-  eigenvermogenskosten alleen bij die begrippen. Nieuwe test
-  `test_gevolg_noemt_eigenvermogenskosten_alleen_bij_hun_invoer` (normaal en faalgeval).
+De leesbare `bron` bepaalt de toelating niet meer. Een aanvulling draagt `bewijs`:
+een bestaande snapshotverwijzing of document-ID, positie, regellabel, kolomkop,
+getoonde tekst en schaal. Application controleert dit tegen het eigen snapshot.
+Evidence hergebruikt de documentcijfercontrole; Analytics krijgt uitsluitend het
+gecontroleerde resultaat voor precies het gegeven antwoord. Bij de aanname blijven
+het bronbewijs, het gecontroleerde citaat en de uitleesrevisie bewaard.
 
-### Herstel en controles
+De positieve bètaproef bevat nu een echte bètacel. In de regressieproef ontbreekt
+die cel op de pagina met minderheidsbelangen, zodat de bèta niet meetelt. Dezelfde
+geldige cel van € 12.000 telt met én zonder komma in de leesbare verwijzing mee.
+De bestaande proef controleert teruglezen, dossiergegevens en GEEN OORDEEL in het
+rapport. Een snapshotverwijzing met een afwijkende opgegeven waarde wordt geweigerd.
 
-Herstel in `95f4001c` ("FIX: Noem eigenvermogenskosten alleen bij hun invoer"). Selectie met
-`sh scripts/verify-select.sh 613e4b35`: `check.sh` en de integratietests.
+Deze controle bewijst getallen en herkomst, niet de economische betekenis van een
+regellabel of de plausibiliteit van een schatting. De agent motiveert die keuze.
+Een vrij berekende schatting zonder één controleerbare snapshotwaarde of documentcel
+blijft open met uitleg. Er komt geen nieuwe AI-beurt of externe bron bij.
 
-| Commando | Exit | Log |
-|---|---|---|
-| `pytest -m "not integration" tests/test_eerste_analyse.py -k "verantwoording_per_gevraagde_post or gevolg_noemt or ontbrekende_markt_of_ev"` | 0 (15 geslaagd) | — |
-| `sh scripts/check.sh` (in `pma_yii`, als uid 1000) | 0, `LAAG 1 GESLAAGD` | `artifacts/triage-check-95f4001c.log` |
-| `docker compose run --build --rm test` (project `pm36-wt489-eccc0a`) | 0, 138 geslaagd | `artifacts/triage-test-95f4001c.log` |
+### Herstel van de onafhankelijke review
 
-De eerste `check.sh` faalde op een typefout in de nieuwe test (`dict-item`); hersteld in dezelfde
-commit en opnieuw gedraaid. Een eerste integratierun startte per vergissing vanuit de hoofdmap;
-de compose-weigering voor `aimm-dev` hield hem tegen vóór enige databasetoegang.
+De review van `f7a5fedb..0feab727` vond twee hoge bevindingen. Beide zijn hersteld:
 
-**Zelfcontrole.** Normaal geval: de sectorbèta houdt "Eigenvermogenskosten onbekend" en de
-kasstroomregel. Faalgeval: `capex_totaal` krijgt alleen de kasstroomregel. Aanroepers:
-`_invoergevolgen` heeft één aanroeper in `runs.py`; `markt_uit_snapshot` leest dezelfde zeven
-begrippen in dezelfde volgorde. `scripts/proefset-proef.py` uit deze branch verdwijnt met de
-ketenproef; bij de merge na `chore/live-proeven-weg` volgt een conflict wijzigen/verwijderen dat
-met verwijderen wordt opgelost.
+- De bronperiode telt nu mee. Een snapshotwaarde moet bij exact dezelfde periode
+  of datum horen. De kolomkop van een documentcel moet het gevraagde periodelabel
+  of de gevraagde einddatum noemen. Het opgeslagen bewijs noemt ook het doel.
+- Marktgegevens hergebruiken `market_source_value` voor fracties, procenten en
+  basispunten. Een procentteken blijft letterlijk in het brongetal staan. Een
+  zelfgekozen schaal kan een marktpercentage niet vervangen.
+
+De bestaande proeven bevatten nu ook een verkeerd bedrag, een vorig boekjaar en
+ERP als fractie, `4,63%` en `463` basispunten. De gerichte 40 gevallen slagen.
+Het doel blijft bronbewijs; economische plausibiliteit van een gekozen cel of proxy
+blijft een inhoudelijk oordeel. Zonder controleerbaar brongetal blijft de post open.
+
+### Eindbewijs van de bronreparatie
+
+De twee oorspronkelijke fouten zijn afgedekt door de vaste analyseproef, inclusief
+teruglezen, dossiergegevens en rapportgegevens. De definitieve laag 1 en 134
+integratieproeven slagen. Review, herstel en exacte logpaden staan in het
+[implementatieverslag](../../../../project/aimm_implementation_report.md#broncontrole-na-loop-552-14-december-2026).
+
+De voorgeschreven ketenproef draaide precies NN.AS en DGE.LSE. Beide kregen een
+opgeslagen analyse en PDF met GEEN OORDEEL. NN valt buiten de modelvorm en mist
+marktgegevens. DGE heeft een verouderde opening en vijf ontbrekende posten. De
+verklaringen zijn opgeslagen. Schattingen uit een ander boekjaar en vrije
+berekeningen zonder één verifieerbaar brongetal blijven open; de proef maakt die
+beperking concreet. De ketenproef bewijst daarom uitvoering en verantwoording,
+niet dat de data een bruikbaar prijsoordeel toelaten. De eigenaar gaf daarna met
+`/merge-deploy` opdracht tot samenvoegen en uitrollen.

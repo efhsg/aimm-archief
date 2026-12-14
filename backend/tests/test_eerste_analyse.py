@@ -24,7 +24,7 @@ from test_marktinvoer import snapshot as markt_snapshot
 from aimm.analytics.basislijn import JAARVELDEN
 from aimm.analytics.rapportinvoer import INDEXLABEL
 from aimm.analytics.run_contracts import Beslisprofiel, Document, Json, Run, RunMade
-from aimm.analytics.runs import Runs, RunStore, _invoergevolgen, json_tekst, lees_document
+from aimm.analytics.runs import Runs, RunStore, json_tekst, lees_document
 from aimm.application import eerste_analyse
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.analysis_read import analyse_in_dossier
@@ -740,6 +740,13 @@ def test_eerste_analyse_noemt_splitsing_bij_ontbrekende_peildatumstand(geval: st
                 "waarde": 0 if geval == "nul" else 11,
                 "reden": "Nieuwe stand na splitsing",
                 "bron": "" if geval == "zonder_bron" else "Kapitaalbericht 15 juni p. 1",
+                "bewijs": celbewijs(
+                    env,
+                    "2026-06-15\nAandelen  11",
+                    label="Aandelen",
+                    column="2026-06-15",
+                    shown="11",
+                ),
             }
         }
     if geval == "nul":
@@ -1287,6 +1294,47 @@ def rapportproef(*, alleen_netto: bool) -> tuple[Omgeving, Document]:
     return env, data
 
 
+def celbewijs(  # noqa: PLR0913 — cel, label, kolom, getal en schaal zijn het bestaande bewijscontract
+    env: Omgeving,
+    tekst: str,
+    *,
+    label: str,
+    column: str,
+    shown: str,
+    scale: int = 1,
+) -> Document:
+    """Een echte cel in een meegegeven snapshotpassage, zonder het gevraagde feit te vullen."""
+    positie = 10
+    document = uuid4()
+    bron = SnapshotSource(
+        "document",
+        "proef",
+        "Proefjaarverslag p. 10",
+        Decimal(0),
+        document_id=document,
+        position=positie,
+        quote=tekst,
+    )
+    eerste, *rest = env.snapshot.values
+    env.snapshot = replace(
+        env.snapshot, values=(replace(eerste, sources=(*eerste.sources, bron)), *rest)
+    )
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    env.dossier.evidence.snapshot_passages.return_value = (
+        *env.dossier.evidence.snapshot_passages.return_value,
+        SnapshotPassage(DocumentPassage(document, positie, tekst), uuid4(), (tekst,)),
+    )
+    return {
+        "document_id": str(document),
+        "position": positie,
+        "label": label,
+        "column": column,
+        "shown": shown,
+        "scale": scale,
+    }
+
+
 def _balans_met_tekorten(snapshot: Snapshot, *tekorten: str) -> Snapshot:
     """Dezelfde balans in de twee verslagen en de toelichting bij de beleggingen."""
     waarden = []
@@ -1320,6 +1368,18 @@ def test_eerste_analyse_vraagt_ontbrekende_markt_of_ev_post(begrip: str, gelever
                 "waarde": waarde,
                 "reden": "Schatting uit de toelichting",
                 "bron": "Verslag p. 8",
+                "bewijs": celbewijs(
+                    env,
+                    "Sectorbèta  0,71\n2026-11-28"
+                    if begrip == "ongeleverde_sectorbeta"
+                    else "Minderheidsbelangen  12\n2025 — in duizend EUR",
+                    label="Sectorbèta"
+                    if begrip == "ongeleverde_sectorbeta"
+                    else "Minderheidsbelangen",
+                    column="2026-11-28" if begrip == "ongeleverde_sectorbeta" else "2025",
+                    shown="0,71" if begrip == "ongeleverde_sectorbeta" else "12",
+                    scale=1 if begrip == "ongeleverde_sectorbeta" else 1000,
+                ),
             }
         }
     elif begrip == "minderheidsbelangen":
@@ -1361,12 +1421,26 @@ def test_eerste_analyse_vraagt_ontbrekende_markt_of_ev_post(begrip: str, gelever
         ("ontbreekt", "Verslag p. 8, datum onbekend"),
         ("...", "Annual Report, Note No. 8, Non-controlling interests"),
         ("onbekend", "Note No. 8"),
+        (" Bron: ONBEKEND. ", "Verslag p. 8"),
+        ("n.v.t.", "Verslag p. 8"),
+        ("geen bron beschikbaar", "Verslag p. 8"),
+        ("geen bron in het snapshot", "Verslag p. 8"),
+        ("niet gevonden", "Verslag p. 8"),
+        ("In het snapshot is GEEN onderbouwing aangetroffen.", "Verslag p. 8"),
+        ("Snapshot (geen bron beschikbaar)", "Verslag p. 8"),
+        ("Eigen aanname", "Verslag p. 8"),
+        ("Eigen inschatting", "Verslag p. 8"),
+        ("Geen bron in het snapshot, analistenaanname", "Verslag p. 8"),
         ("open", "Verslag p. 8 \u2013 datum onbekend"),
+        ("Jaarverslag 2025 vermeldt geen sectorbèta, eigen inschatting", "Proefjaarverslag p. 10"),
         ("open", "Proefjaarverslag blz. 10"),
         ("Proefjaarverslag", "Proefjaarverslag pagina 10, datum onbekend"),
         ("Proefjaarverslag p. 100", "Proefjaarverslag p. 10"),
         ("Ander verslag p. 10", "Proefjaarverslag p. 10"),
         ("Proefjaarverslag p. 10 vermeldt geen sectorbèta", "Verslag p. 8"),
+        ("Proefjaarverslag p. 10 (geen sectorbèta vermeld)", "Proefjaarverslag p. 10"),
+        ("open", "Proefjaarverslag p. 10 onder Minderheidsbelangen"),
+        ("open", "Proefjaarverslag p. 10, onder Minderheidsbelangen"),
     ],
 )
 def test_verantwoording_per_gevraagde_post(geval: str, vindplaats: str) -> None:
@@ -1382,6 +1456,14 @@ def test_verantwoording_per_gevraagde_post(geval: str, vindplaats: str) -> None:
             "waarde": 12000,
             "reden": "12 duizend euro in de balans",
             "bron": vindplaats,
+            "bewijs": celbewijs(
+                env,
+                "2025 — in duizend EUR\nMinderheidsbelangen  12",
+                label="Minderheidsbelangen",
+                column="2025",
+                shown="12",
+                scale=1000,
+            ),
         }
     }
     melding = "antwoord ontbreekt"
@@ -1391,6 +1473,13 @@ def test_verantwoording_per_gevraagde_post(geval: str, vindplaats: str) -> None:
     elif geval != "ontbreekt":
         melding = "bruikbare bron"
         antwoorden[beta] = {"waarde": Decimal("0.71"), "reden": "Sectorgemiddelde", "bron": geval}
+    if geval == "Proefjaarverslag p. 10 (geen sectorbèta vermeld)":
+        cast(Document, antwoorden[beta])["bewijs"] = {
+            **cast(Document, cast(Document, antwoorden[ev])["bewijs"]),
+            "label": "Sectorbèta",
+            "shown": "0,71",
+            "scale": 1,
+        }
     data["ontbrekende_invoer"] = antwoorden
     env.uitvoer = [data]
     env.voer_uit()
@@ -1402,6 +1491,8 @@ def test_verantwoording_per_gevraagde_post(geval: str, vindplaats: str) -> None:
     assert set(uitleg) == set(vraag["gevraagde_invoer"]) == {ev, beta}
     assert set(detail.aanvullingen) == {ev}
     assert cast(Document, detail.aanvullingen[ev])["waarde"] == 12000
+    bewijs = cast(Document, cast(Document, detail.aanvullingen[ev])["bewijs"])
+    assert bewijs["citaat"] == "Minderheidsbelangen 12" and bewijs["revisie"]
     assert vindplaats in uitleg[ev] and melding in uitleg[beta]
     assert detail.eigenvermogenskosten is None and detail.geen_oordeel
     scenario = cast(list[Document], run.uitvoer["scenarios"])[0]
@@ -1414,14 +1505,163 @@ def test_verantwoording_per_gevraagde_post(geval: str, vindplaats: str) -> None:
         assert any(tekst in n["title"] for n in rapport["sources7"])
 
 
-def test_gevolg_noemt_eigenvermogenskosten_alleen_bij_hun_invoer() -> None:
-    uitleg: Document = {"ongeleverde_sectorbeta": "Open", "capex_totaal": "Open"}
-    gereedheid: Document = dict.fromkeys(uitleg, "ontbrekend")
-    _invoergevolgen(
-        uitleg, {"gereedheid": gereedheid}, {"eigenvermogenskosten": None, "scenarios": []}
+@pytest.mark.parametrize("soort", ["snapshot", "cel"])
+@pytest.mark.parametrize("geval", ["geldig", "ander_bedrag", "ander_jaar"])
+def test_aanvulbewijs_hoort_bij_waarde_en_periode(soort: str, geval: str) -> None:
+    env, data = rapportproef(alleen_netto=False)
+    env.snapshot = _balans_met_tekorten(env.snapshot, "minderheidsbelangen")
+    doel = "minderheidsbelangen"
+    data.pop("ev_posten")
+    waarde = 0 if soort == "snapshot" else 12000
+    jaar = "2024" if geval == "ander_jaar" else "2025"
+    if soort == "snapshot":
+        if geval == "ander_jaar":
+            post = next(v for v in env.snapshot.values if v.concept == "kortlopende_beleggingen")
+            assert post.period
+            env.snapshot = replace(
+                env.snapshot,
+                values=(
+                    *env.snapshot.values,
+                    replace(
+                        post,
+                        period=replace(
+                            post.period,
+                            label="2024",
+                            start=date(2023, 12, 30),
+                            end=date(2024, 12, 28),
+                        ),
+                    ),
+                ),
+            )
+        bewijs: Document = {"snapshot": "kortlopende_beleggingen", "periode": jaar}
+    else:
+        bewijs = celbewijs(
+            env,
+            f"{jaar} — in duizend EUR\nMinderheidsbelangen  12",
+            label="Minderheidsbelangen",
+            column=jaar,
+            shown="12",
+            scale=1000,
+        )
+    data["ontbrekende_invoer"] = {
+        doel: {
+            "waarde": waarde + (1 if geval == "ander_bedrag" else 0),
+            "reden": "De opgegeven bronwaarde",
+            "bron": "Snapshotbron",
+            "bewijs": bewijs,
+        },
+    }
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    env.uitvoer = [data]
+    env.voer_uit()
+    assert env.opdracht
+    if geval == "geldig" or (soort == "snapshot" and geval == "ander_jaar"):
+        assert env.opdracht.run_id
+        run = env.dossier.analytics.toon(env.opdracht.run_id)
+        herkomst = cast(
+            Document,
+            cast(Document, run.opgeloste_invoer["herkomst"])[
+                "ontbrekende_invoer.minderheidsbelangen"
+            ],
+        )
+        assert herkomst["waarde"] == waarde
+        assert cast(Document, herkomst["bewijs"])["doel"]
+    else:
+        assert not env.runs
+        assert ("andere waarde" if geval == "ander_bedrag" else "periode") in str(
+            env.opdracht.reden
+        )
+
+
+@pytest.mark.parametrize("verzonnen", [False, True])
+def test_diageo_schatting_bewaart_bronjaar_en_doel(verzonnen: bool) -> None:
+    """Bron: Diageo Annual Report 2025 p. 150, USD mln, NCI 2,088.
+
+    De overige cijfers zijn de bestaande synthetische rapportproef, geen Diageo-analyse.
+    """
+    env, data = rapportproef(alleen_netto=False)
+    env.snapshot = _balans_met_tekorten(env.snapshot, "minderheidsbelangen")
+    huidig = ReportingPeriod("boekjaar", "2026", date(2025, 7, 1), date(2026, 6, 30))
+    bronwaarde = Decimal(2088000000)
+    bronpost = SnapshotValue(
+        "minderheidsbelangen",
+        None,
+        date(2025, 6, 30),
+        bronwaarde,
+        "bedrag",
+        "USD",
+        "bevestigd",
+        (
+            SnapshotSource(
+                "document",
+                "proef",
+                "Diageo Annual Report 2025 p. 150",
+                bronwaarde,
+                quote="30 June 2025 ($ million) · Non-controlling interests 2,088",
+            ),
+        ),
+        True,
     )
-    assert "Eigenvermogenskosten onbekend" in str(uitleg["ongeleverde_sectorbeta"])
-    assert "Eigenvermogenskosten" not in str(uitleg["capex_totaal"])
+    env.snapshot = replace(
+        env.snapshot,
+        values=(
+            *(
+                replace(
+                    v,
+                    period=huidig if v.period else None,
+                    on_date=huidig.end if v.on_date == date(2025, 12, 28) else v.on_date,
+                    currency="USD" if v.currency == "EUR" else v.currency,
+                )
+                for v in env.snapshot.values
+            ),
+            bronpost,
+        ),
+    )
+    data.pop("ev_posten")
+    data["historische_kasbasis"] = {
+        "2026": {
+            "leasebetalingen_buiten_cfo": True,
+            "vindplaats": "Proefjaarverslag p. 10",
+        }
+    }
+    data.pop("alternatieven", None)
+    cast(Document, data["opening"])["omzet"] = {"snapshot": "netto_omzet", "periode": "2026"}
+    reden = (
+        "Schatting per 30 juni 2026 gelijk aan de bekende stand per 30 juni 2025 "
+        "($ 2,088 mrd); verondersteld gelijkblijven. EABL-transacties kunnen dit wijzigen."
+    )
+    data["ontbrekende_invoer"] = {
+        "minderheidsbelangen": {
+            "waarde": bronwaarde + int(verzonnen),
+            "reden": reden,
+            "bron": "Diageo Annual Report 2025 p. 150",
+            "bewijs": {"snapshot": "minderheidsbelangen", "datum": "2025-06-30"},
+        }
+    }
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    env.uitvoer = [data]
+    env.voer_uit()
+    assert env.opdracht
+    if verzonnen:
+        assert not env.runs
+        assert "andere waarde" in str(env.opdracht.reden)
+        return
+    assert env.opdracht.run_id
+    run = env.dossier.analytics.toon(env.opdracht.run_id)
+    detail = analyse_in_dossier(env.dossier, run.id)
+    aanname = cast(Document, detail.aanvullingen["minderheidsbelangen"])
+    assert aanname["waarde"] == bronwaarde and aanname["oorsprong"] == "aanname"
+    assert cast(Document, aanname["periode"])["end"] == "2026-06-30"
+    bewijs = cast(Document, aanname["bewijs"])
+    assert bewijs["datum"] == "2025-06-30" and bewijs["bronwaarde"] == bronwaarde
+    assert bronpost in env.snapshot.values
+    tekst = detail.invoerverantwoording["minderheidsbelangen"]
+    assert "Schatting" in tekst and reden in tekst
+    assert "30-06-2025" in tekst and "30-06-2026" in tekst
+    rapport = schema8(replace(rapportinvoer(), run=run, snapshot=env.snapshot, aanbeveling=None))
+    assert any(tekst in noot["title"] for noot in rapport["sources7"])
 
 
 def rapportantwoorden(data: Document) -> list[Document]:
@@ -2237,11 +2477,21 @@ def test_gereedheid_van_snapshot_tot_advies_en_rapport(geval: str) -> None:
             "reden": "Seizoenscorrectie",
         }
     if geval in ("aanname", "zonder_bron"):
+        doel = snapshot_invoer(env.dossier, env.snapshot).tekorten["capex_totaal"]
+        periode = doel["periode"]
+        kolom = str(periode["label"]) if isinstance(periode, dict) else str(doel["datum"])
         env.uitvoer[0]["ontbrekende_invoer"] = {
             "capex_totaal": {
                 "waarde": 5,
                 "reden": "Investeringen volgens kasstroom",
                 "bron": "Jaarverslag p. 12" if geval == "aanname" else "",
+                "bewijs": celbewijs(
+                    env,
+                    f"{kolom}\nInvesteringen  5\nEUR",
+                    label="Investeringen",
+                    column=kolom,
+                    shown="5",
+                ),
             }
         }
     advies = env.voer_uit()

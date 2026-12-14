@@ -27,7 +27,6 @@ from aimm.analytics._run_input import (
 )
 from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE
 from aimm.analytics.basislijn import JAARVELDEN, basislijn, openingsdatum, ttm_kolom
-from aimm.analytics.marktinvoer import KOSTENINVOER
 from aimm.analytics.projection import controle
 from aimm.analytics.rapportinvoer import aangevuld, aanvulling, zonder_aanvulling
 from aimm.analytics.run_contracts import (
@@ -330,8 +329,7 @@ def _invoergevolgen(uitleg: Document, opgelost: Document, uitvoer: Document) -> 
             beschikbaar = _waarden(opgelost)["ev_posten"] is not None
             gevolg += " EV-posten compleet." if beschikbaar else " EV/EBITDA-verkoop niet mogelijk."
         else:
-            if begrip in KOSTENINVOER:
-                gevolg += f" Eigenvermogenskosten {kosten}."
+            gevolg += f" Eigenvermogenskosten {kosten}."
             gevolg += (
                 " Kasstroomprojectie beschikbaar." if projectie else " Geen kasstroomprojectie."
             )

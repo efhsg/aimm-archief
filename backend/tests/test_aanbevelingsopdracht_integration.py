@@ -104,7 +104,14 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
 ) -> None:
     effect = _security(runtime)
     _calendar(runtime, effect)
-    document = UUID(_upload(client, effect))
+    document = UUID(
+        _upload(
+            client,
+            effect,
+            b"Resultatenrekening, synthetisch.\n\nNetto-omzet 1.000.\n"
+            b"2025 2025-12-28 2026 2026-11-03 EUR\nSynthetische waarde  1\n",
+        )
+    )
     # Documentketen 4b: de adviesbron komt uit de passage waar een snapshotcitaat staat.
     use_cases.record_observation(
         runtime.securities,
@@ -130,10 +137,23 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
             "waarde": 1,
             "reden": "Synthetische waarde voor de adviesproef",
             "bron": "bron.txt passage 2",
+            "bewijs": {
+                "document_id": str(document),
+                "position": 2,
+                "label": "Synthetische waarde",
+                "column": str(doel["periode"]["label"])
+                if isinstance(doel["periode"], dict)
+                else str(doel["datum"]),
+                "shown": "1",
+                "scale": 1,
+            },
         }
-        for begrip in tekorten
+        for begrip, doel in tekorten.items()
     }
     run = UUID(_nieuwe_run(analyse, snapshot, effect, aannames))
+    with runtime.dossier() as dossier:
+        analyserun = dossier.analytics.toon(run)
+        assert not analyserun.geen_oordeel, analyserun.opgeloste_invoer.get("invoerverantwoording")
     dekking(runtime, test_database_url, effect, document, date(2026, 11, 3))
     with runtime.evidence() as evidence:
         zoekrun = evidence.report_search(effect)
@@ -149,7 +169,7 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
     with runtime.dossier() as dossier:
         assert dossier.opdrachten is not None and dossier.opdrachten.laatste(run) is None
     gestart = client.post(actie, headers=_HEADERS)
-    assert gestart.status_code == 202 and gestart.json()["status"] == "bezig"
+    assert gestart.status_code == 202 and gestart.json()["status"] == "bezig", gestart.text
     detail = client.get(basis, headers=_HEADERS).json()
     assert detail["aanbevelingsopdracht"]["status"] == "gereed", detail["aanbevelingsopdracht"]
     advies = detail["aanbevelingen"][0]

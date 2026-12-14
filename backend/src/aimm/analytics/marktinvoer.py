@@ -9,17 +9,6 @@ from aimm.analytics.contracts import Bronwaarde, Datum, Markt
 from aimm.analytics.leesbehoefte import leest
 from aimm.analytics.run_contracts import Document, SnapshotGetal, SnapshotInvoer, opzoeking
 
-# De invoer van de eigenvermogenskosten: CAPM met een herleverde sectorbèta.
-KOSTENINVOER = (
-    "risicovrije_rente",
-    "ongeleverde_sectorbeta",
-    "erp",
-    "wettelijk_belastingtarief",
-    "bruto_schuld_totaal",
-    "slotkoers",
-    "aandelen_uitstaand",
-)
-
 
 def _datum(item: SnapshotGetal) -> date:
     if item.handelsdatum is not None:
@@ -113,7 +102,18 @@ def markt_uit_snapshot(snapshot: SnapshotInvoer) -> tuple[Markt, Document]:
             )
         return item
 
-    rf, beta, erp, tarief, schuld, koers, aandelen = (vind(begrip) for begrip in KOSTENINVOER)
+    rf, beta, erp, tarief, schuld, koers, aandelen = (
+        vind(begrip)
+        for begrip in (
+            "risicovrije_rente",
+            "ongeleverde_sectorbeta",
+            "erp",
+            "wettelijk_belastingtarief",
+            "bruto_schuld_totaal",
+            "slotkoers",
+            "aandelen_uitstaand",
+        )
+    )
     if snapshot.zoek("impliciet_indexrendement"):
         index = vind("impliciet_indexrendement")
         indexrendement = _bronwaarde(index)

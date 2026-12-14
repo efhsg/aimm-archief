@@ -13,10 +13,12 @@ hebben; afgevinkte regels gaan bij de volgende opruiming naar het [archief](aimm
 waar ook de lijst tot 12 december staat. Specs op schijf (05, 06, 13 en verder) komen hier pas
 als Erwin ze kiest.
 
-**Laatste bevestigde release** op 14 december 2026 om 13.48 uur Nederlandse tijd was `dc3b5c0b`
-(`artifacts/release-20261214T124717Z.log`).
+**Laatste bevestigde release** op 14 december 2026 om 17.50 uur Nederlandse tijd was `c0aa032c`
+(`artifacts/release-20261214T164953Z.log`).
 
 ## Open
+
+- [x] **Schatting uit bestaande bron.** De gemotiveerde Diageo-overname uit 2025 naar 2026 telt als herkenbare aanname mee; technisch gecontroleerd, review PASS en na opdracht `/merge-deploy` uitgerold (`c0aa032c`). [Rapport](../.ai/bugfix/.archive/schatting-uit-bestaande-bron/report.md)
 
 De [ketenproef van run 550](../.ai/bugfix/.archive/ontbrekende-invoer-als-aanname/report.md) is afgekeurd.
 De eerste vijf bevindingen komen uit de review en [acceptatieproef 26779](http://localhost:8503/ai-chat/index?p=36&run=26779); het guidancepunt volgt uit de worktreecontrole van 14 december.
@@ -24,6 +26,6 @@ De eerste vijf bevindingen komen uit de review en [acceptatieproef 26779](http:/
 - [ ] **Advies bij afwijking van de modelzone.** Onderzoek waarom Rivian en JPMorgan na de analyse geen rapport kregen. Behoud de bronplicht en toets herstel van het advies.
 - [ ] **Herstel van de analyse.** Reproduceer bij Realty Income waarom herstel het afwezige veld `markt` probeerde te verwijderen. Controleer dat een geldige correctie kan doorgaan.
 - [ ] **Bron van kortlopende beleggingen.** Corrigeer bij een kwartaalopening het voorbehoud dat een aanname aan het snapshot toeschrijft. Controleer de herkomst in analyse en rapport.
-- [ ] **Ontbrekende invoer verantwoorden.** De agent geeft per gevraagd tekort een onderbouwde aanname met bron of legt uit waarom de waarde openblijft. Toon het gevolg voor het oordeel. Review PASS, triage hersteld; klaar voor `/merge-deploy`. [Rapport](../.ai/bugfix/ontbrekende-invoer-verantwoorden/report.md)
+- [x] **Ontbrekende invoer verantwoorden.** De agent geeft per gevraagd tekort een onderbouwde aanname met bron of legt uit waarom de waarde openblijft. Broncontrole technisch gecontroleerd en na opdracht `/merge-deploy` uitgerold op 14 december 2026 (`5480ec93`). [Rapport](../.ai/bugfix/.archive/ontbrekende-invoer-verantwoorden/report.md)
 - [ ] **Leeg ESEF-register.** Controleer voor Siemens of de gebruiker met de overige bronnen verder kan en laat de proef dezelfde keuze volgen.
 - [ ] **Actuele, gedateerde guidance.** Onderzoek en herstel hoe oudere guidance blijft meetellen naast een nieuwer bericht zonder vooruitblik; behoud de verslagperiode bij het citaat in het snapshot en de analyse. De controle uit run 462 verdween in run 464; de bewaarde patch van run 461 geeft alleen de periode door. [Bevinding](evaluaties/guidance-actualiteit.md)

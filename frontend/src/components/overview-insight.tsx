@@ -99,12 +99,13 @@ function Shown({ value, format }: { value: unknown; format: (value: string) => s
 }
 
 // Een schakelaar met vaste keuzes (periode, venster): één ingedrukte knop.
-function Choice<T extends number>({ label, options, value, onChange, suffix }: {
+function Choice<T extends number | "alles">({ label, options, value, onChange, suffix }: {
   label: string; options: readonly T[]; value: T; onChange: (value: T) => void; suffix: string;
 }) {
   return <div className="choice" role="group" aria-label={label}>
     {options.map((option) => <button key={option} type="button" className="btn-sm" aria-pressed={option === value}
-      onClick={() => onChange(option)}>{option}<span className="visually-hidden"> {suffix}</span></button>)}
+      onClick={() => onChange(option)}>{option === "alles" ? "Alles" :
+        <>{option}<span className="visually-hidden"> {suffix}</span></>}</button>)}
   </div>;
 }
 
@@ -204,8 +205,8 @@ export function DecisionStrip({ run, point, overview, report }: {
 
 // --- Koers ---------------------------------------------------------------------------------
 
-const PERIODS = [1, 3, 5, 10] as const;
-type Years = (typeof PERIODS)[number];
+const PERIODS = ["alles", 10, 5, 3, 1] as const;
+type Period = (typeof PERIODS)[number];
 const HEIGHT = 220;
 const AXIS = 56;
 const TOP = 10;
@@ -241,25 +242,25 @@ function segments(points: OverviewPoint[], last: string): Segment[] {
 }
 
 export function PriceCard({ overview, header, failure }: { overview: Overview | null; header: ReactNode; failure?: ReactNode }) {
-  const [years, setYears] = useState<Years>(5);
+  const [period, setPeriod] = useState<Period>(1);
   const changes = doc(overview?.koersverandering);
-  const periods = changes["10"] ? PERIODS : PERIODS.slice(0, -1);
-  if (overview && years === 10 && !changes["10"]) setYears(5);
+  const periods = PERIODS.filter((option) => changes[option]);
+  if (overview && period !== 1 && !changes[period]) setPeriod(1);
   const slot = overview?.slot;
-  const change = doc(changes[String(years)]);
+  const change = doc(changes[period]);
   const last = overview?.koersen.at(-1);
   const from = typeof change.van === "string" ? change.van : overview?.koersen[0]?.datum;
   const breaks = overview?.breuken.filter((day) => !from || day > from) ?? [];
   const partial = (!last || last.datum !== slot?.datum || breaks.length > 0) && overview?.koersen_reden;
   return <section aria-labelledby="price-heading" className="card">
     <div className="card-h"><h3 id="price-heading">Koers</h3>{header}
-      {overview && <Choice label="Periode" options={periods} value={years} onChange={setYears} suffix="jaar" />}</div>
+      {periods.length > 0 && <Choice label="Periode" options={periods} value={period} onChange={setPeriod} suffix="jaar" />}</div>
     {failure && <div className="card-b">{failure}</div>}
     {!overview ? null : !slot ? <div className="card-b"><p>Nog geen koersen geïmporteerd. <a href="#bedrijfsdata">Naar Bedrijfsdata</a></p></div> : <>
       {partial && <div className="card-b"><p className="price-last"><span className="mono price-close">{money(slot.koers, slot.valuta)}</span>
         <span className="muted">slot {formatDate(slot.datum)}</span></p></div>}
-      {last && from && last.datum >= from && <PriceChart key={`${slot.notering_id}|${years}|${from}|${last.datum}`}
-        overview={overview} years={years} from={from} change={change} />}
+      {last && from && last.datum >= from && <PriceChart key={`${slot.notering_id}|${period}|${from}|${last.datum}`}
+        overview={overview} period={period} from={from} change={change} />}
       {partial && <div className="card-note"><p role="status">
         {last && last.datum < slot.datum && <>Koersen tot en met {formatDate(last.datum)}. </>}
         {breaks.map((day) => <span key={day}>Splitsing op {formatDate(day)}. </span>)}
@@ -269,7 +270,7 @@ export function PriceCard({ overview, header, failure }: { overview: Overview | 
   </section>;
 }
 
-function PriceChart({ overview, years, from, change }: { overview: Overview; years: Years; from: string; change: Doc }) {
+function PriceChart({ overview, period, from, change }: { overview: Overview; period: Period; from: string; change: Doc }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -348,7 +349,7 @@ function PriceChart({ overview, years, from, change }: { overview: Overview; yea
         <p className="price-last"><span className="mono price-close">{shown ? money(shown.koers, slot.valuta) : "—"}</span>
           <span className="muted">slot {shown ? formatDate(shown.datum) : ""}</span></p>
         {change.status !== undefined && <p className="mono">{usable(change) ? signed(usable(change)!) : <Missing reason={reasonOf(change)} />}
-          <span className="muted"> {change.volledig ? `${years} jaar` : `sinds ${formatDate(from)}`}</span></p>}
+          <span className="muted"> {change.volledig ? `${period} jaar` : `sinds ${formatDate(from)}`}</span></p>}
       </div>
       <div ref={box} className="price-chart" role="img" aria-label={label} tabIndex={0}
         onPointerMove={pointer} onPointerDown={pointer} onKeyDown={key}>

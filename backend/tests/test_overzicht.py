@@ -220,7 +220,17 @@ def test_koersverandering_per_periode_met_feitelijk_bereik() -> None:
     assert isinstance(tien, dict) and tien["waarde"] == Decimal("0.25")
     assert tien["van"] == "2021-12-09" and tien["volledig"] is False
 
+    assert "alles" not in lang
+
+    koersen.insert(0, (date(2015, 12, 9), Decimal(40)))
+    historie = koersverandering(koersen)
+    assert {k: historie[k] for k in lang} == lang
+    alles = historie["alles"]
+    assert isinstance(alles, dict) and alles["van"] == "2015-12-09"
+    assert alles["waarde"] == Decimal("1.5") and alles["volledig"] is False
+
     gebroken = koersverandering(koersen, breuken=(date(2021, 12, 10),))
+    assert gebroken["alles"] == {"van": "2015-12-09"}
     assert gebroken["5"] == kort["5"]
     assert isinstance(gebroken["10"], dict) and "waarde" not in gebroken["10"]
 
