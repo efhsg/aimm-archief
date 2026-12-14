@@ -97,9 +97,15 @@ Gebouwd op `fix/ai-beurten-op-afroep-en-gemeten` (losse sessie, 14 december 2026
   en `test_codex_verbruik_komt_uit_turn_completed_en_blijft_anders_leeg` in `tests/test_documentcijfers.py`,
   `test_documenten_lezen_noemt_het_aantal_verouderde_documenten` in `tests/test_activiteit_verouderd.py`;
   elk een normaal en een faalgeval.
+- `sh scripts/verify-release.sh` (wegwerpproject, geen AI), exit 0; log
+  `artifacts/verify-release-20261214T213522Z.log`. De release noemt `Verouderde documenten: 0; …` en
+  start geen `cijfers bijwerken`; de deploy past migratie 0051 -> 0052 toe. Een eerdere poging faalde
+  alleen in stap 15, omdat dit verslag tijdens de proef wijzigde.
+- `sh scripts/verify-f2.6.sh` (wegwerpproject, nepleverancier), exit 0, `F2.6 VERIFICATIE GESLAAGD`; log
+  `artifacts/verify-f2.6-20261214T213821Z.log`.
 - Integratietests (`docker compose … run --build --rm test`) zijn niet gedraaid: de worktree heeft geen
-  `.env` met een eigen `COMPOSE_PROJECT_NAME`. Daarmee zijn migratie 0052 en de Postgres-queries van
-  `evidence.ai_turns` nog niet tegen een database bewezen.
+  `.env` met een eigen `COMPOSE_PROJECT_NAME`. De Postgres-queries op `evidence.ai_turns` (vastleggen en
+  `aimm verbruik`) zijn daarom nog niet tegen een database bewezen; de tabel zelf ontstaat wel (verify-release).
 - `aimm verbruik` na nagebootste beurten (`artifacts/verbruik_demo.py`, zonder database: een Claude-beurt
   via `ClaudeFigureReader` met nagebootste CLI, een Codex-uitvoer met en een zonder `turn.completed`;
   dezelfde telling en uitvoer als de CLI), exit 0, log `artifacts/verbruik-demo.log`:
