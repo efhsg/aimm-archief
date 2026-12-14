@@ -1,6 +1,6 @@
 # AI-beurten na een release alleen op afroep, en elke beurt gemeten
 
-**Status:** gebouwd op `fix/ai-beurten-op-afroep-en-gemeten`; review en release open
+**Status:** afgerond op `fix/ai-beurten-op-afroep-en-gemeten`; release open
 **Doel:** een release start geen AI-beurten meer. Elke AI-beurt van AIMM legt vast wat ze verbruikte, zodat het
 verbruik van Erwins abonnementen herleidbaar is.
 **Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes), [codestandaard](../../../.claude/rules/coding-standards.md)
@@ -73,11 +73,11 @@ Gebouwd op `fix/ai-beurten-op-afroep-en-gemeten` (losse sessie, 14 december 2026
    alleen lezend, op elk project. `aimm cijfers bijwerken` is ongewijzigd en draait alleen op
    afroep. De opmerking noemt nu de standaardprovider `codex`. `verify-release.sh` toetst de
    telregel en dat `cijfers bijwerken` niet start.
-2. **Activiteit.** Is de leestaak niet `bezig` of `mislukt` en zijn er verouderde documenten, dan
-   staat "Documenten lezen" op `onvolledig` met "N document(en) gelezen met een oudere catalogus-
-   of leesversie; Opnieuw proberen leest <bestand>." `resultaat_id` wijst het eerste aan; de
-   bestaande knop Opnieuw proberen start daar de figure-run (of eerst de tekst, als die ontbreekt).
-   Geen UI-wijziging.
+2. **Activiteit.** Zijn er verouderde documenten, dan noemt "Documenten lezen" hun aantal en wijst
+   `resultaat_id` het eerstvolgende aan; Opnieuw proberen leest één document per klik (of eerst de
+   tekst, als die ontbreekt). Al mislukte documenten komen achteraan. Een mislukte taak blijft
+   `mislukt` met haar reden, maar wijst het volgende wachtende document aan (specreview 557, S1).
+   Een lopende taak blijft ongewijzigd. Geen UI-wijziging.
 3. **Verbruik per beurt.** De adapters geven `AiUsage` mee in `FigureReading`, `ReportFinding` en
    `HeadlessReading`: Claude `usage` en `total_cost_usd` uit het eindresultaat, Codex `usage` uit
    `turn.completed` (Codex noemt geen kosten of cacheschrijven). Een time-out geeft lege velden.
@@ -115,3 +115,19 @@ Dag         Soort             Provider  Beurten  Zonder verbruik       Invoer  C
 2026-12-14  cijfers lezen     claude          1                0           12           3400               560         78        0.0123
 2026-12-14  rapporten zoeken  codex           1                0         9000           8000                 0        300             -
 ```
+
+### Na specreview 557 (Codex) en integratietests
+
+- Specreview 557 scherpte Gewenst gedrag 2 en de acceptatie aan (S1, S2). `a0721b37` bouwt S1 na;
+  S2 (één regel per gelezen deel) deed de code al, de Claude-test toont nu twee beurten in één
+  cijferrun met elk een eigen regel. `0b6f5743` neemt `main` met de gereviewde spec over.
+- `0ebb746a` voegt de integratietests voor `evidence.ai_turns` toe (vastleggen en `aimm verbruik`,
+  en een mislukte vastlegging die de beurt laat doorgaan). `evidence.ai_turns` staat bij de globale
+  tabellen van de verwijdertest: het verbruik blijft na het verwijderen van een aandeel herleidbaar.
+- Laag 1 na de merge, exit 0, `LAAG 1 GESLAAGD`, 839 unit-tests; log `artifacts/check-ai-beurten.log`.
+- Integratietests in eigen Compose-project `aimm-ai-beurten` (niet `aimm-dev`) na de merge:
+  `docker compose … run --build --rm test`, exit 0, 140 geslaagd; log
+  `artifacts/integratie-ai-beurten.log`. Project daarna opgeruimd (containers, volumes, images).
+- `verify-release.sh` en `verify-f2.6.sh` (hierboven) blijven geldig: de merge raakte release-,
+  Compose- en migratiebestanden niet.
+- Geen aparte codereview van de branch; de review was specreview 557.
