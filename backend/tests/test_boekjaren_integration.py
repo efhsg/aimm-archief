@@ -141,8 +141,8 @@ def test_bevestiging_na_import_zonder_netwerk_en_per_onderneming(
     asml = _security(runtime, ASML, (("eodhd", "ASML.AS"),))
     _import_fundamentals(runtime, eodhd, ahold)
     _import_esef(runtime, register, ahold)
-    # Vanaf hier geblokkeerd en geteld: het transport dat de CLI werkelijk kan gebruiken
-    # (zoals read_code in scripts/verify-esef-live.sh); PostgreSQL loopt via libpq.
+    # Vanaf hier geblokkeerd en geteld: het transport dat de CLI werkelijk kan gebruiken;
+    # PostgreSQL loopt via libpq.
     calls: list[object] = []
 
     def blocked(*args: object, **kwargs: object) -> NoReturn:

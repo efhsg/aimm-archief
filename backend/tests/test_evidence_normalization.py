@@ -245,3 +245,24 @@ def test_eodhd_client_network_error_does_not_echo_the_url() -> None:
     assert response.body is None
     assert response.error is not None
     assert "eodhd.test" not in response.error
+
+
+@pytest.mark.parametrize(
+    ("total", "long_term", "short", "expected"),
+    [(100, 80, 20, 107), (107, 80, 20, 107), (100, 80, None, 100), (0, 0, 0, 0)],
+)
+def test_lease_alleen_bij_aantoonbaar_exclusief_schuldtotaal(
+    total: int, long_term: int, short: int | None, expected: int
+) -> None:
+    payload = fundamentals_payload([], ["2026-09-30"])
+    row = payload["Financials"]["Balance_Sheet"]["quarterly"]["2026-09-30"]
+    row.update(
+        shortLongTermDebtTotal=total,
+        longTermDebt=long_term,
+        shortLongTermDebt=short,
+        capitalLeaseObligations=7,
+    )
+    facts = normalize("fundamentals", json.dumps(payload), "EUR").financials
+    (debt,) = (f for f in facts if f.concept == "bruto_schuld_totaal")
+    assert debt.value == expected
+    assert ("capitalLeaseObligations 7" in debt.source_path) == (expected != total)

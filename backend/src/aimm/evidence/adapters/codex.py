@@ -222,8 +222,7 @@ class _CodexCli:
             return _Turn(
                 None,
                 None,
-                reason="geen Codex-login; maak die met scripts/verify-documentcijfers-live.sh "
-                "--login",
+                reason="geen Codex-login; zie README: Codex-login",
             )
         version = self._version()
         if version is None:

@@ -24,12 +24,7 @@ review. Een spec past op één pagina, met doel, vereiste kwaliteit en bij reken
 Resultaat, Meetbare acceptatie, Beoordeelbare acceptatie, Beschermde invarianten en
 Acceptatietest eigenaar. De servercontroles draaien de verify-scripts uit Meetbare acceptatie;
 de eigenaar opent en kijkt. Elk resultaat zegt wat de eigenaar
-daarna ziet. Een UI-wijziging krijgt in dezelfde commit `design.md`. Onder Acceptatietest eigenaar (bugfix: Acceptatie)
-staat voor live-data één regel met `sh scripts/verify-<naam>-live.sh --acceptatie` zonder `--keep`.
-De proefagent draait die regel één keer letterlijk in de echte keten (meer dan één opdracht op de
-achtergrond, volg het log tot het einde), beoordeelt het resultaat en meldt als `dekking.md`
-andere aandelen toont dan gevraagd. Een opdracht die de ketenproef uitbreidt, zet
-haar map in de stappentabel van dat script.
+daarna ziet. Een UI-wijziging krijgt in dezelfde commit `design.md`.
 
 Een spec gebruikt bestaande mechanismen in plaats van een tweede route en geeft een verwacht
 getal een vindplaats en tolerantie; een eigen narekening is nooit een eis. Een nieuwe spec gaat

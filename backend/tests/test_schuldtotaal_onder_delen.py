@@ -145,11 +145,11 @@ def test_schuldtotaal_in_bevestiging_en_snapshot(supported_comparative_debt: boo
         f"EODHD 18403000000 {alone}",
     )
     normal, corrected, divergent = rows[_END_2024], rows[_END_2025], rows[_END_2023]
-    assert normal.usable and (normal.status, normal.notice) == (
-        "leidend",
-        f"EODHD 4687600000 {alone}",
-    )
-    assert normal.values[0].value.observation.value == Decimal("4687600000")
+    # De leningdelen sluiten exact aan op het totaal. De aparte leases komen er één keer bij.
+    assert normal.usable and normal.status == "leidend"
+    assert normal.notice is not None and normal.notice.startswith(f"EODHD 4993600000 {alone}")
+    assert ("ESEF 4687600000" in normal.notice) == supported_comparative_debt
+    assert normal.values[0].value.observation.value == Decimal("4993600000")
     assert corrected.usable and (corrected.status, corrected.derived_value, corrected.values) == (
         "afgeleid", Decimal("4390900000"), (),
     )  # fmt: skip
@@ -177,7 +177,7 @@ def test_schuldtotaal_in_bevestiging_en_snapshot(supported_comparative_debt: boo
     }
     assert combinations[_END_2022] == ("beschikbaar", Decimal("18403000000"))
     assert combinations[_END_2023] == ("beschikbaar", Decimal("1725400000"))
-    assert combinations[_END_2024] == ("beschikbaar", Decimal("4687600000"))
+    assert combinations[_END_2024] == ("beschikbaar", Decimal("4993600000"))
     assert combinations[_END_2025] == ("beschikbaar", Decimal("4390900000"))
     (comparative,) = [v for v in snapshot.values if v.concept == _TOTAL and v.on_date == _END_2024]
     assert comparative.origin == "bevestigd" and {s.source for s in comparative.sources} == {

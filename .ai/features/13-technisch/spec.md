@@ -73,5 +73,4 @@ schakelaar voor 5 jaar koers, instelbare parameters en maten bewaren bij een bes
 
 ## Acceptatietest eigenaar
 
-`sh scripts/verify-ahold-keten-live.sh --acceptatie` zet Ahold klaar via de stap `technisch`.
-Erwin ziet in Ahold **Fundamenteel** en toetst op **Technisch** resultaat 6 en de beoordeelbare acceptatie.
+Erwin importeert Ahold in de acceptatieomgeving, ziet in Ahold **Fundamenteel** en toetst op **Technisch** resultaat 6 en de beoordeelbare acceptatie.

@@ -4,6 +4,40 @@ Een korte sectie per handmatige release (`merge-deploy`, `finalize-changes`). Ta
 [todo](aimm_todo.md). Eerdere secties: [fase 1](aimm_implementation_report_phase1.md) en
 [fase 2 tot en met 2 december 2026](aimm_implementation_report_phase2.md).
 
+## Merge en deploy codex/beleggingen-en-leases (14 december 2026)
+
+Onbekende SEC-beleggingen blijven open; aparte leases tellen één keer mee in de bruto schuld. Review OpenAI GPT-6:
+FAIL op `fd1c34b7`, hersteld in `d7c58045` en `15b8e28f`. Na de deploy startte geen cijferrun en geen AI-proces.
+
+Merge-commit `7e794112`, `artifacts/release-20261214T221353Z.log`.
+
+DEPLOY GESLAAGD: aimm-dev op 7e794112.
+
+## Merge en deploy chore/live-proeven-weg (14 december 2026)
+
+Ketenproef en live-proeven zijn weg; de acceptatiehook start met testdata en weigert `aimm-dev`. Na de deploy
+startte geen cijferrun en geen AI-proces.
+
+Merge-commit `83de2840`, `artifacts/release-20261214T215639Z.log`.
+
+DEPLOY GESLAAGD: aimm-dev op 83de2840.
+
+## Finalize chore/live-proeven-weg (14 december 2026)
+
+Ketenproef en alle live-proeven zijn weg (specs ketenproef-verwijderen en live-proeven-verwijderen); de
+acceptatiehook start altijd met testdata en weigert `aimm-dev`. Review anthropic/claude-opus-5-5: PASS t/m
+`4c5c57a3`; triage in [het verslag](../.ai/features/.archive/live-proeven-verwijderen/implementation/report.md), herstel `76e0531b`.
+
+| Controle op `a6521918` | Exit | Log |
+|---|---|---|
+| `sh scripts/check.sh` (op `76e0531b`; daarna alleen documentatie) | 0 | `artifacts/triage-check.out` (worktree) |
+| `sh scripts/verify-acceptance-start.sh` (op `76e0531b`) | 0 | `artifacts/verify-acceptance-start-20261214T213119Z.log` (worktree) |
+| `sh scripts/verify-compose-setup.sh` | 0 | `artifacts/verify-compose-setup-20261214T213535Z.log` (worktree) |
+| `docker compose run --build --rm test` (project `aimm-live-weg-test`) | 0, 138 geslaagd | `artifacts/finalize-test.log` (worktree) |
+
+Open na de merge: de zin over scripts en hooklogs uit PromptManager-templates 294 en 316 (MCP);
+`docs/techdoc/worktree-details.md:86` in PromptManager noemt nog proefdata.
+
 ## Merge en deploy triage van run 552 (14 december 2026)
 
 De gevolgregel noemt de eigenvermogenskosten alleen nog bij hun zeven invoerbegrippen (`KOSTENINVOER`).
@@ -195,3 +229,28 @@ De bugfixopdracht is gearchiveerd. De bovenstaande bouwlogs en proef-PDF zijn v�
 opruiming bewaard in `artifacts/schatting-491/`; de oorspronkelijke logpaden verwijzen
 naar de bouwwerkboom. De proef blijft een vaste regressie met overige synthetische
 cijfers; de release betekent geen nieuwe live Diageo-analyse.
+
+## Beleggingen en leases (14 december 2026)
+
+[Opdracht](../.ai/bugfix/.archive/beleggingen-en-leases/report.md). SEC geeft bij een ontbrekende beleggingstag geen waarneming. De bestaande bronvolgorde blijft gelden. Normalisatieversie 8 telt positieve leases mee als het positieve EODHD-totaal exact de som van beide leningdelen is. De vindplaats bevat die bedragen. Geen wijziging van bestaande snapshots of de rekenkern.
+
+### Onafhankelijke review en herstel
+
+### Review codex/beleggingen-en-leases (OpenAI GPT-6)
+
+**FAIL** (t/m `fd1c34b7`, scope `1e46b8350d1ab2abbe65de6b9d1f580616a3dd72..fd1c34b73da7960c09cea42ffd0c53a651a29531`).
+
+**Bevindingen**
+
+- [normalization.py:392](../backend/src/aimm/evidence/normalization.py#L392) — Hoog `[ZEKER]`. Bij een EODHD-totaal van 0, twee leningdelen van 0 en leases van 7 maakt `_amount` van het totaal 7. Zo accepteert de bestaande volledigheidscontrole een schuld gebaseerd op onbevestigde leveranciersnullen. Dat strijdt met [D2 en de geldigheidsregel](aimm_canonical_validatie.md#L643). Beperk de bijtelling tot een positief totaal en neem dit geval mee in de bestaande test.
+
+**Open vóór merge**
+
+- De bouwer verzamelt het bewijs van laag 1, de geselecteerde integratietests en de volledige proefset. Ik heb geen controles gedraaid of bestanden gewijzigd.
+
+### Controle na herstel
+
+- `d7c58045` herstelt de bevinding met de test voor een nul. `15b8e28f` geeft de bestaande volledige SEC-integratieproef de expliciete nul die zij verwacht.
+- `sh scripts/check.sh main` exit 0, 659 unittests, `artifacts/lease-complete-check.log`. De door `sh scripts/verify-select.sh main` gekozen Compose-integratietests in een afzonderlijk project met dynamische databasepoort, exit 0, 136 geslaagd, `artifacts/lease-final-integration.log`. Gedraaid in een export van d7c58045 met de aangepaste fixture, via cmp gelijk aan de test in 15b8e28f.
+- `sh scripts/verify-proefset-live.sh` op d7c58045, exit 1 na exit 137 van de proef met 15 eindstanden, `artifacts/lease-final-live.log`. Twee herhalingen voor de overige twee aandelen stuitten op verbindingsfouten. Daarna `docker compose exec -T api python -` met scripts/proefset-proef.py, de proefset, O.US,JPM.US, 2026-12-14, d7c58045 en parallellisme 2 in aimm-lease-342. Exit 0, beide rapporten gereed, `artifacts/lease-rest3-live.log`. Totaal 17 eindstanden, 16 snapshots, 15 analyses, 12 PDF’s. Uitval bij Siemens (register), Alphabet (aandelenverwijzing), Apple en Rivian (advies) en Starbucks (grafiek).
+- Herberekening van 16 dossiers uit de eerdere audit met dezelfde aannames, exit 0, `artifacts/lease-before-replay.log` en `artifacts/lease-final-replay.log`. Nvidia 51.951 miljoen USD beleggingen. Realty Income 31.964,157 miljoen USD schuld inclusief 575,281 miljoen USD leases. Bij Realty Income en Lululemon volstaan de oude aannames niet meer. In de verse proef motiveren beide agents de schatting in het rapport. Het nieuwe advies volgt uit nieuwe aannames.

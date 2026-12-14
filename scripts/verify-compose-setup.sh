@@ -2,9 +2,10 @@
 # Compose-setup voor PromptManager-worktrees (.promptmanager/compose-setup.sh) in een
 # wegwerpclone met een tijdelijke worktree onder artifacts/; deze werkboom, zijn .env
 # en aimm-dev blijven onaangeraakt. Na elke geslaagde run: `docker compose config`
-# geeft de juiste naam en er zijn geen containers met het projectlabel. De EODHD-sleutel,
-# het Claude-token en het contactadres komen uit een .env in de hoofdmap van de clone met synthetische waarden,
-# nooit echte; die waarden mogen in geen uitvoer of log staan.
+# geeft de juiste naam en er zijn geen containers met het projectlabel. De EODHD-sleutel
+# en het contactadres komen uit een .env in de hoofdmap van de clone met synthetische waarden,
+# nooit echte; die waarden mogen in geen uitvoer of log staan. Het Claude-token van de
+# hoofdmap komt nooit in de worktree.
 set -u
 [ $# -eq 0 ] || { echo 'Gebruik: sh scripts/verify-compose-setup.sh' >&2; exit 2; }
 verify_name=verify-compose-setup
@@ -57,7 +58,7 @@ expect_copied() {
 
 expect_fake_key() {
     expect_copied EODHD_API_KEY "$fake_key"
-    expect_copied CLAUDE_CODE_OAUTH_TOKEN "$fake_token"
+    [ "$(lines_of CLAUDE_CODE_OAUTH_TOKEN)" -eq 0 ] || fail ".env van de worktree heeft het Claude-token"
     expect_copied AIMM_CONTACT "$fake_contact"
 }
 
@@ -113,7 +114,7 @@ expect_rc 0
 [ "$(checksum "$tree/.env")" = "$sum_a" ] || fail ".env is gewijzigd bij een herhaalde setup"
 expect_contract "$name_a"
 
-begin "Hoofdmap met EODHD-sleutel, Claude-token en contactadres; andere naam: .env hernoemd, nieuwe met $name_b en alleen die drie"
+begin "Hoofdmap met EODHD-sleutel, Claude-token en contactadres; andere naam: .env hernoemd, nieuwe met $name_b, sleutel en contactadres, zonder token"
 main_secrets="AIMM_API_KEY AIMM_DB_APP_PASSWORD AIMM_DB_TEST_PASSWORD POSTGRES_PASSWORD"
 {
     echo 'COMPOSE_PROJECT_NAME=aimm-dev'

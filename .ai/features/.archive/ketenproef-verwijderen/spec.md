@@ -3,7 +3,7 @@
 **Status:** concept
 **Doel:** AIMM heeft geen ketenproef over de proefset meer. De proef is geen essentiële test, en ze verbruikte
 ongezien Erwins Claude-weeklimiet.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md):
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes) en [testing.md](../../../../.claude/rules/testing.md):
 alleen essentiële tests. Eerst wat kan weg.
 **Methode met bron:** geen rekenwerk.
 
@@ -17,10 +17,10 @@ werk $3 was.
 
 1. **Weg:** `scripts/verify-proefset-live.sh`, `scripts/proefset-proef.py`, `scripts/proefset.tsv` en
    `project/evaluaties/proefset.md`, met elke verwijzing ernaar in `verify-select.sh`, de README's en `project/`.
-2. **Regel:** in [workflow.md](../../../.claude/rules/workflow.md) vervalt "en meldt als `dekking.md` andere aandelen
+2. **Regel:** in [workflow.md](../../../../.claude/rules/workflow.md) vervalt "en meldt als `dekking.md` andere aandelen
    toont dan gevraagd" en de zin "Een opdracht die de ketenproef uitbreidt, zet haar map in de stappentabel van dat
    script."
-3. **Open opdrachten:** [beleggingen-en-leases](../../bugfix/beleggingen-en-leases/report.md) verliest de regel
+3. **Open opdrachten:** [beleggingen-en-leases](../../../bugfix/.archive/beleggingen-en-leases/report.md) verliest de regel
    `sh scripts/verify-proefset-live.sh --acceptatie`. De Acceptatie houdt wat Erwin zelf opent en ziet.
 
 Wat de eigenaar daarna ziet: geen loop of agent start nog een ketenproef, en `scripts/` heeft geen proefsetbestanden.
@@ -29,7 +29,8 @@ Wat de eigenaar daarna ziet: geen loop of agent start nog een ketenproef, en `sc
 
 - `sh scripts/verify-select.sh` slaagt op de branch.
 - `git grep -nE "verify-proefset-live|proefset-proef|proefset\.tsv|proefset\.md|ketenproef|dekking\.md"` geeft
-  niets buiten de geschiedenis: `.archive/`, `project/aimm_todo_archief.md`, de implementatieverslagen en deze spec.
+  niets buiten de geschiedenis: `.archive/`, `project/aimm_todo_archief.md`, de implementatieverslagen,
+  `project/evaluaties/`, `project/opdrachten/`, `project/onderhoud/` en deze specs.
 
 ## Beoordeelbare acceptatie
 

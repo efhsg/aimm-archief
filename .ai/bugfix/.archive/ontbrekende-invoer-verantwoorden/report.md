@@ -328,7 +328,7 @@ code al overgenomen in `f7a5fedb` en de broncontrole daarna vervangen. Getoetst 
 - **Afgewezen, verouderd:** "21 varianten in `test_verantwoording_per_gevraagde_post` raken hetzelfde pad
   van `_bruikbare_bron`". Die functie bestaat op `main` niet meer; de bron gaat via `aanvulbewijs`.
 - **Afgewezen:** de acceptatieproef met `verify-proefset-live.sh`. Erwin besloot op 14 december 2026 de
-  ketenproef en alle live-proeven te verwijderen (`.ai/features/ketenproef-verwijderen/`).
+  ketenproef en alle live-proeven te verwijderen (`.ai/features/.archive/ketenproef-verwijderen/`).
 - **Geldig, laag:** `_invoergevolgen` in `analytics/runs.py` noemde de eigenvermogenskosten bij elke
   niet-EV-post, ook bij `capex_totaal`. Het voorgestelde herstel (alleen drie marktbegrippen) was te
   smal: de herleverde bèta gebruikt ook belastingtarief, schuld, koers en `aandelen_uitstaand`.

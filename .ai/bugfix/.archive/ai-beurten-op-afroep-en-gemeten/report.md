@@ -3,8 +3,8 @@
 **Status:** gebouwd op `fix/ai-beurten-op-afroep-en-gemeten`; review en release open
 **Doel:** een release start geen AI-beurten meer. Elke AI-beurt van AIMM legt vast wat ze verbruikte, zodat het
 verbruik van Erwins abonnementen herleidbaar is.
-**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes), [codestandaard](../../../../.claude/rules/coding-standards.md)
-en [testing.md](../../../../.claude/rules/testing.md). Hergebruik `outdated_figure_documents`, `aimm cijfers bijwerken`,
+**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes), [codestandaard](../../../.claude/rules/coding-standards.md)
+en [testing.md](../../../.claude/rules/testing.md). Hergebruik `outdated_figure_documents`, `aimm cijfers bijwerken`,
 de taak "Documenten lezen" in `application/activiteit.py` en de vier AI-poorten in `evidence/adapters/`
 (`claude.py`, `codex.py`). Geen nieuwe provider en geen nieuwe UI-onderdelen.
 **Methode met bron:** geen rekenwerk. Verbruik komt letterlijk uit de CLI: bij Claude `usage` en `total_cost_usd`
@@ -14,9 +14,9 @@ uit het eindresultaat van `claude -p --output-format json`, bij Codex `usage` ui
 
 ## Symptoom
 
-- Na elke deploy start `scripts/release.sh:150-160` `aimm cijfers bijwerken` in `aimm-dev`. Dat leest per aandeel
-  elk document zonder `gereed`-run onder de huidige `CATALOG_VERSION` en `FIGURE_READ_VERSION` opnieuw, één
-  AI-beurt per document (`evidence/api.py:1137`). Ook eerder mislukte documenten komen zo bij elke release terug.
+- Na elke deploy start `scripts/release.sh:150-160` `aimm cijfers bijwerken` in `aimm-dev`. Dat herleest per aandeel
+  elk document zonder actuele `gereed`-run (`CATALOG_VERSION` en `FIGURE_READ_VERSION`, `evidence/api.py:1137`),
+  ook na mislukking. Elk gelezen documentdeel kost één AI-beurt.
 - De opmerking "Zonder AIMM_AI_PROVIDER start de opdracht niets" klopt niet: de standaardprovider is `codex`
   (`application/config.py:153`). In `aimm-dev` liepen in zeven dagen 291 cijferruns met Codex.
 - Geen enkele AI-beurt legt tokens of kosten vast. `figure_runs` bewaart alleen `model` en `cli_version`. Op 14
@@ -31,9 +31,8 @@ alleen `structured_output` en het antwoord; de rest van de CLI-uitvoer, met het 
 
 1. **Release zonder AI.** `release.sh` start `aimm cijfers bijwerken` niet meer. Het releaselog noemt per aandeel het
    aantal verouderde documenten, alleen lezend. `aimm cijfers bijwerken` blijft bestaan, op afroep.
-2. **Zichtbaar in Activiteit.** Heeft een aandeel verouderde documenten, dan noemt de taak "Documenten lezen" het
-   aantal en wijst `resultaat_id` het eerste aan. De bestaande knop leest dat document opnieuw; het volgende komt
-   daarna aan de beurt.
+2. **Activiteit.** "Documenten lezen" toont per aandeel het aantal verouderde documenten. `resultaat_id` wijst
+   het eerste aan. De knop herleest één document per klik. Ook na mislukking gaat het volgende wachtende document voor.
 3. **Elke beurt gemeten.** Elke AI-beurt (cijfers lezen, rapporten zoeken, eerste analyse inclusief herstelbeurten,
    aanbeveling, marktgegevens) legt één regel vast: tijdstip, soort, aandeel, provider, model, tokens (invoer, uit
    cache gelezen, naar cache geschreven, uitvoer) en bij Claude `total_cost_usd`. Ontbreekt het verbruik in de
@@ -55,12 +54,12 @@ Bij een vraag over verbruik toont `aimm verbruik` per dag waar het heen ging.
 
 - `scripts/verify-release.sh`: een release op een project zoals `aimm-dev` start geen `aimm cijfers bijwerken` en
   noemt het aantal verouderde documenten.
-- Tests, per regel één normaal en één faalgeval:
-  - **Claude:** een eindresultaat met `usage` en `total_cost_usd` geeft een regel met die waarden; zonder `usage`
-    een regel met lege velden en een geslaagde beurt.
+- Tests:
+  - **Claude:** twee nagebootste beurten in één cijferrun geven elk een regel met eigen `usage` en `total_cost_usd`.
+    Zonder `usage` slaagt de beurt met lege verbruiksvelden in de regel.
   - **Codex:** een JSONL-uitvoer met `turn.completed.usage` geeft de tokens; zonder dat event lege velden.
-  - **Activiteit:** twee verouderde documenten geven "Documenten lezen" met aantal 2; zonder verouderde documenten
-    verandert de taak niet.
+  - **Activiteit:** "Documenten lezen" toont 2 verouderde documenten. Mislukt het eerste, dan blijft de mislukte taak
+    zichtbaar en leest de volgende klik het tweede. Bij 0 blijft de taak ongewijzigd.
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
 - Erwin opent in de acceptatieomgeving Activiteit van een aandeel met een verouderd document en ziet de taak met het
   aantal. Het verslag toont de uitvoer van `aimm verbruik` na een beurt met nagebootste CLI-uitvoer.
