@@ -4,6 +4,22 @@ Een korte sectie per handmatige release (`merge-deploy`, `finalize-changes`). Ta
 [todo](aimm_todo.md). Eerdere secties: [fase 1](aimm_implementation_report_phase1.md) en
 [fase 2 tot en met 2 december 2026](aimm_implementation_report_phase2.md).
 
+## Finalize chore/live-proeven-weg (14 december 2026)
+
+Ketenproef en alle live-proeven zijn weg (specs ketenproef-verwijderen en live-proeven-verwijderen); de
+acceptatiehook start altijd met testdata en weigert `aimm-dev`. Review anthropic/claude-opus-5-5: PASS t/m
+`4c5c57a3`; triage in [het verslag](../.ai/features/live-proeven-verwijderen/implementation/report.md), herstel `76e0531b`.
+
+| Controle op `a6521918` | Exit | Log |
+|---|---|---|
+| `sh scripts/check.sh` (op `76e0531b`; daarna alleen documentatie) | 0 | `artifacts/triage-check.out` (worktree) |
+| `sh scripts/verify-acceptance-start.sh` (op `76e0531b`) | 0 | `artifacts/verify-acceptance-start-20261214T213119Z.log` (worktree) |
+| `sh scripts/verify-compose-setup.sh` | 0 | `artifacts/verify-compose-setup-20261214T213535Z.log` (worktree) |
+| `docker compose run --build --rm test` (project `aimm-live-weg-test`) | 0, 138 geslaagd | `artifacts/finalize-test.log` (worktree) |
+
+Open na de merge: de zin over scripts en hooklogs uit PromptManager-templates 294 en 316 (MCP);
+`docs/techdoc/worktree-details.md:86` in PromptManager noemt nog proefdata.
+
 ## Merge en deploy triage van run 552 (14 december 2026)
 
 De gevolgregel noemt de eigenvermogenskosten alleen nog bij hun zeven invoerbegrippen (`KOSTENINVOER`).
