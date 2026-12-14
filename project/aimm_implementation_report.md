@@ -4,6 +4,17 @@ Een korte sectie per handmatige release (`merge-deploy`, `finalize-changes`). Ta
 [todo](aimm_todo.md). Eerdere secties: [fase 1](aimm_implementation_report_phase1.md) en
 [fase 2 tot en met 2 december 2026](aimm_implementation_report_phase2.md).
 
+## Merge en deploy triage van run 552 (14 december 2026)
+
+De gevolgregel noemt de eigenvermogenskosten alleen nog bij hun zeven invoerbegrippen (`KOSTENINVOER`).
+De branch volgde eerst `main`, dat de code van run 552 al had overgenomen. Controles op `661f9c93`:
+`check.sh` exit 0 en de integratietests exit 0 (138 geslaagd). Triage:
+[verslag](../.ai/bugfix/.archive/ontbrekende-invoer-verantwoorden/report.md#triage-code-review-na-archivering).
+
+Merge-commit `98caada1`, `artifacts/release-20261214T205619Z.log`.
+
+DEPLOY GESLAAGD: aimm-dev op 98caada1.
+
 ## Merge en deploy refactor/pdftekst-tests-weg (3 december 2026)
 
 Vijf PDF-teksttests (13 gevallen) die in geen enkele controle draaiden, zijn weg; laag 1 draait

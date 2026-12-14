@@ -319,3 +319,22 @@ berekeningen zonder één verifieerbaar brongetal blijven open; de proef maakt d
 beperking concreet. De ketenproef bewijst daarom uitvoering en verantwoording,
 niet dat de data een bruikbaar prijsoordeel toelaten. De eigenaar gaf daarna met
 `/merge-deploy` opdracht tot samenvoegen en uitrollen.
+
+## Triage code review na archivering
+
+**Review:** Antigravity / Gemini 4 Neon, PASS t/m `613e4b3` (scope `1c94d81..613e4b3`). `main` had die
+code al overgenomen in `f7a5fedb` en de broncontrole daarna vervangen. Getoetst tegen `main`.
+
+- **Afgewezen, verouderd:** "21 varianten in `test_verantwoording_per_gevraagde_post` raken hetzelfde pad
+  van `_bruikbare_bron`". Die functie bestaat op `main` niet meer; de bron gaat via `aanvulbewijs`.
+- **Afgewezen:** de acceptatieproef met `verify-proefset-live.sh`. Erwin besloot op 14 december 2026 de
+  ketenproef en alle live-proeven te verwijderen (`.ai/features/ketenproef-verwijderen/`).
+- **Geldig, laag:** `_invoergevolgen` in `analytics/runs.py` noemde de eigenvermogenskosten bij elke
+  niet-EV-post, ook bij `capex_totaal`. Het voorgestelde herstel (alleen drie marktbegrippen) was te
+  smal: de herleverde bèta gebruikt ook belastingtarief, schuld, koers en `aandelen_uitstaand`.
+  Herstel in `661f9c93`: `KOSTENINVOER` op één plek in `analytics/marktinvoer.py`, met
+  `test_gevolg_noemt_eigenvermogenskosten_alleen_bij_hun_invoer`.
+
+Controles op `661f9c93` in de worktree: `sh scripts/check.sh` exit 0 (`LAAG 1 GESLAAGD`) en
+`docker compose run --build --rm test` exit 0 (138 geslaagd). Merge `98caada1`,
+`artifacts/release-20261214T205619Z.log`.
