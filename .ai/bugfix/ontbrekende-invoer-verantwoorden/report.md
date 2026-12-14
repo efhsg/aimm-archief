@@ -109,3 +109,24 @@ minderheidsbelangen staan. De eigenvermogenskosten bleven onbekend.
 De integratieproef `test_replay_promptinterval_via_eerste_analyse` verwachtte
 uitsluitend de intervalfout. Ze controleert nu de ongewijzigde hoofdfout én
 de meldingen voor precies de begrippen in de vraag. De gerichte proef slaagde.
+
+### Beslispunt over een bruikbare bron
+
+Ik heb `test_verantwoording_per_gevraagde_post` uitgevoerd met `geen bron in het
+snapshot` en `niet gevonden`. In beide gevallen telden na heropenen beide
+schattingen mee. De eigenvermogenskosten waren 11,88% en er was geen blokkade
+van het oordeel. De woordfilter ziet elk overgebleven woord als vindplaats.
+
+Het veld `bron` is vrije tekst. Een lijst met afwijzingen kan niet voor elke
+formulering vaststellen of de tekst een vindplaats aanwijst. Tegelijk verwacht
+de vaste proef dat `Verslag p. 8 (datum onbekend)` meetelt voor € 12.000. De
+bronpaden van de overgebleven snapshotwaarden bevatten alleen verwijzingen
+naar tekstpassages en `Proefjaarverslag p. 10`. Een exacte vergelijking zou
+dus ook die verwachte aanvulling afwijzen.
+
+Voorstel voor de eigenaar — laat de agent in `bron` minstens één bestaande
+vindplaats uit het meegegeven snapshot letterlijk overnemen. Laat de uitleg in
+`reden`. Zonder zo'n verwijzing blijft de post open. Geef de vaste proef de
+bijbehorende vindplaats en onderliggende gegevens voor de € 12.000. Daarmee
+kan AIMM de verwijzing controleren en kan Erwin de afleiding beoordelen.
+Ik heb de woordfilter en de proef ongewijzigd gelaten.
