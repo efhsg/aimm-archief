@@ -27,7 +27,7 @@ from aimm.analytics.basislijn import (
 from aimm.analytics.contracts import Datum, EvEbitdaVerkoop, Invoer
 from aimm.analytics.leesbehoefte import leest
 from aimm.analytics.marktinvoer import OntbrekendeMarktinvoerError, markt_uit_snapshot
-from aimm.analytics.rapportinvoer import valutaverschil
+from aimm.analytics.rapportinvoer import _bronnen, valutaverschil
 from aimm.analytics.run_contracts import (
     EIGENAAR,
     Beslisprofiel,
@@ -1035,69 +1035,62 @@ def _tekst(waarde: Json) -> bool:
     return isinstance(waarde, str) and any(c.isalnum() for c in waarde)
 
 
-def _bruikbare_bron(bron: Json) -> bool:
+def _bruikbare_bron(bron: Json, snapshot: SnapshotInvoer) -> bool:
+    """Zoek wat de bron aanwijst, onafhankelijk van de toelichting eromheen."""
     if not isinstance(bron, str):
         return False
-    # Beoordeel de vindplaats en bijzinnen apart. Een ontbrekende datum zegt
-    # bijvoorbeeld niets over de bruikbaarheid van een genoemde pagina.
-    labels = {
-        "bron",
-        "vindplaats",
-        "source",
-        "snapshot",
-        "aannamebestand",
-        "eigen",
-        "aanname",
-        "schatting",
-        "own",
-        "assumption",
-        "estimate",
-        "is",
-        "in",
-        "het",
-        "van",
-        "toepassing",
-        "beschikbaar",
-        "bekend",
-        "vermeld",
-        "available",
-    }
-    # No. vóór een nummer is een nummeraanduiding.
-    tekst = re.sub(r"\bno\.?\s*(?=\d)", "nr ", bron.casefold())
-    for deel in re.split(r"[,;()\n]", tekst):
-        woorden = re.findall(r"[^\W_]+(?:-[^\W_]+)*", deel)
-        if {"geen", "niet", "ontbreekt", "onbekend", "no", "not", "unknown"} & set(woorden):
-            continue
-        inhoud = "".join(w for w in woorden if w not in labels)
-        if inhoud not in {"", "nvt", "na", "none", "null"}:
+    tekst = bron.strip().casefold()
+    # Een genummerde vindplaats of een met naam genoemd stuk.
+    if re.search(
+        r"\b(?:p|pp|pag|pagina|page|noot|note|toelichting|passage|positie|tabel|table|item)"
+        r"\.?\s*(?:(?:no|nr)\.?\s*)?\d+[a-z]?\b"
+        r"|\b[\w.-]+\.(?:pdf|txt|html?|xhtml|xlsx|csv)\b"
+        r"|^\w+(?:verslag|rapport|bericht|dossier)(?:$|\s+\d)"
+        r"|\b(?:report|verslag|rapport)\s+\d{4}\b",
+        tekst,
+    ):
+        return True
+    # Ook een verwijzing naar de gebruikte snapshotgegevens zelf volstaat.
+    velden = set(re.findall(r"\w+", tekst))
+    for getal in snapshot.waarden:
+        if getal.begrip in velden:
             return True
+        for bronregel in _bronnen(getal):
+            pad = bronregel.get("vindplaats")
+            if (
+                isinstance(pad, str)
+                and _tekst(pad)
+                and re.search(rf"(?<!\w){re.escape(pad.casefold())}(?!\w)", tekst)
+            ):
+                return True
     return False
 
 
-def _schatting(begrip: str, doel: Document, item: Document) -> Decimal:
+def _schatting(begrip: str, snapshot: SnapshotInvoer, item: Document) -> Decimal:
     bron = item.get("bron")
     if "waarde" not in item:
         raise ValueError("AIMM mist de waarde bij de bron.")
-    if not _bruikbare_bron(bron):
+    if not _bruikbare_bron(bron, snapshot):
         raise ValueError("AIMM mist een bruikbare bron bij de waarde.")
     waarde = _decimaal(item["waarde"], begrip)
     if begrip == "aandelen_uitstaand" and waarde <= 0:
         raise ValueError("AIMM vereist een positieve aandelenstand.")
-    if doel["teken"] == "niet-negatief" and waarde < 0:
+    if snapshot.tekorten[begrip]["teken"] == "niet-negatief" and waarde < 0:
         raise ValueError("AIMM vereist een niet-negatieve waarde.")
     return waarde
 
 
-def _antwoord(begrip: str, doel: Document, item: Json) -> tuple[Decimal | None, str]:
+def _antwoord(begrip: str, snapshot: SnapshotInvoer, item: Json) -> tuple[Decimal | None, str]:
     if not isinstance(item, dict) or not _tekst(item.get("reden")):
         return None, "AIMM mist een bruikbare reden."
     reden = f"Agent · {item['reden']}"
     if set(item) == {"reden"}:
         return None, f"Waarde open. {reden}"
     try:
-        waarde = _schatting(begrip, doel, item)
+        waarde = _schatting(begrip, snapshot, item)
     except ValueError as fout:
         return None, f"{fout} {reden}"
+    doel = snapshot.tekorten[begrip]
     eenheid = doel["valuta"] or doel["eenheid"]
     return waarde, f"Schatting in {eenheid} · {waarde} · {item['reden']} · {item['bron']}"
 
@@ -1106,10 +1099,10 @@ def invoerantwoorden(snapshot: SnapshotInvoer, invoer: Json) -> Document:
     """Vergelijk bij de definitieve uitkomst alle gevraagde begrippen met het antwoord."""
     antwoorden = invoer if isinstance(invoer, dict) else {}
     return {
-        begrip: _antwoord(begrip, doel, antwoorden[begrip])[1]
+        begrip: _antwoord(begrip, snapshot, antwoorden[begrip])[1]
         if begrip in antwoorden
         else "AIMM meldt dat het antwoord ontbreekt."
-        for begrip, doel in snapshot.tekorten.items()
+        for begrip in snapshot.tekorten
     }
 
 
@@ -1123,7 +1116,7 @@ def _aanvullen(snapshot: SnapshotInvoer, invoer: Json) -> tuple[SnapshotInvoer, 
         doel = snapshot.tekorten.get(begrip)
         if doel is None:
             raise ValueError(f"{begrip} is geen gevraagd tekort")
-        waarde, _ = _antwoord(begrip, doel, item)
+        waarde, _ = _antwoord(begrip, snapshot, item)
         if waarde is None or not isinstance(item, dict):
             continue
         periode = cast(Document | None, doel["periode"])

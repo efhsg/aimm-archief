@@ -1,5 +1,5 @@
 ---
-versie: 4
+versie: 5
 wijzigen: Wijzig via doel of invoer; een nieuwe zin vervangt een oude.
 ---
 ## Rol
@@ -25,7 +25,7 @@ Eenheden: bedragen in hele valuta-eenheden, aandelen in stuks, prijzen per gewoo
 JSON met `aannames_json`: een string met het volledige aannamebestand volgens `aannamevorm`.
 - Elk veld mag `{"waarde": ..., "reden": "..."}` zijn. Methode, elk scenario en elk gewicht vereisen die omhulling; motiveer de methode (de kern gebruikt FCFE/perpetuïteit).
 - `p0` is `{"snapshot": "slotkoers", "datum": "<snapshotpeildatum>"}`; `opening.aandelen` verwijst naar `aandelen_uitstaand`. Een snapshotverwijzing is `{"snapshot": "begrip", "periode": "label"}` of `{"snapshot": "begrip", "datum": "YYYY-MM-DD"}`.
-- Lees eerst `gereedheid`. Beantwoord elk begrip uit `gevraagde_invoer` in `ontbrekende_invoer`. Geef bij een schatting `waarde`, `reden` en `bron`. Wijs in de bron de gebruikte snapshotgegevens aan en leg in de reden uit hoe daaruit de waarde volgt voor de gevraagde periode, eenheid en valuta. Kun je geen waarde onderbouwen, geef dan alleen `reden` en benoem welk bewijs ontbreekt of waarom de gegevens onbruikbaar zijn. Veroudering blijft staan. Werk de overige analyse uit. Geef voor eigen openingswaarden altijd een reden en zet de vindplaats in `bron`.
+- Lees eerst `gereedheid`. Beantwoord elk begrip uit `gevraagde_invoer` in `ontbrekende_invoer`. Geef bij een schatting `waarde`, `reden` en `bron`. Noem in `bron` de gebruikte begripsnaam of vindplaats uit het snapshot, bijvoorbeeld de bestandsnaam met pagina of passage. Leg in `reden` uit hoe daaruit de waarde volgt voor de gevraagde periode, eenheid en valuta. Kun je geen waarde onderbouwen, geef dan alleen `reden` en benoem welk bewijs ontbreekt of waarom de gegevens onbruikbaar zijn. Veroudering blijft staan. Werk de overige analyse uit. Geef voor eigen openingswaarden altijd een reden en zet de vindplaats in `bron`.
 - Laat weg wat AIMM vult: markt, ev_posten, q, houdgrens, verliesbudget, concentratiegrens, h, rapportinvoer (uitkeringen, alternatieven, historische_kasbasis), opening.cash, opening.bruto_schuld, opening.werkkapitaal en elk veld waarvoor je de basislijn volgt. Opening.omzet weglaten geeft TTM tot de kwartaalopening, anders het laatste boekjaar; een eigen omzet noemt zijn periode, bijvoorbeeld `{"kind":"boekjaar","label":"2025"}`.
 - Een veld zonder basislijnwaarde lever je zelf voor alle scenariojaren.
 - Het snapshot draagt `guidance`, `kapitaalbeleid` en `hoofdrisicos` als letterlijke citaten met vindplaats in hun bronnen: anker groei, uitkering en stresspad eraan, en geef een reden als een scenario afwijkt van `guidance`.

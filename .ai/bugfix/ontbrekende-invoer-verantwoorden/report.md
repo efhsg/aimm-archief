@@ -187,3 +187,22 @@ bij de vraag uit het snapshot meegeeft. De agent zet kanttekeningen in
 Neem in de vaste proef de onderbouwing van € 12.000 met de bijbehorende
 vindplaats op. Dit beperkt de nu vrije bronkeuze en vraagt een besluit van
 de eigenaar. Ik heb de controle en de proef daarom ongewijzigd gelaten.
+
+### Een herkenbare verwijzing in de bron
+
+De woordfilter keurde een schatting goed zodra een onbekend woord overbleef.
+Ook bepaalde het leesteken of een kanttekening de pagina ongeldig maakte.
+Ik heb de filter vervangen door een controle op wat de bron aanwijst. AIMM
+herkent een genummerde vindplaats, een documentverwijzing en een begripsnaam
+of bronpad uit het snapshot. De prompt vraagt de agent die verwijzing te
+geven. De inhoudelijke afleiding blijft in de reden staan. Een leesbare
+paginaverwijzing hoeft niet letterlijk gelijk te zijn aan een bronpad.
+
+Ik heb drie gevallen toegevoegd aan `test_verantwoording_per_gevraagde_post`.
+Alle drie faalden vóór de wijziging. Na heropenen telden `Eigen inschatting`
+en `Geen bron in het snapshot, analistenaanname` niet mee als bron voor de
+bèta. Met `Verslag p. 8 – datum onbekend` bleef de € 12.000 behouden.
+De eigenvermogenskosten bleven onbekend, de kasstroomprojectie beschikbaar
+en het rapport toonde GEEN OORDEEL. De 31 gerichte gevallen slaagden.
+Ik heb ook gecontroleerd dat een begripsnaam en een bronpad zonder nummer
+meetellen en dat een deel van een langer woord daarvoor niet volstaat.
