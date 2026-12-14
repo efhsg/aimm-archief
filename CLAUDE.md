@@ -2,9 +2,21 @@
 
 AIMM ondersteunt fundamentele analyse van aandelen. Erwin bouwt het alleen, met AI-agents.
 
-## Principes
+## Architectuur
 
-Twee dingen gaan voor, bij elke agent, loop en AI-run in AIMM:
+AIMM heeft vijf onafhankelijke stappen, elk los uitvoerbaar op wat de vorige opsloeg:
+gegevens uit publieke bronnen **halen**, **normaliseren**, lokaal **opslaan**, **analyseren** en
+**rapporteren**.
+
+Elke stap heeft één eigen module met één taak en één publieke API. Afhankelijkheden lopen
+via interfaces. Een module is los vervangbaar. Een gebruikershandeling mag stappen na elkaar
+starten. Een stap start zelf geen andere stap en wacht er ook niet op.
+
+Dit is de enige bron voor deze architectuur. Zij gaat voor op elke opdracht, ook op
+acceptatiecriteria en bestaande tests. Corrigeer een strijdige opdracht bij de bron.
+Alleen de eigenaar kan uitdrukkelijk een afwijking toestaan.
+
+## Principes
 
 1. **Soepel en licht.** Alleen structurele oplossingen. Geen zware contracten, poorten of
    rigide regels: de agents laten Erwins doelen slagen met eigen inzicht. Los een probleem op
@@ -15,14 +27,8 @@ Twee dingen gaan voor, bij elke agent, loop en AI-run in AIMM:
    afwijking meldt en niets stil overschrijft) en niet groter dan nodig? Stop zodra extra werk
    geen oordeel meer verandert.
 
-AIMM doet vijf onafhankelijke stappen, elk los uit te voeren op wat de vorige opsloeg:
-gegevens uit publieke bronnen **halen**, **normaliseren**, lokaal **opslaan**, **analyseren** en
-**rapporteren**.
-
 - **Bewezen methoden.** Elke berekening volgt een bewezen methode met bron, op genormaliseerde en
   herleidbare data; een eigen constructie alleen met reden.
-- **Modules volgen de stappen.** Elke module heeft één taak en één publieke API. Afhankelijkheden
-  lopen via interfaces; een module is los vervangbaar.
 - **KISS, YAGNI, DRY:** eerst wat kan weg.
 - **Geen knellende poorten.** Ook een stap in AIMM meldt wat ontbreekt en gaat door waar hij kan.
 - **Kijken, denken, doen:** eerst nagaan wat er is, dan de kleinste stap, dan uitvoeren.

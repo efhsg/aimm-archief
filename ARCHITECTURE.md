@@ -181,8 +181,8 @@ Modules (B5). Ze importeren elkaar niet, behalve de contracten; Application stel
 | Evidence | Opslaan: documenten, waarnemingen (append-only), snapshots, citaten | adapter `postgres`, de facades |
 
 Volgorde (B6): 1 dit doelbeeld; 2a gelijkheid en keuze; 2b vindplaats en controle; 3 voorbewerking en
-tabelopbouw, daarna opnieuw uitlezen; 4 tekstbegrippen. Het opsplitsen van Evidence (specs 07–11) is
-een eigen besluit.
+tabelopbouw, daarna opnieuw uitlezen; 4 tekstbegrippen. De planning van de fysieke opsplitsing van
+Evidence (specs 07–11) staat los van de [geldende architectuur](CLAUDE.md#architectuur).
 
 ## Modules in de eerste implementatie
 
