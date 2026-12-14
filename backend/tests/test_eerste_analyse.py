@@ -1605,16 +1605,18 @@ def test_diageo_schatting_bewaart_bronjaar_en_doel(verzonnen: bool) -> None:
     )
     env.snapshot = replace(
         env.snapshot,
-        values=tuple(
-            replace(
-                v,
-                period=huidig if v.period else None,
-                on_date=huidig.end if v.on_date == date(2025, 12, 28) else v.on_date,
-                currency="USD" if v.currency == "EUR" else v.currency,
-            )
-            for v in env.snapshot.values
-        )
-        + (bronpost,),
+        values=(
+            *(
+                replace(
+                    v,
+                    period=huidig if v.period else None,
+                    on_date=huidig.end if v.on_date == date(2025, 12, 28) else v.on_date,
+                    currency="USD" if v.currency == "EUR" else v.currency,
+                )
+                for v in env.snapshot.values
+            ),
+            bronpost,
+        ),
     )
     data.pop("ev_posten")
     data["historische_kasbasis"] = {

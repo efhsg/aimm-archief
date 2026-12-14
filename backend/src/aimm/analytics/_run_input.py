@@ -1072,12 +1072,12 @@ def _antwoord(begrip: str, snapshot: SnapshotInvoer, item: Json) -> tuple[Decima
             ("Bron", bewijs.get("bronperiode"), bewijs.get("brondatum")),
             ("Schatting", doel["periode"], doel["datum"]),
         ):
+            moment = periode["end"] if isinstance(periode, dict) else datum
             if isinstance(periode, dict):
                 perioden += f" · {naam}: {periode['label']} t/m "
-                datum = periode["end"]
             else:
                 perioden += f" · {naam} per "
-            perioden += f"{date.fromisoformat(str(datum)):%d-%m-%Y}"
+            perioden += f"{date.fromisoformat(str(moment)):%d-%m-%Y}"
     return waarde, f"Schatting in {eenheid} · {waarde} · {item['reden']} · {item['bron']}{perioden}"
 
 
