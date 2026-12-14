@@ -82,3 +82,21 @@ door een oorzaak uit Symptoom. Elk aandeel waarvoor de agent de ontbrekende invo
   conflict; pas een fix als de leidende waarde fout blijkt.
 - **Het verslag na de lus bewaren:** dekking.md staat in de werkboom van de lus en verdwijnt bij het opruimen; draai
   de proef op main voor een blijvend verslag.
+
+## Reparatie
+
+- **Oorzaak.** De startversie vroeg ontbrekende marktbegrippen al per begrip op. De EV-posten
+  ontbraken in `gevraagde_invoer` en het schema verborg EV/EBITDA zodra één post ontbrak.
+  De proef behandelde deelresultaten en bestaande waarnemingen als reden om te stoppen.
+- **Wijziging.** De bestaande EV-controle bepaalt welke posten de agent via
+  `ontbrekende_invoer` met waarde, reden en bron kan aanvullen. De vraag gebruikt het laatste
+  boekjaar en bij gebrek daaraan de peildatum. Alleen de rekenkopie krijgt de aanvullingen.
+  De analyse toont de opgeslagen aannames onder Rekenversie en herkomst. Het rapport gebruikt
+  de bestaande bronvermelding. De proef meldt mislukte jaarverslagen, deels mislukte
+  marktimports en bestaande waarnemingen per aandeel. Siemens gebruikt `SIE.XETRA`.
+- **Bewijs.** In `test_eerste_analyse_vraagt_ontbrekende_markt_of_ev_post` faalden eerst beide
+  gevallen voor minderheidsbelangen op de ontbrekende vraag. Nu slagen alle vier gevallen.
+  Met invoer controleert de test de herkomst, analyse en rapportbron. Zonder sectorbèta blijft
+  de bestaande melding bij ‘Geen oordeel’ staan. Zonder minderheidsbelangen weigert de kern
+  de EV/EBITDA-verkoop met de postnaam. Met gesimuleerde importantwoorden zijn de meldingen
+  in het proefverslag en de stop bij een leveranciersfout gecontroleerd.

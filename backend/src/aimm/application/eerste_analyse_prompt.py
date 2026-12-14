@@ -51,9 +51,8 @@ EENHEDEN = {
 }
 
 
-def aannamevorm(*, ev_ebitda: bool = True) -> dict[str, object]:
-    """Rekencontract en optionele rapportinvoer, ook voor gerichte aanvullingen. Zonder
-    `ev_ebitda` biedt de vorm geen EV/EBITDA-verkoop aan (spec 34)."""
+def aannamevorm() -> dict[str, object]:
+    """Rekencontract en optionele rapportinvoer, ook voor gerichte aanvullingen."""
     vorm = TypeAdapter(Invoer).json_schema()
     aanvullingen = TypeAdapter(RapportAanvullingen).json_schema()
     vorm["properties"].update(aanvullingen["properties"])
@@ -117,12 +116,6 @@ def aannamevorm(*, ev_ebitda: bool = True) -> dict[str, object]:
         "additionalProperties": False,
         "description": "Dividendvloer per gewoon aandeel; de kern vermenigvuldigt met aandelen.",
     }
-    if not ev_ebitda:
-        verkoop = vorm["$defs"]["Verkoopaanname"]
-        verkoop["anyOf"] = [
-            optie for optie in verkoop["anyOf"] if optie != {"$ref": "#/$defs/EvEbitdaVerkoop"}
-        ]
-        del vorm["$defs"]["EvEbitdaVerkoop"]
     return vorm
 
 
@@ -155,7 +148,7 @@ def vraag(  # noqa: PLR0913 — horizon is de keuze van de belegger (spec 36)
             "basislijn": basislijn(snapshotinvoer),
             "beslisprofiel": asdict(profiel),
             "horizon": horizon,
-            "aannamevorm": aannamevorm(ev_ebitda=ev_ebitda),
+            "aannamevorm": aannamevorm(),
             "eenheden": EENHEDEN,
             "documenten": documenten,
             "passages": snapshotpassages(passages),

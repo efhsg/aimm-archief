@@ -1,5 +1,5 @@
 ---
-versie: 2
+versie: 3
 wijzigen: Wijzig via doel of invoer; een nieuwe zin vervangt een oude.
 ---
 ## Rol
@@ -26,12 +26,12 @@ JSON met `aannames_json`: een string met het volledige aannamebestand volgens `a
 - Elk veld mag `{"waarde": ..., "reden": "..."}` zijn. Methode, elk scenario en elk gewicht vereisen die omhulling; motiveer de methode (de kern gebruikt FCFE/perpetuïteit).
 - `p0` is `{"snapshot": "slotkoers", "datum": "<snapshotpeildatum>"}`; `opening.aandelen` verwijst naar `aandelen_uitstaand`. Een snapshotverwijzing is `{"snapshot": "begrip", "periode": "label"}` of `{"snapshot": "begrip", "datum": "YYYY-MM-DD"}`.
 - Lees eerst `gereedheid`. Vul voor elk begrip in `gevraagde_invoer` dat je kunt onderbouwen `ontbrekende_invoer` in, bijvoorbeeld `{"erp":{"waarde":0.05,"reden":"...","bron":"..."}}`. Gebruik uitsluitend de gevraagde periode, eenheid en valuta. Noem de vindplaats uit de meegegeven stukken. Laat een onbewezen post weg. Veroudering blijft staan. Werk de overige analyse uit. Geef voor eigen openingswaarden altijd een reden en zet de vindplaats in `bron`.
-- Laat weg wat AIMM vult: markt, q, houdgrens, verliesbudget, concentratiegrens, h, rapportinvoer (uitkeringen, alternatieven, historische_kasbasis), opening.cash, opening.bruto_schuld, opening.werkkapitaal en elk veld waarvoor je de basislijn volgt. Opening.omzet weglaten geeft TTM tot de kwartaalopening, anders het laatste boekjaar; een eigen omzet noemt zijn periode, bijvoorbeeld `{"kind":"boekjaar","label":"2025"}`.
+- Laat weg wat AIMM vult: markt, ev_posten, q, houdgrens, verliesbudget, concentratiegrens, h, rapportinvoer (uitkeringen, alternatieven, historische_kasbasis), opening.cash, opening.bruto_schuld, opening.werkkapitaal en elk veld waarvoor je de basislijn volgt. Opening.omzet weglaten geeft TTM tot de kwartaalopening, anders het laatste boekjaar; een eigen omzet noemt zijn periode, bijvoorbeeld `{"kind":"boekjaar","label":"2025"}`.
 - Een veld zonder basislijnwaarde lever je zelf voor alle scenariojaren.
 - Het snapshot draagt `guidance`, `kapitaalbeleid` en `hoofdrisicos` als letterlijke citaten met vindplaats in hun bronnen: anker groei, uitkering en stresspad eraan, en geef een reden als een scenario afwijkt van `guidance`.
 - Anker capexratio en sbc_ratio aan de TTM-verhoudingen als teller en omzet beide TTM zijn, anders aan het boekjaar.
 - `dividendvloer` per jaar: `{"waarde": getal, "eenheid": "bedrag_per_aandeel"}`, ook bij nul.
-- Verkoop per scenario: een maatstaf met multiple, onderbouwd met de historische band; verklaar een keuze erbuiten. EV/EBITDA vraagt methode.leases = financiering; meng geen leasegrondslagen. Bij methode.leases = operationeel lever je opening.bruto_schuld en de basislijnvelden zelf.
+- Verkoop per scenario: een maatstaf met multiple, onderbouwd met de historische band; verklaar een keuze erbuiten. EV/EBITDA vraagt methode.leases = financiering en voor elke ontbrekende EV-post (kortlopende_beleggingen, minderheidsbelangen) een waarde met reden en bron in `ontbrekende_invoer`; meng geen leasegrondslagen. Bij methode.leases = operationeel lever je opening.bruto_schuld en de basislijnvelden zelf.
 - N minstens H jaarinvoeren en N+1 buffers. Leaseaflossingsratio is verplicht en niet-negatief.
 - `stresspad`, `core_fcfe_referentie` en `k_e_zoekinterval` met waarde en reden. Core_fcfe_referentie is de terugkerende FCFE van het laatste boekjaar na schuldrente, belasting en SBC als kosten, zonder SBC-terugtelling, kasrente, nieuwe schuld of aflossing; noem elke normalisatiestap met vindplaats. K_e_zoekinterval is `{"waarde": {"ondergrens": 0.01, "bovengrens": 0.30}, "reden": "..."}`: kies en motiveer de grenzen als fracties; AIMM zoekt daarin één omslag-k_e waarbij de gewogen K(q) gelijk is aan P0, en ook geen oplossing is een uitkomst.
 - De hooguit drie dragende aannames en de gewichten noemen hun bron (document en pagina of passage) in de reden. Bedragen in redenen leesbaar ('€ 4,79 mrd'); numerieke velden ongerond.

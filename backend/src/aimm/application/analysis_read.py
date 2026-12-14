@@ -153,6 +153,7 @@ class Analyse:
     p0_bron: AnalyseDocument
     opening: AnalyseDocument
     openingsherkomst: AnalyseDocument
+    aanvullingen: AnalyseDocument
     omgekeerde_toets: AnalyseDocument
     gewogen_omslagmultiple: AnalyseDocument | None
     gewogen_multiplemaat: str | None
@@ -686,6 +687,11 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
         opening=_object(waarden["opening"]),
         openingsherkomst={
             veld: _object(herkomst[f"opening.{veld}"]) for veld in _object(waarden["opening"])
+        },
+        aanvullingen={
+            pad.removeprefix("ontbrekende_invoer."): info
+            for pad, info in herkomst.items()
+            if pad.startswith("ontbrekende_invoer.")
         },
         omgekeerde_toets=_iso_peildatums(_object(uitvoer["omgekeerde_toets"])),
         gewogen_omslagmultiple=gewogen,

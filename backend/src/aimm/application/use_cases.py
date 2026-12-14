@@ -37,7 +37,7 @@ from aimm.analytics.run_contracts import (
 )
 from aimm.analytics.run_contracts import Document as AnalyseDocument
 from aimm.analytics.run_output import multipleband, multiples_op_h, multiplewaarde
-from aimm.analytics.runs import Runs
+from aimm.analytics.runs import Runs, ev_posten_ontbreken
 from aimm.application.aanbeveling_contracts import Opdrachten
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdrachten
 from aimm.application.marktimport_contracts import MarktImportTaken
@@ -2188,40 +2188,7 @@ def snapshot_invoer(dossier: Dossier, bron: Snapshot) -> SnapshotInvoer:
         _analysewaarde(waarde) for waarde in bron.values if counts_for_analysis(bron, waarde)
     )
     overzicht = snapshot_overview(bron)
-    catalogus = {c.key: c for c in concepts()}
-    tekorten: dict[str, AnalyseDocument] = {}
-    for begrip, status in overzicht.readiness.items():
-        if status != "ontbrekend" or begrip not in catalogus or begrip == "slotkoers":
-            continue
-        rij = next(
-            (
-                r
-                for r in bron.completeness.combinations
-                if r.concept == begrip and r.obligation == "V"
-            ),
-            None,
-        )
-        if rij is not None and not (rij.period or rij.on_date):
-            continue
-        periode = rij.period if rij else None
-        concept = catalogus[begrip]
-        tekorten[begrip] = {
-            "eenheid": concept.unit,
-            "teken": concept.sign,
-            "valuta": (bron.currency.calculation.currency if bron.currency else koersvaluta)
-            if concept.unit == "bedrag"
-            else None,
-            "periode": {
-                "kind": periode.kind,
-                "start": str(periode.start),
-                "end": str(periode.end),
-                "label": periode.label,
-            }
-            if periode
-            else None,
-            "datum": None if periode else str(rij.on_date if rij else bron.reference_date),
-        }
-    return SnapshotInvoer(
+    invoer = SnapshotInvoer(
         bron.id,
         bron.reference_date,
         tuple(
@@ -2235,7 +2202,6 @@ def snapshot_invoer(dossier: Dossier, bron: Snapshot) -> SnapshotInvoer:
         opening_reden,
         gereedheid=overzicht.readiness,
         verouderd=overzicht.stale,
-        tekorten=tekorten,
         peildatum_aandelen_reden=aandelen_redenen.get(bron.reference_date),
         ttm_redenen={
             row.concept: reason
@@ -2258,6 +2224,44 @@ def snapshot_invoer(dossier: Dossier, bron: Snapshot) -> SnapshotInvoer:
             None,
         ),
     )
+    catalogus = {c.key: c for c in concepts()}
+    tekorten: dict[str, AnalyseDocument] = {}
+    # EV-posten zijn alleen nodig voor een EV/EBITDA-verkoop.
+    ev = ev_posten_ontbreken(invoer)
+    for begrip, status in (overzicht.readiness | dict.fromkeys(ev, "ontbrekend")).items():
+        if status != "ontbrekend" or begrip not in catalogus or begrip == "slotkoers":
+            continue
+        rij = next(
+            (
+                r
+                for r in bron.completeness.combinations
+                if r.concept == begrip and r.obligation == "V"
+            ),
+            None,
+        )
+        if rij is not None and not (rij.period or rij.on_date):
+            continue
+        periode = rij.period if rij else None
+        if begrip in ev and boekjaren:
+            periode = boekjaren[-1]
+        concept = catalogus[begrip]
+        tekorten[begrip] = {
+            "eenheid": concept.unit,
+            "teken": concept.sign,
+            "valuta": (bron.currency.calculation.currency if bron.currency else koersvaluta)
+            if concept.unit == "bedrag"
+            else None,
+            "periode": {
+                "kind": periode.kind,
+                "start": str(periode.start),
+                "end": str(periode.end),
+                "label": periode.label,
+            }
+            if periode
+            else None,
+            "datum": None if periode else str(rij.on_date if rij else bron.reference_date),
+        }
+    return replace(invoer, tekorten=tekorten)
 
 
 def slotkoersweigering(dossier: Dossier, security: Security, bron: Snapshot) -> str | None:

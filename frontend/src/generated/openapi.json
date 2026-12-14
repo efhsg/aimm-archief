@@ -5393,6 +5393,9 @@
           "openingsherkomst": {
             "$ref": "#/components/schemas/AnalyseDocument"
           },
+          "aanvullingen": {
+            "$ref": "#/components/schemas/AnalyseDocument"
+          },
           "omgekeerde_toets": {
             "$ref": "#/components/schemas/AnalyseDocument"
           },
@@ -5739,6 +5742,7 @@
           "p0_bron",
           "opening",
           "openingsherkomst",
+          "aanvullingen",
           "omgekeerde_toets",
           "gewogen_omslagmultiple",
           "gewogen_multiplemaat",

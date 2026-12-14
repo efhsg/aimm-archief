@@ -236,8 +236,7 @@ def identiteit(a):
 def importeren(a):
     a.begin("importeren")
 
-    # Zoals Bedrijfsdata de onderdelen na elkaar. Een weigering of fout beëindigt het aandeel
-    # (spec, resultaat 2); `stop` geeft de melding van de API of de importstatus door.
+    # Een geweigerde stap stopt het aandeel. Deelresultaten blijven bruikbaar.
     def stop(tekst):
         raise Stop("importeren", tekst)
 
@@ -269,7 +268,7 @@ def importeren(a):
             if o["error"] or (o["record"] and o["record"]["outcome"] == "failed")
         ]
         if fouten:
-            stop(
+            a.melding(
                 f"ESEF: {len(fouten)} van {len(esef['outcomes'])} jaarverslagen mislukt: "
                 + "; ".join(dict.fromkeys(fouten))
             )
@@ -281,29 +280,17 @@ def importeren(a):
             taak = a.api("GET", a.pad(f"/marktimports/{taak['id']}"))
     except ApiFoutError as error:
         stop(f"marktimport: {error}")
-    if taak["status"] == "mislukt":
-        stop(f"marktimport mislukt: {taak['reden'] or 'zonder reden'}")
-    if taak["status"] == "deels mislukt":
-        if not alleen_niet_geleverd(taak["reden"]):
-            # Een leveranciersfout, weigering, ongeldig antwoord of mislukte wisselkoers.
-            stop(f"marktimport deels mislukt: {taak['reden'] or 'zonder reden'}")
-        # Alleen marktbegrippen zonder geleverde waarde: geen verplichte begrippen
-        # (LEESBEHOEFTE); Inrichten telt Marktgegevens niet mee en het snapshot volgt toch
-        # (company-data.tsx). De melding blijft zichtbaar in de oorzaken.
-        a.melding(f"marktimport deels mislukt: {taak['reden']}")
+    if taak["status"] in ("mislukt", "deels mislukt"):
+        reden = taak["reden"] or "zonder reden"
+        tekst = f"marktimport {taak['status']}: {reden}"
+        if taak["status"] == "mislukt" and not all(
+            deel.endswith("Publicatiedag is niet nieuwer dan de bestaande waarneming")
+            for deel in reden.split("; ")
+        ):
+            stop(tekst)
+        a.melding(tekst)
     else:
         log(f"{a.code} marktimport: {taak['status']}")
-
-
-# De reden per marktbegrip als de zoekbeurt niets leverde (application/marktgegevens.py,
-# `_begrippen`); elke andere reden is een fout.
-_NIET_GELEVERD = re.compile(r"[^:;]+: Geen (actuele )?waarde met bron geleverd")
-
-
-def alleen_niet_geleverd(reden):
-    """Of elke deelreden van een deels mislukte marktimport 'geen waarde geleverd' is."""
-    delen = [d.strip() for d in (reden or "").split("; ")]
-    return bool(reden) and all(_NIET_GELEVERD.fullmatch(d) for d in delen)
 
 
 def rapportages(a):
@@ -593,19 +580,19 @@ def dekking(a):
 
 
 def oorzaken(stap, tekst, a):
-    """De afzonderlijke oorzaken in een melding: (sleutel, context, informatief). Een deels
+    """De afzonderlijke oorzaken in een melding: (sleutel, context). Een deels
     mislukte marktimport noemt per marktbegrip een reden ("<begrip>: <reden>; …"); elke reden is
     een eigen oorzaak, met het begrip als context, los van de andere deelredenen."""
     markt = re.fullmatch(r"marktimport deels mislukt: (.+)", tekst, flags=re.S)
     if not markt:
-        return [(f"{stap}: {algemeen(tekst, a)}", None, False)]
+        return [(f"{stap}: {algemeen(tekst, a)}", None)]
     uitkomst = []
     for deel in markt[1].split("; "):
         begrip, _, reden = deel.strip().partition(": ")
         if not reden:
             begrip, reden = None, deel.strip()
         sleutel = f"{stap}: marktimport deels mislukt: {algemeen(reden, a)}"
-        uitkomst.append((sleutel, begrip, bool(_NIET_GELEVERD.fullmatch(deel.strip()))))
+        uitkomst.append((sleutel, begrip))
     return uitkomst
 
 
@@ -757,11 +744,9 @@ def verslag(aandelen, datum, bronversie):
     weigeringen, meldingen = [], []
     for a in aandelen:
         if a.eind:
-            for sleutel, context, informatief in oorzaken(*a.eind, a):
-                # Een niet-geleverde marktwaarde naast de echte weigering stopte het aandeel niet.
-                (meldingen if informatief else weigeringen).append((sleutel, a, context))
+            weigeringen += [(sleutel, a, context) for sleutel, context in oorzaken(*a.eind, a)]
         for stap, tekst in a.meldingen:
-            meldingen += [(sleutel, a, context) for sleutel, context, _ in oorzaken(stap, tekst, a)]
+            meldingen += [(sleutel, a, context) for sleutel, context in oorzaken(stap, tekst, a)]
     groepen("Weigeringen: de stap waar het aandeel stopte", weigeringen)
     groepen("Meldingen onderweg: de proef ging door", meldingen)
     groepen(
