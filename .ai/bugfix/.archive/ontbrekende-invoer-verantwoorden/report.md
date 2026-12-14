@@ -1,15 +1,15 @@
 # Ontbrekende invoer verantwoorden
 
-**Status:** open · 14 december 2026
+**Status:** gebouwd op `codex/broncontrole-onderbouwing`; eigenaarsacceptatie open · 14 december 2026
 
 **Doel** — Erwin kan per gevraagd tekort nagaan waarom de agent wel of geen waarde
 kon leveren, wat AIMM ermee deed en welk deel van het oordeel daarvan afhangt.
-Volg het [MVP-besluit](../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen).
+Volg het [MVP-besluit](../../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen).
 Geen nieuwe rekenmethode of externe bron.
 
 ## Symptoom
 
-In [run 550](../.archive/ontbrekende-invoer-als-aanname/report.md) waren de aanvullingen
+In [run 550](../ontbrekende-invoer-als-aanname/report.md) waren de aanvullingen
 bij alle zeven opgeslagen analyses leeg. De [acceptatieproef](http://localhost:8503/ai-chat/index?p=36&run=26779)
 laat per aandeel niet zien wat gevraagd is en waarom een waarde ontbreekt.
 Of de agent destijds iets had kunnen aanvullen, is onbekend.
@@ -303,3 +303,18 @@ De bestaande proeven bevatten nu ook een verkeerd bedrag, een vorig boekjaar en
 ERP als fractie, `4,63%` en `463` basispunten. De gerichte 40 gevallen slagen.
 Het doel blijft bronbewijs; economische plausibiliteit van een gekozen cel of proxy
 blijft een inhoudelijk oordeel. Zonder controleerbaar brongetal blijft de post open.
+
+### Eindbewijs van de bronreparatie
+
+De twee oorspronkelijke fouten zijn afgedekt door de vaste analyseproef, inclusief
+teruglezen, dossiergegevens en rapportgegevens. De definitieve laag 1 en 134
+integratieproeven slagen. Review, herstel en exacte logpaden staan in het
+[implementatieverslag](../../../../project/aimm_implementation_report.md#broncontrole-na-loop-552-14-december-2026).
+
+De voorgeschreven ketenproef draaide precies NN.AS en DGE.LSE. Beide kregen een
+opgeslagen analyse en PDF met GEEN OORDEEL. NN valt buiten de modelvorm en mist
+marktgegevens. DGE heeft een verouderde opening en vijf ontbrekende posten. De
+verklaringen zijn opgeslagen. Schattingen uit een ander boekjaar en vrije
+berekeningen zonder één verifieerbaar brongetal blijven open; de proef maakt die
+beperking concreet. De ketenproef bewijst daarom uitvoering en verantwoording,
+niet dat de data een bruikbaar prijsoordeel toelaten. Eigenaarsacceptatie blijft open.
