@@ -8,9 +8,11 @@ from typing import Protocol, cast
 from uuid import UUID, uuid4
 
 from aimm.analytics._run_input import (
+    _EV_POSTEN,
     NORMEN,
     _los_ev_posten_op,
     _verwijder_kasbasis,
+    invoerantwoorden,
     is_verwijzing,
     json_tekst,
     json_waarde,
@@ -46,6 +48,7 @@ __all__ = (
     "Runs",
     "basislijn",
     "ev_posten_ontbreken",
+    "invoerantwoorden",
     "invoerverschillen",
     "json_tekst",
     "json_waarde",
@@ -311,6 +314,34 @@ def ev_posten_ontbreken(snapshot: SnapshotInvoer) -> list[str]:
     return _los_ev_posten_op({}, snapshot, openingsdatum(snapshot), {})
 
 
+def _invoergevolgen(uitleg: Document, opgelost: Document, uitvoer: Document) -> None:
+    gereedheid = cast(Document, opgelost["gereedheid"])
+    kosten = "onbekend" if uitvoer["eigenvermogenskosten"] is None else "berekend"
+    projectie = any(
+        jaar["cash_fcfe"] is not None
+        for scenario in cast(list[Document], uitvoer["scenarios"])
+        for jaar in cast(list[Document], scenario["jaren"])
+    )
+    for begrip, tekst in uitleg.items():
+        status = gereedheid.get(begrip)
+        gevolg = "Aanname in de berekening." if status == "aanname" else "Niet aangevuld."
+        if begrip in _EV_POSTEN:
+            beschikbaar = _waarden(opgelost)["ev_posten"] is not None
+            gevolg += " EV-posten compleet." if beschikbaar else " EV/EBITDA-verkoop niet mogelijk."
+        else:
+            gevolg += f" Eigenvermogenskosten {kosten}."
+            gevolg += (
+                " Kasstroomprojectie beschikbaar." if projectie else " Geen kasstroomprojectie."
+            )
+        if status == "ontbrekend":
+            gevolg += " Deze post blokkeert het oordeel."
+        elif opgelost.get("geen_oordeel"):
+            gevolg += " Geen oordeel om andere redenen."
+        else:
+            gevolg += " Oordeel mogelijk."
+        uitleg[begrip] = f"{tekst} · {gevolg}"
+
+
 class Runs:
     def __init__(self, store: RunStore) -> None:
         self._store = store
@@ -353,6 +384,10 @@ class Runs:
             opgelost["oudernormen"] = alle_normen(_waarden(ouder.opgeloste_invoer))
             identiteit = variant_invoer(aannames, opgelost)
         uitvoer = bereken_run(invoer, opgelost)
+        if snapshot.tekorten:
+            uitleg = invoerantwoorden(snapshot, aannames.get("ontbrekende_invoer"))
+            _invoergevolgen(uitleg, opgelost, uitvoer)
+            opgelost["invoerverantwoording"] = uitleg
         return self._store.add(
             Run(
                 id=uuid4(),

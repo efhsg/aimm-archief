@@ -1401,6 +1401,10 @@ export interface components {
             p0_bron: components["schemas"]["AnalyseDocument"];
             opening: components["schemas"]["AnalyseDocument"];
             openingsherkomst: components["schemas"]["AnalyseDocument"];
+            /** Invoerverantwoording */
+            invoerverantwoording: {
+                [key: string]: string;
+            };
             aanvullingen: components["schemas"]["AnalyseDocument"];
             omgekeerde_toets: components["schemas"]["AnalyseDocument"];
             gewogen_omslagmultiple: components["schemas"]["AnalyseDocument"] | null;

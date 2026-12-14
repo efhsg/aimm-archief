@@ -370,7 +370,12 @@ def test_replay_promptinterval_via_eerste_analyse(
     opdracht = client.get(path, headers=_HEADERS).json()["opdracht"]
     assert len(schrijver.vragen) == 3
     assert opdracht["status"] == "mislukt" and opdracht["run_id"] is None
-    assert opdracht["reden"] == "k_e_zoekinterval vereist een waarde met een reden"
+    hoofdreden, *meldingen = opdracht["reden"].splitlines()
+    assert hoofdreden == "k_e_zoekinterval vereist een waarde met een reden"
+    gevraagd = json.loads(schrijver.vragen[0].rsplit("\n", 1)[1])["gevraagde_invoer"]
+    assert sorted(meldingen) == [
+        f"{begrip} · AIMM meldt dat het antwoord ontbreekt." for begrip in sorted(gevraagd)
+    ]
     with app_runtime.dossier() as dossier:
         assert dossier.analytics.voor_effect(effect) == ()
 

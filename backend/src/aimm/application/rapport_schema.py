@@ -2992,13 +2992,31 @@ def _herkomstnoten(ctx: _Context, cover: Data) -> None:
     aannames = run.opgeloste_invoer.get("advies_aannames")
     if not isinstance(aannames, dict):
         return
+    antwoorden = _object(
+        run.opgeloste_invoer.get("invoerverantwoording", {}), "invoerverantwoording"
+    )
+    for begrip, tekst in antwoorden.items():
+        if f"ontbrekende_invoer.{begrip}" not in aannames:
+            ctx.bronnen.nummer(
+                ("invoerverantwoording", begrip),
+                {
+                    "kind": "berekening",
+                    "title": f"{begrip.replace('_', ' ')} · {tekst}",
+                    "short_title": "Gevraagde invoer",
+                    "volledig": True,
+                },
+            )
     nummers = []
     for pad, info in sorted(
         aannames.items(), key=lambda p: not p[0].startswith("ontbrekende_invoer.")
     ):
         if not isinstance(info, dict):
             continue
-        naam = _POSTNAMEN.get(pad, pad.removeprefix("ontbrekende_invoer.").replace("_", " "))
+        begrip = pad.removeprefix("ontbrekende_invoer.")
+        naam = _POSTNAMEN.get(pad, begrip.replace("_", " "))
+        if begrip != pad and begrip in antwoorden:
+            nummers.extend(ctx.bronnen.analist(f"{naam} · {antwoorden[begrip]}", volledig=True))
+            continue
         bedrag = f" = {info['waarde']}" if "waarde" in info else ""
         nummers.extend(
             ctx.bronnen.analist(f"{naam}{bedrag} · {info['reden']} · {info['bron']}", volledig=True)

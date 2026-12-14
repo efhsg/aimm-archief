@@ -1031,6 +1031,84 @@ def _bewaar_openingsbron(aannames: Document, herkomst: Document) -> None:
         omzetbron["periode"] = periode
 
 
+def _tekst(waarde: Json) -> bool:
+    return isinstance(waarde, str) and any(c.isalnum() for c in waarde)
+
+
+_ZONDER_VINDPLAATS = frozenset(
+    [
+        "bron",
+        "vindplaats",
+        "aannamebestand",
+        "is",
+        "geen",
+        "niet",
+        "onbekend",
+        "ontbreekt",
+        "beschikbaar",
+        "bekend",
+        "vermeld",
+        "van",
+        "toepassing",
+        "source",
+        "no",
+        "unknown",
+        "none",
+        "null",
+        "not",
+        "available",
+    ]
+)
+
+
+def _bruikbare_bron(bron: Json) -> bool:
+    if not isinstance(bron, str):
+        return False
+    # Een concrete verwijzing zoals "Verslag p. 8 (datum onbekend)" blijft bruikbaar.
+    woorden = re.findall(r"[^\W_]+", bron.casefold())
+    verwijzing = "".join(w for w in woorden if w not in _ZONDER_VINDPLAATS)
+    return verwijzing not in {"", "nvt", "na"}
+
+
+def _schatting(begrip: str, doel: Document, item: Document) -> Decimal:
+    bron = item.get("bron")
+    if "waarde" not in item:
+        raise ValueError("AIMM mist de waarde bij de bron.")
+    if not _bruikbare_bron(bron):
+        raise ValueError("AIMM mist een bruikbare bron bij de waarde.")
+    waarde = _decimaal(item["waarde"], begrip)
+    if begrip == "aandelen_uitstaand" and waarde <= 0:
+        raise ValueError("AIMM vereist een positieve aandelenstand.")
+    if doel["teken"] == "niet-negatief" and waarde < 0:
+        raise ValueError("AIMM vereist een niet-negatieve waarde.")
+    return waarde
+
+
+def _antwoord(begrip: str, doel: Document, item: Json) -> tuple[Decimal | None, str]:
+    if not isinstance(item, dict) or not _tekst(item.get("reden")):
+        return None, "AIMM mist een bruikbare reden."
+    reden = f"Agent · {item['reden']}"
+    if set(item) == {"reden"}:
+        return None, f"Waarde open. {reden}"
+    try:
+        waarde = _schatting(begrip, doel, item)
+    except ValueError as fout:
+        return None, f"{fout} {reden}"
+    eenheid = doel["valuta"] or doel["eenheid"]
+    return waarde, f"Schatting in {eenheid} · {waarde} · {item['reden']} · {item['bron']}"
+
+
+def invoerantwoorden(snapshot: SnapshotInvoer, invoer: Json) -> Document:
+    """Vergelijk bij de definitieve uitkomst alle gevraagde begrippen met het antwoord."""
+    antwoorden = invoer if isinstance(invoer, dict) else {}
+    return {
+        begrip: _antwoord(begrip, doel, antwoorden[begrip])[1]
+        if begrip in antwoorden
+        else "AIMM meldt dat het antwoord ontbreekt."
+        for begrip, doel in snapshot.tekorten.items()
+    }
+
+
 def _aanvullen(snapshot: SnapshotInvoer, invoer: Json) -> tuple[SnapshotInvoer, Document]:
     """Neem alleen gemotiveerde vervangingen op in de rekenkopie. Historie blijft feitelijk."""
     if not isinstance(invoer, dict):
@@ -1041,17 +1119,9 @@ def _aanvullen(snapshot: SnapshotInvoer, invoer: Json) -> tuple[SnapshotInvoer, 
         doel = snapshot.tekorten.get(begrip)
         if doel is None:
             raise ValueError(f"{begrip} is geen gevraagd tekort")
-        if not isinstance(item, dict) or not all(
-            isinstance(item.get(k), str) and str(item[k]).strip() for k in ("reden", "bron")
-        ):
+        waarde, _ = _antwoord(begrip, doel, item)
+        if waarde is None or not isinstance(item, dict):
             continue
-        waarde = _decimaal(item.get("waarde"), begrip)
-        if begrip == "aandelen_uitstaand" and (
-            waarde <= 0 or str(item["bron"]).strip().casefold() == "aannamebestand"
-        ):
-            continue
-        if doel["teken"] == "niet-negatief" and waarde < 0:
-            raise ValueError(f"{begrip} mag niet negatief zijn")
         periode = cast(Document | None, doel["periode"])
         dag = date.fromisoformat(str(doel["datum"])) if doel["datum"] else None
         if snapshot.zoek(begrip, periode=periode, datum=str(dag) if dag else None):

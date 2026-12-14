@@ -422,7 +422,11 @@ def test_gerichte_herstelbeurten_bouwen_voort_op_samengestelde_basis(laatste_pay
     ]
     if laatste_payout == "ongeldig":
         assert env.opdracht.status == "mislukt"
-        assert env.opdracht.reden == "scenarios[basis].jaren[1].payout vereist een eindig getal"
+        assert env.opdracht.reden
+        hoofdreden, *meldingen = env.opdracht.reden.splitlines()
+        assert hoofdreden == "scenarios[basis].jaren[1].payout vereist een eindig getal"
+        gevraagd = json.loads(env.vragen[0].rsplit("\n", 1)[1])["gevraagde_invoer"]
+        assert {regel.split()[0] for regel in meldingen} == set(gevraagd)
         assert env.runs == []
         return
     assert env.opdracht.status == "gereed" and len(env.runs) == 1
@@ -1287,6 +1291,8 @@ def test_eerste_analyse_vraagt_ontbrekende_markt_of_ev_post(begrip: str, gelever
                 "bron": "Verslag p. 8",
             }
         }
+    elif begrip == "minderheidsbelangen":
+        data["ontbrekende_invoer"] = {begrip: {"reden": "Geen uitsplitsing in de balans"}}
     env.uitvoer = [data]
     env.voer_uit()
     vraag = json.loads(env.vragen[0].rsplit("\n", 1)[1])
@@ -1295,6 +1301,7 @@ def test_eerste_analyse_vraagt_ontbrekende_markt_of_ev_post(begrip: str, gelever
     assert env.opdracht
     if not geleverd:
         if begrip == "minderheidsbelangen":
+            assert "Geen uitsplitsing in de balans" in str(env.opdracht.reden)
             assert not env.runs and "het snapshot mist minderheidsbelangen" in str(
                 env.opdracht.reden
             )
@@ -1314,6 +1321,63 @@ def test_eerste_analyse_vraagt_ontbrekende_markt_of_ev_post(begrip: str, gelever
         n["soort"] == "aanname" and f"{waarde} · {bron['reden']} · {bron['bron']}" in n["title"]
         for n in rapport["sources7"]
     )
+
+
+@pytest.mark.parametrize(
+    "geval",
+    [
+        "open",
+        "ontbreekt",
+        "...",
+        "onbekend",
+        " Bron: ONBEKEND. ",
+        "n.v.t.",
+        "geen bron beschikbaar",
+    ],
+)
+def test_verantwoording_per_gevraagde_post(geval: str) -> None:
+    env, data = rapportproef(alleen_netto=False)
+    beta = "ongeleverde_sectorbeta"
+    ev = "minderheidsbelangen"
+    env.snapshot = replace(
+        env.snapshot, values=tuple(v for v in env.snapshot.values if v.concept not in (beta, ev))
+    )
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    data.pop("ev_posten")
+    antwoorden: Document = {
+        ev: {
+            "waarde": 12000,
+            "reden": "12 duizend euro in de balans",
+            "bron": "Verslag p. 8 (datum onbekend)",
+        }
+    }
+    melding = "antwoord ontbreekt"
+    if geval == "open":
+        melding = "Geen vergelijkbare sector in het snapshot"
+        antwoorden[beta] = {"reden": melding}
+    elif geval != "ontbreekt":
+        melding = "bruikbare bron"
+        antwoorden[beta] = {"waarde": Decimal("0.71"), "reden": "Sectorgemiddelde", "bron": geval}
+    data["ontbrekende_invoer"] = antwoorden
+    env.uitvoer = [data]
+    env.voer_uit()
+    assert env.opdracht and env.opdracht.run_id
+    run = env.dossier.analytics.toon(env.opdracht.run_id)
+    detail = analyse_in_dossier(env.dossier, run.id)
+    uitleg = detail.invoerverantwoording
+    vraag = json.loads(env.vragen[0].rsplit("\n", 1)[1])
+    assert set(uitleg) == set(vraag["gevraagde_invoer"]) == {ev, beta}
+    assert set(detail.aanvullingen) == {ev}
+    assert "Verslag p. 8" in uitleg[ev] and melding in uitleg[beta]
+    assert detail.eigenvermogenskosten is None and detail.geen_oordeel
+    scenario = cast(list[Document], run.uitvoer["scenarios"])[0]
+    assert cast(list[Document], scenario["jaren"])[0]["cash_fcfe"] is not None
+    assert "Eigenvermogenskosten onbekend" in uitleg[beta]
+    assert "Kasstroomprojectie beschikbaar" in uitleg[beta]
+    rapport = schema8(replace(rapportinvoer(), run=run, snapshot=env.snapshot, aanbeveling=None))
+    for tekst in uitleg.values():
+        assert any(tekst in n["title"] for n in rapport["sources7"])
 
 
 def rapportantwoorden(data: Document) -> list[Document]:

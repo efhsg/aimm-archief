@@ -71,3 +71,41 @@ de opgeslagen uitkomst en de weergave in analyse en rapport.
 Vergelijk de werkelijk gevraagde begrippen met het proefverslag en de opgeslagen
 analyse. Zijn er geen tekorten, vermeld dat in de proef. Dan leveren de vaste
 gevallen het bewijs voor de verwerking van ontbrekende invoer.
+
+## Reparatie
+
+De prompt liet onbewezen posten weg en het schema kende alleen schattingen.
+De verwerking bewaarde uitsluitend aanvullingen en accepteerde ook leestekens
+als bron. Daardoor ontbrak de uitleg bij open en onvolledige antwoorden.
+
+Prompt en schema vragen nu per begrip een schatting met reden en bron of alleen
+een reden. AIMM vergelijkt de antwoorden met de gevraagde begrippen en bewaart
+de uitleg of eigen melding met de gevolgen uit de berekening. Alleen bruikbare
+schattingen komen in de rekenkopie en herkomst. Bij een definitieve weigering
+staat de uitleg bij de fout. Dossier, rapport en proefverslag lezen de opgeslagen
+verantwoording. De proef vermeldt ook wanneer er geen gevraagde tekorten zijn.
+
+In `test_verantwoording_per_gevraagde_post` bleef na heropenen de schatting van
+€ 12.000 voor minderheidsbelangen met bron staan. Bij een gemotiveerd open
+sectorbèta, een ontbrekend antwoord en bron `...` bleven de eigenvermogenskosten
+onbekend en de kasstroomprojectie beschikbaar. De test vergelijkt de gevraagde
+posten met de dossierweergave en de rapportnoten. Ook de uitleg bij weigering
+is getoetst. In de uitgelezen pdf stond de uitleg op pagina 5. Het volledige
+proefsnapshot gaf vóór en na de wijziging dezelfde gewogen koopgrens van
+€ 28,4906702272 en modelzone KOPEN, zonder nieuwe meldingen.
+
+### Bronvermelding en definitieve weigering
+
+De broncontrole liet vrijwel iedere tekst met een letter of cijfer door. Daardoor
+telde ook `onbekend` als vindplaats. AIMM herkent nu vermeldingen die alleen
+aangeven dat een bron ontbreekt, ongeacht hoofdletters en leestekens. Een
+vindplaats met een kanttekening zoals `Verslag p. 8 (datum onbekend)` blijft geldig.
+
+In `test_verantwoording_per_gevraagde_post` telde de bèta vóór de correctie
+ten onrechte mee bij `onbekend`, `Bron: ONBEKEND.` en `n.v.t.`. Na de correctie
+bleef bij deze bronnen en `geen bron beschikbaar` alleen de € 12.000 voor
+minderheidsbelangen staan. De eigenvermogenskosten bleven onbekend.
+
+De integratieproef `test_replay_promptinterval_via_eerste_analyse` verwachtte
+uitsluitend de intervalfout. Ze controleert nu de ongewijzigde hoofdfout én
+de meldingen voor precies de begrippen in de vraag. De gerichte proef slaagde.

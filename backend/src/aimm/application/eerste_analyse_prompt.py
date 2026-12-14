@@ -51,7 +51,7 @@ EENHEDEN = {
 }
 
 
-def aannamevorm() -> dict[str, object]:
+def aannamevorm(gevraagd: tuple[str, ...] = ()) -> dict[str, object]:
     """Rekencontract en optionele rapportinvoer, ook voor gerichte aanvullingen."""
     vorm = TypeAdapter(Invoer).json_schema()
     aanvullingen = TypeAdapter(RapportAanvullingen).json_schema()
@@ -68,19 +68,22 @@ def aannamevorm() -> dict[str, object]:
         "description": "Gemotiveerd zoekinterval voor de gewogen omslag-k_e; grenzen als fracties.",
     }
     vorm["required"].append("k_e_zoekinterval")
+    tekst = {"type": "string", "pattern": "[^\\W_]"}
+    antwoord = {
+        "type": "object",
+        "properties": {"waarde": {"type": "number"}, "reden": tekst, "bron": tekst},
+        "required": ["reden"],
+        "oneOf": [{"required": ["waarde", "bron"]}, {"maxProperties": 1}],
+        "additionalProperties": False,
+    }
     vorm["properties"]["ontbrekende_invoer"] = {
         "type": "object",
-        "additionalProperties": {
-            "type": "object",
-            "properties": {
-                "waarde": {"type": "number"},
-                "reden": {"type": "string"},
-                "bron": {"type": "string"},
-            },
-            "required": ["waarde", "reden", "bron"],
-            "additionalProperties": False,
-        },
+        "properties": dict.fromkeys(gevraagd, antwoord),
+        "required": list(gevraagd),
+        "additionalProperties": False,
     }
+    if gevraagd:
+        vorm["required"].append("ontbrekende_invoer")
     vorm["properties"]["beslissende_lacunes"] = {
         "type": "array",
         "maxItems": 8,
@@ -148,7 +151,7 @@ def vraag(  # noqa: PLR0913 — horizon is de keuze van de belegger (spec 36)
             "basislijn": basislijn(snapshotinvoer),
             "beslisprofiel": asdict(profiel),
             "horizon": horizon,
-            "aannamevorm": aannamevorm(),
+            "aannamevorm": aannamevorm(tuple(snapshotinvoer.tekorten)),
             "eenheden": EENHEDEN,
             "documenten": documenten,
             "passages": snapshotpassages(passages),
