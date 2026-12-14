@@ -130,3 +130,19 @@ vindplaats uit het meegegeven snapshot letterlijk overnemen. Laat de uitleg in
 bijbehorende vindplaats en onderliggende gegevens voor de € 12.000. Daarmee
 kan AIMM de verwijzing controleren en kan Erwin de afleiding beoordelen.
 Ik heb de woordfilter en de proef ongewijzigd gelaten.
+
+### Ontkenning in een bronmelding
+
+De eerdere controle schrapte de ontkenning en zag de resterende woorden als
+vindplaats. Daardoor telden zowel `geen bron in het snapshot` als `niet gevonden`
+mee. Voor deze fout is de eerder voorgestelde exacte vergelijking met een
+bronpad niet nodig. AIMM beoordeelt de ontkenning nu in de hele bronmelding.
+Een toelichting tussen haakjes achter de vindplaats mag nog steeds melden dat
+bijvoorbeeld de datum onbekend is.
+
+Ik heb `test_verantwoording_per_gevraagde_post` uitgebreid met beide meldingen
+en een zin met de ontkenning middenin. Alle drie telden vóór de wijziging de
+bèta van 0,71 mee. Na heropenen bleef bij alle drie alleen de schatting van
+€ 12.000 staan. Dossier en rapport meldden de onbruikbare bron, onbekende
+eigenvermogenskosten en beschikbare kasstroomprojectie. De 18 gerichte
+gevallen slaagden.

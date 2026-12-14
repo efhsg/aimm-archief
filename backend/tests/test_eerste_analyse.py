@@ -1333,6 +1333,9 @@ def test_eerste_analyse_vraagt_ontbrekende_markt_of_ev_post(begrip: str, gelever
         " Bron: ONBEKEND. ",
         "n.v.t.",
         "geen bron beschikbaar",
+        "geen bron in het snapshot",
+        "niet gevonden",
+        "In het snapshot is GEEN onderbouwing aangetroffen.",
     ],
 )
 def test_verantwoording_per_gevraagde_post(geval: str) -> None:

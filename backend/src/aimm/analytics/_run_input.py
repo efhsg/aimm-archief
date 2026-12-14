@@ -1035,39 +1035,29 @@ def _tekst(waarde: Json) -> bool:
     return isinstance(waarde, str) and any(c.isalnum() for c in waarde)
 
 
-_ZONDER_VINDPLAATS = frozenset(
-    [
+def _bruikbare_bron(bron: Json) -> bool:
+    if not isinstance(bron, str):
+        return False
+    # Een kanttekening na de vindplaats kan zelf een ontbrekend gegeven noemen.
+    verwijzing = re.sub(r"(?<=\S)\s+\([^()]*\)\s*$", "", bron.casefold())
+    woorden = re.findall(r"[^\W_]+(?:-[^\W_]+)*", verwijzing)
+    # Een ontkenning geldt voor de hele melding, ook als die het snapshot noemt.
+    if {"geen", "niet", "ontbreekt", "onbekend", "no", "not", "unknown"} & set(woorden):
+        return False
+    labels = {
         "bron",
         "vindplaats",
-        "aannamebestand",
+        "source",
         "is",
-        "geen",
-        "niet",
-        "onbekend",
-        "ontbreekt",
         "beschikbaar",
         "bekend",
         "vermeld",
         "van",
         "toepassing",
-        "source",
-        "no",
-        "unknown",
-        "none",
-        "null",
-        "not",
         "available",
-    ]
-)
-
-
-def _bruikbare_bron(bron: Json) -> bool:
-    if not isinstance(bron, str):
-        return False
-    # Een concrete verwijzing zoals "Verslag p. 8 (datum onbekend)" blijft bruikbaar.
-    woorden = re.findall(r"[^\W_]+", bron.casefold())
-    verwijzing = "".join(w for w in woorden if w not in _ZONDER_VINDPLAATS)
-    return verwijzing not in {"", "nvt", "na"}
+    }
+    inhoud = "".join(w for w in woorden if w not in labels)
+    return inhoud not in {"", "aannamebestand", "nvt", "na", "none", "null"}
 
 
 def _schatting(begrip: str, doel: Document, item: Document) -> Decimal:
