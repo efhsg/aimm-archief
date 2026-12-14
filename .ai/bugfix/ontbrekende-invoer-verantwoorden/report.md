@@ -66,12 +66,6 @@ de opgeslagen uitkomst en de weergave in analyse en rapport.
 - Vergelijk een volledig snapshot vóór en na de wijziging. Dezelfde invoer levert
   dezelfde bedragen en hetzelfde oordeel zonder nieuwe meldingen.
 
-`sh scripts/verify-proefset-live.sh --acceptatie --alleen NN.AS,DGE.LSE`
-
-Vergelijk de werkelijk gevraagde begrippen met het proefverslag en de opgeslagen
-analyse. Zijn er geen tekorten, vermeld dat in de proef. Dan leveren de vaste
-gevallen het bewijs voor de verwerking van ontbrekende invoer.
-
 ## Reparatie
 
 De prompt liet onbewezen posten weg en het schema kende alleen schattingen.
@@ -240,3 +234,66 @@ onbekend en de kasstroomprojectie beschikbaar. Ik heb ook de gecombineerde
 proef met `Proefjaarverslag blz. 10` in de pdf nagelezen. Het advies was
 GEEN OORDEEL. De 37 gerichte gevallen, de integratieproef met een opgeslagen
 tekstpassage, lint en typecontrole slaagden.
+
+## Triage code review
+
+**Review:** Antigravity / Gemini 4 Neon, PASS t/m `613e4b3`; actuele HEAD bij triage `613e4b3`.
+
+> ### Review delivery/run-552-ontbrekende-invoer-verantwoorden (Antigravity / Gemini 4 Neon)
+>
+> PASS (t/m `613e4b3`; scope `1c94d81..613e4b3`).
+>
+> **Bevindingen**
+> - [backend/tests/test_eerste_analyse.py:1357](file:///projects/aim/aimm-delivery-run-552-ontbrekende-invoer-verantwoorden/backend/tests/test_eerste_analyse.py#L1357-L1382) — laag — `test_verantwoording_per_gevraagde_post` bevat 21 geparametriseerde varianten waarvan ruim een dozijn tekstvarianten (`onbekend`, `n.v.t.`, `geen bron beschikbaar`, `Eigen aanname`, enz.) restanten zijn van de eerdere woordfilter en in de uiteindelijke implementatie van `_bruikbare_bron` allemaal hetzelfde pad raken; dit overschrijdt [Alleen de kern testen](file:///projects/aim/aimm-delivery-run-552-ontbrekende-invoer-verantwoorden/.claude/rules/testing.md#L14-L18); herstel: beperk de parametrisatie tot één normaal en één faalgeval per bronregel (open, ontbrekend, ongeldige/niet-bestaande bron, fout paginanummer/document, geldige documentverwijzing met alias/noot/kanttekening) `[ZEKER]`
+> - [backend/src/aimm/analytics/runs.py:328](file:///projects/aim/aimm-delivery-run-552-ontbrekende-invoer-verantwoorden/backend/src/aimm/analytics/runs.py#L328-L335) — laag — `_invoergevolgen` kiest via `if begrip in _EV_POSTEN: ... else:` voor elk niet-EV-begrip de tekst `Eigenvermogenskosten {kosten}. Kasstroomprojectie beschikbaar.`, ook voor begrippen als `aandelen_uitstaand` of `capex_totaal` die geen CAPM-invoer zijn; herstel: beperk de eigenvermogenskosten-regel tot de marktbegrippen (`risicovrije_rente`, `erp`, `ongeleverde_sectorbeta`) `[ZEKER]`
+>
+> **Open vóór merge**
+> - Volledige laag-1-controle (`sh scripts/check.sh`) op eindcommit `613e4b3` ontbreekt in het verslag (alleen gerichte unit-tests, lint en typecontrole zijn genoemd; frontend-build en OpenAPI-controle vallen onder `check.sh`).
+> - Integratietestselectie uit `sh scripts/verify-select.sh` (`docker compose run --build --rm test ...` voor de geraakte `backend/*`-paden) is niet volledig gerapporteerd op eindcommit `613e4b3`.
+> - Acceptatieproef `sh scripts/verify-proefset-live.sh --acceptatie --alleen NN.AS,DGE.LSE` uit [report.md](file:///projects/aim/aimm-delivery-run-552-ontbrekende-invoer-verantwoorden/.ai/bugfix/ontbrekende-invoer-verantwoorden/report.md#L69) bij de afgesproken acceptatie.
+
+**Geldig:** 2 (laag 2) | **Afgewezen:** 1
+
+### Afgewezen
+
+- Acceptatieproef met `verify-proefset-live.sh` — Erwin besloot op 14 december 2026 de ketenproef
+  en alle live-proeven te verwijderen; bewijs: `.ai/features/ketenproef-verwijderen/spec.md` en
+  `.ai/features/live-proeven-verwijderen/spec.md` op `main`. De regel is uit de Acceptatie gehaald.
+
+### Geldig
+
+- [backend/tests/test_eerste_analyse.py](../../../backend/tests/test_eerste_analyse.py) — laag — elf
+  tekstvarianten zonder pagina of noot volgen in `_documentplaats` hetzelfde afwijspad; herstel:
+  weggehaald. Er blijven tien gevallen, elk met een eigen pad: open, ontbrekend, alleen
+  leestekens, losse noot, kanttekening met gedachtestreepje, `blz.`, documentnaam zonder pagina,
+  fout paginanummer, ander document en tekst na de pagina.
+- [backend/src/aimm/analytics/runs.py](../../../backend/src/aimm/analytics/runs.py) — laag — het
+  gevolg noemde de eigenvermogenskosten ook bij posten die er niet in meetellen, zoals
+  `capex_totaal`. Het voorgestelde herstel is te smal: de herleverde bèta gebruikt ook
+  `wettelijk_belastingtarief`, `bruto_schuld_totaal` en de beurswaarde (`slotkoers`,
+  `aandelen_uitstaand`), dus voor `aandelen_uitstaand` klopte de regel. Herstel: de invoerlijst
+  staat als `KOSTENINVOER` op één plek in `analytics/marktinvoer.py`; `_invoergevolgen` noemt de
+  eigenvermogenskosten alleen bij die begrippen. Nieuwe test
+  `test_gevolg_noemt_eigenvermogenskosten_alleen_bij_hun_invoer` (normaal en faalgeval).
+
+### Herstel en controles
+
+Herstel in `95f4001c` ("FIX: Noem eigenvermogenskosten alleen bij hun invoer"). Selectie met
+`sh scripts/verify-select.sh 613e4b35`: `check.sh` en de integratietests.
+
+| Commando | Exit | Log |
+|---|---|---|
+| `pytest -m "not integration" tests/test_eerste_analyse.py -k "verantwoording_per_gevraagde_post or gevolg_noemt or ontbrekende_markt_of_ev"` | 0 (15 geslaagd) | — |
+| `sh scripts/check.sh` (in `pma_yii`, als uid 1000) | 0, `LAAG 1 GESLAAGD` | `artifacts/triage-check-95f4001c.log` |
+| `docker compose run --build --rm test` (project `pm36-wt489-eccc0a`) | 0, 138 geslaagd | `artifacts/triage-test-95f4001c.log` |
+
+De eerste `check.sh` faalde op een typefout in de nieuwe test (`dict-item`); hersteld in dezelfde
+commit en opnieuw gedraaid. Een eerste integratierun startte per vergissing vanuit de hoofdmap;
+de compose-weigering voor `aimm-dev` hield hem tegen vóór enige databasetoegang.
+
+**Zelfcontrole.** Normaal geval: de sectorbèta houdt "Eigenvermogenskosten onbekend" en de
+kasstroomregel. Faalgeval: `capex_totaal` krijgt alleen de kasstroomregel. Aanroepers:
+`_invoergevolgen` heeft één aanroeper in `runs.py`; `markt_uit_snapshot` leest dezelfde zeven
+begrippen in dezelfde volgorde. `scripts/proefset-proef.py` uit deze branch verdwijnt met de
+ketenproef; bij de merge na `chore/live-proeven-weg` volgt een conflict wijzigen/verwijderen dat
+met verwijderen wordt opgelost.
