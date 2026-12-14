@@ -24,7 +24,7 @@ from test_marktinvoer import snapshot as markt_snapshot
 from aimm.analytics.basislijn import JAARVELDEN
 from aimm.analytics.rapportinvoer import INDEXLABEL
 from aimm.analytics.run_contracts import Beslisprofiel, Document, Json, Run, RunMade
-from aimm.analytics.runs import Runs, RunStore, json_tekst, lees_document
+from aimm.analytics.runs import Runs, RunStore, _invoergevolgen, json_tekst, lees_document
 from aimm.application import eerste_analyse
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.analysis_read import analyse_in_dossier
@@ -1503,6 +1503,16 @@ def test_verantwoording_per_gevraagde_post(geval: str, vindplaats: str) -> None:
     assert rapport["advice"] == "GEEN OORDEEL"
     for tekst in uitleg.values():
         assert any(tekst in n["title"] for n in rapport["sources7"])
+
+
+def test_gevolg_noemt_eigenvermogenskosten_alleen_bij_hun_invoer() -> None:
+    uitleg: Document = {"ongeleverde_sectorbeta": "Open", "capex_totaal": "Open"}
+    gereedheid: Document = dict.fromkeys(uitleg, "ontbrekend")
+    _invoergevolgen(
+        uitleg, {"gereedheid": gereedheid}, {"eigenvermogenskosten": None, "scenarios": []}
+    )
+    assert "Eigenvermogenskosten onbekend" in str(uitleg["ongeleverde_sectorbeta"])
+    assert "Eigenvermogenskosten" not in str(uitleg["capex_totaal"])
 
 
 @pytest.mark.parametrize("soort", ["snapshot", "cel"])
