@@ -16,45 +16,58 @@ Of de agent destijds iets had kunnen aanvullen, is onbekend.
 
 ## Oorzaak
 
-De eerste vraag bevat `gevraagde_invoer`. De prompt laat onbewezen posten weg zonder
-uitleg te vragen. In `analytics/_run_input.py` slaat `_aanvullen` posten zonder reden
-of bron stil over. De detailweergave toont alleen verwerkte aanvullingen.
-Daardoor kan een leeg resultaat ook een onvolledig antwoord verbergen.
+De prompt vraagt de agent onbewezen posten weg te laten. Het schema in
+`application/eerste_analyse_prompt.py` vereist voor elk antwoord een waarde, reden
+en bron. In `analytics/_run_input.py` slaat `_aanvullen` posten zonder reden of bron
+stil over. Aan de verwerkte aanvullingen alleen is daardoor niet te zien of iets
+gevraagd, gemotiveerd opengelaten of genegeerd is.
 
 ## Gewenst gedrag
 
-De bestaande analysevraag laat de agent per begrip in `gevraagde_invoer` uitleggen
-wat hij op basis van het snapshot kan verantwoorden.
+De agent beantwoordt elk begrip uit `gevraagde_invoer` in het bestaande veld
+`ontbrekende_invoer`. Prompt en schema bieden dezelfde twee mogelijkheden.
 
-- Bij een schatting noemt hij de waarde, de vindplaats en hoe hij uit die gegevens
-  tot de schatting komt.
-- Laat hij de waarde open, dan legt hij uit welke informatie ontbreekt of waarom
-  de beschikbare informatie onbruikbaar is. Hij benoemt het gevolg voor het oordeel.
+- **Schatting.** Geef `waarde`, `reden` en `bron`. Leg uit hoe de waarde volgt uit
+  de aangewezen gegevens in het snapshot, voor de gevraagde periode, eenheid en valuta.
+- **Waarde open.** Geef alleen `reden`. Benoem welk bewijs ontbreekt of waarom de
+  beschikbare gegevens onbruikbaar zijn.
 
-De analyse bewaart de uitleg bij de uitkomst. Hergebruik de bestaande aannames en
-herkomst. Ontbreekt een antwoord of is de onderbouwing onbruikbaar, meld dat en
-ga verder waar mogelijk. Een ontbrekende toelichting start geen extra agentbeurt.
+Vergelijk de antwoorden één keer met de werkelijk gevraagde begrippen.
+Bewaar de uitleg bij de analyse of toon haar bij de definitieve weigering.
+AIMM meldt zelf welk antwoord ontbreekt of waarom het onbruikbaar is.
+Een opgegeven waarde zonder bruikbare bron is een onvolledig antwoord,
+ook als er een reden bij staat.
+Schrijf de agent geen verklaring toe die hij niet gaf.
 
-Het rapport en de ketenproef lezen dezelfde opgeslagen uitkomst via de analyse-API.
-Ze hoeven de oorspronkelijke vraag niet opnieuw samen te stellen of zelf een reden
-te bedenken.
+Alleen een bruikbare schatting telt als aanvulling in de rekenkopie en de herkomst.
+De rekenkern bepaalt welke berekeningen mogelijk zijn en wat dit voor het oordeel
+betekent. De dossierweergave, het rapport en de ketenproef lezen dezelfde opgeslagen
+uitkomst via hun bestaande interfaces. Ze tonen per gevraagd begrip de uitleg of
+melding en het werkelijke gevolg, ook als het oordeel mogelijk blijft.
 
 ## Beschermde invarianten
 
-De analyse haalt geen bronnen op en wacht er ook niet op.
-Feiten blijven intact. Een onbekende waarde blijft onbekend. Alleen de berekening
-die de waarde nodig heeft valt uit. De bestaande P0-controle blijft gelden.
+- Werk uitsluitend op het snapshot. Geen extra agentbeurt of wachttijd op bronnen.
+- Een open post blijft onbekend. Behoud feiten, geldige nulwaarden, de P0-controle
+  en de bestaande rekenregels. Een ontbrekende toelichting blokkeert op zichzelf niets.
+- Zonder gevraagde tekorten blijven invoer, berekeningen en oordeel gelijk.
+  Oude analyses blijven leesbaar zonder achteraf toegevoegde verklaringen.
 
 ## Acceptatie
 
-Gebruik de bestaande analyseproef met vaste invoer. Controleer dat een onderbouwde
-schatting van minderheidsbelangen als aanname met bron terugkomt. Ontbreekt bewijs
-voor de sectorbèta, dan blijft die open en ziet Erwin waarom de vermogenskosten
-niet konden worden berekend. Een ontbrekend antwoord is herkenbaar als zodanig.
+Gebruik de bestaande analyseproef met vaste invoer. Controleer na opnieuw openen
+de opgeslagen uitkomst en de weergave in analyse en rapport.
+
+- Vraag in één analyse twee posten. Een onderbouwde schatting van minderheidsbelangen
+  telt mee met bron. De sectorbèta blijft met uitleg open. De vermogenskosten blijven
+  onbekend en de onafhankelijke kasstroomprojectie blijft beschikbaar.
+- Laat een gevraagd antwoord weg of lever een waarde met alleen `...` als bron.
+  AIMM meldt wat misging. De post telt niet mee en de geldige aanvulling blijft staan.
+- Vergelijk een volledig snapshot vóór en na de wijziging. Dezelfde invoer levert
+  dezelfde bedragen en hetzelfde oordeel zonder nieuwe meldingen.
 
 `sh scripts/verify-proefset-live.sh --acceptatie --alleen NN.AS,DGE.LSE`
 
-Vergelijk voor de werkelijk gevraagde begrippen de opgeslagen uitleg met het
-proefverslag en het rapport waar beschikbaar. Waren er geen tekorten, vermeld
-dat in de proef. De vaste voorbeelden toetsen beide uitkomsten onafhankelijk
-van de actuele datadekking.
+Vergelijk de werkelijk gevraagde begrippen met het proefverslag en de opgeslagen
+analyse. Zijn er geen tekorten, vermeld dat in de proef. Dan leveren de vaste
+gevallen het bewijs voor de verwerking van ontbrekende invoer.
