@@ -1268,6 +1268,54 @@ def rapportproef(*, alleen_netto: bool) -> tuple[Omgeving, Document]:
     return env, data
 
 
+@pytest.mark.parametrize("begrip", ["ongeleverde_sectorbeta", "minderheidsbelangen"])
+@pytest.mark.parametrize("geleverd", [True, False])
+def test_eerste_analyse_vraagt_ontbrekende_markt_of_ev_post(begrip: str, geleverd: bool) -> None:
+    env, data = rapportproef(alleen_netto=False)
+    env.snapshot = replace(
+        env.snapshot, values=tuple(v for v in env.snapshot.values if v.concept != begrip)
+    )
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    data.pop("ev_posten")
+    waarde = Decimal("0.71") if begrip == "ongeleverde_sectorbeta" else Decimal(12000)
+    if geleverd:
+        data["ontbrekende_invoer"] = {
+            begrip: {
+                "waarde": waarde,
+                "reden": "Schatting uit de toelichting",
+                "bron": "Verslag p. 8",
+            }
+        }
+    env.uitvoer = [data]
+    env.voer_uit()
+    vraag = json.loads(env.vragen[0].rsplit("\n", 1)[1])
+    assert begrip in vraag["gevraagde_invoer"]
+    assert "EvEbitdaVerkoop" in vraag["aannamevorm"]["$defs"]
+    assert env.opdracht
+    if not geleverd:
+        if begrip == "minderheidsbelangen":
+            assert not env.runs and "het snapshot mist minderheidsbelangen" in str(
+                env.opdracht.reden
+            )
+        else:
+            assert "ongeleverde_sectorbeta ontbreekt" in str(env.runs[0].geen_oordeel)
+        return
+    run = env.runs[0]
+    bron = cast(
+        Document, cast(Document, run.opgeloste_invoer["herkomst"])[f"ontbrekende_invoer.{begrip}"]
+    )
+    assert bron["waarde"] == waarde and bron["reden"] == "Schatting uit de toelichting"
+    assert bron["bron"] == "Verslag p. 8" and bron["oorsprong"] == "aanname"
+    assert analyse_in_dossier(env.dossier, run.id).aanvullingen[begrip] == bron
+    assert run.uitvoer["eigenvermogenskosten"] is not None
+    rapport = schema8(replace(rapportinvoer(), run=run, snapshot=env.snapshot, aanbeveling=None))
+    assert any(
+        n["soort"] == "aanname" and f"{waarde} · {bron['reden']} · {bron['bron']}" in n["title"]
+        for n in rapport["sources7"]
+    )
+
+
 def rapportantwoorden(data: Document) -> list[Document]:
     eerste = deepcopy(data)
     verklaring = eerste.pop("kasbrugafwijking", None)

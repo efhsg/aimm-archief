@@ -802,7 +802,8 @@ def _los_ev_posten_op(
     """AF-04: AIMM vult de EV-posten zelf; een verwijzing van de agent telt niet. Kortlopende
     beleggingen volgen de openingsdatum van kas en schuld, bij een ontbrekende kwartaalwaarde
     het laatste boekjaareinde met voorbehoud; minderheidsbelangen het boekjaareinde.
-    Geeft de posten die het snapshot niet draagt."""
+    Zonder boekjaareinde geldt alleen een gevraagde aanname op de peildatum.
+    Geeft de posten die nog ontbreken."""
     waarden.pop("ev_posten", None)
     einde = snapshot.laatste_boekjaareinde
     posten: Document = {}
@@ -821,13 +822,18 @@ def _los_ev_posten_op(
             items = [
                 v
                 for v in snapshot.zoek(begrip)
-                if einde is not None
-                and v.eenheid == "bedrag"
+                if v.eenheid == "bedrag"
                 and (
-                    v.datum == einde
-                    if v.periode is None
-                    else v.periode.get("kind") == "boekjaar"
-                    and v.periode.get("end") == einde.isoformat()
+                    v.herkomst.get("oorsprong") == "aanname"
+                    or (
+                        einde is not None
+                        and (
+                            v.datum == einde
+                            if v.periode is None
+                            else v.periode.get("kind") == "boekjaar"
+                            and v.periode.get("end") == einde.isoformat()
+                        )
+                    )
                 )
             ]
             if len(items) != 1:
