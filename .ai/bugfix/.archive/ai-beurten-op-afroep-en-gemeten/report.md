@@ -1,6 +1,6 @@
 # AI-beurten na een release alleen op afroep, en elke beurt gemeten
 
-**Status:** afgerond op `fix/ai-beurten-op-afroep-en-gemeten`; release open
+**Status:** live in `aimm-dev` (`8240d0a1`, 14 december 2026)
 **Doel:** een release start geen AI-beurten meer. Elke AI-beurt van AIMM legt vast wat ze verbruikte, zodat het
 verbruik van Erwins abonnementen herleidbaar is.
 **Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes), [codestandaard](../../../.claude/rules/coding-standards.md)

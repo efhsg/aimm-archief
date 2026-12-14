@@ -266,5 +266,15 @@ dat aantal; een mislukt document blokkeert de volgende niet. Elke AI-beurt legt 
 - Laag 1 exit 0, 839 unit-tests, `artifacts/check-ai-beurten.log`. Integratietests in project
   `aimm-ai-beurten` exit 0, 140 geslaagd, `artifacts/integratie-ai-beurten.log`. `verify-release.sh` en
   `verify-f2.6.sh` exit 0 (logs in het rapport).
-- Open: merge en deploy; daarna `aimm verbruik` in `aimm-dev`.
+
+### Merge en deploy
+
+- Merge-commit `8240d0a1`; release-log `artifacts/release-20261214T224911Z.log`, deploylog
+  `artifacts/deploy-20261214T224920Z.log`: `DEPLOY GESLAAGD: aimm-dev op 8240d0a1`, migratie 0052.
+- Deze release draaide nog het oude `release.sh` uit `main` van vóór de merge en startte daarom
+  eenmalig `aimm cijfers bijwerken`. Er waren 0 verouderde documenten: er begon geen beurt. Daarna
+  bleef `evidence.figure_runs` op 292 rijen (laatste 13 december 23:00 UTC), `evidence.ai_turns`
+  leeg, en draaide geen `codex`- of `claude -p`-proces in `aimm-dev` of op de host.
+- In `aimm-dev`: `aimm cijfers verouderd` gaf `Verouderde documenten: 0; …`; `aimm verbruik`, exit 0,
+  gaf `Geen AI-beurten vastgelegd`. Het `release.sh` op `main` start `cijfers bijwerken` niet meer.
 
