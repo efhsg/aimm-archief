@@ -8,7 +8,8 @@ case $#:${1:-} in
     1:--acceptatie) acceptatie=1 ;;
     *) echo 'Gebruik: sh scripts/verify-schuldtotaal-onder-delen-live.sh [--acceptatie]' >&2; exit 2 ;;
 esac
-live_key=${EODHD_API_KEY:-}
+. "$(dirname "$0")/live-sleutel.sh"
+live_key=${EODHD_API_KEY:-$(live_sleutel EODHD_API_KEY)}
 if [ -z "$live_key" ]; then
     echo "Geweigerd: EODHD_API_KEY ontbreekt in de omgeving; er is niets gestart." >&2
     exit 2

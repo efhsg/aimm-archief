@@ -28,6 +28,10 @@ live_project() {
     (umask 077 && grep -v -E '^[[:space:]]*(export[[:space:]]+)?(EODHD_API_KEY|CLAUDE_CODE_OAUTH_TOKEN)[[:space:]]*=' .env >"$env_file") ||
         fail "--acceptatie: kan .env niet kopiëren"
     AIMM_KEY=$(env_value AIMM_API_KEY)
+    hidden_api=$AIMM_KEY
+    hidden_contact=$(env_value AIMM_CONTACT)
+    hidden_eodhd=${EODHD_API_KEY:-$hidden_eodhd}
+    hidden_claude=${CLAUDE_CODE_OAUTH_TOKEN:-$hidden_claude}
     export AIMM_KEY
     AIMM_COOKIE=
     export AIMM_COOKIE
@@ -35,6 +39,7 @@ live_project() {
     # shellcheck disable=SC2034 # voor de verify-scripts: web via de servicenaam
     web=http://web:3000
     say "Acceptatieomgeving $project, web-origin $origin; de proef leegt haar eerst"
+    herstart_acceptatie=1
     must dc down --volumes --remove-orphans
 }
 
@@ -50,4 +55,13 @@ keep_project() {
     kept=1
     say "BEWAARD: wegwerpproject $project; env-bestand $env_file"
     say "Opruimen: sh scripts/verify-cleanup.sh --apply --project $project"
+}
+
+# Vanuit cleanup, ook bij een fout vóór de eerste migratie. Behoud de containers
+# waarin de proef de leverancierstoegang al heeft gesloten.
+herstel_acceptatie() {
+    if [ "$1" -ne 0 ]; then
+        run dc run --rm migrate || return 1
+    fi
+    run dc up -d --wait --wait-timeout 60 --no-recreate api web
 }

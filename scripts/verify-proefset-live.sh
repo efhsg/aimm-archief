@@ -51,8 +51,6 @@ AIMM_CONTACT=$contact
 export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER AIMM_CONTACT
 datum=$(date -u +%F)
 
-# Met --acceptatie schrijft de acceptatiehook de uitvoer naar het acceptatielog, zonder sleutels,
-# token, API-sleutel of contactadres (.promptmanager/acceptance-start.sh).
 verslag_map=$root/artifacts/proefset/$datum
 
 source_commit start

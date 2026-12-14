@@ -37,9 +37,6 @@ AIMM_CONTACT=$contact
 export EODHD_API_KEY CLAUDE_CODE_OAUTH_TOKEN AIMM_AI_PROVIDER AIMM_CONTACT
 datum=$(date -u +%F)
 
-# Met --acceptatie schrijft de acceptatiehook de uitvoer naar het acceptatielog, zonder sleutels,
-# token, API-sleutel of contactadres (.promptmanager/acceptance-start.sh).
-
 # De controles na de stappen van de ketenproef; draait na proefset-proef.py zonder haar main().
 controle='
 import datetime

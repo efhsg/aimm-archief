@@ -50,8 +50,9 @@ case $#:${1:-} in
     1:--acceptatie) acceptatie=1 ;;
     *) echo 'Gebruik: sh scripts/verify-kwartaalopening-uit-kwartaalbericht-live.sh [--acceptatie]' >&2; exit 2 ;;
 esac
-live_key=${EODHD_API_KEY:-}
-live_token=${CLAUDE_CODE_OAUTH_TOKEN:-}
+. "$(dirname "$0")/live-sleutel.sh"
+live_key=${EODHD_API_KEY:-$(live_sleutel EODHD_API_KEY)}
+live_token=${CLAUDE_CODE_OAUTH_TOKEN:-$(live_sleutel CLAUDE_CODE_OAUTH_TOKEN)}
 if [ -z "$live_key" ] || [ -z "$live_token" ]; then
     echo "Geweigerd: EODHD_API_KEY of CLAUDE_CODE_OAUTH_TOKEN ontbreekt; er is niets gestart." >&2
     exit 2
