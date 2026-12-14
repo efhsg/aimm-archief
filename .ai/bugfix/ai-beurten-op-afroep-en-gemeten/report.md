@@ -64,3 +64,49 @@ Bij een vraag over verbruik toont `aimm verbruik` per dag waar het heen ging.
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
 - Erwin opent in de acceptatieomgeving Activiteit van een aandeel met een verouderd document en ziet de taak met het
   aantal. Het verslag toont de uitvoer van `aimm verbruik` na een beurt met nagebootste CLI-uitvoer.
+
+## Reparatie
+
+Gebouwd op `fix/ai-beurten-op-afroep-en-gemeten` (losse sessie, 14 december 2026).
+
+1. **Release zonder AI.** `release.sh` draait na de deploy `aimm cijfers verouderd`: per aandeel
+   het aantal verouderde documenten en het totaal (`Verouderde documenten: N; lezen op afroep …`),
+   alleen lezend, op elk project. `aimm cijfers bijwerken` is ongewijzigd en draait alleen op
+   afroep. De opmerking noemt nu de standaardprovider `codex`. `verify-release.sh` toetst de
+   telregel en dat `cijfers bijwerken` niet start.
+2. **Activiteit.** Is de leestaak niet `bezig` of `mislukt` en zijn er verouderde documenten, dan
+   staat "Documenten lezen" op `onvolledig` met "N document(en) gelezen met een oudere catalogus-
+   of leesversie; Opnieuw proberen leest <bestand>." `resultaat_id` wijst het eerste aan; de
+   bestaande knop Opnieuw proberen start daar de figure-run (of eerst de tekst, als die ontbreekt).
+   Geen UI-wijziging.
+3. **Verbruik per beurt.** De adapters geven `AiUsage` mee in `FigureReading`, `ReportFinding` en
+   `HeadlessReading`: Claude `usage` en `total_cost_usd` uit het eindresultaat, Codex `usage` uit
+   `turn.completed` (Codex noemt geen kosten of cacheschrijven). Een time-out geeft lege velden.
+   `use_cases.record_ai_turn` legt na elke beurt één regel vast in een eigen korte transactie
+   (`evidence.ai_turns`, migratie 0052): cijfers lezen (per deel), rapporten zoeken, eerste analyse
+   (elke herstelbeurt), aanbeveling en marktgegevens. Mislukt het vastleggen, dan gaat de beurt door
+   met een waarschuwing in het log.
+4. **`aimm verbruik [--sinds JJJJ-MM-DD]`** telt per dag (lokale tijd), soort en provider: beurten,
+   beurten zonder verbruik, tokens en kosten. Geen vraag of antwoord.
+
+### Bewijs
+
+- Laag 1: `docker exec -u 1000 -w /projects/aim/aimm/.claude/worktrees/ai-beurten-gemeten-59f14c pma_yii sh scripts/check.sh`,
+  exit 0, `LAAG 1 GESLAAGD`, 841 unit-tests geslaagd; log `artifacts/check-ai-beurten.log` (in de worktree).
+- Nieuwe tests (nagebootste CLI-uitvoer, geen echte beurt): `test_claude_legt_het_verbruik_van_een_beurt_vast_ook_zonder_usage`
+  en `test_codex_verbruik_komt_uit_turn_completed_en_blijft_anders_leeg` in `tests/test_documentcijfers.py`,
+  `test_documenten_lezen_noemt_het_aantal_verouderde_documenten` in `tests/test_activiteit_verouderd.py`;
+  elk een normaal en een faalgeval.
+- Integratietests (`docker compose … run --build --rm test`) zijn niet gedraaid: de worktree heeft geen
+  `.env` met een eigen `COMPOSE_PROJECT_NAME`. Daarmee zijn migratie 0052 en de Postgres-queries van
+  `evidence.ai_turns` nog niet tegen een database bewezen.
+- `aimm verbruik` na nagebootste beurten (`artifacts/verbruik_demo.py`, zonder database: een Claude-beurt
+  via `ClaudeFigureReader` met nagebootste CLI, een Codex-uitvoer met en een zonder `turn.completed`;
+  dezelfde telling en uitvoer als de CLI), exit 0, log `artifacts/verbruik-demo.log`:
+
+```text
+Dag         Soort             Provider  Beurten  Zonder verbruik       Invoer  Cache gelezen  Cache geschreven    Uitvoer  Kosten (USD)
+2026-12-14  aanbeveling       codex           1                1            0              0                 0          0             -
+2026-12-14  cijfers lezen     claude          1                0           12           3400               560         78        0.0123
+2026-12-14  rapporten zoeken  codex           1                0         9000           8000                 0        300             -
+```
