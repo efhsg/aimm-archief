@@ -22,16 +22,14 @@ Leesroute en agentregels: [CLAUDE.md](CLAUDE.md). Technische inrichting:
 | `scripts/verify-1b.sh` | Laag-2-verificatie van fase 1 in één doorloop, op de host of in de runner |
 | `scripts/verify-backup.sh` | Laag-2-verificatie van de databaseback-up, inclusief herstel van een EODHD-dataset |
 | `scripts/verify-lib.sh` | Gedeelde logica van de verify-scripts: wegwerpproject, opruimen op projectlabel en de gecommitte bronversie (`source_commit`) |
-| `scripts/verify-live-lib.sh` | Uitbreiding voor live-proeven; bewaart met `keep_project` project en env-bestand na `--keep` |
 | `scripts/verify-select.sh` | Drukt af welke controles een branch nodig heeft (uit `git diff main...HEAD`); de enige koppeling tussen paden en controles |
-| `scripts/verify-cleanup.sh` | Toont verlaten wegwerpprojecten van hard gestopte verify-runs (geen lock op het log, ouder dan `--max-age`, standaard twee uur) en projecten die een live-proef met `--keep` bewaarde; `--apply` ruimt ze op, met het bewaarde env-bestand |
+| `scripts/verify-cleanup.sh` | Toont verlaten wegwerpprojecten van hard gestopte verify-runs (geen lock op het log, ouder dan `--max-age`, standaard twee uur) en projecten die een vroegere proef met `--keep` bewaarde; `--apply` ruimt ze op, met het bewaarde env-bestand |
 | `scripts/deploy.sh` | Brengt aimm-dev na een merge naar de stand van `main` ([Bijwerken na een merge](#bijwerken-na-een-merge-aimm-dev)) |
 | `scripts/verify-deploy.sh` | Laag-2-verificatie van `deploy.sh` in een wegwerpproject, nooit op aimm-dev |
 | `scripts/verify-compose-setup.sh` | Laag-2-verificatie van `.promptmanager/compose-setup.sh` in een wegwerpclone ([PromptManager-worktree](#promptmanager-worktree)) |
 | `scripts/verify-acceptance-start.sh` | Laag-2-verificatie van `.promptmanager/acceptance-start.sh` in een wegwerpclone met een nagebootste `docker` ([PromptManager-worktree](#promptmanager-worktree)) |
 | `scripts/verify-f2.6.sh` | Laag-2-verificatie van de EODHD-import met een nepleverancier (F2.6) |
 | `scripts/verify-invoerbehoud.sh` | De enige browserproef: onopgeslagen notitietekst overleeft een 401 en ontgrendelen, en een open blok in Bevestiging houdt zijn invoer bij een mislukte herlezing; nagebootste API via `scripts/invoerbehoud.mjs` in de `e2e`-container |
-| `scripts/verify-document-url-live.sh` | Document toevoegen vanaf een URL met een officiële Ahold-PDF en RFC 9110, plus twee geweigerde interne adressen; alleen op aanvraag, zonder sleutel |
 | `.githooks/` | `pre-commit` (geen code op `main`); actief via `git config core.hooksPath .githooks` |
 | `.promptmanager/compose-setup.sh` | `.env` van een PromptManager-worktree met de Compose-projectnaam van PromptManager |
 | `.promptmanager/acceptance-start.sh` | Acceptatieomgeving van een loop van PromptManager: stack met seeddata of de proefdata van de opdracht, en de URL als laatste regel |
@@ -160,14 +158,10 @@ je zelf nog moet opruimen: [werkwijze](.claude/rules/workflow.md#branches-en-wor
 `sh scripts/verify-compose-setup.sh` toetst het script in een wegwerpclone.
 
 Voor een loop start PromptManager na een geslaagde review
-`sh .promptmanager/acceptance-start.sh <naam>` met `PATH`, `HOME`, `DOCKER_HOST` en eventueel `PROMPTMANAGER_TASK_PATH`.
+`sh .promptmanager/acceptance-start.sh <naam>` met `PATH`, `HOME` en `DOCKER_HOST`.
 Het [script](.promptmanager/acceptance-start.sh) weigert in de hoofdmap, bouwt `db`, `api` en
-`web`, migreert en start `api` en `web` met `--wait`; `backup` start niet. Heeft de opdracht
-in `PROMPTMANAGER_TASK_PATH` onder ‘Acceptatietest eigenaar’ (`spec.md`) of ‘Acceptatie’
-(`report.md`) een regel die begint met `sh scripts/verify-<naam>-live.sh --acceptatie`,
-dan slaat de hook de seed over. De proefagent voert de hele regel met alle argumenten één keer uit.
-Het live-script leegt en vult de omgeving en start ook na een afkeuring de diensten weer.
-Zonder live-regel draait `aimm seed` en blijft bestaande data staan. De laatste regel van de hook is
+`web`, migreert, draait `aimm seed` en start `api` en `web` met `--wait`; `backup` start niet.
+Bestaande data blijft staan. De laatste regel van de hook is
 `ACCEPTANCE_URL=http://<AIMM_HOSTNAME>:<AIMM_WEB_PORT>`. De omgeving heeft de eigen geheimen
 van de worktree, geen geheimen van aimm-dev, behalve de EODHD-sleutel en de Claude-login.
 `sh scripts/verify-acceptance-start.sh` toetst de hook met een nagebootste `docker`.
@@ -553,10 +547,6 @@ binnen het bereik van de laatste import, zonder netwerk; oudere en vervangen fil
 blijven als historie bewaard. Of ESEF en EODHD dezelfde waarde geven, toont
 [`aimm bevestiging`](#boekjaren-en-bevestiging-f29); welke waarde telt, bepaalt de
 [bronvolgorde](#bronvolgorde-en-snapshot-d2).
-
-| Controle | Commando |
-|---|---|
-| Aansluitproef met filing 23719 van Ahold uit het echte register, alleen op aanvraag | `sh scripts/verify-esef-live.sh` (log `artifacts/verify-esef-live-<UTC>.log`) |
 
 ## Boekjaren en bevestiging (F2.9)
 
@@ -982,10 +972,6 @@ Een geweigerde URL, een geweigerd adres, een ander mediatype of een te groot ant
 Zonder toegang volgt 401, met een sessiecookie en een andere Origin 403, en zonder
 `application/json` 415; dan wordt niets opgehaald.
 
-Live-proef op aanvraag, in een eigen wegwerpproject en zonder sleutel:
-`sh scripts/verify-document-url-live.sh` (een officiële PDF van Ahold Delhaize, RFC 9110
-als HTML-pagina, en twee geweigerde interne adressen).
-
 ## Cijfers uit kwartaalberichten en jaarverslagen
 
 Na een geslaagde tekstextractie van een document met brontype `jaarverslag` of
@@ -1028,16 +1014,13 @@ Het script schrijft `AIMM_AI_CLI_REFRESH` met het huidige tijdstip in `.env`, dr
 De backendimage bevat de Codex CLI (`docker/backend.Dockerfile`). De CLI draait
 read-only, zonder tools en zonder sessiebestanden, met alleen `PATH`, `HOME` en de loginmap
 in haar omgeving; er is geen API-sleutelroute. De login staat in het externe volume
-`aimm-codex`. Eenmalig, vanuit de hoofdmap of een worktree:
+`aimm-codex`. Voor aimm-dev staat de login op de agent-Engine. Eenmalig, vanuit de hoofdmap:
 
 ```bash
-sh scripts/verify-documentcijfers-live.sh --login   # bouwt de image, draait codex login --device-auth
-```
-
-Voor aimm-dev staat de login op de agent-Engine:
-
-```bash
-DOCKER_HOST=unix:///run/pma-docker/docker.sock sh scripts/verify-documentcijfers-live.sh --login
+export DOCKER_HOST=unix:///run/pma-docker/docker.sock
+docker volume create aimm-codex
+docker compose build api
+docker compose run --rm --no-deps -it api env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/data/codex CODEX_HOME=/data/codex codex login --device-auth
 ```
 
 De `.env` van main heeft `AIMM_CODEX_VOLUME=aimm-codex` en `AIMM_CODEX_EXTERNAL=true`
@@ -1056,28 +1039,14 @@ en draait zonder tools, MCP, instellingen of sessiebestanden. Er is geen API-sle
 staat `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN` of `ANTHROPIC_BASE_URL` in de omgeving van
 de api, dan weigert de adapter. Verloopt of vervalt het token, dan mislukt een run met de reden
 "Claude-login verlopen of ingetrokken"; vervang dan de regel in `.env`. Een nieuwe
-PromptManager-worktree krijgt het token uit de `.env` van de hoofdmap.
-
-Live-proef op aanvraag, met één betaalde EODHD-request:
-`EODHD_API_KEY=… CLAUDE_CODE_OAUTH_TOKEN=… sh scripts/verify-documentcijfers-live.sh`
-(Ahold Delhaize met het Q4 2025-rapport, gelezen met Codex en daarna met Claude; `--provider
-codex|claude` leest met één provider; `--keep` laat het wegwerpproject draaien en toont de URL
-van het dossier).
+PromptManager-worktree krijgt het token niet.
 
 **Rapporten zoeken.** De knop "Rapporten zoeken" in Documenten laat de gekozen provider met
 alleen zijn eigen zoektool de kwartaalberichten en jaarverslagen noemen voor de perioden met een
 open vereiste combinatie (hooguit 12, eerst de nooit gezochte, nieuwste eerst). AIMM haalt elke
 kandidaat zelf op zoals "Toevoegen vanaf URL" (alleen `https`, een gevraagde periode, hooguit 12
 kandidaten) en toont per kandidaat de uitkomst. Een figure-run leest alleen een document
-waarvan de eerste pagina de naam van de onderneming noemt. Een echte zoekrun en haar voortgang
-bewijst een live-proef op aanvraag zonder EODHD-request en zonder
-sleutel (Codex via het volume `aimm-codex`): `sh scripts/verify-rapporten-zoeken-nazorg-live.sh [--keep]`.
-Met `--keep` blijven bij de live-proeven het wegwerpproject en zijn env-bestand staan; het
-script toont het pad, met daarin `AIMM_API_KEY` om het dossier te ontgrendelen. De gerichte proef
-laat daarbij een zoekrun `bezig` achter (gestart en door een herstart van de API onderbroken),
-zodat het dossier "Opnieuw zoeken" met de bevestigingsvraag toont. Open het dossier in een
-browser op de host van de Docker-daemon, zoals aimm-dev. Ruim het daarna op met
-`sh scripts/verify-cleanup.sh --apply --max-age 0`.
+waarvan de eerste pagina de naam van de onderneming noemt.
 
 ## Notities in het dossier (F2.2)
 

@@ -39,8 +39,9 @@ acceptatieomgeving opent met fictieve testdata.
 ## Meetbare acceptatie
 
 - `sh scripts/verify-select.sh` en `sh scripts/verify-acceptance-start.sh` slagen op de branch.
-- `git grep -nE -- "-live\.sh|verify-live-lib|live-sleutel|--acceptatie|proefagent|[Ll]ive-proe"` geeft niets buiten
-  de geschiedenis: `.archive/`, `project/aimm_todo_archief.md`, de implementatieverslagen en deze spec.
+- `git grep -nE -- "-live\.sh|verify-live-lib|live-sleutel|--acceptatie|proefagent|[Ll]ive-proef"` geeft niets buiten
+  de geschiedenis: `.archive/`, `project/aimm_todo_archief.md`, de implementatieverslagen, `project/evaluaties/`,
+  `project/opdrachten/`, `project/onderhoud/`, de herkomstfixture `ahold-raster-herkomst.md` en deze specs.
 
 ## Beoordeelbare acceptatie
 

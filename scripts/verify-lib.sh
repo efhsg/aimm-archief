@@ -16,7 +16,6 @@
 # artifacts/.), en controleert dat er niets van over is (anders exitstatus 1).
 # scripts/verify-cleanup.sh gebruikt `remove_project` voor verlaten projecten; een run
 # houdt zolang hij leeft een lock (flock) op zijn log.
-# Live-scripts laden de uitbreiding scripts/verify-live-lib.sh; die levert keep_project.
 # `source_commit start` en `source_commit end` leggen de gecommitte bronversie vast en
 # controleren die aan het eind; elk verify-script roept beide aan.
 # Verder: tijdgestempeld loggen zonder meegekregen geheimen (say, stamp, run), stappen (begin), uitvoeren en controleren
@@ -257,7 +256,7 @@ expect() { grep -qF -- "$1" "$out" || fail "verwacht in uitvoer: $1"; }
 
 expect_regex() { grep -qE -- "$1" "$out" || fail "verwacht in uitvoer (regex): $1"; }
 
-# Een live-proef stopt alleen op uitkomsten die bij dezelfde invoer vastliggen. Een uitkomst die
+# Een proef stopt alleen op uitkomsten die bij dezelfde invoer vastliggen. Een uitkomst die
 # van een modelbeurt afhangt en die het product niet nodig heeft, is een melding: ontbreekt het
 # patroon, dan logt report_regex `MELDING ontbreekt: <patroon>` en gaat de proef door (status 0,
 # ook onder set -e).

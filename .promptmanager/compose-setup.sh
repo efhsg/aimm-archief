@@ -7,9 +7,9 @@
 #
 # Het script zorgt alleen voor een .env met COMPOSE_PROJECT_NAME=<naam>; het start
 # niets en schrijft geen geheimen naar de uitvoer. Opnieuw draaien geeft hetzelfde
-# resultaat. De worktree krijgt geen geheimen van aimm-dev, behalve de EODHD-sleutel, de
-# Claude-login en het contactadres: de laatste niet-lege EODHD_API_KEY,
-# CLAUDE_CODE_OAUTH_TOKEN en AIMM_CONTACT uit de .env van de hoofdmap komen elk als één
+# resultaat. De worktree krijgt geen geheimen van aimm-dev, behalve de EODHD-sleutel en
+# het contactadres: de laatste niet-lege EODHD_API_KEY en AIMM_CONTACT uit de .env van
+# de hoofdmap komen elk als één
 # regel in de .env, tenzij daar al een niet-lege
 # staat. Zonder waarde in de hoofdmap komt er niets bij. docker/setup-env.sh blijft de enige generator van env-bestanden:
 # - geen .env: een nieuwe met deze naam;
@@ -89,6 +89,5 @@ copy_from_main() {
     fi
 }
 copy_from_main EODHD_API_KEY EODHD-sleutel "zoeken en importeren werken hier niet."
-copy_from_main CLAUDE_CODE_OAUTH_TOKEN Claude-login "cijfers lezen met Claude werkt hier niet."
 copy_from_main AIMM_CONTACT Contactadres "sec.gov weigert hier documenten."
 echo "Compose-setup geslaagd: project $name."
