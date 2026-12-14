@@ -24,6 +24,7 @@ from aimm.analytics.run_output import bereken_kasbrug, kasbrugbasis
 from aimm.analytics.runs import (
     NORMEN,
     IdentiekeVariantError,
+    invoerantwoorden,
     invoerverschillen,
     json_tekst,
     los_op,
@@ -551,16 +552,18 @@ def _zonder_feit(oud: Json, nieuw: Json) -> bool:
     )
 
 
-def _uitval(error: Exception, snapshot: SnapshotInvoer | None) -> str:
-    if not isinstance(error, ValueError):
-        return "Eerste analyse afgebroken"
+def _uitval(error: Exception, snapshot: SnapshotInvoer | None, basis: Document | None) -> str:
+    reden = str(error) if isinstance(error, ValueError) else "Eerste analyse afgebroken"
     if snapshot:
         ontbrekend = [k for k, v in snapshot.gereedheid.items() if v == "ontbrekend"]
-        if ontbrekend or snapshot.verouderd:
-            return "Geen oordeel. " + "; ".join(
-                filter(None, [snapshot.verouderd, *ontbrekend, str(error)])
+        if isinstance(error, ValueError) and (ontbrekend or snapshot.verouderd):
+            reden = "Geen oordeel. " + "; ".join(
+                filter(None, [snapshot.verouderd, *ontbrekend, reden])
             )
-    return str(error)
+        uitleg = invoerantwoorden(snapshot, (basis or {}).get("ontbrekende_invoer"))
+        for begrip, tekst in uitleg.items():
+            reden += f"\n{begrip} · {tekst}"
+    return reden
 
 
 def uitvoer(  # noqa: PLR0915 — de herstellus houdt pogingen, opslag en afronding samen
@@ -574,6 +577,7 @@ def uitvoer(  # noqa: PLR0915 — de herstellus houdt pogingen, opslag en afrond
     houdt die volgens Analytics dezelfde invoer, dan is de opdracht gereed zonder nieuwe run."""
     versie, model = None, None
     snapshotwaarden: SnapshotInvoer | None = None
+    basis: Document | None = None
     laatste_tussenrun: Run | None = None
     stappen = Stappen(open_dossier, opdracht)
     stappen.begin("snapshot", 1, opdracht.gestart)
@@ -582,7 +586,6 @@ def uitvoer(  # noqa: PLR0915 — de herstellus houdt pogingen, opslag en afrond
             open_dossier, opdracht, vertrekpunt_id
         )
         stappen.volgende("klaar", "aannames", 1)
-        basis: Document | None = None
         horizon, kasbrug = _vertrekbasis(ouder, opdracht.horizon)
         for poging in range(3):
             schema = SCHEMA if basis is None else eerste_analyse_herstel.SCHEMA
@@ -605,6 +608,10 @@ def uitvoer(  # noqa: PLR0915 — de herstellus houdt pogingen, opslag en afrond
                     horizon,
                     aandelen_ontbreken="aandelen_uitstaand" in snapshotwaarden.tekorten,
                 )
+                with open_dossier() as dossier:
+                    snapshotwaarden = use_cases.met_aanvulbewijs(
+                        dossier, opdracht.effect_id, snapshot, snapshotwaarden, aannames
+                    )
                 kasbrug.voorbereiden(aannames, vorige_verklaring, snapshotwaarden, profiel)
                 with open_dossier() as dossier:
                     if dossier.eerste_analyses is None:
@@ -681,7 +688,7 @@ def uitvoer(  # noqa: PLR0915 — de herstellus houdt pogingen, opslag en afrond
                 )
     except Exception as error:
         stappen.einde("mislukt")
-        reden = _uitval(error, snapshotwaarden if laatste_tussenrun is None else None)
+        reden = _uitval(error, snapshotwaarden if laatste_tussenrun is None else None, basis)
         with open_dossier() as dossier:
             return _afronden(
                 dossier,

@@ -1,16 +1,16 @@
 # Onderzoek broncontrole — Loop 552
 
-**Datum:** 14 december 2026 · **Status:** beide fouten gereproduceerd; niet gerepareerd.
+**Datum:** 14 december 2026 · **Status:** historisch onderzoek van het laatste checkpoint van Loop 552; vervolg in [het reparatieverslag](report.md).
 
 ## Onderzochte versie
 
 De gestopte Loop 552, branch `delivery/run-552-ontbrekende-invoer-verantwoorden`,
 checkpoint `613e4b35289349fb878a68c263bc4fb5d76a68af`. Worktree:
 `/opt/dev/aim/aimm-delivery-run-552-ontbrekende-invoer-verantwoorden`.
-Dit is niet de code van `main`. Productcode en de Loop-worktree zijn niet gewijzigd.
+Dit is niet de code van `main`. Tijdens dit onderzoek zijn productcode en de Loop-worktree niet gewijzigd.
 
 Doel en bronplicht blijven bij [het bugfixrapport](report.md) en het
-[MVP-besluit](../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen).
+[MVP-besluit](../../../../project/aimm_mvp.md#minimale-datadekking-en-handmatige-aanvullingen).
 
 ## Uitkomst van de vaste proef
 
@@ -93,7 +93,7 @@ python3 - <<'EXTRACT' | docker exec -i -u appuser \
   promptmanager-pma_queue-1 env PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src:tests \
   .venv/bin/python -B -
 from pathlib import Path
-text = Path(".ai/bugfix/ontbrekende-invoer-verantwoorden/broncontrole-onderzoek.md").read_text()
+text = Path(".ai/bugfix/.archive/ontbrekende-invoer-verantwoorden/broncontrole-onderzoek.md").read_text()
 print(text.split("```python\n", 1)[1].split("\n```", 1)[0])
 EXTRACT
 ```
@@ -165,5 +165,5 @@ raise SystemExit(1 if fouten else 0)
    onderbouwde schatting. Behoud daarnaast het onbewezen geval en de twee gelijkwaardige
    paginaverwijzingen uit deze proef als bewijs voor de bronregels.
 
-Een aanpak die inhoudelijke bewijscontrole werkelijk afdwingt is nog niet gebouwd
-of gevalideerd. Er is geen nieuwe Loop gestart en geen reparatie uitgevoerd.
+Dit historische onderzoek voerde geen reparatie uit en startte geen nieuwe Loop.
+Het latere herstel en de grenzen daarvan staan in [het reparatieverslag](report.md).

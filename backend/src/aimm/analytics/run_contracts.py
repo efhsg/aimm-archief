@@ -156,6 +156,8 @@ class SnapshotInvoer:
     gereedheid: dict[str, str] = field(default_factory=dict)
     verouderd: str | None = None
     tekorten: dict[str, Document] = field(default_factory=dict)
+    # Door Application tegen het snapshot gecontroleerd; nooit uit het aannamebestand.
+    aanvulbewijs: dict[str, Document] = field(default_factory=dict)
 
     def zoek(
         self, begrip: str, *, periode: Json = None, datum: str | None = None

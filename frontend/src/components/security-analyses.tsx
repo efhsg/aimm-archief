@@ -1156,7 +1156,12 @@ function MoreData({ run, parent, money }: { run: Analysis; parent?: AnalysisSumm
       {run.k_e_zoekinterval == null ? missing : <p>{numeric(run.k_e_zoekinterval.ondergrens, formatPercent)}
         {" – "}{numeric(run.k_e_zoekinterval.bovengrens, formatPercent)}</p>}
       {run.k_e_zoekinterval_bron && <Provenance value={run.k_e_zoekinterval_bron} money={money} />}
-      {Object.keys(run.aanvullingen).length > 0 && <>
+      {Object.keys(run.invoerverantwoording).length > 0 ? <>
+        <h4>Gevraagde invoer</h4>
+        <dl className="analysis-fields">{Object.entries(run.invoerverantwoording).map(([key, text]) =>
+          <div key={key}><dt>{nameOf(key)}</dt><dd>{text}</dd></div>
+        )}</dl>
+      </> : Object.keys(run.aanvullingen).length > 0 && <>
         <h4>Aannames voor ontbrekende invoer</h4>
         <dl className="analysis-fields">{Object.entries(run.aanvullingen).map(([key, item]) => {
           const source = doc(item);

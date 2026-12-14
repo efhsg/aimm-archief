@@ -14,7 +14,7 @@ from uuid import uuid4
 import pytest
 import test_marktinvoer as marktinvoer
 from rapport_fixture import rapportinvoer
-from test_eerste_analyse import Omgeving, P
+from test_eerste_analyse import Omgeving, P, celbewijs
 from test_market import NOW, market
 from test_rapporten_zoeken import _codex
 
@@ -421,28 +421,48 @@ def test_eerste_analyse_leest_alleen_startsnapshot(monkeypatch: pytest.MonkeyPat
 
 
 @pytest.mark.parametrize("met_bron", [False, True])
+@pytest.mark.parametrize(
+    ("getoond", "omzetting", "label"),
+    [
+        ("0,0463", "geen", "ERP"),
+        ("4,63%", "procent_naar_fractie", "ERP"),
+        ("463", "basispunten_naar_fractie", "ERP"),
+        ("0,0463", "geen", " "),
+    ],
+)
 def test_eerste_analyse_vraagt_ontbrekende_erp(
-    monkeypatch: pytest.MonkeyPatch, met_bron: bool
+    monkeypatch: pytest.MonkeyPatch, met_bron: bool, getoond: str, omzetting: str, label: str
 ) -> None:
     env = MarktOmgeving(monkeypatch)
-    env.dossier.evidence.snapshot.return_value = replace(
+    env.snapshot = replace(
         env.snapshot,
         values=tuple(
             v for v in env.snapshot.values if v.concept not in {"erp", "impliciet_indexrendement"}
         ),
     )
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    bewijs = celbewijs(
+        env,
+        f"2026-11-28\nERP  {getoond}",
+        label="ERP",
+        column="2026-11-28",
+        shown=getoond,
+    )
+    bewijs["conversion"] = omzetting
+    bewijs["label"] = label
     env.uitvoer[0]["ontbrekende_invoer"] = {
         "erp": {
             "waarde": "0.0463",
             "reden": "Premie op koersdag",
-            "bron": "Proefrapport p. 1" if met_bron else " ",
+            "bron": "Premiestudie p. 10" if met_bron else " ",
+            "bewijs": bewijs,
         }
     }
     opdracht = eerste_analyse.start(env.open, env.effect, "codex")
     advies = eerste_analyse.uitvoer(env.open, opdracht, env.schrijver)
     assert "erp" in json.loads(env.vragen[0].rsplit("\n", 1)[1])["gevraagde_invoer"]
     assert env.opdracht is not None
-    if met_bron:
+    if met_bron and label.strip():
         assert advies and env.opdracht.status == "gereed"
         assert "Premie op koersdag" in str(env.runs[0].opgeloste_invoer["advies_aannames"])
     else:
