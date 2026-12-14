@@ -390,7 +390,8 @@ def _amount(
         # Alleen een exacte aansluiting op de leningen bewijst dat de leases nog ontbreken.
         long_term, short_term, lease = _debt_parts(row, row_where)
         if (
-            long_term is not None
+            value > 0
+            and long_term is not None
             and long_term >= 0
             and short_term is not None
             and short_term >= 0

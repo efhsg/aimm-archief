@@ -248,16 +248,17 @@ def test_eodhd_client_network_error_does_not_echo_the_url() -> None:
 
 
 @pytest.mark.parametrize(
-    ("total", "short", "expected"), [(100, 20, 107), (107, 20, 107), (100, None, 100)]
+    ("total", "long_term", "short", "expected"),
+    [(100, 80, 20, 107), (107, 80, 20, 107), (100, 80, None, 100), (0, 0, 0, 0)],
 )
 def test_lease_alleen_bij_aantoonbaar_exclusief_schuldtotaal(
-    total: int, short: int | None, expected: int
+    total: int, long_term: int, short: int | None, expected: int
 ) -> None:
     payload = fundamentals_payload([], ["2026-09-30"])
     row = payload["Financials"]["Balance_Sheet"]["quarterly"]["2026-09-30"]
     row.update(
         shortLongTermDebtTotal=total,
-        longTermDebt=80,
+        longTermDebt=long_term,
         shortLongTermDebt=short,
         capitalLeaseObligations=7,
     )
