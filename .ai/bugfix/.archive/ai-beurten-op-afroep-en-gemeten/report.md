@@ -1,10 +1,10 @@
 # AI-beurten na een release alleen op afroep, en elke beurt gemeten
 
-**Status:** open
+**Status:** gebouwd op `fix/ai-beurten-op-afroep-en-gemeten`; review en release open
 **Doel:** een release start geen AI-beurten meer. Elke AI-beurt van AIMM legt vast wat ze verbruikte, zodat het
 verbruik van Erwins abonnementen herleidbaar is.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes), [codestandaard](../../../.claude/rules/coding-standards.md)
-en [testing.md](../../../.claude/rules/testing.md). Hergebruik `outdated_figure_documents`, `aimm cijfers bijwerken`,
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes), [codestandaard](../../../../.claude/rules/coding-standards.md)
+en [testing.md](../../../../.claude/rules/testing.md). Hergebruik `outdated_figure_documents`, `aimm cijfers bijwerken`,
 de taak "Documenten lezen" in `application/activiteit.py` en de vier AI-poorten in `evidence/adapters/`
 (`claude.py`, `codex.py`). Geen nieuwe provider en geen nieuwe UI-onderdelen.
 **Methode met bron:** geen rekenwerk. Verbruik komt letterlijk uit de CLI: bij Claude `usage` en `total_cost_usd`
