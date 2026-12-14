@@ -11,9 +11,9 @@ from pydantic import GetPydanticSchema, JsonValue, PlainSerializer
 
 from aimm.analytics.contracts import Voorbehoud
 from aimm.analytics.run_contracts import Document, Json, Run, Verschil
-from aimm.analytics.runs import NORMEN, invoerverschillen, json_waarde, lijstpad
+from aimm.analytics.runs import NORMEN, invoerverschillen, json_waarde
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
-from aimm.application.aannames_beeld import AannamesInBeeld, aannames_in_beeld
+from aimm.application.aannames_beeld import VOLGT_BASISLIJN, AannamesInBeeld, aannames_in_beeld
 from aimm.application.broncontrole_opdracht import BroncontroleOpdracht
 from aimm.application.broncontrole_opdracht import opdracht as bronopdracht
 from aimm.application.use_cases import Dossier, OpenDossier, analyse_multiples, bronkoers
@@ -180,6 +180,7 @@ class Analyse:
     beslissingen: tuple[Beslissing, ...]
     aanbevelingsopdracht: Aanbevelingsopdracht | None = None
     aannameredenen: tuple[AannameReden, ...] = ()
+    basislijnpaden: tuple[str, ...] = ()
     kasrendement_j1: AnalyseDocument | None = None
     kasbrugtoets: AnalyseDocument | None = None
     beslissende_lacunes: tuple[Voorbehoud, ...] | None = None
@@ -632,41 +633,6 @@ def analyse(open_dossier: OpenDossier, run_id: UUID, *, effect_id: UUID | None =
         return analyse_in_dossier(dossier, run_id, effect_id=effect_id)
 
 
-def _basislijnpaden(run: Run) -> set[str]:
-    """Onderdruk alleen redenen voor waarden die de opgeslagen basislijn volgen."""
-    basis = _object(run.opgeloste_invoer.get("basislijn", {}))
-    waarden = _object(run.opgeloste_invoer["waarden"])
-    gelijk: set[str] = set()
-
-    def vergelijk(pad: str, veld: str, waarde: Json) -> None:
-        item = basis.get(veld)
-        if isinstance(item, dict) and "waarde" in item and item["waarde"] == waarde:
-            gelijk.add(pad)
-
-    for i, scenario in enumerate(_objecten(waarden["scenarios"])):
-        for nr, jaar in enumerate(_objecten(scenario["jaren"]), 1):
-            for veld, waarde in jaar.items():
-                vergelijk(f"{lijstpad('scenarios', i, scenario)}.jaren[{nr}].{veld}", veld, waarde)
-    return gelijk
-
-
-def _broncontrole_voor_analyse(run: Run, basislijnpaden: set[str]) -> Document | None:
-    controle = _optioneel(run.uitvoer.get("broncontrole")) if run.calculation_version >= 9 else None
-    if controle is None:
-        return None
-    herkomst = _object(run.opgeloste_invoer["herkomst"])
-    posten: list[Json] = []
-    for post in _objecten(controle["posten"]):
-        pad = str(post["post"])
-        reden = _object(herkomst.get(pad, {})).get("reden")
-        # Alleen de leesprojectie verbergt de analistenreden; bronverwijzingen blijven staan.
-        onderdruk = (
-            pad in basislijnpaden and isinstance(reden, str) and post.get("herkomst") == reden
-        )
-        posten.append({**post, "herkomst": ""} if onderdruk else post)
-    return {**controle, "posten": posten}
-
-
 def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None = None) -> Analyse:
     """Bouw het antwoord binnen de transactie van de aanroeper."""
     run = zonder_oude_voorbehouden(dossier_run(dossier, run_id, effect_id))
@@ -682,7 +648,13 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
     verschillen = _verschillen(ouder, run)
     waarden = _object(run.opgeloste_invoer["waarden"])
     herkomst = _object(run.opgeloste_invoer["herkomst"])
-    basislijnpaden = _basislijnpaden(run)
+    basislijnpaden = {
+        pad
+        for pad, info in herkomst.items()
+        if pad.startswith("scenarios[")
+        and isinstance(info, dict)
+        and info.get("bron") == "basislijn"
+    }
     uitvoer = run.uitvoer
     scenarios = tuple(map(_scenario, _scenarios(run)))
     stress = _optioneel(uitvoer.get("stress"))
@@ -713,12 +685,7 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
         geen_oordeel=run.geen_oordeel,
         opening=_object(waarden["opening"]),
         openingsherkomst={
-            veld: {
-                k: v
-                for k, v in _object(herkomst[f"opening.{veld}"]).items()
-                if k != "reden" or f"opening.{veld}" not in basislijnpaden
-            }
-            for veld in _object(waarden["opening"])
+            veld: _object(herkomst[f"opening.{veld}"]) for veld in _object(waarden["opening"])
         },
         omgekeerde_toets=_iso_peildatums(_object(uitvoer["omgekeerde_toets"])),
         gewogen_omslagmultiple=gewogen,
@@ -745,7 +712,9 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
         omslaggewicht=(
             _optioneel(uitvoer.get("omslaggewicht")) if run.calculation_version >= 8 else None
         ),
-        broncontrole=_broncontrole_voor_analyse(run, basislijnpaden),
+        broncontrole=_optioneel(uitvoer.get("broncontrole"))
+        if run.calculation_version >= 9
+        else None,
         broncontrole_opdracht=bronopdracht(dossier, run),
         gevoeligheden=(
             uitvoer["gevoeligheden"]
@@ -759,12 +728,14 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
         aanbevelingen=aanbevelingen,
         beslissingen=beslissingen,
         aanbevelingsopdracht=opdracht,
+        basislijnpaden=tuple(sorted(basislijnpaden)),
         aannameredenen=tuple(
             AannameReden(_aannamepad(run, pad), reden)
             for pad, info in herkomst.items()
-            if pad not in basislijnpaden
-            and isinstance(info, dict)
-            and isinstance(reden := info.get("reden"), str)
+            if isinstance(info, dict)
+            and isinstance(
+                reden := info.get("reden", VOLGT_BASISLIJN if pad in basislijnpaden else None), str
+            )
         ),
         kasrendement_j1=_vanaf(run, "kasrendement_j1", 6),
         kasbrugtoets=_vanaf(run, "kasbrugtoets", 7),

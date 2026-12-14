@@ -1437,6 +1437,11 @@ export interface components {
              * @default []
              */
             aannameredenen: components["schemas"]["AannameReden"][];
+            /**
+             * Basislijnpaden
+             * @default []
+             */
+            basislijnpaden: string[];
             kasrendement_j1?: components["schemas"]["AnalyseDocument"] | null;
             kasbrugtoets?: components["schemas"]["AnalyseDocument"] | null;
             /** Beslissende Lacunes */

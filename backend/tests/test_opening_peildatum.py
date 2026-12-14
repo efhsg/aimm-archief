@@ -726,6 +726,9 @@ def test_ttm_van_levering_tot_opgeslagen_analyse(geval: str) -> None:  # noqa: P
     opening = cast(Document, data["opening"])
     opening.pop("omzet")
     opening["aandelen"] = {"snapshot": "aandelen_uitstaand", "datum": str(P)}
+    scenario = cast(list[Document], data["scenarios"])[0]
+    if geval == "ttm":
+        cast(list[Document], scenario["jaren"])[0].pop("sbc_ratio")
     run = env.dossier.analytics.maak(env.effect, bron, data, None).run
     _toets_ev_posten(env, run, beleggingen_op_kwartaal=geval != "beleggingen")
     opgelost = cast(Document, run.opgeloste_invoer["waarden"])
@@ -782,6 +785,11 @@ def test_ttm_van_levering_tot_opgeslagen_analyse(geval: str) -> None:  # noqa: P
         )
 
     if geval == "ttm":
+        pad = f"scenarios[{scenario['rol']}].jaren[1].sbc_ratio"
+        sbc = cast(Document, cast(Document, run.opgeloste_invoer["herkomst"])[pad])
+        assert sbc["reden"] == (
+            f"volgt de basislijn: aandelengebaseerde_beloning / netto_omzet, TTM tot {KWARTAAL}"
+        )
         vraag = analyse_prompt(env.snapshot, PROFIEL, (), {}, bron)
         context = lees_document(vraag.rsplit("\n", 1)[1])
         kolom = cast(Document, context[f"twaalf maanden t/m {KWARTAAL}"])

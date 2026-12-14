@@ -1039,6 +1039,32 @@ def test_analyse_levert_kasdocumenten_en_voorbehouden_alleen_vanaf_hun_versie() 
     assert oud.kasrendement_j1 == run.uitvoer["kasrendement_j1"] and oud.kasbrugtoets is None
 
 
+def test_sbc_bij_gelijke_waarde_houdt_de_eigen_reden_en_de_basislijnbron() -> None:
+    env, data = basislijnproef()
+    with localcontext() as context:
+        context.prec = 34
+        ratio = Decimal(70) / Decimal(92352)
+    _jaar(data, "basis")["sbc_ratio"] = {"waarde": ratio, "reden": "Eigen beloningsraming"}
+    env.uitvoer = [data]
+    env.voer_uit()
+    assert len(env.vragen) == 1
+    (run,) = env.runs
+    gelezen = analyse_in_dossier(env.dossier, run.id)
+    pad = "scenarios[basis].jaren"
+    assert f"{pad}[1].sbc_ratio" not in gelezen.basislijnpaden
+    assert f"{pad}[2].sbc_ratio" in gelezen.basislijnpaden
+    herkomst = cast(Document, run.opgeloste_invoer["herkomst"])
+    assert cast(Document, herkomst[f"{pad}[1].sbc_ratio"])["reden"] == "Eigen beloningsraming"
+    bron = cast(Document, herkomst[f"{pad}[2].sbc_ratio"])
+    assert bron["reden"] == (
+        "volgt de basislijn: aandelengebaseerde_beloning / netto_omzet, boekjaar 2025"
+    )
+    assert [(b["snapshot"], b["waarde"]) for b in cast(list[Document], bron["bronnen"])] == [
+        ("aandelengebaseerde_beloning", 70000000),
+        ("netto_omzet", 92352000000),
+    ]
+
+
 def test_basislijn_van_eerste_analyse_naar_nieuwer_snapshot() -> None:
     env, data = basislijnproef()
     env.uitvoer = [data]

@@ -129,7 +129,7 @@ def _decimaal(waarde: Json, pad: str) -> Decimal:
     raise ValueError(f"{pad} vereist een eindig getal")
 
 
-def _object(soort: type, waarde: Json, pad: str) -> object:
+def _object(soort: type, waarde: Json, pad: str, eerdere_fouten: tuple[str, ...] = ()) -> object:
     if soort is Datum and isinstance(waarde, str):
         try:
             dag = date.fromisoformat(waarde)
@@ -140,7 +140,7 @@ def _object(soort: type, waarde: Json, pad: str) -> object:
         raise ValueError(f"{pad or 'aannamebestand'} vereist een object")
     # Spec eerste-analyse-alle-weigeringen: alle vormfouten samen, in de volgorde van het bestand.
     velden = {veld.name: veld for veld in fields(soort)}
-    fouten: list[str] = []
+    fouten = list(eerdere_fouten)
     argumenten = {}
     for naam, item in waarde.items():
         sleutel = veldpad(pad, naam)
@@ -215,7 +215,7 @@ def _lees(soort: object, waarde: Json, pad: str) -> object:  # noqa: PLR0911
     raise ValueError(f"{pad} heeft een ongeldige waarde: {waarde!r}")
 
 
-def rekeninvoer(waarden: Document) -> Invoer:
+def rekeninvoer(waarden: Document, fouten: tuple[str, ...] = ()) -> Invoer:
     lacunes = waarden.get("beslissende_lacunes")
     if isinstance(lacunes, list):
         # Oude tekstvoorbehouden lezen als items zonder bron.
@@ -247,7 +247,7 @@ def rekeninvoer(waarden: Document) -> Invoer:
                 for s in scenarios
             ],
         }
-    return cast(Invoer, _object(Invoer, zonder_terminale_k_e(waarden), ""))
+    return cast(Invoer, _object(Invoer, zonder_terminale_k_e(waarden), "", fouten))
 
 
 def zonder_terminale_k_e(waarden: Document) -> Document:
@@ -292,7 +292,9 @@ def _oude_referentie(bron: Beslisprofiel | Run) -> bool:
     )
 
 
-def _aanname(waarde: Json, pad: str, redenen: dict[str, str], eigenaar: set[str]) -> Json:
+def _aanname(
+    waarde: Json, pad: str, redenen: dict[str, str], eigenaar: set[str], fouten: list[str]
+) -> Json:
     if isinstance(waarde, dict) and ("reden" in waarde or set(waarde) == {"waarde"}):
         reden = waarde.get("reden")
         velden = set(waarde)
@@ -309,7 +311,11 @@ def _aanname(waarde: Json, pad: str, redenen: dict[str, str], eigenaar: set[str]
             velden.remove("bron")
         vorm = omhulling(waarde, velden)
         if not vorm or not isinstance(reden, str) or not reden.strip():
-            raise ValueError(f"{pad or 'aannamebestand'} vereist een waarde met een reden")
+            melding = f"{pad} vereist een waarde met een reden"
+            if not pad.startswith("scenarios["):
+                raise ValueError(melding)
+            fouten.append(melding)
+            return waarde.get("waarde")
         redenen[pad] = reden
         if bron == EIGENAAR:
             eigenaar.add(pad)
@@ -317,7 +323,9 @@ def _aanname(waarde: Json, pad: str, redenen: dict[str, str], eigenaar: set[str]
     return waarde
 
 
-def _ontvouw(waarde: Json, pad: str, redenen: dict[str, str], eigenaar: set[str]) -> Json:
+def _ontvouw(
+    waarde: Json, pad: str, redenen: dict[str, str], eigenaar: set[str], fouten: list[str]
+) -> Json:
     if pad == "ontbrekende_invoer" and isinstance(waarde, dict):
         for begrip, item in waarde.items():
             if (
@@ -331,28 +339,31 @@ def _ontvouw(waarde: Json, pad: str, redenen: dict[str, str], eigenaar: set[str]
     if pad.endswith(".kasbasis") and ".jaren[" in pad:
         return None
     if pad:
-        waarde = _aanname(waarde, pad, redenen, eigenaar)
+        waarde = _aanname(waarde, pad, redenen, eigenaar, fouten)
     if is_verwijzing(waarde):
         return waarde
     if isinstance(waarde, dict):
         return {
-            naam: _ontvouw(item, veldpad(pad, naam), redenen, eigenaar)
+            naam: _ontvouw(item, veldpad(pad, naam), redenen, eigenaar, fouten)
             for naam, item in waarde.items()
         }
     if isinstance(waarde, list):
         return [
-            _ontvouw(item, lijstpad(pad, i, item), redenen, eigenaar)
+            _ontvouw(item, lijstpad(pad, i, item), redenen, eigenaar, fouten)
             for i, item in enumerate(waarde)
         ]
     return waarde
 
 
 def ontvouw(
-    document: Document, eigenaar: set[str] | None = None
+    document: Document, eigenaar: set[str] | None = None, fouten: list[str] | None = None
 ) -> tuple[Document, dict[str, str]]:
     """Waarden en redenen per pad; `eigenaar` verzamelt de paden die de belegger gaf."""
     redenen: dict[str, str] = {}
-    waarden = _ontvouw(document, "", redenen, set() if eigenaar is None else eigenaar)
+    meldingen = [] if fouten is None else fouten
+    waarden = _ontvouw(document, "", redenen, set() if eigenaar is None else eigenaar, meldingen)
+    if fouten is None and meldingen:
+        raise ValueError("\n".join(meldingen))
     if not isinstance(waarden, dict):
         raise ValueError("Een aannamebestand moet één JSON-object zijn")
     return waarden, redenen
@@ -732,7 +743,7 @@ def _vul_basislijn_in(waarden: Document, snapshot: SnapshotInvoer, herkomst: Doc
         item = cast(Document, basis[sleutel])
         if veld not in houder and "waarde" in item:
             houder[veld] = item["waarde"]
-            herkomst[pad] = {
+            info: Document = {
                 "bron": "basislijn",
                 **({"oorsprong": "afgeleid"} if pad == "opening.werkkapitaal" else {}),
                 "boekjaar": item["boekjaar"],
@@ -741,6 +752,7 @@ def _vul_basislijn_in(waarden: Document, snapshot: SnapshotInvoer, herkomst: Doc
                     k: item[k]
                     for k in (
                         "periode",
+                        "bronnen",
                         "mediaan",
                         "bronjaren",
                         "reden",
@@ -750,7 +762,17 @@ def _vul_basislijn_in(waarden: Document, snapshot: SnapshotInvoer, herkomst: Doc
                     if k in item
                 },
             }
+            if veld in JAARVELDEN:
+                periode = item.get("periode")
+                tijd = (
+                    f"TTM tot {periode['end']}"
+                    if isinstance(periode, dict)
+                    else f"boekjaar {item['boekjaar']}"
+                )
+                info["reden"] = f"volgt de basislijn: {item['regel']}, {tijd}"
+            herkomst[pad] = info
             if veld == "overige_nietkas" and "reden" in item:
+                info["voorbehoud"] = item["reden"]
                 _voeg_voorbehoud_toe(
                     waarden,
                     {
@@ -1063,7 +1085,8 @@ def los_op(
     aannames: Document, snapshot: SnapshotInvoer, profiel: Beslisprofiel | Run
 ) -> tuple[Invoer, Document]:
     eigenaar: set[str] = set()
-    waarden, redenen = ontvouw(aannames, eigenaar)
+    fouten: list[str] = []
+    waarden, redenen = ontvouw(aannames, eigenaar, fouten)
     snapshot, aanvullingen = _aanvullen(snapshot, waarden.pop("ontbrekende_invoer", {}))
     redenen = {k: v for k, v in redenen.items() if not k.startswith("ontbrekende_invoer.")}
     marktbron, markttekort = _vul_markt_in(waarden, snapshot)
@@ -1112,7 +1135,7 @@ def los_op(
         aanvullend["uitkeringen"] = _dateer_uitkeringen(aanvullend["uitkeringen"], snapshot)
     aanvullend["historie"] = list(snapshot.historie)
     aanvullend["ev_bij_p0"] = _ev_bij_p0(snapshot, start)
-    invoer = rekeninvoer(waarden)
+    invoer = rekeninvoer(waarden, tuple(fouten))
     if invoer.opening.omzet <= 0:
         raise ValueError("opening.omzet moet positief zijn")
     if houdgrens is not None and not 0 <= houdgrens <= invoer.q:
