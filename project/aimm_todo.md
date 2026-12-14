@@ -18,6 +18,8 @@ als Erwin ze kiest.
 
 ## Open
 
+- [ ] **Schatting uit bestaande bron.** De gemotiveerde Diageo-overname uit 2025 naar 2026 telt als herkenbare aanname mee; gebouwd en technisch gecontroleerd op `codex/schatting-bronovername`, review PASS; eigenaarsacceptatie en `/merge-deploy` open. [Rapport](../.ai/bugfix/schatting-uit-bestaande-bron/report.md)
+
 De [ketenproef van run 550](../.ai/bugfix/.archive/ontbrekende-invoer-als-aanname/report.md) is afgekeurd.
 De eerste vijf bevindingen komen uit de review en [acceptatieproef 26779](http://localhost:8503/ai-chat/index?p=36&run=26779); het guidancepunt volgt uit de worktreecontrole van 14 december.
 

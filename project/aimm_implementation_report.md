@@ -116,3 +116,55 @@ De bouw- en proeflogs zijn vóór opruiming bewaard in `artifacts/broncontrole-4
 de logpaden in de bovenstaande bewijstabel verwijzen oorspronkelijk naar de werkboom.
 De opdracht is al gearchiveerd. De beperkingen van de broncontrole blijven zoals
 hierboven beschreven.
+
+
+## Schatting uit bestaande bron (14 december 2026)
+
+De [Diageo-reparatie](../.ai/bugfix/schatting-uit-bestaande-bron/report.md) laat de
+agent een bestaande snapshotwaarde uit een ander jaar gemotiveerd overnemen als
+schatting. Bronwaarde, eenheid en valuta blijven gecontroleerd; bron en doel blijven
+apart opgeslagen. De bestaande analyseverantwoording en rapportnoten tonen beide
+datums en de motivering. Er is geen extra controlelaag of bronophaling toegevoegd.
+Dit dekt de exacte overname; vrije berekeningen met meerdere bronnen blijven buiten scope.
+
+### Uitvoeringsbewijs
+
+Broncommit `cfc5b8d8`, vanuit de eigen werkboom in de PromptManager-runner:
+
+| Controle | Uitkomst | Log |
+|---|---|---|
+| `sh scripts/check.sh main` | exit 0; 439 unitgevallen, formattering, lint, mypy (268 bestanden), importgrenzen en API-typen geslaagd | `artifacts/diageo-laag1-definitief.log` |
+| `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider <selectie>` | exit 0; 130 geslaagd, zes bestaande SQLAlchemy-waarschuwingen | `artifacts/diageo-integratie.log` |
+| Acht gerichte brongevallen in `tests/test_eerste_analyse.py` | exit 0 | `artifacts/diageo-na.log` |
+
+`<selectie>` komt uit `uv run --quiet --locked --project backend python -I scripts/relevante-tests.py integratie main`;
+hetzelfde resultaat als `sh scripts/verify-select.sh main`. Compose gebruikt expliciet
+`COMPOSE_PROJECT_NAME=aimm-schatting-491`, alleen eigen testdatabases. De automatische
+setup miste de Engine-socket; `.promptmanager/compose-setup.sh aimm-schatting-491`
+is daarna via de runner geslaagd. Er is niet tegen `aimm-dev` getest.
+
+Het primaire jaarverslag bevestigt USD 2.088 miljoen per 30 juni 2025 (p. 150).
+De vaste proef neemt die waarde gemotiveerd over voor 30 juni 2026; een afwijkend
+getal faalt. Het rapport is tevens als PDF gemaakt uit die proef. `pdftotext` (exit 0)
+toont in de volledige noot de schatting, beide datums en EABL-onzekerheid:
+`artifacts/diageo-schatting.pdf`, `artifacts/diageo-schatting.txt`,
+`artifacts/diageo-rapportnoot.txt`. De overige proefcijfers zijn synthetisch; er is
+geen volledige live Diageo-analyse herhaald en geen bruikbaar live oordeel geclaimd.
+De aanvankelijke proef had foutieve synthetische balans- en omzetdatums; die zijn
+vóór het definitieve bewijs gecorrigeerd. De eerste laag 1 vond twee lintmeldingen;
+beide zijn hersteld vóór de geslaagde definitieve run.
+
+### Onafhankelijke review, letterlijk
+
+### Review codex/schatting-bronovername (Codex/GPT-6)
+
+**PASS** (t/m `cfc5b8d8`; scope `1e764f079b4752ce29cde55b812268bb1ad86bf6..cfc5b8d8464dfe2517a750d67cf6778afe3150db`).
+
+Geen bevindingen. De bestaande broncontrole blijft het brongetal, de eenheid en valuta toetsen. De overname naar een andere doelperiode blijft een aanname; bronperiode, doelperiode en motivering worden opgeslagen en via dezelfde verantwoording in analyse en rapport getoond.
+
+Controlebewijs gelezen: laag 1 geslaagd met 439 unitgevallen; 130 integratiegevallen geslaagd, zes bestaande waarschuwingen. De rapportnoot bevat de exacte USD-waarde, beide datums en de EABL-kanttekening. Geen controles uitgevoerd of bestanden gewijzigd.
+
+**Open vóór merge**
+
+- Eigenaarsacceptatie en opdracht `/merge-deploy`.
+- Er is geen nieuwe live Diageo-analyse uitgevoerd; het bewijs betreft de vaste regressieproef met gecontroleerde Diageo-bronstand en overige synthetische rapportinvoer.
