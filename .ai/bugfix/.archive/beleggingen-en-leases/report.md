@@ -1,6 +1,6 @@
 # Herstel ontbrekende beleggingen en schuld inclusief leases
 
-Doel en methode volgens [MVP](../../../project/aimm_mvp.md#L568) en [D2](../../../project/aimm_canonical_validatie.md#L575). Een ongekende stand is geen nul. Bruto schuld omvat leases precies één keer. Behoud herkomst, gebruik de bestaande bronvolgorde en wijzig geen oude snapshots.
+Doel en methode volgens [MVP](../../../../project/aimm_mvp.md#L568) en [D2](../../../../project/aimm_canonical_validatie.md#L575). Een ongekende stand is geen nul. Bruto schuld omvat leases precies één keer. Behoud herkomst, gebruik de bestaande bronvolgorde en wijzig geen oude snapshots.
 
 ## Reproductie
 

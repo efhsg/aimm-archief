@@ -4,6 +4,15 @@ Een korte sectie per handmatige release (`merge-deploy`, `finalize-changes`). Ta
 [todo](aimm_todo.md). Eerdere secties: [fase 1](aimm_implementation_report_phase1.md) en
 [fase 2 tot en met 2 december 2026](aimm_implementation_report_phase2.md).
 
+## Merge en deploy codex/beleggingen-en-leases (14 december 2026)
+
+Onbekende SEC-beleggingen blijven open; aparte leases tellen één keer mee in de bruto schuld. Review OpenAI GPT-6:
+FAIL op `fd1c34b7`, hersteld in `d7c58045` en `15b8e28f`. Na de deploy startte geen cijferrun en geen AI-proces.
+
+Merge-commit `7e794112`, `artifacts/release-20261214T221353Z.log`.
+
+DEPLOY GESLAAGD: aimm-dev op 7e794112.
+
 ## Merge en deploy chore/live-proeven-weg (14 december 2026)
 
 Ketenproef en live-proeven zijn weg; de acceptatiehook start met testdata en weigert `aimm-dev`. Na de deploy
@@ -223,7 +232,7 @@ cijfers; de release betekent geen nieuwe live Diageo-analyse.
 
 ## Beleggingen en leases (14 december 2026)
 
-[Opdracht](../.ai/bugfix/beleggingen-en-leases/report.md). SEC geeft bij een ontbrekende beleggingstag geen waarneming. De bestaande bronvolgorde blijft gelden. Normalisatieversie 8 telt positieve leases mee als het positieve EODHD-totaal exact de som van beide leningdelen is. De vindplaats bevat die bedragen. Geen wijziging van bestaande snapshots of de rekenkern.
+[Opdracht](../.ai/bugfix/.archive/beleggingen-en-leases/report.md). SEC geeft bij een ontbrekende beleggingstag geen waarneming. De bestaande bronvolgorde blijft gelden. Normalisatieversie 8 telt positieve leases mee als het positieve EODHD-totaal exact de som van beide leningdelen is. De vindplaats bevat die bedragen. Geen wijziging van bestaande snapshots of de rekenkern.
 
 ### Onafhankelijke review en herstel
 

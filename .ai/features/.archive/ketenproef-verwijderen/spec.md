@@ -20,7 +20,7 @@ werk $3 was.
 2. **Regel:** in [workflow.md](../../../../.claude/rules/workflow.md) vervalt "en meldt als `dekking.md` andere aandelen
    toont dan gevraagd" en de zin "Een opdracht die de ketenproef uitbreidt, zet haar map in de stappentabel van dat
    script."
-3. **Open opdrachten:** [beleggingen-en-leases](../../../bugfix/beleggingen-en-leases/report.md) verliest de regel
+3. **Open opdrachten:** [beleggingen-en-leases](../../../bugfix/.archive/beleggingen-en-leases/report.md) verliest de regel
    `sh scripts/verify-proefset-live.sh --acceptatie`. De Acceptatie houdt wat Erwin zelf opent en ziet.
 
 Wat de eigenaar daarna ziet: geen loop of agent start nog een ketenproef, en `scripts/` heeft geen proefsetbestanden.
