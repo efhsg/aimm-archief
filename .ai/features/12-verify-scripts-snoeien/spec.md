@@ -6,7 +6,7 @@ servercontroles en minder herstel aan proeven in plaats van aan product.
 **Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md):
 alleen essentiële controles, alleen de relevante draaien.
 
-**Aanleiding.** Na [live-proeven-verwijderen](../live-proeven-verwijderen/spec.md) bevat `scripts/` 12 verify-scripts
+**Aanleiding.** Na [live-proeven-verwijderen](../.archive/live-proeven-verwijderen/spec.md) bevat `scripts/` 12 verify-scripts
 (3082 regels). Een deel zijn proeven van één feature, zoals `verify-1b` en `verify-f2.6`.
 
 ## Resultaat

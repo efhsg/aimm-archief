@@ -65,7 +65,7 @@ Bouw van [ketenproef-verwijderen](../../ketenproef-verwijderen/spec.md) en
 
 ### Geldig
 
-- [.promptmanager/acceptance-start.sh](../../../../.promptmanager/acceptance-start.sh) — middel — de hook weigerde
+- [.promptmanager/acceptance-start.sh](../../../../../.promptmanager/acceptance-start.sh) — middel — de hook weigerde
   `aimm-dev` niet meer; die weigering zat alleen in het verwijderde live-pad. Herstel: weigering van `aimm-dev` en de
   projectnaam van de hoofdmap direct na de hoofdmapcontrole, vóór elke Docker-actie, met een weigergeval in
   `scripts/verify-acceptance-start.sh`.

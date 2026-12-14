@@ -4,11 +4,20 @@ Een korte sectie per handmatige release (`merge-deploy`, `finalize-changes`). Ta
 [todo](aimm_todo.md). Eerdere secties: [fase 1](aimm_implementation_report_phase1.md) en
 [fase 2 tot en met 2 december 2026](aimm_implementation_report_phase2.md).
 
+## Merge en deploy chore/live-proeven-weg (14 december 2026)
+
+Ketenproef en live-proeven zijn weg; de acceptatiehook start met testdata en weigert `aimm-dev`. Na de deploy
+startte geen cijferrun en geen AI-proces.
+
+Merge-commit `83de2840`, `artifacts/release-20261214T215639Z.log`.
+
+DEPLOY GESLAAGD: aimm-dev op 83de2840.
+
 ## Finalize chore/live-proeven-weg (14 december 2026)
 
 Ketenproef en alle live-proeven zijn weg (specs ketenproef-verwijderen en live-proeven-verwijderen); de
 acceptatiehook start altijd met testdata en weigert `aimm-dev`. Review anthropic/claude-opus-5-5: PASS t/m
-`4c5c57a3`; triage in [het verslag](../.ai/features/live-proeven-verwijderen/implementation/report.md), herstel `76e0531b`.
+`4c5c57a3`; triage in [het verslag](../.ai/features/.archive/live-proeven-verwijderen/implementation/report.md), herstel `76e0531b`.
 
 | Controle op `a6521918` | Exit | Log |
 |---|---|---|

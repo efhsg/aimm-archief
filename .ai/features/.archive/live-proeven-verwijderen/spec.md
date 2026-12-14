@@ -3,7 +3,7 @@
 **Status:** concept
 **Doel:** AIMM heeft geen live-proeven meer. Geen script en geen agent draait nog een proef tegen echte bronnen of
 Claude. Acceptatie is: Erwin opent de acceptatieomgeving en kijkt. Echte data haalt hij daar op afroep via de UI.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md):
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes) en [testing.md](../../../../.claude/rules/testing.md):
 alleen essentiële tests. Eerst wat kan weg.
 **Methode met bron:** geen rekenwerk.
 **Volgt op:** [ketenproef-verwijderen](../ketenproef-verwijderen/spec.md).
@@ -12,7 +12,7 @@ alleen essentiële tests. Eerst wat kan weg.
 `AIMM_AI_PROVIDER=claude`. De werkwijze zet een live-regel onder elke spec met live-data, en de proefagent draait die
 bij elke loop. Elke run start leeg en leest documenten opnieuw met Claude op Erwins abonnement. Dat verbruik laat geen
 transcript of kostenregel achter. Deze spec vervangt punt 2 van
-[12-verify-scripts-snoeien](../12-verify-scripts-snoeien/spec.md): "de live keten blijft".
+[12-verify-scripts-snoeien](../../12-verify-scripts-snoeien/spec.md): "de live keten blijft".
 
 ## Resultaat
 
@@ -22,10 +22,10 @@ transcript of kostenregel achter. Deze spec vervangt punt 2 van
 2. **Acceptatiehook zonder live-regel:** `.promptmanager/acceptance-start.sh` bouwt, start en vult altijd met
    `aimm seed`. `compose-setup.sh` kopieert geen `CLAUDE_CODE_OAUTH_TOKEN` meer naar de omgeving.
    `acceptatie-project.sh` blijft alleen als de hook het nog gebruikt.
-3. **Regels:** in [testing.md](../../../.claude/rules/testing.md) vervalt de zin over live-proeven. In
-   [workflow.md](../../../.claude/rules/workflow.md) vervalt de live-regel onder Acceptatietest eigenaar en de taak
+3. **Regels:** in [testing.md](../../../../.claude/rules/testing.md) vervalt de zin over live-proeven. In
+   [workflow.md](../../../../.claude/rules/workflow.md) vervalt de live-regel onder Acceptatietest eigenaar en de taak
    van de proefagent. Nieuwe tekst komt er niet bij.
-4. **Open opdrachten:** [06-analistenvisie](../06-analistenvisie/spec.md) en [13-technisch](../13-technisch/spec.md)
+4. **Open opdrachten:** [06-analistenvisie](../../06-analistenvisie/spec.md) en [13-technisch](../../13-technisch/spec.md)
    verliezen `verify-ahold-keten-live.sh --acceptatie`. In 12 vervalt punt 2, en de live-namen verdwijnen uit de
    aanleiding.
 5. **Documentatie:** de README's en `.env.example` noemen geen live-proef meer. `CLAUDE_CODE_OAUTH_TOKEN` blijft
