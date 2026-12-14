@@ -1,71 +1,71 @@
-# Documenten alleen zoeken en lezen voor een gat in de analyse
+# Documenten alleen als laatste middel voor een verplicht gat
 
 **Status:** open
-**Doel:** AIMM zoekt en leest documenten alleen als de analyse daar gegevens uit nodig heeft. Een AI-beurt
-die geen gat vult, vervalt. Dat spaart Erwins abonnementen zonder het kwaliteits- of prijsoordeel te raken.
+**Doel:** documenten zoeken, downloaden, bewaren en lezen is duur en ingewikkeld. AIMM doet het alleen nog
+als de analyse een verplicht gegeven mist dat ESEF, SEC en EODHD niet leveren. Niets meer, niets minder.
 **Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes), [codestandaard](../../../.claude/rules/coding-standards.md)
-en [testing.md](../../../.claude/rules/testing.md). Eén definitie van "gat" voor zoeken en lezen; geen nieuwe
-UI, provider of tabel.
+en [testing.md](../../../.claude/rules/testing.md). KISS en YAGNI: eerst weghalen. Eén definitie van "gat"
+voor zoeken en lezen; geen nieuwe UI, provider, tabel of instelling.
 **Methode met bron:** geen rekenwerk. De bronvolgorde ESEF > SEC > document > EODHD (besluit D2) en de
-0,5%-regel (`_confirms`, `evidence/completeness.py:717`) blijven gelden.
-**Vastgelegd:** 15 december 2026; besluit Erwin: geen automatisch nalezen meer, ook niet bij EODHD.
+0,5%-regel (`_confirms`, `evidence/completeness.py:717`) blijven gelden voor waarden die er zijn.
+**Vastgelegd:** 15 december 2026. Besluiten Erwin: documenten zijn het laatste middel; alleen verplichte
+gegevens tellen; geen automatisch nalezen, ook niet bij EODHD; een EODHD-waarde is genoeg.
 
 ## Symptoom
 
-- Elk toegevoegd jaarverslag of kwartaalbericht krijgt na de extractie een AI-beurt, ook als de analyse
-  niets mist. `Evidence.figure_request` (`evidence/api.py:4278`) vraagt naast de open combinaties:
-  - **nalezen**: combinaties die al op ESEF, SEC of EODHD rusten (`single_source_requirements`,
-    `completeness.py:2565`; spec [automatisch-nalezen](../../features/.archive/automatisch-nalezen/));
-    een document zonder bekende periode krijgt ze allemaal;
-  - **verouderde waarden** van dit document, ook als een andere bron de combinatie draagt;
-  - **elk tekstbegrip** (`_text_questions`, `api.py:4410`), ook als een nieuwer document het levert.
-- Rapporten zoeken met peildatum vraagt ook elke periode zonder document (`search_labels`,
-  `evidence/actualiteit.py:229`) en elke eerder gevraagde periode (`with_open_periods`), ook als een
-  gestructureerde bron die periode al dekt.
+- Een gat telt nu voor elke leesregel in `LEESBEHOEFTE` (`analytics/leesbehoefte.py:30`), ook de niet-
+  verplichte: rentelasten, leaserente, de tussentijdse opening op de peildatum en de tekstbegrippen
+  `guidance`, `kapitaalbeleid` en `hoofdrisicos`. `open_requirements` krijgt `GELEZEN`
+  (`application/bootstrap.py:165`), alle begrippen.
+- Elk toegevoegd jaarverslag of kwartaalbericht krijgt na de extractie een AI-beurt. `Evidence.figure_request`
+  (`evidence/api.py:4278`) vraagt ook nalezen (`single_source_requirements`, `completeness.py:2565`),
+  verouderde eigen waarden, kwartaalopeningen (`_opening_questions`) en altijd de tekstbegrippen
+  (`_text_questions`).
+- Rapporten zoeken vraagt met peildatum ook perioden zonder document (`search_labels`,
+  `evidence/actualiteit.py:229`) en eerder gevraagde perioden (`with_open_periods`), los van een gat.
 
 ## Resultaat
 
-1. **Eén definitie van een gat.** Een combinatie is een gat als ze zonder de eigen automatische waarden van
-   het document open is (`open_requirements`), een ontbrekende kwartaalopening is (`_opening_questions`)
-   of door de broncontrole wordt gevraagd (`extra`). Een tekstbegrip is een gat als het ontbreekt of als dit
-   document nieuwer is dan het document dat het nu levert (documentketen 4a).
-2. **Lezen.** `figure_request` vraagt alleen gaten. Nalezen en de aparte lus voor verouderde waarden
-   vervallen: een verouderde waarde die de analyse nodig heeft, is zonder haar eigen waarde al open.
-   Zonder gat geen AI-beurt; het document blijft bewaard en uitgelezen.
-3. **Zoeken.** Rapporten zoeken vraagt precies de perioden met een gat volgens punt 1, ook een
-   kwartaalopening. Een periode die ESEF, SEC of EODHD al dekt, wordt niet gezocht.
-4. **Opruimen.** `single_source_requirements` en wat alleen nalezen of het zoeken zonder gat diende, gaan
-   weg, met hun tests. De broncontrole blijft zoals ze is.
+1. **Gat.** Een gat is een verplichte leesregel (begrip en periode, `verplicht=True`) zonder bruikbare
+   waarde. Een waarde uit ESEF, SEC of EODHD is bruikbaar, ook als ze uit één bron komt. Eén functie
+   bepaalt de gaten; zoeken en lezen gebruiken haar allebei.
+2. **Zoeken.** Rapporten zoeken vraagt alleen perioden met een gat; zonder gat eindigt het met "niets te
+   zoeken". Het weegt de gestructureerde bronnen zoals ze op dat moment zijn opgeslagen.
+3. **Lezen.** Een document krijgt alleen vragen voor de gaten in zijn perioden, plus wat de broncontrole
+   vraagt (`extra`). Zonder vraag geen AI-beurt; het document blijft bewaard. Dat geldt voor elk document,
+   ook een upload.
+4. **Weghalen.** Nalezen, de lus voor verouderde eigen waarden, de kwartaalopeningsvragen, de automatische
+   tekstvragen, `search_labels` en `with_open_periods` gaan weg met hun tests, voor zover ze alleen dit
+   dienden. De broncontrole blijft.
 
-**Wat Erwin daarna ziet:** documenten zonder gat krijgen geen leesbeurt; `aimm verbruik` toont minder
-`cijfers lezen`. Een EODHD-waarde houdt status `één bron`. Analyse, snapshot en oordeel zijn ongewijzigd
-waar geen gat was.
+**Wat Erwin daarna ziet:** bij een aandeel waarvan ESEF, SEC of EODHD de verplichte gegevens leveren, zoekt
+en leest AIMM geen documenten. `aimm verbruik` toont minder `cijfers lezen` en `rapporten zoeken`. De
+eerste analyse werkt zonder citaten uit tekstbegrippen.
 
 ## Meetbare acceptatie
 
 Tests zonder database en zonder echte beurt, per regel één normaal en één faalgeval:
 
-- **Lezen:** een document over een periode die ESEF, SEC of EODHD volledig dekt, geeft een vraag zonder
-  combinaties en teksten en dus geen beurt. Met één open combinatie bevat de vraag alleen die combinatie.
-- **Tekst:** een document dat nieuwer is dan de huidige bron van een tekstbegrip krijgt die vraag; een
-  ouder document niet.
-- **Zoeken:** een periode met een open combinatie of kwartaalopening wordt gezocht; een periode die alleen
-  gestructureerde bronnen dekken niet.
+- **Gat:** een verplichte leesregel zonder bruikbare waarde is een gat; met alleen een EODHD-waarde of
+  een niet-verplichte regel niet.
+- **Zoeken:** een periode met een gat wordt gezocht; een periode zonder gat niet, ook niet met peildatum.
+- **Lezen:** een document over een periode zonder gat geeft een vraag zonder combinaties en teksten, dus
+  geen beurt; met één gat bevat de vraag alleen dat gat.
 - `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
 
 ## Beoordeelbare acceptatie
 
-- Het verslag noemt per weggehaalde vraagsoort waarom het oordeel niet verandert.
-- Eén functie bepaalt de gaten; zoeken en lezen gebruiken haar allebei.
+- Het verslag noemt per weggehaalde vraagsoort welke code en tests verdwenen en waarom het oordeel niet
+  verandert.
 
 ## Beschermde invarianten
 
-- Een open combinatie wordt nog steeds gezocht en gelezen; de analyse mist niets wat ze nu krijgt.
+- Een verplicht gat wordt nog steeds gezocht en gelezen; een snapshot wordt niet vaker onvolledig.
 - Bronvolgorde, 0,5%-regel, broncontrole en het vastleggen van het verbruik (`evidence.ai_turns`) blijven.
-- Geen extra beurt, poging of wachttijd; geen AI-beurt binnen een open transactie.
-- Bestaande waarnemingen en snapshots blijven staan; alleen een volgende run werkt met de nieuwe regel.
+- Bestaande waarnemingen, citaten en snapshots blijven staan; alleen een volgende run volgt de nieuwe regel.
+- Geen AI-beurt binnen een open transactie; geen extra beurt, poging of wachttijd.
 
 ## Acceptatietest eigenaar
 
-Erwin voegt in de acceptatieomgeving een jaarverslag toe van een seedaandeel waarvan die periode al gedekt
-is. Activiteit toont het document zonder leesbeurt en `aimm verbruik` telt geen nieuwe `cijfers lezen`.
+Erwin opent in de acceptatieomgeving Documenten van een seedaandeel zonder verplicht gat en klikt
+Documenten zoeken. Hij ziet "niets te zoeken" en `aimm verbruik` telt geen nieuwe beurt.
