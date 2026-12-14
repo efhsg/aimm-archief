@@ -223,7 +223,13 @@ def test_regel3_document_ytd_telt_bij_een_10q_opening_zonder_omzet_ytd() -> None
 
 def test_regel1_zonder_langlopende_leningtag_telt_alleen_kortlopende_schuld() -> None:
     """Lululemon: `ShortTermBorrowings` 0 en leases, geen langlopende-leningtag."""
-    nul = _tienq(EINDE, "EUR", ShortTermBorrowings=[_feit(0, EINDE)])
+    nul = _tienq(
+        EINDE,
+        "EUR",
+        ShortTermBorrowings=[_feit(0, EINDE)],
+        LineOfCreditFacilityMaximumBorrowingCapacity=[_feit(500, EINDE)],
+        DebtInstrumentFaceAmount=[_feit(100, EINDE)],
+    )
     schuld = {f.observation.concept: f.observation for f in _sec(nul)}["bruto_schuld_totaal"]
     assert schuld.value == AHOLD_Q3["bruto_schuld_totaal"]
     assert "geen tag voor langlopende leningen in het 10-Q 0" in schuld.source_path
@@ -232,6 +238,31 @@ def test_regel1_zonder_langlopende_leningtag_telt_alleen_kortlopende_schuld() ->
     # Met `LongTermDebt` beslist `_sec_loans` zoals nu: zonder kortlopend deel geen bruto schuld.
     lening = _tienq(EINDE, "EUR", LongTermDebt=[_feit(500, EINDE)], DebtCurrent=[_feit(100, EINDE)])
     assert "bruto_schuld_totaal" not in {f.observation.concept for f in _sec(lening)}
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [
+        "NotesPayable",
+        "LongTermDebtAndCapitalLeaseObligations",
+        "LongTermLoansPayable",
+        "SecuredDebt",
+        "ConvertibleDebtNoncurrent",
+    ],
+)
+def test_andere_lening_op_de_balans_geeft_eodhd_schuld_met_melding(tag: str) -> None:
+    payload = _tienq(EINDE, "EUR", **{tag: [_feit(500, EINDE)]})
+    meldingen: dict[date, str] = {}
+    feiten = sec_quarter_financials(sec_filings(payload, "10-Q"), P, debt_notices=meldingen)
+    sec = tuple(SourceValue("sec", "S1", f) for f in feiten)
+    assert "bruto_schuld_totaal" not in {f.observation.concept for f in sec}
+    eodhd = _kwartaalrij("bruto_schuld_totaal", KWARTAAL, D(900))
+    waarden, _ = opening_values(
+        (Y2025,), [eodhd], P, (KWARTAAL,), "EUR", quarterly=sec, debt_notices=meldingen
+    )
+    schuld = next(v for v in waarden if v.concept == "bruto_schuld_totaal")
+    assert (schuld.value, schuld.sources[0].source) == (D(900), "eodhd")
+    assert tag in str(schuld.notice)
 
 
 def test_regel2_documentkwartaal_zonder_eodhd_rij_vult_aan_uit_de_jaarbalans() -> None:

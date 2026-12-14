@@ -3362,15 +3362,14 @@ class Evidence:
 
     def _sec_quarter_values(
         self, fundamentals: ImportRecord | None, reference_date: date
-    ) -> tuple[SourceValue, ...]:
+    ) -> tuple[tuple[SourceValue, ...], dict[date, str]]:
         """De 10-Q-feiten van de actuele SEC-levering, ingediend uiterlijk op de peildatum
         (kwartaal-uit-sec-10q)."""
         delivery_id = self._sec_delivery(fundamentals)
         quarters = self._extract(delivery_id, "sec").sec_quarters
-        return tuple(
-            SourceValue("sec", str(delivery_id), fact)
-            for fact in sec_quarter_financials(quarters, reference_date)
-        )
+        notices: dict[date, str] = {}
+        facts = sec_quarter_financials(quarters, reference_date, debt_notices=notices)
+        return tuple(SourceValue("sec", str(delivery_id), fact) for fact in facts), notices
 
     def _sec_delivery(self, fundamentals: ImportRecord | None) -> UUID | None:
         if fundamentals is None:
@@ -3534,7 +3533,7 @@ class Evidence:
         missing += market_missing
         # De openingsdatum (spec 33) vult de vijf balansposten alleen samen op de peildatum.
         extra_on_date: set[str] = set()
-        quarterly = self._sec_quarter_values(fundamentals, reference_date)
+        quarterly, debt_notices = self._sec_quarter_values(fundamentals, reference_date)
         if not occupied.intersection(OPENING_CONCEPTS):
             opening, opening_missing = opening_values(
                 state.calendar,
@@ -3545,6 +3544,7 @@ class Evidence:
                 manual=state.manual,
                 year_values=values,
                 quarterly=quarterly,
+                debt_notices=debt_notices,
             )
             opening, values, missing = _document_shares(
                 opening, values, missing, market, occupied, reference_date

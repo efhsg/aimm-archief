@@ -725,6 +725,14 @@ _SEC_LONG_DEBT = (
     "LongTermLineOfCredit",
     "OtherLongTermDebtNoncurrent",
 )
+# Het einde benoemt de balanspost. Zo vallen bijvoorbeeld DebtInstrumentFaceAmount
+# en LineOfCreditFacilityMaximumBorrowingCapacity buiten de leningstanden.
+_SEC_OTHER_DEBT = re.compile(
+    r"(?:Debt(?:And(?:Capital|Finance)LeaseObligations)?|DebtInstrumentCarryingAmount|"
+    r"Borrowings|(?:Notes|Loans|Bonds|Mortgages)Payable(?:ToRelatedParties)?|"
+    r"LineOfCredit(?:FacilityAmountOutstanding)?|CommercialPaper|SeniorNotes|"
+    r"ConvertibleNotes|Debentures)(?:Current|Noncurrent)?$"
+)
 _SEC_CASH_NOTE = " · inclusief eventueel geblokkeerde kas"
 
 # 10-Q (kwartaal-uit-sec-10q): de openingsposten, kortlopende beleggingen en de aandelenstand op
@@ -1026,7 +1034,7 @@ def _sec_quarter_fact(
 
 
 def sec_quarter_financials(
-    quarters: SecFilings, published_by: date
+    quarters: SecFilings, published_by: date, *, debt_notices: dict[date, str] | None = None
 ) -> tuple[FinancialObservation, ...]:
     """Per oorspronkelijk 10-Q (kwartaal-uit-sec-10q): de openingsposten, kortlopende
     beleggingen en `CommonStockSharesOutstanding` op haar eigen balansdatum, bruto schuld
@@ -1063,7 +1071,7 @@ def sec_quarter_financials(
         )
         if shares is not None and shares.value is not None:
             found.append(_sec_quarter_fact(accession, "aandelen_uitstaand", shares, shares.value))
-        debt = _sec_debt_total((accession, facts, balance), currency, "10-Q")
+        debt = _sec_debt_total((accession, facts, balance), currency, "10-Q", debt_notices)
         if currency is not None and not isinstance(debt, str):
             total, path = debt
             found.append(
@@ -1130,13 +1138,25 @@ def sec_debt_notice(filings: SecFilings, end: date, currency: str | None) -> str
     return f"10-K {filing[0]} geeft geen bruto schuld inclusief leases: {debt}; EODHD telt"
 
 
+def _sec_other_debt(rows: list[SecFact], day: date) -> str | None:
+    """Een positieve leningstand naast de kortlopende posten die we al tellen."""
+    for row in rows:
+        if row.end != day or row.value is None or row.value <= 0:
+            continue
+        if row.tag not in _SEC_SHORT_DEBT and _SEC_OTHER_DEBT.search(row.tag):
+            return row.tag
+    return None
+
+
 def _sec_debt_total(
-    filing: tuple[str, list[SecFact], list[SecFact]], currency: str | None, form: str = "10-K"
+    filing: tuple[str, list[SecFact], list[SecFact]],
+    currency: str | None,
+    form: str = "10-K",
+    debt_notices: dict[date, str] | None = None,
 ) -> tuple[Decimal, str] | str:
     """Leningen plus leases op één balansdatum en in `currency`, met vindplaats; anders de
-    reden. Elke post telt één keer: het subtotaal, anders beide onderdelen. Zonder tag voor
-    langlopende leningen tellen alleen de getagde kortlopende schulden, met melding, zoals een
-    leasepost zonder tag."""
+    reden. Alleen zonder andere positieve leningstand volstaat de kortlopende schuld.
+    Voor de kwartaalopening bewaart `debt_notices` de onbekende schuldpost per balansdatum."""
     accession, facts, balance = filing
     rows = [f for f in balance if f.unit == currency and f.value is not None]
     if not rows:
@@ -1147,6 +1167,11 @@ def _sec_debt_total(
     named = "de 10-K" if form == "10-K" else f"het {form}"
     if tags & {*_SEC_LOAN_TAGS, *_SEC_LONG_DEBT}:
         loans = _sec_loans(amounts, day)
+    elif other := _sec_other_debt(rows, day):
+        reason = f"us-gaap:{other} op {day} valt buiten de getelde leningen"
+        if debt_notices is not None:
+            debt_notices[day] = f"{form} {accession} geeft geen bruto schuld: {reason}"
+        return reason
     else:
         loans = _sec_short_debt(amounts)
         if not isinstance(loans, str):
