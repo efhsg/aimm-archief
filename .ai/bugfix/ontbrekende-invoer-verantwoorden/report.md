@@ -72,6 +72,175 @@ Vergelijk de werkelijk gevraagde begrippen met het proefverslag en de opgeslagen
 analyse. Zijn er geen tekorten, vermeld dat in de proef. Dan leveren de vaste
 gevallen het bewijs voor de verwerking van ontbrekende invoer.
 
+## Reparatie
+
+De prompt liet onbewezen posten weg en het schema kende alleen schattingen.
+De verwerking bewaarde uitsluitend aanvullingen en accepteerde ook leestekens
+als bron. Daardoor ontbrak de uitleg bij open en onvolledige antwoorden.
+
+Prompt en schema vragen nu per begrip een schatting met reden en bron of alleen
+een reden. AIMM vergelijkt de antwoorden met de gevraagde begrippen en bewaart
+de uitleg of eigen melding met de gevolgen uit de berekening. Alleen bruikbare
+schattingen komen in de rekenkopie en herkomst. Bij een definitieve weigering
+staat de uitleg bij de fout. Dossier, rapport en proefverslag lezen de opgeslagen
+verantwoording. De proef vermeldt ook wanneer er geen gevraagde tekorten zijn.
+
+In `test_verantwoording_per_gevraagde_post` bleef na heropenen de schatting van
+€ 12.000 voor minderheidsbelangen met bron staan. Bij een gemotiveerd open
+sectorbèta, een ontbrekend antwoord en bron `...` bleven de eigenvermogenskosten
+onbekend en de kasstroomprojectie beschikbaar. De test vergelijkt de gevraagde
+posten met de dossierweergave en de rapportnoten. Ook de uitleg bij weigering
+is getoetst. In de uitgelezen pdf stond de uitleg op pagina 5. Het volledige
+proefsnapshot gaf vóór en na de wijziging dezelfde gewogen koopgrens van
+€ 28,4906702272 en modelzone KOPEN, zonder nieuwe meldingen.
+
+### Bronvermelding en definitieve weigering
+
+De broncontrole liet vrijwel iedere tekst met een letter of cijfer door. Daardoor
+telde ook `onbekend` als vindplaats. AIMM herkent nu vermeldingen die alleen
+aangeven dat een bron ontbreekt, ongeacht hoofdletters en leestekens. Een
+vindplaats met een kanttekening zoals `Verslag p. 8 (datum onbekend)` blijft geldig.
+
+In `test_verantwoording_per_gevraagde_post` telde de bèta vóór de correctie
+ten onrechte mee bij `onbekend`, `Bron: ONBEKEND.` en `n.v.t.`. Na de correctie
+bleef bij deze bronnen en `geen bron beschikbaar` alleen de € 12.000 voor
+minderheidsbelangen staan. De eigenvermogenskosten bleven onbekend.
+
+De integratieproef `test_replay_promptinterval_via_eerste_analyse` verwachtte
+uitsluitend de intervalfout. Ze controleert nu de ongewijzigde hoofdfout én
+de meldingen voor precies de begrippen in de vraag. De gerichte proef slaagde.
+
+### Beslispunt over een bruikbare bron
+
+Ik heb `test_verantwoording_per_gevraagde_post` uitgevoerd met `geen bron in het
+snapshot` en `niet gevonden`. In beide gevallen telden na heropenen beide
+schattingen mee. De eigenvermogenskosten waren 11,88% en er was geen blokkade
+van het oordeel. De woordfilter ziet elk overgebleven woord als vindplaats.
+
+Het veld `bron` is vrije tekst. Een lijst met afwijzingen kan niet voor elke
+formulering vaststellen of de tekst een vindplaats aanwijst. Tegelijk verwacht
+de vaste proef dat `Verslag p. 8 (datum onbekend)` meetelt voor € 12.000. De
+bronpaden van de overgebleven snapshotwaarden bevatten alleen verwijzingen
+naar tekstpassages en `Proefjaarverslag p. 10`. Een exacte vergelijking zou
+dus ook die verwachte aanvulling afwijzen.
+
+Voorstel voor de eigenaar — laat de agent in `bron` minstens één bestaande
+vindplaats uit het meegegeven snapshot letterlijk overnemen. Laat de uitleg in
+`reden`. Zonder zo'n verwijzing blijft de post open. Geef de vaste proef de
+bijbehorende vindplaats en onderliggende gegevens voor de € 12.000. Daarmee
+kan AIMM de verwijzing controleren en kan Erwin de afleiding beoordelen.
+Ik heb de woordfilter en de proef ongewijzigd gelaten.
+
+### Ontkenning in een bronmelding
+
+De eerdere controle schrapte de ontkenning en zag de resterende woorden als
+vindplaats. Daardoor telden zowel `geen bron in het snapshot` als `niet gevonden`
+mee. Voor deze fout is de eerder voorgestelde exacte vergelijking met een
+bronpad niet nodig. AIMM beoordeelt de ontkenning nu in de hele bronmelding.
+Een toelichting tussen haakjes achter de vindplaats mag nog steeds melden dat
+bijvoorbeeld de datum onbekend is.
+
+Ik heb `test_verantwoording_per_gevraagde_post` uitgebreid met beide meldingen
+en een zin met de ontkenning middenin. Alle drie telden vóór de wijziging de
+bèta van 0,71 mee. Na heropenen bleef bij alle drie alleen de schatting van
+€ 12.000 staan. Dossier en rapport meldden de onbruikbare bron, onbekende
+eigenvermogenskosten en beschikbare kasstroomprojectie. De 18 gerichte
+gevallen slaagden.
+
+### Vindplaats en kanttekening
+
+De broncontrole liet tekst tussen haakjes weg en wees de hele vermelding af
+bij één ontkenning. Daardoor kon alleen het woord `Snapshot` overblijven en
+telde `No.` in een nootnummer als ontkenning. Ook een eigen aanname gold als
+vindplaats. AIMM beoordeelt de delen van de bronvermelding nu afzonderlijk.
+Een algemene aanduiding of eigen schatting volstaat op zichzelf niet.
+Een nummeraanduiding en een kanttekening over een onbekende datum laten de
+concrete verwijzing intact.
+
+Ik heb de vier gevallen in `test_verantwoording_per_gevraagde_post` gereproduceerd.
+Na de wijziging bleven `Snapshot (geen bron beschikbaar)` en `Eigen aanname`
+zonder aanvulling voor de sectorbèta. Zowel de pagina met onbekende datum als
+de Engelstalige noot behield na heropenen de € 12.000 aan minderheidsbelangen.
+De proef controleert ook het bedrag en de rapportuitkomst GEEN OORDEEL.
+Alle twaalf varianten slaagden, evenals de gerichte lint- en typecontrole.
+
+### Grens van de controle op vrije brontekst
+
+Ik heb de bestaande proef `test_verantwoording_per_gevraagde_post` met drie
+nieuwe invoerparen uitgevoerd. Met `Geen bron in het snapshot, analistenaanname`
+en `Eigen inschatting` telde de bèta van 0,71 na heropenen mee. Het rapport
+toonde beide keren KOPEN bij 11,88% eigenvermogenskosten. Met
+`Verslag p. 8 – datum onbekend` weigerde AIMM de analyse wegens ontbrekende
+minderheidsbelangen.
+
+Dezelfde fout werkt twee kanten op. De controle aanvaardt elk tekstdeel dat
+na het wegfilteren van woorden overblijft. Ze kan daardoor een mening als
+vindplaats lezen en een verwijzing samen met de kanttekening weggooien.
+Extra woorden of scheidingstekens lossen dat onderscheid niet op. Een controle
+tegen de werkelijke bronpaden botst met de vaste proef. Daar moet pagina 8
+meetellen, terwijl ik in het snapshot alleen `Proefjaarverslag p. 10` en
+tekstpassages vond.
+
+Mijn voorstel is om `bron` te laten verwijzen naar een vindplaats die AIMM
+bij de vraag uit het snapshot meegeeft. De agent zet kanttekeningen in
+`reden`. Een ontbrekende of onbekende verwijzing laat de waarde open.
+Neem in de vaste proef de onderbouwing van € 12.000 met de bijbehorende
+vindplaats op. Dit beperkt de nu vrije bronkeuze en vraagt een besluit van
+de eigenaar. Ik heb de controle en de proef daarom ongewijzigd gelaten.
+
+### Een herkenbare verwijzing in de bron
+
+De woordfilter keurde een schatting goed zodra een onbekend woord overbleef.
+Ook bepaalde het leesteken of een kanttekening de pagina ongeldig maakte.
+Ik heb de filter vervangen door een controle op wat de bron aanwijst. AIMM
+herkent een genummerde vindplaats, een documentverwijzing en een begripsnaam
+of bronpad uit het snapshot. De prompt vraagt de agent die verwijzing te
+geven. De inhoudelijke afleiding blijft in de reden staan. Een leesbare
+paginaverwijzing hoeft niet letterlijk gelijk te zijn aan een bronpad.
+
+Ik heb drie gevallen toegevoegd aan `test_verantwoording_per_gevraagde_post`.
+Alle drie faalden vóór de wijziging. Na heropenen telden `Eigen inschatting`
+en `Geen bron in het snapshot, analistenaanname` niet mee als bron voor de
+bèta. Met `Verslag p. 8 – datum onbekend` bleef de € 12.000 behouden.
+De eigenvermogenskosten bleven onbekend, de kasstroomprojectie beschikbaar
+en het rapport toonde GEEN OORDEEL. De 31 gerichte gevallen slaagden.
+Ik heb ook gecontroleerd dat een begripsnaam en een bronpad zonder nummer
+meetellen en dat een deel van een langer woord daarvoor niet volstaat.
+
+### Bron koppelen aan de opgeslagen vindplaats
+
+De vorige controle nam de vorm van een verwijzing als bewijs. Een titel met
+een jaar of een willekeurig paginanummer was al voldoende. Tegelijk moest
+de afkorting voor pagina in een vaste lijst staan. Daardoor kon een melding
+over ontbrekend bewijs meetellen en kon dezelfde pagina met een andere
+schrijfwijze uitvallen.
+
+AIMM vergelijkt de verwijzing nu met de begrippen en bronpaden van het
+snapshot. Voor documenten vergelijkt het de documentnaam en de positie.
+Het leest de pagina, passage of noot aan beide kanten op dezelfde manier,
+los van een kanttekening na het nummer. Een losse positie moet naar één
+document wijzen. Alleen de naam volstaat niet. De prompt vraagt expliciet
+om de vindplaats. De controle gebruikt geen lijst van mogelijke formuleringen
+van een eigen inschatting. Ze stelt vast waar de agent naar verwijst.
+De reden maakt de inhoudelijke afleiding controleerbaar voor de lezer.
+
+De vaste proef bevat nu het balansfragment met 12 duizend euro op de
+aangehaalde vindplaatsen. De andere proeven met schattingen gebruiken ook
+vindplaatsen die in hun snapshot staan. Ik heb de bestaande proef uitgebreid
+met de melding over de ontbrekende sectorbèta in het jaarverslag, de variant
+`blz. 10`, een losse documentnaam, een fout paginanummer, een ander document
+en een zin die de onderbouwing ontkent. De eerste vijf toevoegingen faalden
+vóór de wijziging.
+
+Alle 21 varianten van `test_verantwoording_per_gevraagde_post` controleren na
+heropenen de aanvulling, de dossierweergave en de rapportnoten. Daaronder
+vallen ook de eigen inschatting, de analistenaanname en de kanttekening met
+gedachtestreepje. Alleen € 12.000 telde mee. De eigenvermogenskosten bleven
+onbekend en de kasstroomprojectie beschikbaar. Ik heb ook de gecombineerde
+proef met `Proefjaarverslag blz. 10` in de pdf nagelezen. Het advies was
+GEEN OORDEEL. De 37 gerichte gevallen, de integratieproef met een opgeslagen
+tekstpassage, lint en typecontrole slaagden.
+
 ## Onderzoek na Loop 552
 
 Beide terugkerende bronfouten zijn op het laatste checkpoint gereproduceerd.

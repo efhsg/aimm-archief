@@ -435,7 +435,7 @@ def test_eerste_analyse_vraagt_ontbrekende_erp(
         "erp": {
             "waarde": "0.0463",
             "reden": "Premie op koersdag",
-            "bron": "Proefrapport p. 1" if met_bron else " ",
+            "bron": "risicovrije_rente.txt passage 1" if met_bron else " ",
         }
     }
     opdracht = eerste_analyse.start(env.open, env.effect, "codex")

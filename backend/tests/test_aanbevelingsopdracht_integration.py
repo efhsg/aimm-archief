@@ -129,7 +129,7 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
         begrip: {
             "waarde": 1,
             "reden": "Synthetische waarde voor de adviesproef",
-            "bron": "Proefdossier",
+            "bron": "bron.txt passage 2",
         }
         for begrip in tekorten
     }

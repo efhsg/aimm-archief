@@ -384,6 +384,10 @@ def analyse(a):
     a.analyse = "gereed" + (f" ({opdracht['reden']})" if opdracht["reden"] else "")
     a.run_id = opdracht["run_id"]
     detail = a.api("GET", a.pad(f"/analyses/{a.run_id}"))
+    uitleg = detail["invoerverantwoording"]
+    a.analyse += " · " + (
+        " · ".join(f"{k} · {v}" for k, v in uitleg.items()) or "geen gevraagde tekorten"
+    )
     a.opening = openingstekst(detail)
     log(f"{a.code} eerste analyse {a.run_id}: {a.analyse}; opening {a.opening}")
 
