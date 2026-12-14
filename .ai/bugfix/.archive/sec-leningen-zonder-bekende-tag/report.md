@@ -2,16 +2,16 @@
 
 **Status:** open
 **Methode met bron:** Bruto schuld is leningen plus leases (AF-14,
-[eodhd-sec-schuld-en-rentebaten](../.archive/eodhd-sec-schuld-en-rentebaten/report.md)). Een deel telt alleen als nul
+[eodhd-sec-schuld-en-rentebaten](../eodhd-sec-schuld-en-rentebaten/report.md)). Een deel telt alleen als nul
 als de levering aantoont dat het afwezig is; ontbreken leningen, dan geen SEC-waarde (zelfde rapport, Wijziging).
 Bij verschil beslist de bronvolgorde ESEF > SEC > document > EODHD (besluit D2); een verschil boven 0,5% is een melding.
 **Doel:** Een 10-K of 10-Q waarvan de leningen onder een us-gaap-tag buiten de bekende lijsten staan, geeft geen
 bruto schuld met leningen nul. De waarde komt dan uit de volgende bron, met melding.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes), [codestandaard](../../../.claude/rules/coding-standards.md)
-en [testing.md](../../../.claude/rules/testing.md). Hergebruik `_sec_debt_total`, `_sec_loans`, `_sec_short_debt` en
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes), [codestandaard](../../../../.claude/rules/coding-standards.md)
+en [testing.md](../../../../.claude/rules/testing.md). Hergebruik `_sec_debt_total`, `_sec_loans`, `_sec_short_debt` en
 het bestaande script `scripts/verify-kwartaal-uit-sec-10q-live.sh`. Geen nieuwe bron, geen nieuw begrip, geen UI-wijziging.
 **Vastgelegd:** 14 december 2026. Gevonden bij twee onafhankelijke proefreviews van
-[kwartaalschuld-uit-sec-10q](../.archive/kwartaalschuld-uit-sec-10q/report.md) (run 509) door de rol Kritische
+[kwartaalschuld-uit-sec-10q](../kwartaalschuld-uit-sec-10q/report.md) (run 509) door de rol Kritische
 beleggingsexpert.
 
 ## Symptoom
@@ -95,3 +95,49 @@ is in die run aangepast.
   `LinesOfCreditCurrent` als `LinesOfCreditNoncurrent`. Nu telt in beide gevallen EODHD
   met de tag in de melding. Bij een nulstand en positieve kredietruimte blijft de SEC-schuld
   gelijk aan de leases. Alle 21 tests in `test_kwartaal_uit_sec_10q.py` slaagden.
+
+<!-- promptmanager-loop-run-trace run=554 -->
+### Runspoor looprun #554
+
+Dit runspoor vat het opgeslagen bewijs van looprun #554 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 554
+- Keten: `Bugfix`
+- Branch: `delivery/run-554-sec-leningen-zonder-bekende-tag` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `7e7b9f52fb4a`, spec `b48e15bb98c5`
+
+#### Release
+
+- Releasecommit: `d64c9d28d333`
+- Mergecommit: `0b52ad307156`
+- Gedeployde commit: `0b52ad307156`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_kwartaalopening_document.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_opening_peildatum.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_tekstbegrippen.py`, `tests/test_waarneming_integration.py`
+- Testdienst hergebruikt van item #9465 (basis `94f50fb75550`): geen
+- Opdracht `sh scripts/check.sh 94f50fb755509be8c978ffe460f3e082c93bcbc2`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `7e7b9f52fb4a`, spec `b48e15bb98c5`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_activiteit.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_ur…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `7e7b9f52fb4a`, spec `b48e15bb98c5`
+- Eerdere controlerondes: 1
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel FAIL, score 5, gecontroleerde versie inhoud `4aa02288ee19`, spec `b48e15bb98c5`, bevindingen: 1
+  - hoog: De reparatie herkent 'LineOfCredit' maar mist 'LinesOfCreditCurrent', waardoor bij herberekening van de \[SEC-feiten van Hour Loop\](https://data.sec.gov/api/xbrl/companyfacts/CIK0001874875.json) voor 30 september 2026 (10-Q 0001493152-26-051395) de opgenomen kredietschuld van USD 628.931 buiten de E…
+  - Tegelijk met de controles (item #9465): controles green in 101 s, review in 93 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel PASS, score 10, gecontroleerde versie inhoud `7e7b9f52fb4a`, spec `b48e15bb98c5`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #9472): controles green in 106 s, review in 22 s
+
+#### Acceptatieproeven
+
+- Versie `d64c9d28d333`: AKKOORD
+
+#### Eigenaarsbesluiten
+
+- 2026-12-14 19:52:05: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
