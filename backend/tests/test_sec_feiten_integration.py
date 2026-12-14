@@ -151,6 +151,7 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
         PRETAX: [fact(4_264_000_000, start="2025-01-01")],
         "MinorityInterest": [fact(17_000_000)],
         "InventoryNet": [fact(360, end="2024-12-31")],
+        "ShortTermInvestments": [fact(0)],
     }, **lease_facts)  # fmt: skip
     active = 0
     original = runtime.evidence
