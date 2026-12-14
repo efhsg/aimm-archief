@@ -730,7 +730,7 @@ _SEC_LONG_DEBT = (
 _SEC_OTHER_DEBT = re.compile(
     r"(?:Debt(?:And(?:Capital|Finance)LeaseObligations)?|DebtInstrumentCarryingAmount|"
     r"Borrowings|(?:Notes|Loans|Bonds|Mortgages)Payable(?:ToRelatedParties)?|"
-    r"LineOfCredit(?:FacilityAmountOutstanding)?|CommercialPaper|SeniorNotes|"
+    r"Lines?OfCredit(?:FacilityAmountOutstanding)?|CommercialPaper|SeniorNotes|"
     r"ConvertibleNotes|Debentures)(?:Current|Noncurrent)?$"
 )
 _SEC_CASH_NOTE = " · inclusief eventueel geblokkeerde kas"

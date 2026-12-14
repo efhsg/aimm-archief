@@ -227,6 +227,7 @@ def test_regel1_zonder_langlopende_leningtag_telt_alleen_kortlopende_schuld() ->
         EINDE,
         "EUR",
         ShortTermBorrowings=[_feit(0, EINDE)],
+        LinesOfCreditCurrent=[_feit(0, EINDE)],
         LineOfCreditFacilityMaximumBorrowingCapacity=[_feit(500, EINDE)],
         DebtInstrumentFaceAmount=[_feit(100, EINDE)],
     )
@@ -248,6 +249,8 @@ def test_regel1_zonder_langlopende_leningtag_telt_alleen_kortlopende_schuld() ->
         "LongTermLoansPayable",
         "SecuredDebt",
         "ConvertibleDebtNoncurrent",
+        "LinesOfCreditCurrent",
+        "LinesOfCreditNoncurrent",
     ],
 )
 def test_andere_lening_op_de_balans_geeft_eodhd_schuld_met_melding(tag: str) -> None:

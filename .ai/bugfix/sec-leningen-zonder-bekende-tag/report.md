@@ -84,3 +84,14 @@ is in die run aangepast.
   De 55 gerichte tests in dat bestand, `test_bruto_schuld.py` en `test_sec_feiten.py` slaagden.
   Een losse 10-K-proef met `NotesPayable` gaf de reden en geen SEC-schuld. Met daarnaast
   `LongTermDebt` 50 en leases 10 bleef de SEC-schuld 60.
+
+### R1-F1 — Kredietlijnen in het meervoud
+
+- **Oorzaak.** Het patroon herkende alleen `LineOfCredit`. Daardoor kon een positieve
+  stand onder `LinesOfCreditCurrent` toch samengaan met nul voor leningen (regel 1).
+- **Wijziging.** De gedeelde controle voor 10-K en 10-Q herkent nu ook `LinesOfCredit`,
+  met en zonder `Current` of `Noncurrent`. De controle op opgenomen schuld blijft gelijk.
+- **Bewijs.** De bestaande kwartaaltest faalde vóór de wijziging voor zowel
+  `LinesOfCreditCurrent` als `LinesOfCreditNoncurrent`. Nu telt in beide gevallen EODHD
+  met de tag in de melding. Bij een nulstand en positieve kredietruimte blijft de SEC-schuld
+  gelijk aan de leases. Alle 21 tests in `test_kwartaal_uit_sec_10q.py` slaagden.
