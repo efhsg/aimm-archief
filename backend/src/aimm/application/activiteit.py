@@ -1,7 +1,7 @@
 """De laatst bekende taken en snapshotactualiteit uit het lokale dossier."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Literal
@@ -295,7 +295,7 @@ def _lezen(
         uitkomst = (
             f"{doc.filename} · {run.item_count - (run.empty_count or 0)} tekstonderdelen gelezen"
         )
-    return ActiviteitTaak(
+    taak = ActiviteitTaak(
         soort,
         _status(run.status),
         run.started_at,
@@ -309,6 +309,33 @@ def _lezen(
         nieuwer_dan_snapshot=_nieuwer(dossier.evidence.latest_figure_time(effect), snapshot)
         if snapshot
         else False,
+    )
+    return _verouderd(taak, dossier, effect, documenten)
+
+
+def _verouderd(
+    taak: ActiviteitTaak, dossier: Dossier, effect: UUID, documenten: list[Document]
+) -> ActiviteitTaak:
+    """Verouderde documenten (`outdated_figure_documents`) maken een afgeronde leestaak
+    onvolledig, met hun aantal; `resultaat_id` wijst het eerste aan, zodat Opnieuw proberen
+    dat document leest en daarna het volgende aan de beurt is. Een lopende of mislukte taak
+    blijft zoals ze is; een release leest niets meer vanzelf."""
+    if taak.status in ("bezig", "mislukt"):
+        return taak
+    verouderd = dossier.evidence.outdated_figure_documents(effect)
+    if not verouderd:
+        return taak
+    eerste = next(doc for doc in documenten if doc.id == verouderd[0])
+    return replace(
+        taak,
+        status="onvolledig",
+        reden=f"{len(verouderd)} document(en) gelezen met een oudere catalogus- of leesversie; "
+        f"Opnieuw proberen leest {eerste.filename}.",
+        resultaat_id=eerste.id,
+        resultaat_naam=eerste.filename,
+        # Zonder bruikbare tekst leest de knop eerst de tekst; de cijfers volgen vanzelf.
+        extractie=eerste.extraction is None or eerste.extraction.status != "gereed",
+        gevolg=None,
     )
 
 

@@ -23,12 +23,14 @@ import subprocess
 import tempfile
 from collections.abc import Collection
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 from aimm.evidence.adapters.figure_prompt import SCHEMA, prompt, proposals
 from aimm.evidence.adapters.report_prompt import REPORT_SCHEMA, candidates, report_prompt
 from aimm.evidence.contracts import (
+    AiUsage,
     FigureProvider,
     FigureReading,
     FigureRequest,
@@ -48,12 +50,13 @@ _INVALID = "ongeldige JSON van het model"
 @dataclass(frozen=True, slots=True)
 class _Turn:
     """Het eindresultaat van een uitgevoerde beurt (`structured_output`), of de reden van
-    falen. `model` alleen als de beurt startte."""
+    falen. `model` alleen als de beurt startte; `usage` alleen als de CLI-beurt draaide."""
 
     version: str | None
     model: str | None
     output: object = None
     reason: str | None = None
+    usage: AiUsage | None = None
 
 
 class _ClaudeCli:
@@ -144,13 +147,19 @@ class _ClaudeCli:
                     check=False,
                 )
             except subprocess.TimeoutExpired:
-                return _Turn(version, self._model, reason=f"time-out na {self._timeout:g} seconden")
+                return _Turn(
+                    version,
+                    self._model,
+                    reason=f"time-out na {self._timeout:g} seconden",
+                    usage=AiUsage("claude", self._model),
+                )
             except OSError:
                 return _Turn(version, None, reason="de Claude CLI start niet")
+        usage = claude_usage(completed.stdout, self._model)
         output = structured_output(completed.returncode, completed.stdout)
         if isinstance(output, _Failure):
-            return _Turn(version, self._model, reason=output.reason)
-        return _Turn(version, self._model, output)
+            return _Turn(version, self._model, reason=output.reason, usage=usage)
+        return _Turn(version, self._model, output, usage=usage)
 
     def _version(self, env: dict[str, str], work: Path) -> str | None:
         try:
@@ -178,12 +187,19 @@ class ClaudeFigureReader(_ClaudeCli):
     def read(self, request: FigureRequest) -> FigureReading:
         turn = self._turn(SCHEMA, prompt(request))
         if turn.reason is not None:
-            return FigureReading(turn.version, turn.model, reason=turn.reason)
+            return FigureReading(turn.version, turn.model, reason=turn.reason, usage=turn.usage)
         answer = proposals(turn.output)
         if answer is None:
-            return FigureReading(turn.version, turn.model, reason=_INVALID)
+            return FigureReading(turn.version, turn.model, reason=_INVALID, usage=turn.usage)
         values, other, quotes = answer
-        return FigureReading(turn.version, turn.model, values, other_company=other, quotes=quotes)
+        return FigureReading(
+            turn.version,
+            turn.model,
+            values,
+            other_company=other,
+            quotes=quotes,
+            usage=turn.usage,
+        )
 
 
 class ClaudeReportFinder(_ClaudeCli):
@@ -199,11 +215,11 @@ class ClaudeReportFinder(_ClaudeCli):
     def find(self, request: ReportSearchRequest) -> ReportFinding:
         turn = self._turn(REPORT_SCHEMA, report_prompt(request))
         if turn.reason is not None:
-            return ReportFinding(turn.version, turn.model, reason=turn.reason)
+            return ReportFinding(turn.version, turn.model, reason=turn.reason, usage=turn.usage)
         found = candidates(turn.output)
         if found is None:
-            return ReportFinding(turn.version, turn.model, reason=_INVALID)
-        return ReportFinding(turn.version, turn.model, found)
+            return ReportFinding(turn.version, turn.model, reason=_INVALID, usage=turn.usage)
+        return ReportFinding(turn.version, turn.model, found, usage=turn.usage)
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,6 +249,36 @@ def structured_output(returncode: int, stdout: str) -> object:
     return result.get("structured_output")
 
 
+def claude_usage(stdout: str, model: str | None) -> AiUsage:
+    """Het verbruik uit het eindresultaat van `--output-format json`: de tokens uit `usage` en
+    `total_cost_usd`, letterlijk. Ontbreekt een veld of is de uitvoer geen JSON, dan blijft
+    dat veld leeg; de beurt zelf gaat door."""
+    try:
+        result = json.loads(stdout)
+    except ValueError:
+        result = None
+    result = result if isinstance(result, dict) else {}
+    usage = result.get("usage")
+    usage = usage if isinstance(usage, dict) else {}
+    cost = result.get("total_cost_usd")
+    return AiUsage(
+        "claude",
+        model,
+        input_tokens=_count(usage.get("input_tokens")),
+        cache_read_tokens=_count(usage.get("cache_read_input_tokens")),
+        cache_write_tokens=_count(usage.get("cache_creation_input_tokens")),
+        output_tokens=_count(usage.get("output_tokens")),
+        cost_usd=Decimal(str(cost))
+        if isinstance(cost, int | float) and not isinstance(cost, bool) and cost >= 0
+        else None,
+    )
+
+
+def _count(value: object) -> int | None:
+    """Een aantal tokens: een geheel getal van nul of meer; anders leeg."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
 class ClaudeJsonReader(_ClaudeCli):
     """Dezelfde read-only beurt als figure-reader, zonder tools, voor getypeerde JSON."""
 
@@ -241,8 +287,10 @@ class ClaudeJsonReader(_ClaudeCli):
     def read_json(self, schema: dict[str, Any], text: str) -> HeadlessReading:
         turn = self._turn(schema, text)
         if turn.reason is not None:
-            return HeadlessReading(cli_version=turn.version, model=turn.model, reason=turn.reason)
-        return HeadlessReading(turn.output, turn.version, turn.model)
+            return HeadlessReading(
+                cli_version=turn.version, model=turn.model, reason=turn.reason, usage=turn.usage
+            )
+        return HeadlessReading(turn.output, turn.version, turn.model, usage=turn.usage)
 
 
 class ClaudeSearchJsonReader(ClaudeJsonReader):

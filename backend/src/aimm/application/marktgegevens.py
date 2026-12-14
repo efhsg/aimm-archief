@@ -486,6 +486,7 @@ def _begrippen(
             MarktUitvoer.model_json_schema(),
             vraag(gevraagd, security, listings, context, day, weigeringen, afgewezen),
         )
+        use_cases.record_ai_turn(bronnen.evidence, "marktgegevens", taak.effect_id, beurt.usage)
         voorstellen: dict[str, MarktVoorstel] = {}
         fout = beurt.reason
         if not fout:

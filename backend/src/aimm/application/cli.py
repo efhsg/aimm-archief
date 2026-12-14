@@ -11,7 +11,8 @@ documentvindplaats en `aimm snapshot maken|toon` de onveranderlijke snapshots.
 `aimm notities herbouw` leidt de zoektekst van alle notities opnieuw af, nodig na een
 wijziging van de extractor. Ze gebruiken alleen lokale gegevens. `aimm cijfers bijwerken`
 leest HTML met een oudere uitleesversie opnieuw uit en leest verouderde documenten opnieuw met
-de provider uit `load_ai_settings`, net als de API (scripts/release.sh start dit na een deploy)."""
+de provider uit `load_ai_settings`, net als de API; alleen op afroep, een release start het niet.
+`aimm verbruik` toont per dag, soort en provider de AI-beurten met hun tokens en kosten."""
 
 import argparse
 import json
@@ -163,11 +164,22 @@ def _parser() -> argparse.ArgumentParser:
     )
     vastleggen.add_argument("run_id", type=UUID, metavar="run")
     figures = commands.add_parser("cijfers", help="cijfers uit documenten")
-    figures.add_subparsers(dest="action", required=True).add_parser(
+    figure_actions = figures.add_subparsers(dest="action", required=True)
+    figure_actions.add_parser(
+        "verouderd",
+        help="noem per aandeel het aantal verouderde documenten; leest alleen, geen AI-beurt",
+    )
+    figure_actions.add_parser(
         "bijwerken",
         help="lees HTML met een oudere uitleesversie opnieuw uit, en elk jaarverslag en "
         "kwartaalbericht zonder geslaagde run onder de huidige catalogusversie opnieuw "
         "(AIMM_AI_PROVIDER)",
+    )
+    usage = commands.add_parser(
+        "verbruik", help="AI-beurten per dag, soort en provider: aantal, tokens en kosten"
+    )
+    usage.add_argument(
+        "--sinds", type=_date, metavar="JJJJ-MM-DD", help="vanaf deze dag (lokale tijd)"
     )
     deliveries = commands.add_parser("leveringen", help="opgeslagen leveringen (alleen lokaal)")
     deliveries.add_subparsers(dest="action", required=True).add_parser(
@@ -289,7 +301,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         settings = load_settings()
         eodhd = load_eodhd_settings() if importing_eodhd else None
-        ai = load_ai_settings() if args.command == "cijfers" else None
+        updating = args.command == "cijfers" and args.action == "bijwerken"
+        ai = load_ai_settings() if updating else None
         # "Snapshot maken" importeert eerst verouderde bedrijfsdata; zonder sleutel legt het
         # vast wat lokaal staat.
         snapshotting = args.command == "snapshot" and args.action == "maken"
@@ -332,7 +345,10 @@ def _run(  # noqa: PLR0911 — één handler per CLI-opdracht
     if args.command == "leveringen":
         return renormalize_deliveries(runtime)
     if args.command == "cijfers":
-        return update_figures(runtime)
+        return update_figures(runtime) if args.action == "bijwerken" else outdated_figures(runtime)
+    if args.command == "verbruik":
+        print_ai_usage(use_cases.ai_usage(runtime.evidence, args.sinds))
+        return 0
     if args.command == "bevestiging":
         return _run_confirmation(runtime, args)
     security = use_cases.seed_demo_security(runtime.securities)
@@ -340,8 +356,44 @@ def _run(  # noqa: PLR0911 — één handler per CLI-opdracht
     return 0
 
 
+_USAGE_COLUMNS = (
+    f"{'Dag':<10}  {'Soort':<16}  {'Provider':<8}  {'Beurten':>7}  {'Zonder verbruik':>15}  "
+    f"{'Invoer':>11}  {'Cache gelezen':>13}  {'Cache geschreven':>16}  {'Uitvoer':>9}  "
+    f"{'Kosten (USD)':>12}"
+)
+
+
+def print_ai_usage(totals: Sequence[use_cases.AiUsageTotal]) -> None:
+    """`aimm verbruik`: één regel per dag, soort en provider; geen vraag of antwoord. Kosten
+    `-` als geen beurt ze noemt (Codex)."""
+    if not totals:
+        print("Geen AI-beurten vastgelegd")
+        return
+    print(_USAGE_COLUMNS)
+    for t in totals:
+        cost = "-" if t.cost_usd is None else f"{t.cost_usd:.4f}"
+        print(
+            f"{t.day.isoformat():<10}  {t.kind:<16}  {t.provider:<8}  {t.turns:>7}  "
+            f"{t.unknown:>15}  {t.input_tokens:>11}  {t.cache_read_tokens:>13}  "
+            f"{t.cache_write_tokens:>16}  {t.output_tokens:>9}  {cost:>12}"
+        )
+
+
 # Wachttijd tussen pogingen om afgebroken runs af te sluiten terwijl de database wegvalt.
 _RECOVERY_PAUSE_SECONDS = 10.0
+
+
+def outdated_figures(runtime: Runtime) -> int:
+    """`aimm cijfers verouderd`: per aandeel met verouderde documenten hun aantal, en het
+    totaal. Leest alleen; lezen gebeurt op afroep (Activiteit of `aimm cijfers bijwerken`)."""
+    total = 0
+    for security in use_cases.list_securities(runtime.securities):
+        count = len(use_cases.outdated_figure_documents(runtime.evidence, security.id))
+        total += count
+        if count:
+            print(f"Verouderd {security.symbol}: {count} document(en)")
+    print(f"Verouderde documenten: {total}; lezen op afroep (Activiteit of aimm cijfers bijwerken)")
+    return 0
 
 
 def update_figures(runtime: Runtime) -> int:

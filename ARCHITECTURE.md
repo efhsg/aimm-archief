@@ -323,7 +323,16 @@ met publieke typen in `contracts.py`. De controle krijgt boekjaren en waarneming
 gewone waarden en geeft per begrip en periode beschikbaar, ontbrekend, conflicterend of ongeldig.
 `FIGURE_READ_VERSION` in `figures.py` is de leesversie van de figure-run: wie de leescode
 wijzigt, verhoogt dat getal, zoals `CATALOG_VERSION` bij de catalogus. Elke run legt beide vast;
-`aimm cijfers bijwerken` (in `release.sh`) leest elk document zonder run `gereed` onder beide.
+Zo'n document is verouderd: `release.sh` noemt alleen hun aantal (`aimm cijfers verouderd`) en
+Activiteit wijst het eerste aan onder "Documenten lezen"; lezen gebeurt op afroep, daar of met
+`aimm cijfers bijwerken`.
+
+Verbruik van AI-beurten: elke beurt (cijfers lezen, rapporten zoeken, eerste analyse met
+herstelbeurten, aanbeveling, marktgegevens) geeft haar verbruik letterlijk uit de CLI-uitvoer
+mee als `AiUsage` (Claude: `usage` en `total_cost_usd`; Codex: `usage` uit `turn.completed`).
+Application legt het na de beurt vast in een eigen korte transactie (`record_ai_turn`, tabel
+`evidence.ai_turns`, migratie 0052); ontbreekt het, dan blijven de velden leeg en gaat de beurt
+door. `aimm verbruik [--sinds]` telt per dag, soort en provider; nooit vraag of antwoord.
 
 Boekjaren en bevestiging (F2.9, kalender-weg): er is geen opgeslagen kalender.
 `derive_fiscal_years` (puur) gebruikt de periodes van de actuele ESEF-filings. Bij afwijkingen

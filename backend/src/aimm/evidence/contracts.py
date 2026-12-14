@@ -760,6 +760,37 @@ class TextExtractionError(Exception):
 FigureRunStatus = Literal["bezig", "gereed", "mislukt"]
 # De provider die de cijfers leest (`AIMM_AI_PROVIDER`); een run legt die bij de start vast.
 FigureProvider = Literal["codex", "claude"]
+# De soorten AI-beurt van AIMM; elk legt haar verbruik vast (`AiTurn`).
+AiTurnKind = Literal[
+    "cijfers lezen", "rapporten zoeken", "eerste analyse", "aanbeveling", "marktgegevens"
+]
+
+
+@dataclass(frozen=True, slots=True)
+class AiUsage:
+    """Het verbruik van één uitgevoerde AI-beurt, letterlijk uit de CLI-uitvoer: bij Claude
+    `usage` en `total_cost_usd` uit het eindresultaat, bij Codex `usage` uit `turn.completed`.
+    None waar de uitvoer het niet noemt; Codex noemt geen kosten en geen cacheschrijven."""
+
+    provider: FigureProvider
+    model: str | None
+    input_tokens: int | None = None
+    cache_read_tokens: int | None = None
+    cache_write_tokens: int | None = None
+    output_tokens: int | None = None
+    cost_usd: Decimal | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AiTurn:
+    """Eén vastgelegde AI-beurt: tijdstip, soort, aandeel en verbruik; nooit vraag of antwoord."""
+
+    at: datetime
+    kind: AiTurnKind
+    security_id: UUID
+    usage: AiUsage
+
+
 FIGURE_SOURCE_TYPES: tuple[DocumentSourceType, ...] = ("jaarverslag", "kwartaalbericht")
 FIGURE_TEXT_MAX_CHARS = 300_000
 FIGURE_REASON_MAX_LENGTH = 200
@@ -915,6 +946,7 @@ class FigureReading:
     other_company: bool = False
     rejections: tuple[FigureRejection, ...] = ()
     quotes: tuple[FigureQuote, ...] = ()
+    usage: AiUsage | None = None
 
 
 # Rapporten zoeken (rapporten-zoeken): één headless beurt met alleen de zoektool van de
@@ -987,6 +1019,7 @@ class ReportFinding:
     model: str | None
     candidates: tuple[ReportCandidate, ...] = ()
     reason: str | None = None
+    usage: AiUsage | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1978,3 +2011,4 @@ class HeadlessReading:
     cli_version: str | None = None
     model: str | None = None
     reason: str | None = None
+    usage: AiUsage | None = None
