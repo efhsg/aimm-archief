@@ -148,6 +148,7 @@ from aimm.evidence.contracts import (
     SEARCH_QUERY_MIN_LENGTH,
     SEC_NORMALIZATION_VERSION,
     SOURCE_RULE,
+    AiTurn,
     CalculationCurrency,
     CapitalAction,
     Citation,
@@ -446,6 +447,10 @@ class _EvidenceStore(Protocol):
     def document_has_active_observations(self, document_id: UUID) -> bool: ...
 
     def latest_figure_time(self, security_id: UUID) -> datetime | None: ...
+
+    def record_ai_turn(self, turn: AiTurn) -> None: ...
+
+    def ai_turns(self, since: datetime | None) -> tuple[AiTurn, ...]: ...
 
     def last_import(
         self,
@@ -4216,6 +4221,14 @@ class Evidence:
         return outdated_figure_documents(
             self._store.documents(security_id), self._store.figure_run_versions(security_id)
         )
+
+    def record_ai_turn(self, turn: AiTurn) -> None:
+        """Leg het verbruik van één AI-beurt vast; nooit vraag, antwoord of documenttekst."""
+        self._store.record_ai_turn(turn)
+
+    def ai_turns(self, since: datetime | None = None) -> tuple[AiTurn, ...]:
+        """De vastgelegde AI-beurten vanaf `since` (alle zonder), oudste eerst; leest alleen."""
+        return self._store.ai_turns(since)
 
     def outdated_html_documents(self, security_id: UUID) -> tuple[UUID, ...]:
         """De HTML-documenten van dit aandeel met een oudere uitleesversie

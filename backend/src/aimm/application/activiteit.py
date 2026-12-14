@@ -1,7 +1,7 @@
 """De laatst bekende taken en snapshotactualiteit uit het lokale dossier."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Literal
@@ -295,7 +295,7 @@ def _lezen(
         uitkomst = (
             f"{doc.filename} · {run.item_count - (run.empty_count or 0)} tekstonderdelen gelezen"
         )
-    return ActiviteitTaak(
+    taak = ActiviteitTaak(
         soort,
         _status(run.status),
         run.started_at,
@@ -309,6 +309,59 @@ def _lezen(
         nieuwer_dan_snapshot=_nieuwer(dossier.evidence.latest_figure_time(effect), snapshot)
         if snapshot
         else False,
+    )
+    return _verouderd(taak, dossier, effect, documenten)
+
+
+def _verouderd(
+    taak: ActiviteitTaak, dossier: Dossier, effect: UUID, documenten: list[Document]
+) -> ActiviteitTaak:
+    """Verouderde documenten (`outdated_figure_documents`) noemen hun aantal in de leestaak;
+    `resultaat_id` wijst het eerstvolgende aan, zodat Opnieuw proberen één document per klik
+    leest. Al mislukte documenten komen achteraan en een mislukte taak blijft mislukt met
+    haar reden, maar wijst het volgende wachtende document aan: een blijvend mislukt document
+    blokkeert de rest niet. Een lopende taak blijft zoals ze is; een release leest niets."""
+    if taak.status == "bezig":
+        return taak
+    verouderd = dossier.evidence.outdated_figure_documents(effect)
+    wachtend = sorted(
+        (doc for doc in documenten if doc.id in verouderd),
+        key=lambda doc: (_mislukt(doc), verouderd.index(doc.id)),
+    )
+    if taak.status == "mislukt":
+        wachtend = [doc for doc in wachtend if doc.id != taak.resultaat_id]
+    if not wachtend:
+        return taak
+    eerste = wachtend[0]
+    volgende = f"Opnieuw proberen leest {eerste.filename}."
+    # Zonder bruikbare tekst leest de knop eerst de tekst; de cijfers volgen vanzelf.
+    extractie = eerste.extraction is None or eerste.extraction.status != "gereed"
+    if taak.status == "mislukt":
+        return replace(
+            taak,
+            reden=f"{taak.reden or 'Mislukt'}. {len(verouderd)} verouderd(e) document(en); "
+            f"{volgende}",
+            resultaat_id=eerste.id,
+            resultaat_naam=eerste.filename,
+            extractie=extractie,
+        )
+    return replace(
+        taak,
+        status="onvolledig",
+        reden=f"{len(verouderd)} document(en) gelezen met een oudere catalogus- of leesversie; "
+        f"{volgende}",
+        resultaat_id=eerste.id,
+        resultaat_naam=eerste.filename,
+        extractie=extractie,
+        gevolg=None,
+    )
+
+
+def _mislukt(doc: Document) -> bool:
+    """De laatste tekst- of cijferronde van dit document mislukte of vond geen tekst."""
+    return any(
+        run is not None and run.status in ("mislukt", "geen_tekst")
+        for run in (doc.extraction, doc.figures)
     )
 
 

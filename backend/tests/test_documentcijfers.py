@@ -12,21 +12,26 @@ opnieuw wordt gelezen, of een ingetrokken document of ander brontype dat toch wo
 
 import json
 import subprocess
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 from uuid import uuid4
 
 import pytest
 from codex_samples import bundled
 
+from aimm.application import use_cases
 from aimm.evidence.adapters.claude import ClaudeFigureReader
-from aimm.evidence.adapters.codex import CodexFigureReader, reading
+from aimm.evidence.adapters.codex import CodexFigureReader, codex_usage, reading
 from aimm.evidence.adapters.figure_prompt import SCHEMA, prompt
 from aimm.evidence.api import (
     REREAD_REASON,
+    Evidence,
     _cell_value,
     _ran_at_text,
     outdated_figure_documents,
@@ -34,6 +39,8 @@ from aimm.evidence.api import (
 )
 from aimm.evidence.catalog import CATALOG, CATALOG_VERSION
 from aimm.evidence.contracts import (
+    AiTurn,
+    AiUsage,
     Document,
     DocumentExtraction,
     FigureCell,
@@ -364,8 +371,9 @@ def test_ma4_een_feature_die_aan_blijft_of_een_onbekende_lijst_start_geen_beurt(
 
 
 def _claude_cli(
-    monkeypatch: pytest.MonkeyPatch, stdout: str, returncode: int = 0
+    monkeypatch: pytest.MonkeyPatch, stdout: str | list[str], returncode: int = 0
 ) -> list[dict[str, Any]]:
+    """Een nagebootste Claude CLI; een lijst geeft per beurt de volgende uitvoer."""
     calls: list[dict[str, Any]] = []
 
     def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -374,7 +382,8 @@ def _claude_cli(
             return models
         if command[1:] == ["--version"]:
             return subprocess.CompletedProcess(command, 0, "2.1.326 (Claude Code)\n", "")
-        return subprocess.CompletedProcess(command, returncode, stdout, "")
+        out = stdout.pop(0) if isinstance(stdout, list) else stdout
+        return subprocess.CompletedProcess(command, returncode, out, "")
 
     monkeypatch.setattr("aimm.evidence.adapters.claude.subprocess.run", fake_run)
     return calls
@@ -495,6 +504,96 @@ def _events(*events: dict[str, Any]) -> str:
 
 def _message(text: str) -> dict[str, Any]:
     return {"type": "item.completed", "item": {"type": "agent_message", "text": text}}
+
+
+# --- Verbruik per AI-beurt (bugfix ai-beurten-op-afroep-en-gemeten) -----------------------
+
+
+def _recorded() -> tuple[list[AiTurn], use_cases.OpenEvidence]:
+    """Een Evidence die alleen vastgelegde AI-beurten bewaart, zonder database."""
+    turns: list[AiTurn] = []
+
+    @contextmanager
+    def open_evidence() -> Iterator[Evidence]:
+        yield cast(Evidence, SimpleNamespace(record_ai_turn=turns.append))
+
+    return turns, open_evidence
+
+
+def _usage(input_tokens: int, cost: str) -> str:
+    return _result(
+        usage={
+            "input_tokens": input_tokens,
+            "cache_read_input_tokens": 3400,
+            "cache_creation_input_tokens": 560,
+            "output_tokens": 78,
+        },
+        total_cost_usd=float(cost),
+    )
+
+
+def _claude_usage(input_tokens: int, cost: str) -> AiUsage:
+    return AiUsage("claude", "claude-sonnet-5-5", input_tokens, 3400, 560, 78, Decimal(cost))
+
+
+@pytest.mark.parametrize(
+    ("stdouts", "expected"),
+    [
+        (
+            [_usage(12, "0.0123"), _usage(40, "0.02")],
+            [_claude_usage(12, "0.0123"), _claude_usage(40, "0.02")],
+        ),
+        ([_result()], [AiUsage("claude", "claude-sonnet-5-5")]),
+    ],
+)
+def test_claude_legt_per_beurt_in_een_cijferrun_het_verbruik_vast_ook_zonder_usage(
+    monkeypatch: pytest.MonkeyPatch, stdouts: list[str], expected: list[AiUsage]
+) -> None:
+    monkeypatch.setattr("aimm.evidence.figures.FIGURE_TEXT_MAX_CHARS", 2)
+    _claude_cli(monkeypatch, stdouts)
+    turns, open_evidence = _recorded()
+    security_id = uuid4()
+    reader = ClaudeFigureReader("token", "claude-sonnet-5-5")
+    request = replace(_REQUEST, pages=("p1", "p2")[: len(stdouts)])
+
+    result = read_in_parts(
+        request, lambda part: use_cases._read_figures(reader, part, open_evidence, security_id)
+    )
+
+    assert (result.reason, result.rejections) == (None, ())
+    assert [(t.kind, t.security_id, t.usage) for t in turns] == [
+        ("cijfers lezen", security_id, usage) for usage in expected
+    ]
+
+
+@pytest.mark.parametrize(
+    ("stdout", "expected"),
+    [
+        (
+            _events(
+                {"type": "thread.started", "thread_id": "t"},
+                {
+                    "type": "turn.completed",
+                    "usage": {
+                        "input_tokens": 9000,
+                        "cached_input_tokens": 8000,
+                        "output_tokens": 300,
+                        "reasoning_output_tokens": 120,
+                    },
+                },
+            ),
+            AiUsage("codex", "gpt-6.1-sol", 9000, 8000, None, 300),
+        ),
+        (
+            _events({"type": "turn.failed", "error": {"message": "x"}}),
+            AiUsage("codex", "gpt-6.1-sol"),
+        ),
+    ],
+)
+def test_codex_verbruik_komt_uit_turn_completed_en_blijft_anders_leeg(
+    stdout: str, expected: AiUsage
+) -> None:
+    assert codex_usage(stdout, "gpt-6.1-sol") == expected
 
 
 @pytest.mark.parametrize(

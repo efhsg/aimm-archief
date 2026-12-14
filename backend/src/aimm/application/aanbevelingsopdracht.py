@@ -12,7 +12,7 @@ from aimm.application.aanbeveling_invoer import lees_aanbeveling
 from aimm.application.aanbeveling_prompt import SCHEMA, vraag
 from aimm.application.analysis_decisions import aanbeveling_vastleggen
 from aimm.application.analysis_read import dossier_run
-from aimm.application.use_cases import Dossier, OpenDossier
+from aimm.application.use_cases import Dossier, OpenDossier, dossier_evidence, record_ai_turn
 
 _logger = logging.getLogger(__name__)
 
@@ -63,6 +63,7 @@ def uitvoer(
         # Het aantal meegegeven passages is bewijs voor de acceptatieproef (documentketen 4b).
         _logger.info("Aanbeveling run %s: %d snapshotpassages meegegeven", run.id, len(passages))
         beurt = schrijver.read_json(SCHEMA, vraag(run, passages, snapshot.model_scope_reason))
+        record_ai_turn(dossier_evidence(open_dossier), "aanbeveling", run.effect_id, beurt.usage)
         versie, model = beurt.cli_version, beurt.model
         if beurt.reason:
             raise ValueError(beurt.reason)

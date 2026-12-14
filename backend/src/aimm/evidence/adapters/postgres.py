@@ -33,6 +33,8 @@ from aimm import text_search
 from aimm.evidence.contracts import (
     FX_DATASET,
     PRIMARY_LISTING_OF,
+    AiTurn,
+    AiUsage,
     CalculationCurrency,
     CapitalAction,
     CapitalActionKind,
@@ -2474,6 +2476,58 @@ class PostgresEvidenceStore:
             },
         ).scalar_one()
         return _to_figure_run(row)
+
+    def record_ai_turn(self, turn: AiTurn) -> None:
+        usage = turn.usage
+        self._session.execute(
+            text("""
+                INSERT INTO evidence.ai_turns (at, kind, security_id, provider, model,
+                    input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, cost_usd)
+                VALUES (:at, :kind, :security_id, :provider, :model, :input_tokens,
+                    :cache_read_tokens, :cache_write_tokens, :output_tokens, :cost_usd)
+            """),
+            {
+                "at": turn.at,
+                "kind": turn.kind,
+                "security_id": turn.security_id,
+                "provider": usage.provider,
+                "model": usage.model,
+                "input_tokens": usage.input_tokens,
+                "cache_read_tokens": usage.cache_read_tokens,
+                "cache_write_tokens": usage.cache_write_tokens,
+                "output_tokens": usage.output_tokens,
+                "cost_usd": usage.cost_usd,
+            },
+        )
+
+    def ai_turns(self, since: datetime | None) -> tuple[AiTurn, ...]:
+        rows = self._session.execute(
+            text("""
+                SELECT at, kind, security_id, provider, model, input_tokens, cache_read_tokens,
+                    cache_write_tokens, output_tokens, cost_usd
+                FROM evidence.ai_turns
+                WHERE CAST(:since AS timestamptz) IS NULL OR at >= :since
+                ORDER BY at, id
+            """),
+            {"since": since},
+        ).all()
+        return tuple(
+            AiTurn(
+                row.at,
+                row.kind,
+                row.security_id,
+                AiUsage(
+                    row.provider,
+                    row.model,
+                    row.input_tokens,
+                    row.cache_read_tokens,
+                    row.cache_write_tokens,
+                    row.output_tokens,
+                    row.cost_usd,
+                ),
+            )
+            for row in rows
+        )
 
     def lock_report_searches(self, security_id: UUID) -> None:
         self._session.execute(

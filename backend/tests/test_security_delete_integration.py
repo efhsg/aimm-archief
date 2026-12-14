@@ -73,7 +73,8 @@ _OF_DOSSIER = {
     ),
     "securities.dossier_deletions": "security_id = :s",  # na elke commit leeg
 }
-_GLOBAL = {"analytics.beslisprofiel"}
+# ai_turns: het verbruik van een beurt blijft na verwijderen herleidbaar; alleen toevoegen.
+_GLOBAL = {"analytics.beslisprofiel", "evidence.ai_turns"}
 
 
 @pytest.fixture

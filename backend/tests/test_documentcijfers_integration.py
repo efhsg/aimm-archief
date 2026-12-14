@@ -51,6 +51,8 @@ from aimm.application.config import Settings
 from aimm.application.use_cases import FigureRunRecovery
 from aimm.evidence.api import DocumentReader, Evidence
 from aimm.evidence.contracts import (
+    AiTurnKind,
+    AiUsage,
     Document,
     DocumentExtraction,
     ExtractedText,
@@ -1196,3 +1198,31 @@ def test_automatisch_nalezen_vraagt_een_omzet_met_een_bron_en_bevestigt_binnen_e
     assert {(q.concept, q.period) for q in reader.requests[-1].questions} == before - {
         ("netto_omzet", "2025")
     }
+
+
+def test_ai_beurten_een_beurt_met_en_zonder_verbruik_is_terug_te_lezen(runtime: Runtime) -> None:
+    security_id = uuid4()
+    claude = AiUsage("claude", "testmodel", 12, 3400, 560, 78, Decimal("0.0123"))
+    use_cases.record_ai_turn(runtime.evidence, "cijfers lezen", security_id, claude)
+    use_cases.record_ai_turn(runtime.evidence, "aanbeveling", security_id, AiUsage("codex", None))
+
+    totals = {(t.kind, t.provider): t for t in use_cases.ai_usage(runtime.evidence, None)}
+
+    read = totals["cijfers lezen", "claude"]
+    assert (read.turns, read.unknown, read.input_tokens, read.cache_read_tokens) == (1, 0, 12, 3400)
+    assert (read.cache_write_tokens, read.output_tokens, read.cost_usd) == (
+        560,
+        78,
+        Decimal("0.0123"),
+    )
+    empty = totals["aanbeveling", "codex"]
+    assert (empty.turns, empty.unknown, empty.input_tokens, empty.cost_usd) == (1, 1, 0, None)
+    assert use_cases.ai_usage(runtime.evidence, date.max) == ()
+
+
+def test_ai_beurten_een_mislukte_vastlegging_laat_de_beurt_doorgaan(runtime: Runtime) -> None:
+    kind = cast(AiTurnKind, "onbekende soort")
+
+    use_cases.record_ai_turn(runtime.evidence, kind, uuid4(), AiUsage("claude", "testmodel", 1))
+
+    assert use_cases.ai_usage(runtime.evidence, None) == ()

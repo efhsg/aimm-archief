@@ -9,8 +9,9 @@
 #   3. sh scripts/check.sh, alleen als het mergeresultaat buiten *.md afwijkt van de
 #      branch (dan is het een nog niet gecontroleerde combinatie);
 #   4. git push origin main;
-#   5. sh scripts/deploy.sh --require-backup uit het gepushte resultaat; daarna start
-#      `aimm cijfers bijwerken` op de achtergrond in de api-container, alleen op aimm-dev.
+#   5. sh scripts/deploy.sh --require-backup uit het gepushte resultaat; daarna noemt
+#      `aimm cijfers verouderd` per aandeel het aantal verouderde documenten. Geen AI-beurt:
+#      lezen gebeurt op afroep (Activiteit of `aimm cijfers bijwerken`).
 # Faalt stap 3 of 4, dan gaat main terug naar de stand van vóór de release. Nooit force-push.
 # Herhaalbaar: zit de branch al in main, dan volgt geen nieuwe merge; een niet-gepushte
 # main wordt gepusht, en de deploy volgt als het nieuwste deploylog de branch nog niet
@@ -147,17 +148,14 @@ if [ -n "$deployed_commit" ] && git merge-base --is-ancestor "$target" "$deploye
 else
     say "=== Deploy"
     run committed_deploy --require-backup || fail "deploy mislukt (exit $rc); zie het deploylog hierboven"
-    # Een nieuwe catalogusversie leest bestaande documenten opnieuw; alleen op aimm-dev, op de
-    # achtergrond in de api-container, zonder te wachten. Zonder AIMM_AI_PROVIDER start de
-    # opdracht niets.
+    # Een release start geen AI-beurt: na een nieuwe catalogus- of leesversie noemt ze alleen
+    # per aandeel het aantal verouderde documenten (alleen lezen). Lezen gebeurt op afroep, in
+    # Activiteit of met `aimm cijfers bijwerken`; dat gebruikt de standaardprovider codex als
+    # AIMM_AI_PROVIDER ontbreekt.
     project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env | tail -n 1)
-    if [ "$project" = aimm-dev ]; then
-        say "=== Cijfers bijwerken (achtergrond)"
-        run docker compose -f "$root/compose.yaml" --project-directory "$root" -p "$project" \
-            --env-file "$root/.env" exec -d api aimm cijfers bijwerken ||
-            say "Cijfers bijwerken niet gestart (exit $rc); de deploy is wel geslaagd"
-    else
-        say "Cijfers bijwerken overgeslagen: project $project is niet aimm-dev"
-    fi
+    say "=== Verouderde documenten"
+    run docker compose -f "$root/compose.yaml" --project-directory "$root" -p "$project" \
+        --env-file "$root/.env" exec -T api aimm cijfers verouderd ||
+        say "Verouderde documenten niet geteld (exit $rc); de deploy is wel geslaagd"
 fi
 end 0 "RELEASE GESLAAGD: $(short HEAD) staat live"

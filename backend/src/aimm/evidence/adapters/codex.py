@@ -47,7 +47,7 @@ import re
 import subprocess
 import tempfile
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any
@@ -56,6 +56,7 @@ from aimm.evidence.adapters.figure_prompt import SCHEMA, prompt, proposals
 from aimm.evidence.adapters.report_prompt import REPORT_SCHEMA, candidates, report_prompt
 from aimm.evidence.contracts import (
     FIGURE_REASON_MAX_LENGTH,
+    AiUsage,
     FigureProvider,
     FigureReading,
     FigureRequest,
@@ -138,7 +139,8 @@ class _Setup:
 @dataclass(frozen=True, slots=True)
 class _Turn:
     """Een uitgevoerde beurt (`returncode`, `stdout`, `stderr`), of de reden waarom die niet
-    startte of afbrak. `model` alleen als de beurt startte."""
+    startte of afbrak. `model` alleen als de beurt startte; `usage` alleen als de CLI-beurt
+    draaide."""
 
     version: str | None
     model: str | None
@@ -146,6 +148,7 @@ class _Turn:
     stdout: str = ""
     stderr: str = ""
     reason: str | None = None
+    usage: AiUsage | None = None
 
 
 class _CodexCli:
@@ -247,10 +250,22 @@ class _CodexCli:
                     check=False,
                 )
             except subprocess.TimeoutExpired:
-                return _Turn(version, self._model, reason=f"time-out na {self._timeout:g} seconden")
+                return _Turn(
+                    version,
+                    self._model,
+                    reason=f"time-out na {self._timeout:g} seconden",
+                    usage=AiUsage("codex", self._model),
+                )
             except OSError:
                 return _Turn(version, None, reason="de Codex CLI start niet")
-        return _Turn(version, self._model, completed.returncode, completed.stdout, completed.stderr)
+        return _Turn(
+            version,
+            self._model,
+            completed.returncode,
+            completed.stdout,
+            completed.stderr,
+            usage=codex_usage(completed.stdout, self._model),
+        )
 
     def _setup(self, version: str) -> _Setup | str:
         """De features die bij deze CLI-versie uit moeten en de eigen catalogus, of de reden
@@ -434,8 +449,9 @@ class CodexFigureReader(_CodexCli):
     def read(self, request: FigureRequest) -> FigureReading:
         turn = self._turn(SCHEMA, prompt(request))
         if turn.reason is not None:
-            return FigureReading(turn.version, turn.model, reason=turn.reason)
-        return reading(turn.version, self._model, turn.returncode, turn.stdout, turn.stderr)
+            return FigureReading(turn.version, turn.model, reason=turn.reason, usage=turn.usage)
+        result = reading(turn.version, self._model, turn.returncode, turn.stdout, turn.stderr)
+        return replace(result, usage=turn.usage)
 
 
 class CodexReportFinder(_CodexCli):
@@ -451,8 +467,9 @@ class CodexReportFinder(_CodexCli):
     def find(self, request: ReportSearchRequest) -> ReportFinding:
         turn = self._turn(REPORT_SCHEMA, report_prompt(request))
         if turn.reason is not None:
-            return ReportFinding(turn.version, turn.model, reason=turn.reason)
-        return finding(turn.version, self._model, turn.returncode, turn.stdout, turn.stderr)
+            return ReportFinding(turn.version, turn.model, reason=turn.reason, usage=turn.usage)
+        result = finding(turn.version, self._model, turn.returncode, turn.stdout, turn.stderr)
+        return replace(result, usage=turn.usage)
 
 
 def _tools(body: bytes) -> tuple[str, ...] | None:
@@ -488,6 +505,31 @@ def _tools(body: bytes) -> tuple[str, ...] | None:
         return True
 
     return tuple(names) if all(walk(group, "") for group in groups) else None
+
+
+def codex_usage(stdout: str, model: str | None) -> AiUsage:
+    """Het verbruik uit het event `turn.completed` van `codex exec --json`, letterlijk:
+    `input_tokens` (inclusief de cache), `cached_input_tokens` en `output_tokens`. Codex noemt
+    geen cacheschrijven en geen kosten. Zonder dat event blijven de velden leeg; de beurt zelf
+    gaat door."""
+    usage: dict[str, object] = {}
+    for line in stdout.splitlines():
+        event = _json(line)
+        if isinstance(event, dict) and event.get("type") == "turn.completed":
+            found = event.get("usage")
+            usage = found if isinstance(found, dict) else {}
+    return AiUsage(
+        "codex",
+        model,
+        input_tokens=_count(usage.get("input_tokens")),
+        cache_read_tokens=_count(usage.get("cached_input_tokens")),
+        output_tokens=_count(usage.get("output_tokens")),
+    )
+
+
+def _count(value: object) -> int | None:
+    """Een aantal tokens: een geheel getal van nul of meer; anders leeg."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
 
 
 def _json(text: str) -> object:
@@ -589,11 +631,15 @@ class CodexJsonReader(_CodexCli):
     def read_json(self, schema: dict[str, Any], text: str) -> HeadlessReading:
         turn = self._turn(schema, text)
         if turn.reason is not None:
-            return HeadlessReading(cli_version=turn.version, model=turn.model, reason=turn.reason)
+            return HeadlessReading(
+                cli_version=turn.version, model=turn.model, reason=turn.reason, usage=turn.usage
+            )
         _, output = _answer(turn.returncode, turn.stdout, self.allowed_items, turn.stderr)
         if isinstance(output, str):
-            return HeadlessReading(cli_version=turn.version, model=turn.model, reason=output)
-        return HeadlessReading(output, turn.version, turn.model)
+            return HeadlessReading(
+                cli_version=turn.version, model=turn.model, reason=output, usage=turn.usage
+            )
+        return HeadlessReading(output, turn.version, turn.model, usage=turn.usage)
 
 
 class CodexSearchJsonReader(CodexJsonReader):

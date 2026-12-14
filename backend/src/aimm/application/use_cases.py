@@ -12,11 +12,11 @@ de notering (`SourceListings`); Evidence leest zelf de waarden en leidt de beves
 
 import logging
 import threading
-from collections.abc import Callable, Mapping, Sequence
-from contextlib import AbstractContextManager, nullcontext, suppress
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import AbstractContextManager, contextmanager, nullcontext, suppress
 from copy import deepcopy
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time
 from decimal import Decimal, InvalidOperation
 from typing import Literal, cast
 from urllib.parse import urlsplit
@@ -97,6 +97,9 @@ from aimm.evidence.contracts import (
     REPORT_SEARCH_MAX_CANDIDATES,
     REPORT_SEARCH_REASON_MAX_LENGTH,
     SEC_COMPANYFACTS_URL,
+    AiTurn,
+    AiTurnKind,
+    AiUsage,
     CombinationResult,
     ConfirmationOverview,
     ConfirmationResult,
@@ -167,6 +170,7 @@ from aimm.evidence.contracts import (
     WebSourceRefusedError,
     WebSourceUnavailableError,
 )
+from aimm.lokale_tijd import LOKALE_ZONE
 from aimm.securities.api import Securities
 from aimm.securities.contracts import (
     CreateSecurity,
@@ -1196,7 +1200,10 @@ def run_figure_run(  # noqa: PLR0913, PLR0917 — transacties en lezer blijven e
                 reading = FigureReading(None, None, reason=found)
             else:
                 request = found
-                reading = read_in_parts(request, lambda part: _read_figures(reader, part))
+                reading = read_in_parts(
+                    request,
+                    lambda part: _read_figures(reader, part, open_evidence, security_id),
+                )
             with open_evidence() as evidence:
                 return evidence.record_figure_run(
                     security.company_id, security_id, document_id, run_id, request, reading, clock
@@ -1256,17 +1263,97 @@ def read_figures_after_extraction(  # noqa: PLR0913, PLR0917 — transacties en 
     )
 
 
-def _read_figures(reader: FigureReader, request: FigureRequest) -> FigureReading:
-    """De modelbeurt; zonder open combinatie geen beurt. Een onverwachte fout wordt een
-    uitkomst met reden, zonder documenttekst."""
+def _read_figures(
+    reader: FigureReader, request: FigureRequest, open_evidence: OpenEvidence, security_id: UUID
+) -> FigureReading:
+    """De modelbeurt, met daarna haar verbruik (`record_ai_turn`); zonder open combinatie geen
+    beurt. Een onverwachte fout wordt een uitkomst met reden, zonder documenttekst."""
     if not request.questions and not request.texts:
         return FigureReading(None, None)
     try:
-        return reader.read(request)
+        reading = reader.read(request)
     except Exception as error:
         return FigureReading(
             None, None, reason=f"onverwachte fout bij het lezen ({type(error).__name__})"
         )
+    record_ai_turn(open_evidence, "cijfers lezen", security_id, reading.usage)
+    return reading
+
+
+def record_ai_turn(
+    open_evidence: OpenEvidence, kind: AiTurnKind, security_id: UUID, usage: AiUsage | None
+) -> None:
+    """Leg het verbruik van één AI-beurt vast, na de beurt, in een eigen korte transactie.
+    Zonder uitgevoerde beurt (`usage` None) niets. Mislukt het vastleggen, dan gaat de beurt
+    gewoon door: een waarschuwing in het log, zonder vraag of antwoord."""
+    if usage is None:
+        return
+    try:
+        with open_evidence() as evidence:
+            evidence.record_ai_turn(AiTurn(datetime.now(UTC), kind, security_id, usage))
+    except Exception as error:
+        _logger.warning("AI-verbruik niet vastgelegd: %s (%s)", kind, type(error).__name__)
+
+
+@dataclass(frozen=True, slots=True)
+class AiUsageTotal:
+    """`aimm verbruik`: de beurten van één dag (lokale tijd), soort en provider. Tokens en
+    kosten tellen alleen de beurten die ze noemen; `unknown` telt de beurten zonder verbruik.
+    `cost_usd` is None als geen enkele beurt kosten noemt (Codex)."""
+
+    day: date
+    kind: AiTurnKind
+    provider: FigureProvider
+    turns: int = 0
+    unknown: int = 0
+    input_tokens: int = 0
+    cache_read_tokens: int = 0
+    cache_write_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: Decimal | None = None
+
+
+def ai_usage(open_evidence: OpenEvidence, since: date | None) -> tuple[AiUsageTotal, ...]:
+    """Het verbruik per dag, soort en provider vanaf `since` (lokale tijd; alles zonder), in
+    een korte leestransactie; oudste dag eerst."""
+    start = None if since is None else datetime.combine(since, time(), LOKALE_ZONE)
+    with open_evidence() as evidence:
+        turns = evidence.ai_turns(start)
+    totals: dict[tuple[date, AiTurnKind, FigureProvider], AiUsageTotal] = {}
+    for turn in turns:
+        usage = turn.usage
+        key = (turn.at.astimezone(LOKALE_ZONE).date(), turn.kind, usage.provider)
+        total = totals.get(key) or AiUsageTotal(*key)
+        counts = (
+            usage.input_tokens,
+            usage.cache_read_tokens,
+            usage.cache_write_tokens,
+            usage.output_tokens,
+        )
+        totals[key] = replace(
+            total,
+            turns=total.turns + 1,
+            unknown=total.unknown + all(count is None for count in counts),
+            input_tokens=total.input_tokens + (usage.input_tokens or 0),
+            cache_read_tokens=total.cache_read_tokens + (usage.cache_read_tokens or 0),
+            cache_write_tokens=total.cache_write_tokens + (usage.cache_write_tokens or 0),
+            output_tokens=total.output_tokens + (usage.output_tokens or 0),
+            cost_usd=total.cost_usd
+            if usage.cost_usd is None
+            else (total.cost_usd or Decimal(0)) + usage.cost_usd,
+        )
+    return tuple(totals[key] for key in sorted(totals))
+
+
+def dossier_evidence(open_dossier: OpenDossier) -> OpenEvidence:
+    """Evidence uit een eigen dossiertransactie, voor een use-case die alleen het dossier kent."""
+
+    @contextmanager
+    def open_evidence() -> Iterator[Evidence]:
+        with open_dossier() as dossier:
+            yield dossier.evidence
+
+    return open_evidence
 
 
 # --- Rapporten zoeken (rapporten-zoeken) ------------------------------------------------
@@ -1414,6 +1501,7 @@ def run_report_search(  # noqa: PLR0913, PLR0917 — transacties, bron, opslag e
                 cik,
             )
             finding = _find_reports(finder, request)
+            record_ai_turn(open_evidence, "rapporten zoeken", security_id, finding.usage)
             cli_version = finding.cli_version or cli_version
             model = finding.model or model
             if finding.reason is not None:

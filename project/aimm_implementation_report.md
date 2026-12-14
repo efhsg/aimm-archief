@@ -254,3 +254,17 @@ cijfers; de release betekent geen nieuwe live Diageo-analyse.
 - `sh scripts/check.sh main` exit 0, 659 unittests, `artifacts/lease-complete-check.log`. De door `sh scripts/verify-select.sh main` gekozen Compose-integratietests in een afzonderlijk project met dynamische databasepoort, exit 0, 136 geslaagd, `artifacts/lease-final-integration.log`. Gedraaid in een export van d7c58045 met de aangepaste fixture, via cmp gelijk aan de test in 15b8e28f.
 - `sh scripts/verify-proefset-live.sh` op d7c58045, exit 1 na exit 137 van de proef met 15 eindstanden, `artifacts/lease-final-live.log`. Twee herhalingen voor de overige twee aandelen stuitten op verbindingsfouten. Daarna `docker compose exec -T api python -` met scripts/proefset-proef.py, de proefset, O.US,JPM.US, 2026-12-14, d7c58045 en parallellisme 2 in aimm-lease-342. Exit 0, beide rapporten gereed, `artifacts/lease-rest3-live.log`. Totaal 17 eindstanden, 16 snapshots, 15 analyses, 12 PDF’s. Uitval bij Siemens (register), Alphabet (aandelenverwijzing), Apple en Rivian (advies) en Starbucks (grafiek).
 - Herberekening van 16 dossiers uit de eerdere audit met dezelfde aannames, exit 0, `artifacts/lease-before-replay.log` en `artifacts/lease-final-replay.log`. Nvidia 51.951 miljoen USD beleggingen. Realty Income 31.964,157 miljoen USD schuld inclusief 575,281 miljoen USD leases. Bij Realty Income en Lululemon volstaan de oude aannames niet meer. In de verse proef motiveren beide agents de schatting in het rapport. Het nieuwe advies volgt uit nieuwe aannames.
+
+## AI-beurten op afroep en gemeten (14 december 2026)
+
+[Opdracht en bewijs](../.ai/bugfix/.archive/ai-beurten-op-afroep-en-gemeten/report.md). Een release start
+geen `aimm cijfers bijwerken` meer en noemt alleen het aantal verouderde documenten. Activiteit toont
+dat aantal; een mislukt document blokkeert de volgende niet. Elke AI-beurt legt haar verbruik vast in
+`evidence.ai_turns` (migratie 0052); `aimm verbruik` toont het per dag, soort en provider.
+
+- Review: specreview 557 (Codex), 2 bevindingen, nagebouwd in `a0721b37`. Geen aparte codereview.
+- Laag 1 exit 0, 839 unit-tests, `artifacts/check-ai-beurten.log`. Integratietests in project
+  `aimm-ai-beurten` exit 0, 140 geslaagd, `artifacts/integratie-ai-beurten.log`. `verify-release.sh` en
+  `verify-f2.6.sh` exit 0 (logs in het rapport).
+- Open: merge en deploy; daarna `aimm verbruik` in `aimm-dev`.
+

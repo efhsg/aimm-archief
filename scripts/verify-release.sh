@@ -7,7 +7,8 @@
 # Doorloop: zonder databasevolume weigeren `deploy.sh --require-backup` en de release (ook
 # met een lokale deploy.sh met exit 0); eerste deploy; een geslaagde release zonder
 # check.sh (merge, push, deploy met back-up; ook met een gelijknamige tag; lokaal werk
-# dat de merge niet raakt blijft staan); een herhaalde aanroep (geen merge, geen deploy);
+# dat de merge niet raakt blijft staan; daarna alleen het aantal verouderde documenten,
+# geen `aimm cijfers bijwerken`); een herhaalde aanroep (geen merge, geen deploy);
 # een mislukt nieuwste deploylog (exit 2); een merge zonder push (push en deploy);
 # ongecommitte deploy-invoer (exit 2); een merge die lokaal werk zou overschrijven, ook
 # een genegeerd bestand (exit 2);
@@ -167,11 +168,10 @@ deployed_at "$merge1" "$backups_before"
     fail "de release wijzigde README.md of het niet-gevolgde bestand"
 ! grep -q "=== check.sh" "$root/artifacts/verify-release-$started-release-$releases.log" ||
     fail "check.sh draaide, terwijl main geen andere code had"
-# Alleen aimm-dev leest na een deploy automatisch opnieuw; het wegwerpproject start niets.
-grep -q "Cijfers bijwerken overgeslagen: project $project is niet aimm-dev" \
-    "$root/artifacts/verify-release-$started-release-$releases.log" &&
+# Na de deploy alleen het aantal verouderde documenten (alleen lezen), nooit een AI-beurt.
+grep -q "Verouderde documenten: 0;" "$root/artifacts/verify-release-$started-release-$releases.log" &&
     ! grep -q "cijfers bijwerken$" "$root/artifacts/verify-release-$started-release-$releases.log" ||
-    fail "de release startte cijfers bijwerken buiten aimm-dev"
+    fail "de release noemde de verouderde documenten niet of startte cijfers bijwerken"
 must g show HEAD:backend/src/aimm/__init__.py
 expect_not "commit van de tag"
 must g checkout --quiet -- README.md

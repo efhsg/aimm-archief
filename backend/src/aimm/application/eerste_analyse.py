@@ -590,6 +590,12 @@ def uitvoer(  # noqa: PLR0915 — de herstellus houdt pogingen, opslag en afrond
         for poging in range(3):
             schema = SCHEMA if basis is None else eerste_analyse_herstel.SCHEMA
             beurt = schrijver.read_json(schema, prompt)
+            use_cases.record_ai_turn(
+                use_cases.dossier_evidence(open_dossier),
+                "eerste analyse",
+                opdracht.effect_id,
+                beurt.usage,
+            )
             versie, model = beurt.cli_version, beurt.model
             if beurt.reason:
                 raise ValueError(beurt.reason)
