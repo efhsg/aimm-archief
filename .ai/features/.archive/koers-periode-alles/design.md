@@ -1,7 +1,7 @@
 # Overzicht · Koers
 
-De koerskaart volgt het [schermontwerp van Overzicht](../.archive/05-overzicht-kwaliteit-prijs/design.md)
-en de [schermregels](../../../.claude/rules/ui.md).
+De koerskaart volgt het [schermontwerp van Overzicht](../05-overzicht-kwaliteit-prijs/design.md)
+en de [schermregels](../../../../.claude/rules/ui.md).
 
 De kaart opent op **1 jaar**. De knoppen staan van lang naar kort in één groep
 **Alles · 10 · 5 · 3 · 1**. Alleen perioden uit `koersverandering` zijn zichtbaar.

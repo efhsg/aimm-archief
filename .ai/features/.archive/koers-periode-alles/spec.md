@@ -3,13 +3,13 @@
 **Status:** accepted
 **Doel:** de belegger ziet op Overzicht eerst het afgelopen jaar en kan met één klik de hele opgeslagen
 koershistorie van de notering bekijken.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes), de [schermregels](../../../.claude/rules/ui.md)
-en [testing.md](../../../.claude/rules/testing.md). Bouw voort op de periodekeuze uit
-[koersas-en-periodekeuze](../../bugfix/.archive/koersas-en-periodekeuze/report.md): `koersverandering` in
-[analytics/overzicht.py](../../../backend/src/aimm/analytics/overzicht.py) bepaalt welke vensters bestaan, `PriceCard` in
-[overview-insight.tsx](../../../frontend/src/components/overview-insight.tsx) toont alleen die.
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes), de [schermregels](../../../../.claude/rules/ui.md)
+en [testing.md](../../../../.claude/rules/testing.md). Bouw voort op de periodekeuze uit
+[koersas-en-periodekeuze](../../../bugfix/.archive/koersas-en-periodekeuze/report.md): `koersverandering` in
+[analytics/overzicht.py](../../../../backend/src/aimm/analytics/overzicht.py) bepaalt welke vensters bestaan, `PriceCard` in
+[overview-insight.tsx](../../../../frontend/src/components/overview-insight.tsx) toont alleen die.
 **Methode met bron:** geen nieuw rekenwerk. De koersverandering blijft laatste / eerste − 1 op één bewezen
-aandelenbasis, exclusief dividend ([schermontwerp](../.archive/05-overzicht-kwaliteit-prijs/design.md)).
+aandelenbasis, exclusief dividend ([schermontwerp](../05-overzicht-kwaliteit-prijs/design.md)).
 
 ## Resultaat
 
