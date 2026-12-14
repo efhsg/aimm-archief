@@ -152,8 +152,8 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
     }
     run = UUID(_nieuwe_run(analyse, snapshot, effect, aannames))
     with runtime.dossier() as dossier:
-        gelezen = dossier.analytics.toon(run)
-        assert not gelezen.geen_oordeel, gelezen.opgeloste_invoer.get("invoerverantwoording")
+        analyserun = dossier.analytics.toon(run)
+        assert not analyserun.geen_oordeel, analyserun.opgeloste_invoer.get("invoerverantwoording")
     dekking(runtime, test_database_url, effect, document, date(2026, 11, 3))
     with runtime.evidence() as evidence:
         zoekrun = evidence.report_search(effect)

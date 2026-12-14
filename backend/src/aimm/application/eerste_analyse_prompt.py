@@ -16,7 +16,7 @@ from aimm.analytics.run_output import historische_waardering
 from aimm.analytics.runs import JAARVELDEN, basislijn, ev_posten_ontbreken, json_tekst, ttm_kolom
 from aimm.application.aanbeveling_prompt import snapshotpassages
 from aimm.application.prompts import prompt
-from aimm.evidence.contracts import Snapshot, SnapshotPassage
+from aimm.evidence.contracts import FIGURE_SCALES, MarketConversion, Snapshot, SnapshotPassage
 
 SCHEMA: dict[str, object] = {
     "type": "object",
@@ -95,15 +95,8 @@ def aannamevorm(gevraagd: tuple[str, ...] = ()) -> dict[str, object]:
                             "label": tekst,
                             "column": tekst,
                             "shown": tekst,
-                            "scale": {"type": "integer", "enum": [1, 1000, 1000000, 1000000000]},
-                            "conversion": {
-                                "enum": [
-                                    "geen",
-                                    "procent_naar_fractie",
-                                    "continu_procent_naar_fractie",
-                                    "basispunten_naar_fractie",
-                                ]
-                            },
+                            "scale": {"type": "integer", "enum": list(FIGURE_SCALES)},
+                            "conversion": TypeAdapter(MarketConversion).json_schema(),
                         },
                         "required": [
                             "document_id",

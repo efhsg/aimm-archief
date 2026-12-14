@@ -74,6 +74,8 @@ def _market_cell(
     proposal: FigureProposal,
     conversion: MarketConversion,
 ) -> tuple[Decimal, str] | str:
+    if not normalize(proposal.label):
+        return "geen regellabel bij het brongetal"
     proof = MarketProof(proposal.shown, proposal.label, proposal.column, conversion)
     line = next(
         (
