@@ -55,7 +55,10 @@ rapport).
 
 ## Acceptatie
 
-`sh scripts/verify-proefset-live.sh --acceptatie` doorloopt de proefset. Geen aandeel stopt vóór de stap analyse
+`sh scripts/verify-proefset-live.sh --acceptatie --alleen NN.AS,KENDR.AS,NESN.SW,DGE.LSE,NOVO-B.CO,RIVN.US,JPM.US,O.US,SIE.XETRA`
+doorloopt de negen aandelen uit Gewenst gedrag 3; de steekproef dekt er maar drie. Vereist dat
+[proef-door-de-proefagent](../proef-door-de-proefagent/report.md) eerst is gemerged, anders valt `--alleen` weg. Geen
+aandeel stopt vóór de stap analyse
 door een oorzaak uit Symptoom. Elk aandeel waarvoor de agent de ontbrekende invoer levert, heeft een analyse.
 - Tests, per regel één normaal en één faalgeval:
   - **Regel 1:** ontbreekt `ongeleverde_sectorbeta` in het snapshot, dan meldt de eerste analyse dat aan de agent
