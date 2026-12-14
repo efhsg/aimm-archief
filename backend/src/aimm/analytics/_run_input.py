@@ -1035,35 +1035,41 @@ def _tekst(waarde: Json) -> bool:
     return isinstance(waarde, str) and any(c.isalnum() for c in waarde)
 
 
+def _documentplaats(tekst: str) -> tuple[str, str] | None:
+    """Lees document en positie samen, los van een kanttekening na de positie."""
+    tekst = tekst.strip().casefold()
+    tekst = re.sub(r"\b(?:p|pag|pagina|page|blz|bladzijde)\.?\s*(?=\d)", "p ", tekst)
+    tekst = re.sub(r"\b(?:noot|note)\s+(?:(?:no|nr)\.?\s*)?(?=\d)", "note ", tekst)
+    positie = re.search(r"\b(p|passage|note)\s+(\d+[a-z]?)(?=$|\s*[^\w\s])", tekst)
+    if not positie:
+        return None
+    naam = " ".join(re.findall(r"\w+", tekst[: positie.start()]))
+    return naam, " ".join(positie.groups())
+
+
 def _bruikbare_bron(bron: Json, snapshot: SnapshotInvoer) -> bool:
-    """Zoek wat de bron aanwijst, onafhankelijk van de toelichting eromheen."""
-    if not isinstance(bron, str):
+    """Accepteer alleen een gegeven of vindplaats die het snapshot zelf aanwijst."""
+    if not isinstance(bron, str) or not _tekst(bron):
         return False
     tekst = bron.strip().casefold()
-    # Een genummerde vindplaats of een met naam genoemd stuk.
-    if re.search(
-        r"\b(?:p|pp|pag|pagina|page|noot|note|toelichting|passage|positie|tabel|table|item)"
-        r"\.?\s*(?:(?:no|nr)\.?\s*)?\d+[a-z]?\b"
-        r"|\b[\w.-]+\.(?:pdf|txt|html?|xhtml|xlsx|csv)\b"
-        r"|^\w+(?:verslag|rapport|bericht|dossier)(?:$|\s+\d)"
-        r"|\b(?:report|verslag|rapport)\s+\d{4}\b",
-        tekst,
-    ):
-        return True
-    # Ook een verwijzing naar de gebruikte snapshotgegevens zelf volstaat.
-    velden = set(re.findall(r"\w+", tekst))
+    gezocht = _documentplaats(tekst)
+    documenten = set()
     for getal in snapshot.waarden:
-        if getal.begrip in velden:
+        if tekst == getal.begrip:
             return True
         for bronregel in _bronnen(getal):
             pad = bronregel.get("vindplaats")
-            if (
-                isinstance(pad, str)
-                and _tekst(pad)
-                and re.search(rf"(?<!\w){re.escape(pad.casefold())}(?!\w)", tekst)
-            ):
-                return True
-    return False
+            if not isinstance(pad, str):
+                continue
+            if bronregel.get("bron") != "document":
+                if tekst == pad.strip().casefold():
+                    return True
+            elif gezocht and (plaats := _documentplaats(pad)) and plaats[1] == gezocht[1]:
+                documenten.add(plaats[0])
+    # Een losse noot of pagina moet eenduidig naar één document wijzen.
+    if not gezocht:
+        return False
+    return gezocht[0] in documenten if gezocht[0] else len(documenten) == 1
 
 
 def _schatting(begrip: str, snapshot: SnapshotInvoer, item: Document) -> Decimal:

@@ -693,7 +693,22 @@ def test_eerste_analyse_noemt_splitsing_bij_ontbrekende_peildatumstand(geval: st
         env.snapshot,
         reference_date=peildatum,
         values=tuple(
-            replace(v, on_date=peildatum) if v.concept == "slotkoers" else v
+            replace(
+                v,
+                on_date=peildatum,
+                sources=(
+                    *v.sources,
+                    SnapshotSource(
+                        "document",
+                        "proef",
+                        "Kapitaalbericht 15 juni p. 1",
+                        v.value,
+                        quote="11 aandelen na splitsing",
+                    ),
+                ),
+            )
+            if v.concept == "slotkoers"
+            else v
             for v in env.snapshot.values
             if v.concept != "aandelen_uitstaand"
         ),
@@ -724,7 +739,7 @@ def test_eerste_analyse_noemt_splitsing_bij_ontbrekende_peildatumstand(geval: st
             "aandelen_uitstaand": {
                 "waarde": 0 if geval == "nul" else 11,
                 "reden": "Nieuwe stand na splitsing",
-                "bron": "" if geval == "zonder_bron" else "Kapitaalbericht 15 juni",
+                "bron": "" if geval == "zonder_bron" else "Kapitaalbericht 15 juni p. 1",
             }
         }
     if geval == "nul":
@@ -1272,13 +1287,29 @@ def rapportproef(*, alleen_netto: bool) -> tuple[Omgeving, Document]:
     return env, data
 
 
+def _balans_met_tekorten(snapshot: Snapshot, *tekorten: str) -> Snapshot:
+    """Dezelfde balans in de twee verslagen en de toelichting bij de beleggingen."""
+    waarden = []
+    for post in snapshot.values:
+        if post.concept in tekorten:
+            continue
+        if post.concept == "kortlopende_beleggingen":
+            bron = post.sources[0]
+            bronnen = tuple(
+                replace(bron, source_path=pad, quote="Minderheidsbelangen (in duizenden EUR) 12")
+                for pad in (bron.source_path, "Verslag p. 8", "Annual Report, Note No. 8")
+            )
+            waarden.append(replace(post, sources=bronnen))
+        else:
+            waarden.append(post)
+    return replace(snapshot, values=tuple(waarden))
+
+
 @pytest.mark.parametrize("begrip", ["ongeleverde_sectorbeta", "minderheidsbelangen"])
 @pytest.mark.parametrize("geleverd", [True, False])
 def test_eerste_analyse_vraagt_ontbrekende_markt_of_ev_post(begrip: str, geleverd: bool) -> None:
     env, data = rapportproef(alleen_netto=False)
-    env.snapshot = replace(
-        env.snapshot, values=tuple(v for v in env.snapshot.values if v.concept != begrip)
-    )
+    env.snapshot = _balans_met_tekorten(env.snapshot, begrip)
     env.dossier.evidence.snapshots.return_value = (env.snapshot,)
     env.dossier.evidence.snapshot.return_value = env.snapshot
     data.pop("ev_posten")
@@ -1341,15 +1372,19 @@ def test_eerste_analyse_vraagt_ontbrekende_markt_of_ev_post(begrip: str, gelever
         ("Eigen inschatting", "Verslag p. 8"),
         ("Geen bron in het snapshot, analistenaanname", "Verslag p. 8"),
         ("open", "Verslag p. 8 \u2013 datum onbekend"),
+        ("Jaarverslag 2025 vermeldt geen sectorbèta, eigen inschatting", "Proefjaarverslag p. 10"),
+        ("open", "Proefjaarverslag blz. 10"),
+        ("Proefjaarverslag", "Proefjaarverslag pagina 10, datum onbekend"),
+        ("Proefjaarverslag p. 100", "Proefjaarverslag p. 10"),
+        ("Ander verslag p. 10", "Proefjaarverslag p. 10"),
+        ("Proefjaarverslag p. 10 vermeldt geen sectorbèta", "Verslag p. 8"),
     ],
 )
 def test_verantwoording_per_gevraagde_post(geval: str, vindplaats: str) -> None:
     env, data = rapportproef(alleen_netto=False)
     beta = "ongeleverde_sectorbeta"
     ev = "minderheidsbelangen"
-    env.snapshot = replace(
-        env.snapshot, values=tuple(v for v in env.snapshot.values if v.concept not in (beta, ev))
-    )
+    env.snapshot = _balans_met_tekorten(env.snapshot, beta, ev)
     env.dossier.evidence.snapshots.return_value = (env.snapshot,)
     env.dossier.evidence.snapshot.return_value = env.snapshot
     data.pop("ev_posten")
@@ -2177,7 +2212,20 @@ def test_gereedheid_van_snapshot_tot_advies_en_rapport(geval: str) -> None:
     rij = CombinationResult("capex_totaal", "V", "ontbrekend", jaar, None, None)
     env.snapshot = replace(
         env.snapshot,
-        values=env.snapshot.values + standen,
+        values=tuple(
+            replace(
+                v,
+                sources=(
+                    SnapshotSource(
+                        "document", "proef", "Jaarverslag p. 12", v.value, quote="Investeringen 5"
+                    ),
+                ),
+            )
+            if v.concept == "netto_omzet" and gat
+            else v
+            for v in env.snapshot.values
+        )
+        + standen,
         completeness=replace(
             env.snapshot.completeness, combinations=(rij,) if gat else (), latest_quarter=nieuwste
         ),

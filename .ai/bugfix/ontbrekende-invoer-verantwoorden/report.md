@@ -206,3 +206,37 @@ De eigenvermogenskosten bleven onbekend, de kasstroomprojectie beschikbaar
 en het rapport toonde GEEN OORDEEL. De 31 gerichte gevallen slaagden.
 Ik heb ook gecontroleerd dat een begripsnaam en een bronpad zonder nummer
 meetellen en dat een deel van een langer woord daarvoor niet volstaat.
+
+### Bron koppelen aan de opgeslagen vindplaats
+
+De vorige controle nam de vorm van een verwijzing als bewijs. Een titel met
+een jaar of een willekeurig paginanummer was al voldoende. Tegelijk moest
+de afkorting voor pagina in een vaste lijst staan. Daardoor kon een melding
+over ontbrekend bewijs meetellen en kon dezelfde pagina met een andere
+schrijfwijze uitvallen.
+
+AIMM vergelijkt de verwijzing nu met de begrippen en bronpaden van het
+snapshot. Voor documenten vergelijkt het de documentnaam en de positie.
+Het leest de pagina, passage of noot aan beide kanten op dezelfde manier,
+los van een kanttekening na het nummer. Een losse positie moet naar één
+document wijzen. Alleen de naam volstaat niet. De prompt vraagt expliciet
+om de vindplaats. De controle gebruikt geen lijst van mogelijke formuleringen
+van een eigen inschatting. Ze stelt vast waar de agent naar verwijst.
+De reden maakt de inhoudelijke afleiding controleerbaar voor de lezer.
+
+De vaste proef bevat nu het balansfragment met 12 duizend euro op de
+aangehaalde vindplaatsen. De andere proeven met schattingen gebruiken ook
+vindplaatsen die in hun snapshot staan. Ik heb de bestaande proef uitgebreid
+met de melding over de ontbrekende sectorbèta in het jaarverslag, de variant
+`blz. 10`, een losse documentnaam, een fout paginanummer, een ander document
+en een zin die de onderbouwing ontkent. De eerste vijf toevoegingen faalden
+vóór de wijziging.
+
+Alle 21 varianten van `test_verantwoording_per_gevraagde_post` controleren na
+heropenen de aanvulling, de dossierweergave en de rapportnoten. Daaronder
+vallen ook de eigen inschatting, de analistenaanname en de kanttekening met
+gedachtestreepje. Alleen € 12.000 telde mee. De eigenvermogenskosten bleven
+onbekend en de kasstroomprojectie beschikbaar. Ik heb ook de gecombineerde
+proef met `Proefjaarverslag blz. 10` in de pdf nagelezen. Het advies was
+GEEN OORDEEL. De 37 gerichte gevallen, de integratieproef met een opgeslagen
+tekstpassage, lint en typecontrole slaagden.
