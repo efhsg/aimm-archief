@@ -1038,26 +1038,40 @@ def _tekst(waarde: Json) -> bool:
 def _bruikbare_bron(bron: Json) -> bool:
     if not isinstance(bron, str):
         return False
-    # Een kanttekening na de vindplaats kan zelf een ontbrekend gegeven noemen.
-    verwijzing = re.sub(r"(?<=\S)\s+\([^()]*\)\s*$", "", bron.casefold())
-    woorden = re.findall(r"[^\W_]+(?:-[^\W_]+)*", verwijzing)
-    # Een ontkenning geldt voor de hele melding, ook als die het snapshot noemt.
-    if {"geen", "niet", "ontbreekt", "onbekend", "no", "not", "unknown"} & set(woorden):
-        return False
+    # Beoordeel de vindplaats en bijzinnen apart. Een ontbrekende datum zegt
+    # bijvoorbeeld niets over de bruikbaarheid van een genoemde pagina.
     labels = {
         "bron",
         "vindplaats",
         "source",
+        "snapshot",
+        "aannamebestand",
+        "eigen",
+        "aanname",
+        "schatting",
+        "own",
+        "assumption",
+        "estimate",
         "is",
+        "in",
+        "het",
+        "van",
+        "toepassing",
         "beschikbaar",
         "bekend",
         "vermeld",
-        "van",
-        "toepassing",
         "available",
     }
-    inhoud = "".join(w for w in woorden if w not in labels)
-    return inhoud not in {"", "aannamebestand", "nvt", "na", "none", "null"}
+    # No. vóór een nummer is een nummeraanduiding.
+    tekst = re.sub(r"\bno\.?\s*(?=\d)", "nr ", bron.casefold())
+    for deel in re.split(r"[,;()\n]", tekst):
+        woorden = re.findall(r"[^\W_]+(?:-[^\W_]+)*", deel)
+        if {"geen", "niet", "ontbreekt", "onbekend", "no", "not", "unknown"} & set(woorden):
+            continue
+        inhoud = "".join(w for w in woorden if w not in labels)
+        if inhoud not in {"", "nvt", "na", "none", "null"}:
+            return True
+    return False
 
 
 def _schatting(begrip: str, doel: Document, item: Document) -> Decimal:

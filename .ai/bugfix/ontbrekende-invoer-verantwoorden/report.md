@@ -146,3 +146,20 @@ bèta van 0,71 mee. Na heropenen bleef bij alle drie alleen de schatting van
 € 12.000 staan. Dossier en rapport meldden de onbruikbare bron, onbekende
 eigenvermogenskosten en beschikbare kasstroomprojectie. De 18 gerichte
 gevallen slaagden.
+
+### Vindplaats en kanttekening
+
+De broncontrole liet tekst tussen haakjes weg en wees de hele vermelding af
+bij één ontkenning. Daardoor kon alleen het woord `Snapshot` overblijven en
+telde `No.` in een nootnummer als ontkenning. Ook een eigen aanname gold als
+vindplaats. AIMM beoordeelt de delen van de bronvermelding nu afzonderlijk.
+Een algemene aanduiding of eigen schatting volstaat op zichzelf niet.
+Een nummeraanduiding en een kanttekening over een onbekende datum laten de
+concrete verwijzing intact.
+
+Ik heb de vier gevallen in `test_verantwoording_per_gevraagde_post` gereproduceerd.
+Na de wijziging bleven `Snapshot (geen bron beschikbaar)` en `Eigen aanname`
+zonder aanvulling voor de sectorbèta. Zowel de pagina met onbekende datum als
+de Engelstalige noot behield na heropenen de € 12.000 aan minderheidsbelangen.
+De proef controleert ook het bedrag en de rapportuitkomst GEEN OORDEEL.
+Alle twaalf varianten slaagden, evenals de gerichte lint- en typecontrole.

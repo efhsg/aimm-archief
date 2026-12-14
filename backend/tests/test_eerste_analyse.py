@@ -1324,21 +1324,23 @@ def test_eerste_analyse_vraagt_ontbrekende_markt_of_ev_post(begrip: str, gelever
 
 
 @pytest.mark.parametrize(
-    "geval",
+    ("geval", "vindplaats"),
     [
-        "open",
-        "ontbreekt",
-        "...",
-        "onbekend",
-        " Bron: ONBEKEND. ",
-        "n.v.t.",
-        "geen bron beschikbaar",
-        "geen bron in het snapshot",
-        "niet gevonden",
-        "In het snapshot is GEEN onderbouwing aangetroffen.",
+        ("open", "Verslag p. 8 (datum onbekend)"),
+        ("ontbreekt", "Verslag p. 8, datum onbekend"),
+        ("...", "Annual Report, Note No. 8, Non-controlling interests"),
+        ("onbekend", "Note No. 8"),
+        (" Bron: ONBEKEND. ", "Verslag p. 8"),
+        ("n.v.t.", "Verslag p. 8"),
+        ("geen bron beschikbaar", "Verslag p. 8"),
+        ("geen bron in het snapshot", "Verslag p. 8"),
+        ("niet gevonden", "Verslag p. 8"),
+        ("In het snapshot is GEEN onderbouwing aangetroffen.", "Verslag p. 8"),
+        ("Snapshot (geen bron beschikbaar)", "Verslag p. 8"),
+        ("Eigen aanname", "Verslag p. 8"),
     ],
 )
-def test_verantwoording_per_gevraagde_post(geval: str) -> None:
+def test_verantwoording_per_gevraagde_post(geval: str, vindplaats: str) -> None:
     env, data = rapportproef(alleen_netto=False)
     beta = "ongeleverde_sectorbeta"
     ev = "minderheidsbelangen"
@@ -1352,7 +1354,7 @@ def test_verantwoording_per_gevraagde_post(geval: str) -> None:
         ev: {
             "waarde": 12000,
             "reden": "12 duizend euro in de balans",
-            "bron": "Verslag p. 8 (datum onbekend)",
+            "bron": vindplaats,
         }
     }
     melding = "antwoord ontbreekt"
@@ -1372,13 +1374,15 @@ def test_verantwoording_per_gevraagde_post(geval: str) -> None:
     vraag = json.loads(env.vragen[0].rsplit("\n", 1)[1])
     assert set(uitleg) == set(vraag["gevraagde_invoer"]) == {ev, beta}
     assert set(detail.aanvullingen) == {ev}
-    assert "Verslag p. 8" in uitleg[ev] and melding in uitleg[beta]
+    assert cast(Document, detail.aanvullingen[ev])["waarde"] == 12000
+    assert vindplaats in uitleg[ev] and melding in uitleg[beta]
     assert detail.eigenvermogenskosten is None and detail.geen_oordeel
     scenario = cast(list[Document], run.uitvoer["scenarios"])[0]
     assert cast(list[Document], scenario["jaren"])[0]["cash_fcfe"] is not None
     assert "Eigenvermogenskosten onbekend" in uitleg[beta]
     assert "Kasstroomprojectie beschikbaar" in uitleg[beta]
     rapport = schema8(replace(rapportinvoer(), run=run, snapshot=env.snapshot, aanbeveling=None))
+    assert rapport["advice"] == "GEEN OORDEEL"
     for tekst in uitleg.values():
         assert any(tekst in n["title"] for n in rapport["sources7"])
 
