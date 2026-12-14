@@ -109,7 +109,7 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
             client,
             effect,
             b"Resultatenrekening, synthetisch.\n\nNetto-omzet 1.000.\n"
-            b"2025 2026 2026-11-03 EUR\nSynthetische waarde  1\n",
+            b"2025 2025-12-28 2026 2026-11-03 EUR\nSynthetische waarde  1\n",
         )
     )
     # Documentketen 4b: de adviesbron komt uit de passage waar een snapshotcitaat staat.
@@ -151,6 +151,9 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
         for begrip, doel in tekorten.items()
     }
     run = UUID(_nieuwe_run(analyse, snapshot, effect, aannames))
+    with runtime.dossier() as dossier:
+        gelezen = dossier.analytics.toon(run)
+        assert not gelezen.geen_oordeel, gelezen.opgeloste_invoer.get("invoerverantwoording")
     dekking(runtime, test_database_url, effect, document, date(2026, 11, 3))
     with runtime.evidence() as evidence:
         zoekrun = evidence.report_search(effect)
@@ -166,7 +169,7 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
     with runtime.dossier() as dossier:
         assert dossier.opdrachten is not None and dossier.opdrachten.laatste(run) is None
     gestart = client.post(actie, headers=_HEADERS)
-    assert gestart.status_code == 202 and gestart.json()["status"] == "bezig"
+    assert gestart.status_code == 202 and gestart.json()["status"] == "bezig", gestart.text
     detail = client.get(basis, headers=_HEADERS).json()
     assert detail["aanbevelingsopdracht"]["status"] == "gereed", detail["aanbevelingsopdracht"]
     advies = detail["aanbevelingen"][0]
