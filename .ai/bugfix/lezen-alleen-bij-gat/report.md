@@ -69,3 +69,39 @@ Tests zonder database en zonder echte beurt, per regel één normaal en één fa
 
 Erwin opent in de acceptatieomgeving Documenten van een seedaandeel zonder verplicht gat en klikt
 Documenten zoeken. Hij ziet "niets te zoeken" en `aimm verbruik` telt geen nieuwe beurt.
+
+## Reparatie
+
+**Oorzaak.** De documentketen gebruikte alle gelezen begrippen en hun catalogusperioden.
+Daardoor telde bijvoorbeeld ook de historische omzet mee. Het overzicht kent per combinatie
+al de verplichting uit `LEESBEHOEFTE` en de bruikbaarheid voor een nieuw snapshot.
+
+**Wijziging.** Zoeken, lezen en wachtredenen gebruiken nu `open_requirements` op dat overzicht.
+Alleen een verplicht, onbruikbaar of ontbrekend cijfer in de kalender dat de catalogus uit een
+document toestaat, staat open. De bekende periode-einden uit zoekruns en actieve waarnemingen
+begrenzen de vraag. Zonder bekende periode gelden alle gaten. Zonder vraag haalt AIMM geen
+passages op en slaat de bestaande lezer de modelbeurt over. De expliciete broncontrole blijft.
+
+- **Nalezen.** `single_source_requirements` en de naleestests in `test_bevestiging.py` en
+  `test_documentcijfers_integration.py` vervielen. Eén bruikbare bron volstaat. De bronvolgorde
+  en de vergelijking binnen 0,5% blijven gelden voor aanwezige waarden.
+- **Eigen waarden.** `without_active_figures` en de extra vragen voor verouderde waarnemingen
+  vervielen. De herleestest toetst nu dat een bruikbare eigen waarde ook na een versiewijziging
+  blijft staan. Een actief document verliest geen ongevraagde waarde door die wijziging.
+  De tests voor herlevering gebruiken de expliciete extra vraag.
+- **Kwartaalopening.** `_opening_questions`, `_document_questions`, `opening_gaps`,
+  `document_opening` en de bijbehorende vraagtests in `test_kwartaalopening_document.py`
+  vervielen. De tussentijdse opening is optioneel. De berekening met bewaarde standen en
+  stromen blijft getest.
+- **Tekst.** `_text_questions` en de automatische citaatlezing in `test_tekstbegrippen.py`
+  vervielen. Citaten zijn optioneel voor de eerste analyse. De keuze van bestaande citaten
+  voor het snapshot blijft getest.
+- **Zoekperioden.** `search_labels`, `with_open_periods` en de tests voor vroeg gepubliceerde
+  kwartalen en opnieuw zoeken in `test_kwartaalopening_document.py` en `test_documentperioden.py`
+  vervielen. Publicatie en zoekgeschiedenis zeggen niets over ontbrekende verplichte cijfers.
+
+**Bewijs.** `test_wachtende_begrippen.py` toetst zonder database of model dat alleen de
+verplichte jaaromzet openstaat voor omzet, dat slotkoers en optionele posten afvallen en dat
+zoeken en lezen hetzelfde gat volgen. Een ander verslag krijgt geen vraag, een upload zonder
+bekende periode wel. Met alleen de EODHD-omzet blijven vragen en teksten leeg en eindigt de
+zoekrun ook met peildatum en een eerder open periode met “niets te zoeken”.

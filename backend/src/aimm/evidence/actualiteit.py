@@ -74,20 +74,6 @@ def open_periods(
     )
 
 
-def with_open_periods(
-    available: Iterable[FiscalPeriod | ReportPeriod],
-    searches: Iterable[ReportSearch],
-    documents: Iterable[Document],
-) -> tuple[tuple[FiscalPeriod | ReportPeriod, ...], set[str]]:
-    """De perioden voor Rapporten zoeken aangevuld met de open perioden (`open_periods`) die er
-    nog niet in staan, en de labels van die open perioden: een gat op Documenten blijft zoekbaar."""
-    available = tuple(available)
-    gaps = [item.period for item in open_periods(searches, documents)]
-    known = {p.label for p in available}
-    extra = tuple(dict.fromkeys(p for p in gaps if p.label not in known))
-    return (*available, *extra), {p.label for p in gaps}
-
-
 _QUARTER_WEEKS = timedelta(weeks=13)
 
 
@@ -174,14 +160,13 @@ def predecessor(period: ReportPeriod, periods: Iterable[ReportPeriod]) -> Report
     return next((p for p in periods if p.kind == period.kind and p.label == label), None)
 
 
-def due_in_window(period: ReportPeriod, reference: date, *, published: bool = False) -> bool:
-    # Twaalf kalendermaanden, met 28 februari als grens voor een schrikkelpeildatum. Een
-    # bewezen publicatie (`published`) maakt de periode meteen verwacht.
+def due_in_window(period: ReportPeriod, reference: date) -> bool:
+    # Twaalf kalendermaanden, met 28 februari als grens voor een schrikkelpeildatum.
     start = reference.replace(
         year=reference.year - 1,
         day=28 if reference.month == 2 and reference.day == 29 else reference.day,
     )
-    delay = 0 if published else 60 if period.kind == "kwartaal" else 120
+    delay = 60 if period.kind == "kwartaal" else 120
     return start < period.end <= reference and period.end + timedelta(days=delay) <= reference
 
 
@@ -219,39 +204,3 @@ def actualiteit(
         return DocumentActualiteit("verouderd", missing=missing)
     latest = max(expected, key=lambda p: (p.end, p.kind == "boekjaar"))
     return DocumentActualiteit("actueel", period=latest, document_id=covered[latest])
-
-
-# Een publicatiesignaal hoort bij het kwartaal dat hooguit zoveel dagen ervan eindigt: EODHD zet
-# een 52/53-weeks kwartaal op het maandeinde (zoals `Q4_MARGE` bij de opening).
-PUBLISHED_DAYS = timedelta(days=31)
-
-
-def search_labels(
-    calendar: Iterable[FiscalPeriod],
-    covered: Mapping[ReportPeriod, UUID],
-    reference: date,
-    published: Iterable[date] = (),
-) -> set[str]:
-    """De te zoeken labels op de peildatum: elke periode in het venster na haar zoektermijn
-    (`due_in_window`) zonder actief document; een kwartaal waarvan publicatie vaststaat al
-    eerder: `published` zijn de kwartaaldatums met zo'n signaal uit de
-    imports (EODHD-`filing_date` uiterlijk op de peildatum) of het dossier, elk binnen
-    `PUBLISHED_DAYS` van het kwartaaleinde."""
-    calendar = tuple(calendar)
-    published = tuple(published)
-    periods = periods_until(calendar, reference)
-    existing = {p.label for p in calendar}
-    covered = _current(covered, periods, periods_until(calendar, reference, legacy=True))
-    labels = set()
-    for period in periods:
-        if period.label in existing:
-            continue
-        signalled = period.kind == "kwartaal" and any(
-            abs(period.end - day) <= PUBLISHED_DAYS for day in published
-        )
-        if due_in_window(period, reference, published=signalled) and period not in covered:
-            labels.add(period.label)
-            previous = predecessor(period, periods)
-            if previous is not None and previous not in covered:
-                labels.add(previous.label)
-    return labels

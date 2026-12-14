@@ -81,8 +81,6 @@ from aimm.evidence.actualiteit import (
     document_periods,
     open_periods,
     periods_until,
-    search_labels,
-    with_open_periods,
     year_to_date,
 )
 from aimm.evidence.catalog import (
@@ -93,15 +91,12 @@ from aimm.evidence.catalog import (
     MARKET_KEYS,
 )
 from aimm.evidence.completeness import (
-    DOCUMENT_STOCKS,
     EODHD_KEY_DAYS,
     OPENING_CONCEPTS,
-    Q4_MARGE,
     UNKNOWN_CURRENCY,
     _by_source_order,
     check_completeness,
     confirm,
-    document_opening,
     eodhd_period_links,
     eodhd_value_links,
     in_calculation_currency,
@@ -109,11 +104,9 @@ from aimm.evidence.completeness import (
     is_stock,
     is_text,
     open_requirements,
-    opening_gaps,
     opening_values,
     overview,
     row_waits,
-    single_source_requirements,
     snapshot_observations,
     snapshot_values,
     ttm_values,
@@ -2320,19 +2313,6 @@ def report_periods(
 _NOT_FOUND = "broncontrole: geen waarde voor deze post en periode in dit document"
 
 
-def without_active_figures(
-    manual: Iterable[ManualObservation], document_id: UUID
-) -> tuple[ManualObservation, ...]:
-    """De waarnemingen zonder de actieve automatische waarden van `document_id`: de invoer
-    van de vraag van een figure-run. Een ingetrokken waarneming blijft zichtbaar in het
-    overzicht."""
-    return tuple(
-        o
-        for o in manual
-        if o.figure is None or o.document_id != document_id or o.withdrawn_at is not None
-    )
-
-
 class Evidence:
     def __init__(  # noqa: PLR0913 — de ruwe leveringen alleen expliciet, voor de normalisatie
         self,
@@ -2345,7 +2325,7 @@ class Evidence:
         payloads: _DeliveryPayloads | None = None,
     ) -> None:
         """`obligations`: de verplichting per begrip; `read`: de begrippen die rekenkern,
-        rapport en modelvragen lezen, de enige die open staan (`open_requirements`). De
+        rapport en modelvragen lezen. De
         samenstelling leidt beide af uit de leesbehoefte (spec 41). `payloads`: de ruwe
         leveringen, alleen voor de normalisatiestap."""
         self._store = store
@@ -2401,8 +2381,6 @@ class Evidence:
         self,
         security_id: UUID,
         found: ConfirmationOverview,
-        calendar: Iterable[FiscalPeriod],
-        reference_date: date,
     ) -> dict[tuple[str, str], RowWait]:
         """Per (begrip, `calendar_label`) waarop een open vereiste regel zonder documentwaarde
         wacht (`completeness.row_waits`); alleen lokaal lezen, zonder netwerk. Buiten de
@@ -2410,12 +2388,9 @@ class Evidence:
         if found.model_scope_reason is not None:
             return {}
         return row_waits(
-            calendar,
             found.rows,
-            reference_date,
             self._store.report_searches(security_id),
             self.documents(security_id),
-            self._gelezen,
         )
 
     def find_document(self, security_id: UUID, sha256: str) -> Document | None:
@@ -3091,23 +3066,17 @@ class Evidence:
         company_id: UUID,
         listings: SourceListings,
         now: datetime,
-        manual: tuple[ManualObservation, ...] | None = None,
         *,
         snapshot_splits: _SnapshotSplits | None = None,
     ) -> _Inputs:
         """Kalender, bronwaarden, handmatige waarnemingen en de rekenvaluta op de peildatum
-        (anders vandaag): de ene gelezen invoer van bevestiging en snapshot. Een figure-run
-        biedt zelf de waarnemingen aan zonder de actieve automatische waarden van het eigen
-        document."""
+        (anders vandaag), voor bevestiging en snapshot."""
         day = now.date() if snapshot_splits is None else snapshot_splits.reference_date
         if snapshot_splits is not None and not snapshot_splits.actions:
             snapshot_splits = None
-        if manual is None:
-            manual = tuple(
-                o
-                for o in self._store.manual_observations(company_id)
-                if o.concept not in MARKET_KEYS
-            )
+        manual = tuple(
+            o for o in self._store.manual_observations(company_id) if o.concept not in MARKET_KEYS
+        )
         esef, eodhd_years, calendar, values = self._fiscal_inputs(
             listings, with_values=True, snapshot_splits=snapshot_splits
         )
@@ -4286,13 +4255,8 @@ class Evidence:
         company_name: str,
         extra: Collection[tuple[str, str]] = (),
     ) -> FigureRequest | str:
-        """De vraag aan het model: de vereiste combinaties die nu niet bruikbaar zijn (uit de
-        catalogus en de actuele kalender), en die met één gestructureerde bron
-        (`single_source_requirements`) over een periode waarbij het document hoort, met de
-        tekst per pagina of passage. De eigen
-        automatische waarden van dit document tellen daarbij niet mee, zodat opnieuw lezen
-        ze kan vervangen. Combinaties van oudere versies worden ook bij een bruikbare waarde
-        opnieuw gevraagd, zolang hun periode nog in de kalender staat. Alleen lokaal lezen.
+        """Vraag ontbrekende verplichte cijfers over de bekende perioden van dit document.
+        Zonder bekende periode komen alle gaten in aanmerking.
         Een reden als het document geen uitgelezen tekst heeft. De vraag noemt `company_name`;
         het model zegt of de tekst over een andere onderneming gaat; een groot document leest
         de run in delen (`read_in_parts`). Een intussen ingehaalde run en een document dat
@@ -4317,72 +4281,25 @@ class Evidence:
         if extraction is None or not extraction.has_text:
             status = "geen" if extraction is None else extraction.status
             return f"de tekst van het document is niet uitgelezen (extractie {status})"
-        pages = self._store.passages(document_id)
-        manual = self._store.manual_observations(company_id)
-        inputs = self._read(company_id, listings, now, without_active_figures(manual, document_id))
+        inputs = self._read(company_id, listings, now)
         state = self._state(inputs, now)
-        dates = {
-            (row.concept, row.calendar_label or ""): (
-                None if row.period is None else row.period.start,
-                row.period.end if row.period is not None else row.on_date or now.date(),
-            )
-            for row in open_requirements(
-                state.calendar, state.overview.rows, now.date(), self._gelezen
-            )
-        }
-        outdated = self._store.outdated_figures(document_id, run_id)
-        periods = {(p.kind, p.label): p for p in state.calendar}
-        for observation in manual:
-            if observation.id not in outdated or observation.withdrawn_at is not None:
-                continue
-            period = periods.get((observation.period_kind, observation.period_label))
-            known = _CONCEPTS.get(observation.concept)
-            # Bron E wordt niet gevraagd (`open_requirements`): de run trekt die waarde in. Een
-            # niet-gedeclareerd begrip wordt ook niet gevraagd; zijn waarde blijft staan.
-            if (
-                period is not None
-                and known is not None
-                and known.expected_source != "E"
-                and known.unit != "tekst"
-                and observation.concept in self._gelezen
-            ):
-                start = None if is_stock(observation.concept) else period.start
-                dates.setdefault((observation.concept, period.label), (start, period.end))
-        # Automatisch nalezen: ook een vereiste combinatie die op één gestructureerde bron
-        # rust, over een periode waarbij dit document hoort zoals bij `source_check_target`.
-        ends = self._document_ends(security_id, (o for o in manual if o.withdrawn_at is None))
-        for row in single_source_requirements(
-            state.calendar, state.overview.rows, now.date(), self._gelezen, ends.get(document_id)
-        ):
-            if row.period is not None:
-                dates.setdefault(
-                    (row.concept, row.calendar_label or ""), (row.period.start, row.period.end)
+        ends = self._document_ends(
+            security_id, (o for o in inputs.manual if o.withdrawn_at is None)
+        ).get(document_id)
+        dates = {}
+        for row in open_requirements(state.overview.rows):
+            end = row.period.end if row.period is not None else row.on_date
+            if end is not None and (ends is None or end in ends):
+                dates[row.concept, row.calendar_label or ""] = (
+                    None if row.period is None else row.period.start,
+                    end,
                 )
-        # Kwartaalopening: de ontbrekende posten van een deels geldige EODHD-kwartaalbalans,
-        # per kwartaaleinde, aan een kwartaalbericht van dat kwartaal.
-        asked_opening = self._opening_questions(inputs, now.date(), document)
-        opening = {
-            (c, q.label): (None, q.end)
-            for c, q in asked_opening
-            if (c, q.label) not in dates and is_stock(c)
-        }
-        # Draagt het kwartaalbericht de opening, dan ook zijn YTD-stromen voor de TTM.
-        dates.update(
-            {
-                (c, q.label): (q.start, q.end)
-                for c, q in asked_opening
-                if (c, q.label) not in dates and not is_stock(c)
-            }
-        )
-        dates.update(opening)
         by_label = {p.label: p for p in state.calendar}
         for concept, label in extra:
             found_period = by_label.get(label)
             if found_period is not None and concept in _CONCEPTS and concept in self._gelezen:
                 start = None if is_stock(concept) else found_period.start
                 dates.setdefault((concept, label), (start, found_period.end))
-        # Een tekstbegrip vraagt geen periode: elk document wordt erom gevraagd, ook als een
-        # ander document het al levert, want het nieuwste document telt (documentketen 4a).
         dates = {key: span for key, span in dates.items() if not is_text(key[0])}
         questions = tuple(
             FigureQuestion(
@@ -4392,7 +4309,6 @@ class Evidence:
                 label,
                 start,
                 end,
-                Q4_MARGE.days if (concept, label) in opening else 0,
             )
             for (concept, label), (start, end) in dates.items()
         )
@@ -4400,79 +4316,11 @@ class Evidence:
         return FigureRequest(
             run_id,
             questions,
-            pages,
+            self._store.passages(document_id) if questions else (),
             document.media_type != "application/pdf",
             company_name,
             extra=asked,
-            texts=self._text_questions(document),
         )
-
-    def _text_questions(self, document: Document) -> tuple[tuple[str, str], ...]:
-        """De tekstbegrippen uit de leesbehoefte met hun definitie; `hoofdrisicos` alleen bij
-        een jaarverslag."""
-        return tuple(
-            (c.key, c.definition)
-            for c in CATALOG
-            if c.unit == "tekst"
-            and c.key in self._gelezen
-            and (c.key not in ANNUAL_REPORT_ONLY or document.source_type == "jaarverslag")
-        )
-
-    def _opening_questions(
-        self, inputs: _Inputs, day: date, document: Document
-    ) -> tuple[tuple[str, ReportPeriod], ...]:
-        """De ontbrekende openingsposten (`opening_gaps`) met het afgesloten kwartaal dat
-        hooguit `Q4_MARGE` van de EODHD-balansdatum eindigt, het dichtstbijzijnde; alleen bij
-        een kwartaalbericht dat bij dat kwartaal hoort. Alleen een zoekrun sluit een
-        kwartaalbericht uit (`document_periods`): een eerder gelezen jaarstand, zoals de
-        vergelijkende kolom van het boekjaareinde, doet dat niet. Leeg als de balans volledig
-        is. Eerst de opening uit het bericht (`_document_questions`): heeft het kwartaal van het
-        bericht geen EODHD-rij of geen geldige post, dan gaat dat vóór de aanvulling van een
-        ouder kwartaal. Alleen lokaal."""
-        if document.source_type != "kwartaalbericht":
-            return ()
-        balance_keys = self._balance_keys(inputs.values)
-        currency = inputs.calculation.currency
-        documented = self._document_questions(inputs, day, document, balance_keys)
-        gaps = opening_gaps(inputs.calendar, inputs.values, day, balance_keys, currency)
-        if documented or gaps is None:
-            return documented
-        key, concepts = gaps
-        quarters = sorted(
-            (
-                p
-                for p in periods_until(inputs.calendar, day)
-                if p.kind == "kwartaal" and p.end <= day and abs(p.end - key) <= Q4_MARGE
-            ),
-            key=lambda p: abs(p.end - key),
-        )
-        known = self.document_periods(document.security_id).get(document.id)
-        if not quarters or (known and quarters[0].end not in {p.end for p in known}):
-            return ()
-        return tuple((c, quarters[0]) for c in concepts if c in self._gelezen)
-
-    def _document_questions(
-        self, inputs: _Inputs, day: date, document: Document, balance_keys: tuple[date, ...]
-    ) -> tuple[tuple[str, ReportPeriod], ...]:
-        """Draagt dit kwartaalbericht de opening (`document_opening`: het nieuwste kwartaal
-        waarvoor een zoekrun het vond, zonder EODHD-rij of met nul geldige posten), dan de vijf
-        `OPENING_CONCEPTS` en `DOCUMENT_STOCKS` op dat kwartaal en per `TTM_CONCEPTS`-stroom de
-        YTD tot dat kwartaal en een jaar eerder (`year_to_date`). Anders leeg. Alleen lokaal."""
-        known = self.document_periods(document.security_id).get(document.id, ())
-        quarter = max((p for p in known if p.kind == "kwartaal"), key=lambda p: p.end, default=None)
-        if quarter is None or not document_opening(
-            inputs.calendar,
-            inputs.values,
-            day,
-            balance_keys,
-            inputs.calculation.currency,
-            quarter.end,
-        ):
-            return ()
-        spans = year_to_date(periods_until(inputs.calendar, day), quarter.end) or ()
-        asked = [(c, quarter) for c in (*OPENING_CONCEPTS, *DOCUMENT_STOCKS)]
-        asked += [(c, span) for span in spans for c in TTM_CONCEPTS]
-        return tuple((c, p) for c, p in asked if c in self._gelezen)
 
     def record_figure_run(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         self,
@@ -4500,8 +4348,8 @@ class Evidence:
         met datums van vóór een kalendercorrectie. Een combinatie zonder geaccepteerde
         waarde blijft ongewijzigd, behalve een actieve automatische waarneming die alleen
         onder een oudere catalogusversie (of zonder versie) gelezen is: die wordt ingetrokken
-        met reden "vervangen na nieuwe catalogusversie" (lease-definitie), tenzij haar begrip
-        buiten de leesbehoefte valt en het document niet ingetrokken is. Een identiek
+        met reden "vervangen na nieuwe catalogusversie" als de combinatie gevraagd is
+        of het document ingetrokken is. Een identiek
         opnieuw geleverde waarneming blijft staan en telt daarna als gelezen onder de versie
         van deze run (`redeliver_figure`). Het document blijft exclusief vergrendeld tot de
         commit, zodat runs na elkaar schrijven. De eindtijd komt van `clock` na de rondecontrole,
@@ -4573,10 +4421,9 @@ class Evidence:
             self._store.add_observation(observation)
         delivered = {_figure_key(o) for o in accepted}
         outdated = self._store.outdated_figures(document_id, run_id)
+        asked = {(q.concept, q.period) for q in request.questions}
         for key, old in active.items():
-            # Een niet-gedeclareerd begrip is niet gevraagd: zijn waarde blijft staan, behalve
-            # bij een ingetrokken document.
-            gevraagd = old.concept in self._gelezen or document.withdrawn_at is not None
+            gevraagd = (old.concept, old.period_label) in asked or document.withdrawn_at is not None
             if key not in delivered and old.id in outdated and gevraagd:
                 self._store.withdraw_observation(old.id, "vervangen na nieuwe catalogusversie")
         return self._store.finish_figure_run(
@@ -4860,32 +4707,17 @@ class Evidence:
     ) -> ReportSearch:
         """Een nieuwe zoekrun; een lopende zoekrun van dit effect is daarmee ingehaald en
         schrijft niets meer. De perioden volgen `report_periods` (alleen lokaal lezen). Zonder
-        open periode eindigt de zoekrun direct `gereed` met "niets te zoeken". Met peildatum
-        ook `search_labels`, met de kwartalen waarvan publicatie vaststaat
-        (`_published_quarters`)."""
+        open periode eindigt de zoekrun direct `gereed` met "niets te zoeken"."""
         self._store.lock_report_searches(security_id)
         inputs = self._read(company_id, listings, now)
         state = self._state(inputs, now)
         open_labels = {
             row.calendar_label
-            for row in open_requirements(
-                state.calendar, state.overview.rows, now.date(), self._gelezen
-            )
+            for row in open_requirements(state.overview.rows)
             if row.calendar_label is not None
         }
-        available: tuple[FiscalPeriod | ReportPeriod, ...] = (
-            periods_until(state.calendar, reference_date) if reference_date else state.calendar
-        )
-        searches = self._store.report_searches(security_id)
-        documents = self.documents(security_id)
-        available, gaps = with_open_periods(available, searches, documents)
-        open_labels.update(gaps)
-        if reference_date is not None:
-            covered = coverage(searches, documents)
-            published = self._published_quarters(inputs, reference_date)
-            open_labels.update(search_labels(state.calendar, covered, reference_date, published))
         periods = report_periods(
-            available, open_labels, self._store.report_search_periods(security_id)
+            state.calendar, open_labels, self._store.report_search_periods(security_id)
         )
         search = ReportSearch(uuid4(), security_id, "bezig", now, provider, periods)
         if not periods:

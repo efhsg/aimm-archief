@@ -18,7 +18,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import create_engine, text
-from test_documentcijfers_integration import _LEASE_TEXT, ScriptedReader, _lease, _values
+from test_documentcijfers_integration import _LEASE_TEXT, ScriptedReader, _lease, _run, _values
 from test_security_delete_integration import _HEADERS, _KEY, _app_url, _dump
 from test_security_identity import AHOLD, ASML
 from test_waarneming_integration import _calendar
@@ -101,11 +101,8 @@ def _document(runtime: Runtime, reader: ScriptedReader, security: Security) -> U
     assert response.status_code == 201, response.text
     document = UUID(response.json()["id"])
     reader.script.append(_values(_lease()))  # identiek opnieuw geleverd: een herlevering
-    response = _client(runtime).post(
-        f"{_pad(security, document)}/figures",
-        headers=_HEADERS | {"Origin": "http://aimm-test.localhost"},
-    )
-    assert response.status_code == 202, response.text
+    run = use_cases.start_figure_run(runtime.evidence, security.id, document, reader.provider, _NOW)
+    _run(runtime, security.id, str(document), run.id, (("leasebetalingen", "2025"),))
     handmatig = use_cases.record_observation(
         runtime.securities,
         runtime.evidence,

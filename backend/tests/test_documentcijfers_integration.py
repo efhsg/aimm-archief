@@ -1,12 +1,7 @@
 """Cijfers uit documenten (documentcijfers) tegen PostgreSQL, met een testlezer in plaats van de
 Codex CLI.
 
-Risico's: een herleesrun die een waarde intrekt die ze niet vervangt (onder dezelfde
-catalogusversie), een oude automatische waarde die na een nieuwe catalogusversie blijft tellen of
-blijft staan, een handmatige waarneming of een
-identiek opnieuw geleverde waarde die mee wordt ingetrokken, een automatische waarneming die met de
-hand wordt ingetrokken, een niet opnieuw geleverde waarde die na een hogere leesversie blijft tellen
-(spec 38), een ongeldige start of een teruggedraaide start bij een gelijktijdige documentwijziging,
+Risico's: een versiewijziging die een ongevraagde waarde intrekt, een herlevering zonder bewijs,
 een ingehaalde run die het model toch aanroept of toch schrijft, een run van een vorig proces die na
 een herstart blijft blokkeren, een ingetrokken rapport of een intussen als presentatie gecorrigeerd
 document dat toch cijfers levert, twee actieve automatische waarden voor één combinatie, bewijs dat
@@ -46,7 +41,7 @@ from test_waarneming_integration import (
 
 from aimm.analytics.runs import Runs
 from aimm.application import broncontrole_opdracht, cli, use_cases
-from aimm.application.bootstrap import GELEZEN, Runtime
+from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.application.use_cases import FigureRunRecovery
 from aimm.evidence.api import DocumentReader, Evidence
@@ -151,7 +146,7 @@ def _reread(client: TestClient, security_id: UUID, document_id: str) -> None:
     assert response.status_code == 202, response.text
 
 
-def test_ma5_herlezen_raakt_alleen_vervangen_waarden_en_een_ingehaalde_run_schrijft_niet(  # noqa: PLR0915 — één tijdlijn
+def test_ma5_herlezen_behoudt_eigen_waarden_en_een_ingehaalde_run_schrijft_niet(
     runtime: Runtime, client: TestClient, reader: ScriptedReader, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     security_id = _security(runtime)
@@ -178,12 +173,12 @@ def test_ma5_herlezen_raakt_alleen_vervangen_waarden_en_een_ingehaalde_run_schri
     assert first.figure.line == "Net sales 1,234"
     assert {q.period for q in reader.requests[0].questions} >= {"2025"}
 
-    # Run B levert niets voor 2025: de waarde blijft dezelfde actieve waarneming. De eigen
-    # waarde wordt wel opnieuw gevraagd, zodat een herlezing haar kan vervangen.
+    # Ook na een versiewijziging blijft de bruikbare eigen waarde buiten de vraag.
+    monkeypatch.setattr("aimm.evidence.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
     reader.script.append(_values())
     _reread(client, security_id, document_id)
     assert [(o.id, o.withdrawn_at) for o in _automatic(runtime, security_id)] == [(first.id, None)]
-    assert "2025" in {q.period for q in reader.requests[1].questions}
+    assert "netto_omzet" not in {q.concept for q in reader.requests[1].questions}
 
     # Een nieuwe tekstextractie verandert het bewaarde bewijs niet; de run daarna levert niets.
     reader.script.append(_values())
@@ -192,22 +187,6 @@ def test_ma5_herlezen_raakt_alleen_vervangen_waarden_en_een_ingehaalde_run_schri
         headers=_HEADERS | {"Origin": "http://aimm-test.localhost"},
     )
     assert response.status_code == 202, response.text
-
-    # Run C met een andere waarde: de oude wordt ingetrokken als vervangen, de nieuwe telt.
-    reader.script.append(_values(_sales("Net sales restated", "1,235")))
-    _reread(client, security_id, document_id)
-    observations = {o.id: o for o in _automatic(runtime, security_id)}
-    old = observations.pop(first.id)
-    (new,) = observations.values()
-    assert (old.withdrawn_at is not None, old.withdrawal_reason) == (True, "vervangen")
-    assert old.figure == first.figure
-    assert new.value == 1_235_000_000
-    assert new.withdrawn_at is None
-
-    # Dezelfde waarde bij ongewijzigde perioden blijft dezelfde waarneming.
-    reader.script.append(_values(_sales("Net sales restated", "1,235")))
-    _reread(client, security_id, document_id)
-    assert [o.id for o in _automatic(runtime, security_id) if o.withdrawn_at is None] == [new.id]
 
     # Een run die is ingehaald door een nieuwere start, wijzigt niets.
     now = datetime.now(UTC)
@@ -231,51 +210,6 @@ def test_ma5_herlezen_raakt_alleen_vervangen_waarden_en_een_ingehaalde_run_schri
     assert _automatic(runtime, security_id) == before
     assert len(reader.requests) == asked  # R3-F4: geen modelbeurt voor een ingehaalde run
 
-    # Spec 38: een run onder een hogere leesversie trekt een niet opnieuw geleverde
-    # automatische waarde in; een identiek geleverde en een handmatige waarneming blijven.
-    reader.script.append(_values(_lease(), _lease("leaseaflossingen")))
-    lease_id = _upload(client, security_id, _LEASE_TEXT)
-    read = {
-        o.concept: o for o in _automatic(runtime, security_id) if o.document_id == UUID(lease_id)
-    }
-    manual = use_cases.record_observation(
-        runtime.securities,
-        runtime.evidence,
-        security_id,
-        ObservationInput("netto_omzet", "2025", "1234000000", "EUR", UUID(lease_id), 2, "proef"),
-        datetime.now(UTC),
-        marktbegrip_lock=runtime.marktbegrip_lock,
-    )
-    monkeypatch.setattr("aimm.evidence.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
-    # Buiten de leesbehoefte wordt een verouderde waarde niet gevraagd en blijft zij staan.
-    lease = {"leasebetalingen", "leaseaflossingen"}
-    monkeypatch.setattr("aimm.application.bootstrap.GELEZEN", GELEZEN - lease)
-    asked = len(reader.requests)
-    reader.script.append(_values())
-    _reread(client, security_id, lease_id)
-    reader.script.clear()  # zonder open combinatie geen modelbeurt
-    assert not lease & {q.concept for r in reader.requests[asked:] for q in r.questions}
-    current = {o.id: o for o in _automatic(runtime, security_id)}
-    assert [current[o.id] for o in read.values()] == list(read.values())
-    monkeypatch.setattr("aimm.application.bootstrap.GELEZEN", GELEZEN)
-    reader.script.append(_values(_lease()))
-    _reread(client, security_id, lease_id)
-    assert _figures(client, security_id, lease_id)["status"] == "gereed"
-    assert {(q.concept, q.period) for q in reader.requests[-1].questions} >= {
-        ("leasebetalingen", "2025"),
-        ("leaseaflossingen", "2025"),
-    }
-    after = {o.id: o for o in _automatic(runtime, security_id)}
-    assert after[read["leasebetalingen"].id] == read["leasebetalingen"]
-    assert after[read["leaseaflossingen"].id].withdrawal_reason == (
-        "vervangen na nieuwe catalogusversie"
-    )
-    assert after[new.id].withdrawn_at is None  # een ander document blijft buiten deze run
-    company_id = use_cases.get_security(runtime.securities, security_id).company_id
-    with runtime.evidence() as evidence:
-        (kept,) = [o for o in evidence.manual_observations(company_id) if o.id == manual.id]
-    assert kept == manual
-
 
 _LEASE_TEXT = (
     "Koninklijke Ahold Delhaize N.V., jaarverslag, synthetisch.\n\n€ million            Q1 2025\n"
@@ -296,7 +230,13 @@ def _lease(concept: str = "leasebetalingen") -> FigureProposal:
     )
 
 
-def _run(runtime: Runtime, security_id: UUID, document_id: str, run_id: UUID) -> FigureRun | None:
+def _run(
+    runtime: Runtime,
+    security_id: UUID,
+    document_id: str,
+    run_id: UUID,
+    extra: tuple[tuple[str, str], ...] = (),
+) -> FigureRun | None:
     return use_cases.run_figure_run(
         runtime.securities,
         runtime.evidence,
@@ -306,6 +246,7 @@ def _run(runtime: Runtime, security_id: UUID, document_id: str, run_id: UUID) ->
         run_id,
         lambda: datetime.now(UTC),
         recovery=runtime.figure_run_recovery,
+        extra=extra,
     )
 
 
@@ -354,7 +295,10 @@ def test_activiteit_veroudert_alleen_na_nieuwe_documentcijfers(
         (_values(_sales("Net sales restated", "1,235")), 1, False, True),
     ]:
         reader.script.append(voorstellen)
-        _reread(client, effect, document)
+        run_id = use_cases.start_figure_run(
+            runtime.evidence, effect, UUID(document), reader.provider, datetime.now(UTC)
+        ).id
+        _run(runtime, effect, document, run_id, (("netto_omzet", "2025"),))
         run = _figures(client, effect, document)
         assert run["status"] == "gereed" and run["accepted"] == aanvaard
         assert bool(run["redelivered_observation_ids"]) is hergeleverd
@@ -574,13 +518,13 @@ def test_documentketen_2a_verschoven_regel_houdt_waarneming_en_een_documentbron(
     # Opnieuw uitlezen met een passage extra vooraan; de cellen staan nu op passage 3 en 4.
     passages = tuple(_SUM_TEXT.decode().split("\n\n"))
     _extract(runtime, security_id, document_id, ExtractedText("vast", "1", ("Extra", *passages)))
-    # Stap 3 leest opnieuw onder een nieuwe leesversie: de waarde wordt weer gevraagd.
+    # De expliciete broncontrole vraagt de waarde opnieuw onder een nieuwe leesversie.
     monkeypatch.setattr("aimm.evidence.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
     reader.script.append(_values(_sum(3)))
     run = use_cases.start_figure_run(
         runtime.evidence, security_id, UUID(document_id), reader.provider, datetime.now(UTC)
     )
-    assert _run(runtime, security_id, document_id, run.id) is not None
+    assert _run(runtime, security_id, document_id, run.id, (("netto_omzet", "2025"),)) is not None
     assert "netto_omzet" in {q.concept for q in reader.requests[-1].questions}
     (kept,) = _automatic(runtime, security_id)
     assert (kept.id, kept.withdrawn_at, kept.position) == (first.id, None, 3)
@@ -1026,10 +970,12 @@ def test_broncontrole_opdracht_leest_de_eerste_bronpost_na_ook_als_ze_bruikbaar_
             security_id, listings[0].id, ProviderIdentifierInput("esef", LEI, _FROM)
         )
     _esef(runtime, security_id, Revenue="1234000000")
-    # Automatisch nalezen: de gewone cijferrun vraagt de ESEF-omzet al (zonder extra vraag).
+    # Alleen de expliciete broncontrole vraagt de bruikbare omzet.
     reader.script.append(_values())
     document_id = _upload(client, security_id, _TEXT)
-    assert ("netto_omzet", "2025") in {(q.concept, q.period) for q in reader.requests[-1].questions}
+    assert ("netto_omzet", "2025") not in {
+        (q.concept, q.period) for q in reader.requests[-1].questions
+    }
     assert reader.requests[-1].extra == ()
     company_id = use_cases.get_security(runtime.securities, security_id).company_id
     run = SimpleNamespace(
@@ -1148,56 +1094,6 @@ def test_broncontrole_opdracht_leest_de_eerste_bronpost_na_ook_als_ze_bruikbaar_
     assert (debt.questions, debt.documents) == ((), ())
     assert client.post(path, headers=origin).status_code == 422
     assert len(reader.requests) == asked
-
-
-def test_automatisch_nalezen_vraagt_een_omzet_met_een_bron_en_bevestigt_binnen_een_half_procent(
-    runtime: Runtime, client: TestClient, reader: ScriptedReader
-) -> None:
-    """De gewone cijferrun vraagt de omzet 2025 die alleen ESEF draagt; een documentwaarde 0,3%
-    lager bevestigt haar en de ESEF-waarde blijft tellen. Daarna rust de omzet op twee
-    bronnen: een volgend document krijgt dezelfde vraag als voorheen, zonder de omzet."""
-    security_id = _security(runtime)
-    _calendar(runtime, security_id)
-    _esef(runtime, security_id, Revenue="1234000000")
-
-    reader.script.append(_values(_sales(shown="1,230")))
-    document_id = _upload(client, security_id, _TEXT.replace(b"1,234", b"1,230"))
-
-    (request,) = reader.requests
-    assert ("netto_omzet", "2025") in {(q.concept, q.period) for q in request.questions}
-    before = {(q.concept, q.period) for q in request.questions}
-    now = datetime.now(UTC)
-    view = use_cases.confirmation(runtime.securities, runtime.evidence, security_id, now)
-    (row,) = [
-        r
-        for r in view.overview.rows
-        if r.concept == "netto_omzet" and r.period is not None and r.period.label == "2025"
-    ]
-    assert row.status == "bevestigd" and row.usable
-    (documentwaarde,) = [v for v in row.values if v.observation is not None]
-    assert documentwaarde.observation is not None
-    assert documentwaarde.observation.document_id == UUID(document_id)
-    assert documentwaarde.observation.value == Decimal(1_230_000_000)
-    assert documentwaarde.observation.quote and "1,230" in documentwaarde.observation.quote
-    snapshot = use_cases.make_snapshot(
-        runtime.securities, runtime.normalization, security_id, now.date(), now
-    ).snapshot
-    (omzet,) = [
-        v
-        for v in snapshot.values
-        if v.concept == "netto_omzet" and v.period is not None and v.period.label == "2025"
-    ]
-    assert omzet.value == Decimal(1_234_000_000) and omzet.document_confirmed
-    assert [s.source for s in omzet.sources] == ["esef", "document"]
-
-    reader.script.append(_values())
-    _upload(client, security_id, _TEXT)
-    assert ("netto_omzet", "2025") not in {
-        (q.concept, q.period) for q in reader.requests[-1].questions
-    }
-    assert {(q.concept, q.period) for q in reader.requests[-1].questions} == before - {
-        ("netto_omzet", "2025")
-    }
 
 
 def test_ai_beurten_een_beurt_met_en_zonder_verbruik_is_terug_te_lezen(runtime: Runtime) -> None:

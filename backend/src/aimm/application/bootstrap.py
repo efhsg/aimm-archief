@@ -161,7 +161,7 @@ def _verplichting(leesbehoefte: tuple[Leesregel, ...]) -> dict[str, PeriodRequir
 
 
 VERPLICHTING = _verplichting(LEESBEHOEFTE)
-# Alleen deze begrippen staan open voor documentlezing, Bevestiging en zoekruns.
+# Ook optionele begrippen blijven beschikbaar voor de broncontrole.
 GELEZEN = frozenset(regel.begrip for regel in LEESBEHOEFTE)
 
 

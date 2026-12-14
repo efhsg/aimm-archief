@@ -8,15 +8,21 @@ Ook: cijfers lezen vraagt `bruto_schuld_totaal` alleen zonder getelde bronwaarde
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
-from aimm.application.bootstrap import GELEZEN, VERPLICHTING
-from aimm.evidence.completeness import open_requirements, overview, row_waits
+from test_bevestiging import eodhd
+
+from aimm.application.bootstrap import VERPLICHTING
+from aimm.evidence.api import Evidence, _Inputs
+from aimm.evidence.completeness import confirm, open_requirements, overview, row_waits
 from aimm.evidence.contracts import (
+    CalculationCurrency,
     ConfirmationResult,
     Document,
     DocumentExtraction,
     FigureRejection,
+    FigureRequest,
     FigureRun,
     FigureRunStatus,
     FinancialObservation,
@@ -27,6 +33,7 @@ from aimm.evidence.contracts import (
     ReportPeriod,
     ReportSearch,
     RowWait,
+    SourceListings,
     SourceValue,
 )
 
@@ -36,8 +43,8 @@ _CALENDAR = tuple(
     for year in range(2019, 2026)
 )
 _REFERENCE = date(2026, 6, 1)
-_2023 = ReportPeriod("boekjaar", "2023", date(2023, 1, 1), date(2023, 12, 31))
-_KEY = ("netto_omzet", "2023")
+_2025 = ReportPeriod("boekjaar", "2025", date(2025, 1, 1), date(2025, 12, 31))
+_KEY = ("netto_omzet", "2025")
 
 
 def _rows() -> tuple[OverviewRow, ...]:
@@ -51,7 +58,7 @@ def _rows() -> tuple[OverviewRow, ...]:
 
 
 def _search(
-    *candidates: ReportCandidateResult, periods: tuple[ReportPeriod, ...] = (_2023,)
+    *candidates: ReportCandidateResult, periods: tuple[ReportPeriod, ...] = (_2025,)
 ) -> ReportSearch:
     return ReportSearch(
         uuid4(), uuid4(), "gereed", _NOW, "codex", periods, _NOW, None, None, None, candidates
@@ -60,7 +67,7 @@ def _search(
 
 def _document(run: FigureRun | None = None) -> Document:
     document = Document(
-        uuid4(), uuid4(), "ar23.pdf", "application/pdf", 1, "a" * 64, _NOW, "jaarverslag", None
+        uuid4(), uuid4(), "ar25.pdf", "application/pdf", 1, "a" * 64, _NOW, "jaarverslag", None
     )
     return (
         document
@@ -81,19 +88,20 @@ def _run(status: FigureRunStatus, *rejections: FigureRejection) -> FigureRun:
     )
 
 
-def _found(document: Document) -> ReportSearch:
+def _found(document: Document, period: ReportPeriod = _2025) -> ReportSearch:
     return _search(
-        ReportCandidateResult("https://x/ar23.pdf", "2023", "toegevoegd", None, document.id)
+        ReportCandidateResult("https://x/ar25.pdf", period.label, "toegevoegd", None, document.id),
+        periods=(period,),
     )
 
 
 def _wait(searches: tuple[ReportSearch, ...], documents: tuple[Document, ...]) -> RowWait | None:
-    return row_waits(_CALENDAR, _rows(), _REFERENCE, searches, documents, GELEZEN).get(_KEY)
+    return row_waits(_rows(), searches, documents).get(_KEY)
 
 
 def test_open_periode_geeft_ontbreekt_gedekt_niet() -> None:
-    skipped = ReportCandidateResult("http://x/ar23.pdf", "2023", "overgeslagen", "geen https-adres")
-    assert _wait((_search(skipped),), ()) == RowWait("ontbreekt", "2023", candidate=skipped)
+    skipped = ReportCandidateResult("http://x/ar25.pdf", "2025", "overgeslagen", "geen https-adres")
+    assert _wait((_search(skipped),), ()) == RowWait("ontbreekt", "2025", candidate=skipped)
 
     document = _document(_run("gereed"))
     wait = _wait((_found(document),), (document,))
@@ -109,10 +117,10 @@ def _pages(document: Document, count: int | None) -> Document:
 
 
 def test_afwijzing_in_gereed_run_geeft_afgewezen_in_mislukte_niet() -> None:
-    rejection = FigureRejection("netto_omzet", "2023", 2, "tabel onleesbaar")
+    rejection = FigureRejection("netto_omzet", "2025", 2, "tabel onleesbaar")
     document = _pages(_document(_run("gereed", rejection)), 2)
     assert _wait((_found(document),), (document,)) == RowWait(
-        "afgewezen", "2023", document.id, "jaarverslag", "2023", 2, "tabel onleesbaar"
+        "afgewezen", "2025", document.id, "jaarverslag", "2025", 2, "tabel onleesbaar"
     )
 
     failed = _document(replace(_run("mislukt", rejection), reason="time-out"))
@@ -125,37 +133,37 @@ def test_afwijzing_buiten_het_uitgelezen_document_heeft_geen_positie() -> None:
     """Positie 3 en 0 in twee pagina's, of een onbekend aantal: Bevestiging valt terug op
     Documenten, met document en afwijsreden."""
     for position, count in ((3, 2), (0, 2), (2, None)):
-        rejection = FigureRejection("netto_omzet", "2023", position, "tabel onleesbaar")
+        rejection = FigureRejection("netto_omzet", "2025", position, "tabel onleesbaar")
         document = _pages(_document(_run("gereed", rejection)), count)
         assert _wait((_found(document),), (document,)) == RowWait(
-            "afgewezen", "2023", document.id, "jaarverslag", "2023", None, "tabel onleesbaar"
+            "afgewezen", "2025", document.id, "jaarverslag", "2025", None, "tabel onleesbaar"
         ), (position, count)
 
 
 def test_gedekt_zonder_gereed_run_is_lezen_met_gereed_run_geen_waarde() -> None:
     unread = _document()
     assert _wait((_found(unread),), (unread,)) == RowWait(
-        "lezen", "2023", unread.id, "jaarverslag", "2023", reason="nog niet gelezen"
+        "lezen", "2025", unread.id, "jaarverslag", "2025", reason="nog niet gelezen"
     )
 
     read = _document(_run("gereed"))
     assert _wait((_found(read),), (read,)) == RowWait(
-        "geen_waarde", "2023", read.id, "jaarverslag", "2023", read_at=_NOW
+        "geen_waarde", "2025", read.id, "jaarverslag", "2025", read_at=_NOW
     )
 
 
 def test_ongevraagd_label_is_niet_gezocht_gevraagd_niet() -> None:
-    assert _wait((), ()) == RowWait("niet_gezocht", "2023")
+    assert _wait((), ()) == RowWait("niet_gezocht", "2025")
 
     other = ReportPeriod("boekjaar", "2024", date(2024, 1, 1), date(2024, 12, 31))
-    assert _wait((_search(periods=(other,)),), ()) == RowWait("niet_gezocht", "2023")
-    assert _wait((_search(),), ()) == RowWait("ontbreekt", "2023", candidate=None)
+    assert _wait((_search(periods=(other,)),), ()) == RowWait("niet_gezocht", "2025")
+    assert _wait((_search(),), ()) == RowWait("ontbreekt", "2025", candidate=None)
 
 
 def test_documentwaarde_en_bron_e_krijgen_geen_wacht() -> None:
     rows = _rows()
     observation = FinancialObservation(
-        "netto_omzet", "boekjaar", date(2023, 12, 31), Decimal(1), "bedrag", "EUR", "ar23.pdf p. 1"
+        "netto_omzet", "boekjaar", date(2025, 12, 31), Decimal(1), "bedrag", "EUR", "ar25.pdf p. 1"
     )
     value = OverviewValue(SourceValue("document", str(uuid4()), observation), None)
     waiting = tuple(
@@ -164,13 +172,15 @@ def test_documentwaarde_en_bron_e_krijgen_geen_wacht() -> None:
         else row
         for row in rows
     )
-    waits = row_waits(_CALENDAR, waiting, _REFERENCE, (), (), GELEZEN)
+    waits = row_waits(waiting, (), ())
     assert _KEY not in waits
-    assert ("netto_omzet", "2022") in waits
+    assert ("netto_omzet", "2022") not in waits
 
-    open_rows = open_requirements(_CALENDAR, rows, _REFERENCE, GELEZEN)
-    # Alleen wat de leesbehoefte declareert, staat open (begrippen-voor-het-oordeel).
-    assert any(row.concept == "netto_omzet" for row in open_rows)
+    open_rows = open_requirements(rows)
+    omzet = [row for row in open_rows if row.concept == "netto_omzet"]
+    assert [row.calendar_label for row in omzet] == ["2025"]
+    assert not any(row.concept == "rentelasten_totaal" for row in open_rows)
+    assert not open_requirements([replace(omzet[0], concept="slotkoers")])
     assert any(row.concept == "segmentcijfers" for row in rows)
     assert not any(row.concept == "segmentcijfers" for row in open_rows)
     assert any(row.concept == "contractverplichtingen" for row in rows)
@@ -182,11 +192,7 @@ def test_bruto_schuld_totaal_alleen_zonder_getelde_bronwaarde_aan_het_document()
     # lezen het totaal aan het jaarverslag; een getelde EODHD-waarde blijft ongemoeid.
     rows = _rows()
     year_end = date(2025, 12, 31)
-    asked = {
-        row.on_date
-        for row in open_requirements(_CALENDAR, rows, _REFERENCE, GELEZEN)
-        if row.concept == "bruto_schuld_totaal"
-    }
+    asked = {row.on_date for row in open_requirements(rows) if row.concept == "bruto_schuld_totaal"}
     assert year_end in asked
 
     observation = FinancialObservation(
@@ -201,5 +207,52 @@ def test_bruto_schuld_totaal_alleen_zonder_getelde_bronwaarde_aan_het_document()
     )
     assert not any(
         row.concept == "bruto_schuld_totaal" and row.on_date == year_end
-        for row in open_requirements(_CALENDAR, counted, _REFERENCE, GELEZEN)
+        for row in open_requirements(counted)
     )
+
+
+def test_zoeken_en_lezen_volgen_hetzelfde_gat_ook_met_peildatum() -> None:
+    document = _pages(_document(), 1)
+    store = Mock()
+    store.document.return_value = (document, None)
+    store.documents.return_value = [document]
+    store.passages.return_value = ("Net sales",)
+    store.report_search_periods.return_value = {}
+    store.start_report_search.side_effect = lambda search: search
+    evidence = Evidence(store, Mock(), obligations={"netto_omzet": VERPLICHTING["netto_omzet"]})
+    bedrijf, effect = uuid4(), document.security_id
+    listings = SourceListings(None, uuid4())
+    vorig = ReportPeriod("boekjaar", "2024", date(2024, 1, 1), date(2024, 12, 31))
+    open_vorig = _search(periods=(vorig,))
+
+    def vraag(*searches: ReportSearch) -> FigureRequest:
+        store.report_searches.return_value = [open_vorig, *searches]
+        request = evidence.figure_request(
+            bedrijf, effect, document.id, uuid4(), listings, _NOW, "Proef"
+        )
+        assert isinstance(request, FigureRequest)
+        assert not request.texts
+        return request
+
+    inputs = _Inputs(
+        _CALENDAR,
+        (),
+        (),
+        (),
+        ConfirmationResult((), ()),
+        CalculationCurrency("EUR", "2025"),
+        {},
+        {},
+    )
+    with patch.object(evidence, "_read", return_value=inputs) as read:
+        assert not vraag(_found(document, vorig)).questions
+        search = evidence.start_report_search(effect, bedrijf, listings, "codex", _NOW, _REFERENCE)
+        assert search.periods == (_2025,)
+        for request in (vraag(_found(document)), vraag()):
+            assert [(q.concept, q.period) for q in request.questions] == [_KEY]
+
+        waarde = eodhd("netto_omzet", "100")
+        read.return_value = replace(inputs, confirmation=confirm(_CALENDAR, (waarde,)))
+        assert not vraag(_found(document)).questions
+        search = evidence.start_report_search(effect, bedrijf, listings, "codex", _NOW, _REFERENCE)
+        assert search.periods == () and search.reason == "niets te zoeken"

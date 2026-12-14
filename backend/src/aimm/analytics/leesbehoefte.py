@@ -1,8 +1,8 @@
 """Welke bedrijfsdata rekenkern, rapport en modelvragen uit een snapshot lezen, en voor welke
 periode (spec 41).
 
-Dit is de enige declaratie; de verplichting in Evidence volgt uit de verplichte regels, de
-open combinaties uit alle regels, beide via de samenstelling.
+Dit is de enige declaratie. Evidence gebruikt de verplichte regels voor de volledigheid
+en de open combinaties.
 """
 
 from dataclasses import dataclass

@@ -1528,26 +1528,6 @@ def _opening_sec(
     return None
 
 
-def opening_gaps(
-    calendar: Iterable[FiscalPeriod],
-    values: Iterable[SourceValue],
-    reference_date: date,
-    balance_keys: Iterable[date] = (),
-    currency: str | None = None,
-) -> tuple[date, tuple[str, ...]] | None:
-    """De kwartaalsleutel van de openingsbalans en haar ontbrekende of ongeldige posten, als
-    die balans één tot vier geldige `OPENING_CONCEPTS` levert; anders None
-    (kwartaalopening-uit-kwartaalbericht): alleen die posten vraagt de cijferrun aan een
-    kwartaalbericht."""
-    balances = _opening_balances(calendar, values, reference_date, balance_keys, currency)
-    if balances is None or isinstance(balances, str):
-        return None
-    key, _, invalid = balances[0]
-    if not invalid or len(invalid) == len(OPENING_CONCEPTS):
-        return None
-    return key, tuple(invalid)
-
-
 def _opening_balances(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     calendar: Iterable[FiscalPeriod],
     values: Iterable[SourceValue],
@@ -1682,24 +1662,6 @@ def _opening_document(  # noqa: PLR0913 — de invoer blijft expliciet
 # De standen die het kwartaalbericht naast de vijf openingsposten geeft als het de opening
 # draagt (nieuwste-kwartaal-uit-kwartaalbericht); `kortlopende_beleggingen` ook uit EODHD.
 DOCUMENT_STOCKS = ("kortlopende_beleggingen", "aandelen_uitstaand")
-
-
-def document_opening(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
-    calendar: Iterable[FiscalPeriod],
-    values: Iterable[SourceValue],
-    reference_date: date,
-    balance_keys: Iterable[date],
-    currency: str | None,
-    end: date,
-) -> bool:
-    """Of het kwartaalbericht over het kwartaal tot `end` de opening moet dragen
-    (nieuwste-kwartaal-uit-kwartaalbericht): `end` ligt in het openingsvenster en de
-    EODHD-kwartaalbalans daarbij ontbreekt of levert geen geldige openingspost."""
-    balances = _opening_balances(calendar, values, reference_date, balance_keys, currency, (end,))
-    if balances is None or isinstance(balances, str):
-        return False
-    near = [invalid for key, _, invalid in balances if abs(key - end) <= Q4_MARGE]
-    return bool(near) and all(len(invalid) == len(OPENING_CONCEPTS) for invalid in near)
 
 
 def _opening_year_value(
@@ -2540,77 +2502,23 @@ def _retired_row(key: CombinationKey, stored: list[ManualObservation]) -> Overvi
     )
 
 
-def open_requirements(
-    calendar: Iterable[FiscalPeriod],
-    rows: Iterable[OverviewRow],
-    reference_date: date,
-    read: Collection[str],
-) -> tuple[OverviewRow, ...]:
-    """De regels van het overzicht (`overview`) die een vereiste combinatie van een bedrag of
-    aantal in de kalender zijn en die een nieuw snapshot nu niet bruikbaar opneemt
-    (documentcijfers: alleen deze worden gevraagd). Alleen begrippen in `read`, de
-    leesbehoefte van rekenkern, rapport en modelvragen, met de perioden uit de catalogus. Een
-    begrip met bron E komt alleen van de leverancier en wordt nooit in een document gezocht
-    (zoals `contractverplichtingen`)."""
-    required = _readable_requirements(calendar, reference_date, read)
+def open_requirements(rows: Iterable[OverviewRow]) -> tuple[OverviewRow, ...]:
+    """Verplichte combinaties zonder bruikbare waarde die een document kan leveren."""
     return tuple(
         row
         for row in rows
-        if row.calendar_label is not None
+        if row.required
         and not row.usable
-        and (row.concept, row.period if row.period is not None else row.on_date) in required
+        and row.calendar_label is not None
+        and row.unit in ("bedrag", "aantal")
+        and _CONCEPTS[row.concept].expected_source != "E"
     )
 
 
-def single_source_requirements(
-    calendar: Iterable[FiscalPeriod],
+def row_waits(
     rows: Iterable[OverviewRow],
-    reference_date: date,
-    read: Collection[str],
-    ends: Collection[date] | None,
-) -> tuple[OverviewRow, ...]:
-    """De vereiste combinaties uit `open_requirements` over een periode (geen stand op een
-    datum) met status `leidend` of `één bron` die op ESEF, SEC of EODHD rusten: een
-    documentwaarde kan ze bevestigen (`_confirms`), dus ook een gewone cijferrun vraagt ze
-    (automatisch-nalezen). Alleen perioden met een einde in `ends`, de periode-einden van het
-    document; None bij een document zonder bekende periode: niets sluit het uit. Een
-    combinatie die alleen op een document rust valt erbuiten."""
-    required = _readable_requirements(calendar, reference_date, read)
-    return tuple(
-        row
-        for row in rows
-        if row.calendar_label is not None
-        and row.period is not None
-        and (ends is None or row.period.end in ends)
-        and row.status in ("leidend", "één bron")
-        and any(v.value.source != "document" for v in row.values)
-        and (row.concept, row.period) in required
-    )
-
-
-def _readable_requirements(
-    calendar: Iterable[FiscalPeriod], reference_date: date, read: Collection[str]
-) -> set[tuple[str, Requirement]]:
-    """De vereiste combinaties van een bedrag of aantal in `read` die een document kan
-    leveren: zonder bron E, met de perioden uit de catalogus."""
-    periods = tuple(p.period for p in calendar)
-    return {
-        (concept.key, requirement)
-        for concept in CATALOG
-        if concept.key in read
-        and concept.unit in ("bedrag", "aantal")
-        and concept.expected_source != "E"
-        for requirement in _expand(concept.periods, periods, reference_date)[0]
-    }
-
-
-def row_waits(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
-    calendar: Iterable[FiscalPeriod],
-    rows: Iterable[OverviewRow],
-    reference_date: date,
     searches: Iterable[ReportSearch],
     documents: Iterable[Document],
-    read: Collection[str],
 ) -> dict[tuple[str, str], RowWait]:
     """Per (begrip, `calendar_label`) waarop een regel uit `open_requirements` zonder
     documentwaarde wacht; alleen uitleg, uit opgeslagen zoekruns en documenten. Een regel met
@@ -2631,7 +2539,7 @@ def row_waits(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
 
     by_newest = sorted(active, key=newest, reverse=True)
     waits: dict[tuple[str, str], RowWait] = {}
-    for row in open_requirements(calendar, rows, reference_date, read):
+    for row in open_requirements(rows):
         label = row.calendar_label
         if label is None or any(v.value.source == "document" for v in row.values):
             continue

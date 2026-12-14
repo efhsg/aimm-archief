@@ -90,7 +90,7 @@ def test_buiten_de_modelvorm_is_een_ontbrekende_waarde_geen_open_punt(
     assert row.attention == attention
     assert (state.overview.model_scope_reason is None) is (group is None)
     # Ook geen wachtmelding: die zet de regel in het filter Aandacht nodig.
-    waits = evidence.row_waits(uuid4(), state.overview, state.calendar, _NOW.date())
+    waits = evidence.row_waits(uuid4(), state.overview)
     assert (("voorraden", "2025") in waits) is (group is None)
 
     snapshot = evidence.make_snapshot(uuid4(), _NOW.date(), _NOW, listings).snapshot
