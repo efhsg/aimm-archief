@@ -1501,10 +1501,7 @@ def _quarter_shares(
     documents = [
         o
         for o in state.manual
-        if o.concept == concept
-        and o.period_kind == "kwartaal"
-        and o.withdrawn_at is None
-        and current(o.period_end)
+        if o.concept == concept and o.withdrawn_at is None and current(o.period_end)
     ]
     ends = {v.observation.provider_key for v in sec} | {o.period_end for o in documents}
     supplier = next((v for v in market if v.concept == concept), None)

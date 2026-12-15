@@ -161,3 +161,22 @@ bronregels. `test_sec_jaarstand_vult_q4_en_gaat_voor_een_bewaard_kwartaalbericht
 toont dat de 10-K-stand van 31 december op 15 maart de zoek- en leesvraag wegneemt.
 Bij een bewaarde documentstand van 100 kiest het snapshot de SEC-stand van 104
 met balansdatum, indieningsdatum en een melding van het verschil.
+
+### Jaarstand uit een document en opslag van een kwartaalstand
+
+**R4-F1.** `_quarter_shares` sloot een bewaarde jaarstand uit op grond van het
+periodelabel. Ik heb het filter op `period_kind` verwijderd. Voor een stand uit een
+jaarverslag gelden nu dezelfde controles op balansdatum, ouderdom, splitsingen en
+intrekking als voor een kwartaalstand. De test
+`test_documentstand_op_jaareinde_dekt_q4_en_gaat_voor_eodhd` liet eerst zien dat
+AIMM op 15 maart nog Q4 zocht. Met de jaarstand van 31 december blijven de zoekrun
+en leesvraag nu leeg. Na een EODHD-import voor dezelfde datum telt de documentwaarde
+104 en vermeldt het snapshot de afwijkende EODHD-waarde 100.
+
+**R4-F2.** De tests voor de losse aandelenstand voerden de waarneming rechtstreeks
+in en sloegen daardoor de validatie en opslag van het leesresultaat over. In
+`test_documentcijfers_integration.py` volgt
+`test_kwartaalbericht_levert_de_verplichte_aandelenstand_zonder_opening` een
+geüpload Q3-bericht via de extractie en de testlezer. De test controleert de gevraagde
+periode, de automatisch opgeslagen 104 miljoen aandelen in PostgreSQL en de verwijzing
+naar diezelfde waarneming in het snapshot.

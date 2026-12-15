@@ -20,6 +20,7 @@ from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -1122,3 +1123,38 @@ def test_ai_beurten_een_mislukte_vastlegging_laat_de_beurt_doorgaan(runtime: Run
     use_cases.record_ai_turn(runtime.evidence, kind, uuid4(), AiUsage("claude", "testmodel", 1))
 
     assert use_cases.ai_usage(runtime.evidence, None) == ()
+
+
+def test_kwartaalbericht_levert_de_verplichte_aandelenstand_zonder_opening(
+    runtime: Runtime, client: TestClient, reader: ScriptedReader
+) -> None:
+    effect = _security(runtime)
+    _calendar(runtime, effect)
+    now = datetime(2026, 12, 4, tzinfo=UTC)
+    begrip = "aandelen_uitstaand"
+    label = "Common shares outstanding (million)"
+    kop = "Sep 27, 2026"
+    tekst = f"Quarterly report Q3 2026\n\nUS$ million     {kop}\n{label}   104\n"
+    reader.script.append(
+        _values(FigureProposal(begrip, "2026-Q3", 2, label, kop, "104", 1_000_000, None))
+    )
+    with patch("aimm.application.http.datetime", wraps=datetime) as klok:
+        klok.now.return_value = now
+        response = client.post(
+            _documents(effect),
+            params={"filename": "q3.txt", "source_type": "kwartaalbericht"},
+            content=tekst.encode(),
+            headers=_HEADERS | {"Content-Type": "text/plain"},
+        )
+    assert response.status_code == 201, response.text
+    (vraag,) = reader.requests
+    assert [(q.period, q.end) for q in vraag.questions if q.concept == begrip] == [
+        ("2026-Q3", date(2026, 9, 27))
+    ]
+    (stand,) = _automatic(runtime, effect)
+    assert stand.value == 104_000_000 and stand.document_id == UUID(response.json()["id"])
+    snapshot = use_cases.make_snapshot(
+        runtime.securities, runtime.normalization, effect, now.date(), now
+    ).snapshot
+    (waarde,) = [v for v in snapshot.values if v.concept == begrip and v.on_date == now.date()]
+    assert (waarde.value, waarde.sources[0].origin) == (stand.value, str(stand.id))

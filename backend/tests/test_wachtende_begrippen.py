@@ -434,3 +434,37 @@ def test_sec_jaarstand_vult_q4_en_gaat_voor_een_bewaard_kwartaalbericht() -> Non
             filed,
         )
         assert "document 100" in str(waarde.notice)
+
+
+def test_documentstand_op_jaareinde_dekt_q4_en_gaat_voor_eodhd() -> None:
+    store = _evidence(None)._store
+    assert isinstance(store, Mock)
+    begrip = "aandelen_uitstaand"
+    evidence = Evidence(store, Mock(), obligations={begrip: VERPLICHTING[begrip]})
+    now = datetime(2026, 3, 15, tzinfo=UTC)
+    document = _kwartaalbericht(store)
+    bedrijf, effect = uuid4(), document.security_id
+    listings = SourceListings(None, uuid4(), "EUR")
+    jaar = replace(
+        _bericht(begrip, Decimal(104)),
+        company_id=bedrijf,
+        document_security_id=effect,
+        period_kind="boekjaar",
+        period_label=_2025.label,
+        period_end=_2025.end,
+    )
+    store.manual_observations.return_value = [jaar]
+    store.manual_observation.return_value = jaar
+    search = evidence.start_report_search(effect, bedrijf, listings, "codex", now, now.date())
+    assert not search.periods and search.reason == "niets te zoeken"
+    request = evidence.figure_request(bedrijf, effect, document.id, uuid4(), listings, now, "Proef")
+    assert isinstance(request, FigureRequest) and not request.questions and not request.texts
+
+    rij = FinancialObservation(
+        begrip, "kwartaal", jaar.period_end, Decimal(100), "aantal", None, "shares"
+    )
+    store.recent_quarter_shares.return_value = ((uuid4(), rij),)
+    snapshot = evidence.make_snapshot(bedrijf, now.date(), now, listings).snapshot
+    (stand,) = [v for v in snapshot.values if v.concept == begrip and v.on_date == now.date()]
+    assert (stand.value, stand.sources[0].origin) == (jaar.value, str(jaar.id))
+    assert "EODHD 100 (shares)" in str(stand.notice)
