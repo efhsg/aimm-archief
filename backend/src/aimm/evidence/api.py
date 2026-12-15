@@ -4418,7 +4418,7 @@ class Evidence:
             if spans is None
             or any(
                 end == period.end
-                and (is_stock(concept) or (kind == period.kind and start in (None, period.start)))
+                and (is_stock(concept) or (kind == period.kind and start == period.start))
                 for kind, start, end in spans
             )
         }

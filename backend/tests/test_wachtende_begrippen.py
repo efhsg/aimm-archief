@@ -217,13 +217,9 @@ def test_bruto_schuld_totaal_alleen_zonder_getelde_bronwaarde_aan_het_document()
 
 
 def test_zoeken_en_lezen_volgen_hetzelfde_gat_ook_met_peildatum() -> None:
-    document = _pages(_document(), 1)
     store = Mock()
-    store.document.return_value = (document, None)
-    store.documents.return_value = [document]
+    document = _kwartaalbericht(store)
     store.passages.return_value = ("Net sales",)
-    store.report_search_periods.return_value = {}
-    store.start_report_search.side_effect = lambda search: search
     evidence = Evidence(store, Mock(), obligations={"netto_omzet": VERPLICHTING["netto_omzet"]})
     bedrijf, effect = uuid4(), document.security_id
     listings = SourceListings(None, uuid4())
@@ -275,10 +271,20 @@ def test_zoeken_en_lezen_volgen_hetzelfde_gat_ook_met_peildatum() -> None:
         assert search.periods == () and search.reason == "niets te zoeken"
 
     # De balansdatum van Q4 dekt wel de voorraadstand op het jaareinde.
-    evidence = Evidence(store, Mock(), obligations={"voorraden": VERPLICHTING["voorraden"]})
-    with patch.object(evidence, "_read", return_value=inputs):
+    verplicht = {k: VERPLICHTING[k] for k in ("voorraden", "netto_omzet")}
+    evidence = Evidence(store, Mock(), obligations=verplicht)
+    with patch.object(evidence, "_read", return_value=inputs) as read:
         (post,) = vraag(_found(document, q4)).questions
         assert (post.concept, post.start, post.end) == ("voorraden", None, q4.end)
+        # De opgeslagen jaarultimo bewijst geen jaaromzet in dit kwartaalbericht.
+        jaarstand = replace(stand, period_kind="boekjaar", period_label=post.period)
+        read.return_value = replace(
+            inputs,
+            manual=(jaarstand,),
+            confirmation=confirm(_CALENDAR, (), (jaarstand,), currency="EUR"),
+        )
+        assert not vraag(_found(document, q4)).questions
+        assert [q.concept for q in vraag(_found(document)).questions] == ["netto_omzet"]
 
 
 def _kwartaalbericht(store: Mock) -> Document:

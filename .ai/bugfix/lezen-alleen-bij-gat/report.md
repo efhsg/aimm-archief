@@ -224,3 +224,16 @@ In `test_zoeken_en_lezen_volgen_hetzelfde_gat_ook_met_peildatum` kwam eerst
 de jaaromzet terug voor Q4. De uitgebreide test controleert dat Q4 en een
 afwijkende begindatum die vraag uitsluiten, dat een extra koppeling aan het
 boekjaar de vraag toelaat en dat Q4 de voorraadstand op 31 december kan leveren.
+
+### Een balansstand bewijst geen volledige verslagperiode
+
+**R8-F1.** Bij een stroom accepteerde `figure_request` ook een ontbrekende
+begindatum. Daardoor maakte een voorraadstand die als boekjaar zonder begindatum
+was opgeslagen van een Q4-bericht alsnog een bron voor de jaaromzet. Voor een
+stroom moeten nu zowel de begindatum als de einddatum en periodesoort overeenkomen.
+Voor een stand blijft de balansdatum voldoende.
+
+Ik heb `test_zoeken_en_lezen_volgen_hetzelfde_gat_ook_met_peildatum` uitgebreid.
+Na de voorraadwaarneming vroeg AIMM eerst ten onrechte de jaaromzet op. Nu blijft
+de tweede leesvraag voor Q4 leeg. Bij een koppeling aan het volledige boekjaar
+vraagt AIMM nog wel de ontbrekende omzet.
