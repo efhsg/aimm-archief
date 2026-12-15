@@ -117,6 +117,14 @@ _IMPORT_COLUMNS = (
     "i.http_status, i.request_count, i.outcome, i.error, i.delivery_id, d.content_hash, "
     "i.fact_count, i.normalization_version"
 )
+# Herhaalde imports van dezelfde feiten zijn één kandidaat, met de laatste ophaaltijd.
+_REVISION_IMPORTS = (
+    "WITH revisions AS ("
+    "SELECT DISTINCT ON (delivery_id, normalization_version) * FROM evidence.imports "
+    "WHERE listing_id = :listing_id AND dataset = :dataset "
+    "AND outcome IN ('published', 'unchanged') "
+    "ORDER BY delivery_id, normalization_version, fetched_at DESC, recorded_at DESC) "
+)
 # Eerste sleutel van de advisory lock op het starten van zoekruns per effect (ASCII "AIMR");
 # de tweede komt uit het effect-ID.
 _REPORT_SEARCH_LOCK_SPACE = 0x41494D52
@@ -1582,39 +1590,51 @@ class PostgresEvidenceStore:
         ).one()
         return row[0], row[1]
 
-    def latest_close(
+    def close_candidates(
         self, listing_id: UUID, start: date, end: date
-    ) -> tuple[UUID, PriceObservation, int] | None:
-        row = self._session.execute(
+    ) -> tuple[tuple[UUID, PriceObservation, int], ...]:
+        rows = self._session.execute(
             text(
-                "SELECT p.delivery_id, p.normalization_version, p.trade_date, p.open, p.high, "
+                _REVISION_IMPORTS  # noqa: S608 — vaste tekst
+                + "SELECT p.delivery_id, p.normalization_version, p.trade_date, p.open, p.high, "
                 "p.low, p.close, "
                 "p.adjusted_close, p.volume, p.currency FROM evidence.price_observations p "
-                "JOIN evidence.imports i ON i.delivery_id = p.delivery_id "
+                "JOIN revisions i ON i.delivery_id = p.delivery_id "
                 "AND i.normalization_version = p.normalization_version "
-                "WHERE i.listing_id = :listing_id AND i.dataset = 'eod' "
-                "AND i.outcome IN ('published', 'unchanged') AND p.listing_id = :listing_id "
-                "AND p.close IS NOT NULL AND p.trade_date BETWEEN :start AND :end "
-                "ORDER BY p.trade_date DESC, i.fetched_at DESC, i.recorded_at DESC LIMIT 1"
+                "WHERE p.listing_id = :listing_id "
+                "AND p.trade_date BETWEEN :start AND :end "
+                "ORDER BY i.fetched_at DESC, i.recorded_at DESC"
             ),
-            {"listing_id": listing_id, "start": start, "end": end},
-        ).one_or_none()
-        if row is None:
-            return None
-        return (
-            row.delivery_id,
-            PriceObservation(
-                trade_date=row.trade_date,
-                open=row.open,
-                high=row.high,
-                low=row.low,
-                close=row.close,
-                adjusted_close=row.adjusted_close,
-                volume=row.volume,
-                currency=row.currency,
-            ),
-            row.normalization_version,
+            {"listing_id": listing_id, "dataset": "eod", "start": start, "end": end},
         )
+        return tuple(
+            (
+                row.delivery_id,
+                PriceObservation(
+                    trade_date=row.trade_date,
+                    open=row.open,
+                    high=row.high,
+                    low=row.low,
+                    close=row.close,
+                    adjusted_close=row.adjusted_close,
+                    volume=row.volume,
+                    currency=row.currency,
+                ),
+                row.normalization_version,
+            )
+            for row in rows
+        )
+
+    def split_candidates(self, listing_id: UUID) -> tuple[ImportRecord, ...]:
+        rows = self._session.execute(
+            text(
+                _REVISION_IMPORTS + f"SELECT {_IMPORT_COLUMNS} FROM revisions i "  # noqa: S608 — vaste tekst
+                "JOIN evidence.deliveries d ON d.id = i.delivery_id "
+                "ORDER BY i.recorded_at DESC"
+            ),
+            {"listing_id": listing_id, "dataset": "splits"},
+        )
+        return tuple(_to_import(row) for row in rows)
 
     def historical_closes(
         self, listing_id: UUID, currency: str, start: date, before: date

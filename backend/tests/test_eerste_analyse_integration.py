@@ -44,7 +44,6 @@ from aimm.evidence.contracts import (
     HeadlessReading,
     ImportTarget,
     ObservationInput,
-    Selection,
     Snapshot,
     SnapshotSource,
     SourceListings,
@@ -166,18 +165,10 @@ def voorbereid(
                 for v in snapshot.values
             ),
         )
-        selectie = Selection(
-            snapshot.id,
-            company,
-            snapshot.reference_date,
-            snapshot.catalog_version,
-            snapshot.recorded_at,
-            snapshot.values,
-            snapshot.completeness,
-        )
         with runtime.dossier() as dossier:
-            passages = dossier.evidence.snapshot_passages(effect, selectie)
-        snapshot = replace(snapshot, passages={effect: passages})
+            bronnen = dossier.evidence.selection_documents(effect, (waarneming,), {(document, 1)})
+            snapshot = replace(snapshot, passages=bronnen.citations(snapshot.values))
+        assert snapshot.passages and snapshot.passages[effect][0].quotes == (citaat,)
     engine = create_engine(url)
     try:
         with Session(engine) as session, session.begin():

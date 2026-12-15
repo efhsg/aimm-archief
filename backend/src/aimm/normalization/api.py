@@ -7,6 +7,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from functools import partial
 from itertools import pairwise
 from typing import Literal, Protocol
 from uuid import UUID, uuid4
@@ -34,6 +35,7 @@ from aimm.evidence.contracts import (
     PASSAGE_TERM_MAX_LENGTH,
     REPORT_SEARCH_MAX_PERIODS,
     SOURCE_RULE,
+    AnalysisContext,
     CalculationCurrency,
     CapitalAction,
     ClosingPrice,
@@ -53,6 +55,7 @@ from aimm.evidence.contracts import (
     DocumentFileUnavailableError,
     DocumentMediaType,
     DocumentOrigin,
+    DocumentPassage,
     DocumentSourceType,
     DocumentUpload,
     EsefDebt,
@@ -98,6 +101,8 @@ from aimm.evidence.contracts import (
     Selection,
     Snapshot,
     SnapshotCurrency,
+    SnapshotDocument,
+    SnapshotPassage,
     SnapshotSource,
     SnapshotValue,
     SourceListings,
@@ -1781,30 +1786,193 @@ class FiscalSources:
             self.extract.model_scope_reason,
         )
 
+    def selection_basis(
+        self,
+        day: date,
+        manual: tuple[ManualObservation, ...],
+        document_ends: Mapping[UUID, date],
+        candidates: Iterable[ImportRecord],
+        facts: Callable[[UUID, int], NormalizedFacts],
+    ) -> SelectionBasis:
+        # Ook een lege geslaagde splitsingslevering vervangt haar voorganger.
+        record = max(candidates, key=lambda r: r.fetched_at, default=None)
+        actions: tuple[CapitalAction, ...] = ()
+        if record and record.delivery_id:
+            version = record.normalization_version or NORMALIZATION_VERSION
+            actions = facts(record.delivery_id, version).capital_actions
+        splits = SplitHistory(actions, day)
+        state = self.read(manual, document_ends, day, splits if actions else None)
+        return SelectionBasis(state, splits, record)
+
     def currency(self, day: date) -> CalculationCurrency:
         calendar, _ = self.fiscal_inputs()
         return self._calculation(self.esef, calendar, self.extract.year_currencies, day)
+
+
+type CloseCandidate = tuple[UUID, PriceObservation, int]
+
+
+def close_start(day: date) -> date:
+    return day - timedelta(days=7)
+
+
+def select_close(candidates: Iterable[CloseCandidate], day: date) -> CloseCandidate | None:
+    """Laatste handelsdag met koers. Bij gelijke dag wint de eerste (nieuwste) import."""
+    start = close_start(day)
+    return max(
+        (c for c in candidates if start <= c[1].trade_date <= day and c[1].close is not None),
+        key=lambda c: c[1].trade_date,
+        default=None,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class SelectionBasis:
+    """Eén splitsingsrevisie voor de jaarstanden, P0 en de koersreeks."""
+
+    state: FiscalInputs
+    splits: SplitHistory
+    record: ImportRecord | None
+
+
+def market_context(
+    context: AnalysisContext,
+    day: date,
+    listing: UUID | None,
+    prices: tuple[PriceObservation, ...],
+    splits: tuple[CapitalAction, ...],
+) -> AnalysisContext:
+    start = years_back(day, 1)
+    return replace(
+        context,
+        listing_id=listing,
+        prices=tuple(p for p in prices if start < p.trade_date <= day),
+        splits=splits,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class SelectionDocuments:
+    """Tekst en revisies onder hetzelfde slot. Lees alleen bij verplaatsing alle passages."""
+
+    cited: Mapping[UUID, Document]
+    texts: Mapping[tuple[UUID, int], str]
+    passages: Callable[[UUID], tuple[str, ...]]
+    documents: Sequence[Document] = ()
+    searches: tuple[ReportSearch, ...] = ()
+
+    def citations(self, values: Iterable[SnapshotValue]) -> dict[UUID, tuple[SnapshotPassage, ...]]:
+        full: dict[UUID, tuple[str, ...]] = {}
+        places: dict[tuple[UUID, int], list[str]] = {}
+
+        def texts(doc: UUID) -> tuple[str, ...]:
+            if doc not in full:
+                full[doc] = self.passages(doc)
+            return full[doc]
+
+        for value in values:
+            for source in value.sources:
+                doc, pos, quote = source.document_id, source.position, source.quote
+                if doc is None or pos is None or quote is None:
+                    continue
+                found = find_quote(quote, pos, self.texts.get((doc, pos)), partial(texts, doc))
+                if found is not None:
+                    quotes = places.setdefault((doc, found), [])
+                    if quote not in quotes:
+                        quotes.append(quote)
+
+        result: dict[UUID, list[SnapshotPassage]] = {}
+        for (doc, position), quotes in places.items():
+            document = self.cited.get(doc)
+            if document is None or document.withdrawn_at is not None or not document.extraction:
+                continue
+            revision = document.extraction.text_run_id
+            text = self.texts.get((doc, position))
+            if text is None:
+                text = full[doc][position - 1]
+            if revision is not None:
+                result.setdefault(document.security_id, []).append(
+                    SnapshotPassage(DocumentPassage(doc, position, text), revision, tuple(quotes))
+                )
+        return {owner: tuple(items) for owner, items in result.items()}
 
 
 @dataclass(frozen=True, slots=True)
 class SelectionInputs:
     company_id: UUID
     now: datetime
-    state: FiscalInputs
-    snapshot_splits: SplitHistory
+    basis: SelectionBasis
     currency: SnapshotCurrency
-    close: tuple[UUID, PriceObservation, int] | None
+    closes: Iterable[CloseCandidate]
     shares: tuple[tuple[UUID, FinancialObservation], ...] | None
-    split_record: ImportRecord | None
     market: tuple[ManualObservation, ...]
     fiscal: FiscalSources
     document_dates: Mapping[UUID, tuple[datetime, date | None]]
     reports: Iterable[ReportImport]
     obligations: Mapping[str, PeriodRequirement]
+    listing_id: UUID | None
+    security_id: UUID | None
+    facts: Callable[[UUID, int], NormalizedFacts]
+    load_documents: Callable[
+        [tuple[ManualObservation, ...], set[tuple[UUID, int]]], SelectionDocuments
+    ]
 
     def select(self, selection_id: UUID) -> Selection:
-        company_id, now, state = self.company_id, self.now, self.state
-        snapshot_splits = self.snapshot_splits
+        selection = self._values(selection_id)
+        cited = {
+            s.document_id
+            for v in selection.values
+            for s in v.sources
+            if s.document_id is not None and s.quote is not None
+        }
+        keys = {
+            (s.document_id, s.position)
+            for v in selection.values
+            for s in v.sources
+            if s.document_id is not None and s.position is not None and s.quote is not None
+        }
+        documents = self.load_documents(
+            tuple(o for o in (*self.basis.state.manual, *self.market) if o.document_id in cited),
+            keys,
+        )
+        anchor = close_anchor(selection)
+        closes: dict[date, SnapshotSource] = {}
+        context = None
+        day = selection.reference_date
+        if self.security_id is not None:
+            freshness = actualiteit(
+                periods_until(selection.calendar, day),
+                coverage(documents.searches, documents.documents),
+                day,
+                periods_until(selection.calendar, day, legacy=True),
+            )
+            context = AnalysisContext(
+                self.security_id,
+                freshness,
+                {
+                    d.id: SnapshotDocument(d.filename, d.origins)
+                    for d in documents.documents
+                    if d.id in cited
+                },
+            )
+        if anchor and anchor.price_version is not None and anchor.on_date:
+            prices = self.facts(UUID(anchor.origin), anchor.price_version).prices
+            ends = tuple(p.end for p in snapshot_boekjaren(selection))
+            closes = year_end_closes(anchor, tuple(reversed(prices)), ends)
+            if context is not None:
+                context = market_context(
+                    context, anchor.on_date, self.listing_id, prices, self.basis.splits.actions
+                )
+        return replace(
+            selection,
+            year_end_closes=tuple(closes.items()),
+            passages=documents.citations(selection.values),
+            analysis=context,
+        )
+
+    def _values(self, selection_id: UUID) -> Selection:
+        company_id, now, state = self.company_id, self.now, self.basis.state
+        snapshot_splits = self.basis.splits
         reference_date, splits = snapshot_splits.reference_date, snapshot_splits.actions
         currency = self.currency
         calculation = state.calculation
@@ -1814,7 +1982,7 @@ class SelectionInputs:
             v.concept for v in values if v.on_date == reference_date
         }
         market, missing = self._snapshot_market(
-            reference_date, now, occupied, self.split_record, splits
+            reference_date, now, occupied, self.basis.record, splits
         )
         selected, market_missing = market_values(
             self.market,
@@ -1887,7 +2055,7 @@ class SelectionInputs:
                 missing + split_rulings,
                 calculation.currency,
             ),
-            self.obligations,
+            state.obligations(self.obligations),
             extra_on_date=extra_on_date,
         )
         completeness = replace(
@@ -1914,7 +2082,7 @@ class SelectionInputs:
                         *self.fiscal.reports,
                         self.fiscal.sec_id,
                         self.fiscal.fundamentals.delivery_id if self.fiscal.fundamentals else None,
-                        self.split_record.delivery_id if self.split_record else None,
+                        self.basis.record.delivery_id if self.basis.record else None,
                         currency.delivery_id,
                         *(
                             delivery
@@ -1978,7 +2146,11 @@ class SelectionInputs:
         return found
 
     def _extracts(self) -> tuple[DeliveryExtract, ...]:
-        return (self.fiscal.extract,) if any(v.source == "eodhd" for v in self.state.values) else ()
+        return (
+            (self.fiscal.extract,)
+            if any(v.source == "eodhd" for v in self.basis.state.values)
+            else ()
+        )
 
     def _with_quotes(self, values: tuple[SnapshotValue, ...]) -> tuple[SnapshotValue, ...]:
         """Elke documentbron draagt document, positie en de tekst waarop haar waarneming rust
@@ -1987,7 +2159,7 @@ class SelectionInputs:
         zij één documentbron per regel, met de vindplaats en de waarde van die cel (bij een
         tekstbegrip het aantal citaten). Alleen lokaal."""
 
-        observations = {o.id: o for o in (*self.state.manual, *self.market)}
+        observations = {o.id: o for o in (*self.basis.state.manual, *self.market)}
 
         def quoted(source: SnapshotSource) -> tuple[SnapshotSource, ...]:
             if source.source != "document":
@@ -2086,7 +2258,7 @@ class SelectionInputs:
         if "slotkoers" not in occupied:
             # Elke geslaagde koersimport telt, niet alleen de nieuwste: haar venster van vijf
             # jaar kan een historische peildatum al voorbij zijn.
-            found = self.close
+            found = select_close(self.closes, reference_date)
             close = None if found is None else found[1].close
             if found is not None and close is not None:
                 delivery_id, price, version = found
@@ -2531,6 +2703,8 @@ __all__ = [
     "FigureReader",
     "FiscalInputs",
     "FiscalSources",
+    "SelectionBasis",
+    "SelectionDocuments",
     "SelectionInputs",
     "SplitHistory",
     "actualiteit",
@@ -2541,6 +2715,7 @@ __all__ = [
     "check_snapshot_figure",
     "close_anchor",
     "close_extremes",
+    "close_start",
     "column_dates",
     "concepts",
     "counts_for_analysis",
@@ -2569,6 +2744,7 @@ __all__ = [
     "is_text",
     "latest_dividend",
     "latest_reports",
+    "market_context",
     "market_observation_scope",
     "market_observations",
     "market_rows",
@@ -2606,6 +2782,7 @@ __all__ = [
     "same_figure",
     "sec_delivery",
     "sec_extract",
+    "select_close",
     "select_esef",
     "select_reports",
     "selected_reports",

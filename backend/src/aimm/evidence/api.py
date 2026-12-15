@@ -172,11 +172,14 @@ class EvidenceStore(Protocol):
 
     def facts(self, delivery_id: UUID, normalization_version: int) -> NormalizedFacts: ...
 
-    def latest_close(
+    def close_candidates(
         self, listing_id: UUID, start: date, end: date
-    ) -> tuple[UUID, PriceObservation, int] | None:
-        """De laatste slotkoers van `start` tot en met `end` uit een geslaagde koersimport van
-        de notering, met levering en versie. Bij gelijke dag telt de nieuwste import."""
+    ) -> tuple[tuple[UUID, PriceObservation, int], ...]:
+        """Koersen in het venster uit geslaagde imports, nieuwste import eerst."""
+        ...
+
+    def split_candidates(self, listing_id: UUID) -> tuple[ImportRecord, ...]:
+        """Geslaagde splitsingsimports, bij gelijke ophaaltijd laatst geregistreerde eerst."""
         ...
 
     def historical_closes(
@@ -762,47 +765,8 @@ class Evidence:
     def snapshot_passages(
         self, security_id: UUID, snapshot: Selection | Snapshot
     ) -> tuple[SnapshotPassage, ...]:
-        """Lees de vastgelegde context van dit effect, ook als die leeg is.
-        Alleen bij de voorbereiding zoeken we citaten in actieve documenten.
-        Een oud snapshot zonder bewaarde context levert geen passages.
-        """
-        if snapshot.passages is not None:
-            return snapshot.passages.get(security_id, ())
-
-        if isinstance(snapshot, Snapshot):
-            return ()
-        found = self.source_locations(snapshot)
-        places: dict[tuple[UUID, int], list[str]] = {}
-        for value in snapshot.values:
-            for s in value.sources:
-                if s.document_id is None or s.position is None or s.quote is None:
-                    continue
-                position = found[s.document_id, s.position, s.quote]
-                if position is not None:
-                    quotes = places.setdefault((s.document_id, position), [])
-                    if s.quote not in quotes:
-                        quotes.append(s.quote)
-        texts = self._store.passage_texts(set(places))
-        revisions: dict[UUID, UUID | None] = {}
-        result: list[SnapshotPassage] = []
-        for (document_id, position), quotes in places.items():
-            if document_id not in revisions:
-                stored = self._store.document(security_id, document_id)
-                extraction = None if stored is None else stored[0].extraction
-                revisions[document_id] = (
-                    None
-                    if stored is None or stored[0].withdrawn_at is not None or extraction is None
-                    else extraction.text_run_id
-                )
-            revision = revisions[document_id]
-            text = texts.get((document_id, position))
-            if revision is not None and text is not None:
-                result.append(
-                    SnapshotPassage(
-                        DocumentPassage(document_id, position, text), revision, tuple(quotes)
-                    )
-                )
-        return tuple(result)
+        """Oude snapshots zonder bewaarde context leveren geen passages."""
+        return (snapshot.passages or {}).get(security_id, ())
 
 
 class DocumentFiles(Protocol):

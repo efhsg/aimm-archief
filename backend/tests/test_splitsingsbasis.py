@@ -11,6 +11,8 @@ from uuid import uuid4
 import pytest
 from test_evidence_normalization import fundamentals_payload
 from test_sec_feiten import fact
+from test_tekstbegrippen import _citaat
+from test_wachtende_begrippen import _document
 
 from aimm.analytics.run_contracts import Document
 from aimm.analytics.run_output import _historie
@@ -22,11 +24,21 @@ from aimm.evidence.contracts import (
     NORMALIZATION_VERSION,
     CapitalAction,
     CloseRangeSplitError,
+    DeliveryExtract,
+    DocumentExtraction,
+    ImportRecord,
     ManualObservation,
+    NormalizedFacts,
     SnapshotMade,
     SourceListings,
 )
-from aimm.normalization.api import dividend_years
+from aimm.normalization.api import (
+    FiscalSources,
+    SelectionDocuments,
+    SelectionInputs,
+    dividend_years,
+    quote_currency,
+)
 from aimm.normalization.mapping import delivery_extract, normalize
 
 _END = date(2021, 12, 31)
@@ -66,10 +78,13 @@ def googl() -> tuple[Evidence, MagicMock, SourceListings]:
     }[delivery]
     store.delivery_listing.return_value = listing
     store.observed_range.return_value = (None, None)
-    store.latest_close.return_value = (
-        imports["eod"].delivery_id,
-        _PRICES.prices[-1],
-        NORMALIZATION_VERSION,
+    store.split_candidates.return_value = (imports["splits"],)
+    store.close_candidates.return_value = (
+        (
+            imports["eod"].delivery_id,
+            _PRICES.prices[-1],
+            NORMALIZATION_VERSION,
+        ),
     )
     store.recent_quarter_shares.return_value = ()
     store.revisions_with_close.return_value = (_PRICES.prices,)
@@ -243,3 +258,104 @@ def test_koersbereik_over_splitsing_is_onbeschikbaar(
     store.revisions_with_close.return_value = (_PRICES.prices, _PRICES.prices[1:])
     assert evidence.close_range(old, _SPLIT, _DAY) is None
     assert evidence.close_range(close, _SPLIT, _DAY) is not None
+
+
+def test_selectie_koppelt_jaarultimo_en_citaat_aan_de_gekozen_revisies() -> None:
+    listing, koers, splits, revision = uuid4(), uuid4(), uuid4(), uuid4()
+    record = ImportRecord(
+        uuid4(),
+        "eodhd",
+        listing,
+        "GOOGL.US",
+        "splits",
+        "splits",
+        None,
+        {},
+        None,
+        None,
+        _NOW,
+        200,
+        1,
+        "published",
+        None,
+        splits,
+        None,
+        1,
+        2,
+    )
+    old = replace(record, normalization_version=1, fetched_at=_NOW.replace(year=2025))
+    facts = {(splits, 2): _SPLITS, (koers, 3): _PRICES}
+    fiscal = FiscalSources(
+        None,
+        None,
+        NormalizedFacts(),
+        DeliveryExtract(year_currencies={_END: "USD"}),
+        {},
+        None,
+        DeliveryExtract(),
+    )
+    observation = replace(_citaat("jaar.pdf", _END), quote="Sales outlook")
+    doc = replace(
+        _document(),
+        id=observation.document_id,
+        security_id=observation.document_security_id,
+        extraction=DocumentExtraction(
+            observation.document_id,
+            revision,
+            "gereed",
+            "pdf",
+            "1",
+            2,
+            0,
+            None,
+            _NOW,
+            _NOW,
+            revision,
+            True,
+        ),
+    )
+    documents = SelectionDocuments(
+        {doc.id: doc},
+        {(doc.id, 1): "Extra"},
+        lambda _: ("Extra", "Sales outlook 2022"),
+        (doc,),
+    )
+    basis = fiscal.selection_basis(
+        _DAY, (observation,), {}, (old, record), lambda d, v: facts[d, v]
+    )
+    price = _PRICES.prices[-1]
+    inputs = SelectionInputs(
+        company_id=observation.company_id,
+        now=_NOW,
+        basis=basis,
+        currency=quote_currency(SourceListings(None, listing, "USD"), basis.state.calculation),
+        closes=(
+            (uuid4(), replace(price, trade_date=date(2022, 7, 31)), 4),
+            (koers, price, 3),
+            (koers, replace(price, close=Decimal(99)), 2),
+        ),
+        shares=(),
+        market=(),
+        fiscal=fiscal,
+        document_dates={},
+        reports=(),
+        obligations={},
+        listing_id=listing,
+        security_id=doc.security_id,
+        facts=lambda d, v: facts[d, v],
+        load_documents=lambda *_: documents,
+    )
+    selection = inputs.select(uuid4())
+    close = next(v for v in selection.values if v.concept == "slotkoers")
+    assert close.value == 115 and close.sources[0].price_version == 3
+    assert close.sources[0].split_revision == (splits, 2)
+    assert selection.delivery_ids == (splits, koers)
+    assert selection.analysis and selection.analysis.prices == _PRICES.prices
+    assert selection.analysis.splits == _SPLITS.capital_actions
+    assert selection.year_end_closes
+    end = dict(selection.year_end_closes)[_END]
+    assert (end.origin, end.value) == (str(koers), Decimal("2897.04"))
+    assert selection.passages
+    (citation,) = selection.passages[doc.security_id]
+    assert citation.revision == revision and citation.passage.position == 2
+    assert citation.quotes == ("Sales outlook",)

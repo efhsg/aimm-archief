@@ -28,6 +28,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, make_url, text
 from sqlalchemy.exc import OperationalError
 from test_esef_normalization import LEI
+from test_evidence_integration import FakeEodhd, _import
+from test_security_identity import AHOLD
 from test_waarneming_integration import (
     _FROM,
     _HEADERS,
@@ -1170,3 +1172,44 @@ def test_kwartaalbericht_levert_de_verplichte_aandelenstand_zonder_opening(
     ).snapshot
     (waarde,) = [v for v in snapshot.values if v.concept == begrip and v.on_date == now.date()]
     assert (waarde.value, waarde.sources[0].origin) == (stand.value, str(stand.id))
+
+
+def test_selecties_blijven_gelijk_na_koersimport_en_herlezing(
+    runtime: Runtime,
+    client: TestClient,
+    reader: ScriptedReader,
+) -> None:
+    effect = _security(runtime, AHOLD, ("eodhd", "VRZN.AS"))
+    _calendar(runtime, effect)
+    reader.script.append(_values(_sales()))
+    doc = _upload(client, effect, _TEXT)
+    fake = FakeEodhd()
+    fake.answers["eod"] = (
+        200,
+        b'[{"date":"2026-11-02","close":10},{"date":"2026-11-03","close":11}]',
+    )
+    _import(runtime, fake, effect, "eod")
+    now = datetime(2026, 12, 1, tzinfo=UTC)
+    selections = [
+        use_cases.prepare_selection(
+            runtime.securities, runtime.normalization, effect, date(2026, 11, day), now
+        )
+        for day in (2, 3)
+    ]
+    fake.answers["eod"] = (
+        200,
+        b'[{"date":"2026-11-02","close":20},{"date":"2026-11-03","close":21}]',
+    )
+    imported = _import(runtime, fake, effect, "eod").record
+    assert imported and imported.outcome == "published"
+    changed = _extract(runtime, effect, doc, ExtractedText("vast", "2", ("Anders",)))
+    assert changed and changed.text_run_id
+    for selection, expected in zip(selections, (10, 11), strict=True):
+        assert selection.passages and selection.passages[effect][0].revision != changed.text_run_id
+        assert next(v.value for v in selection.values if v.concept == "slotkoers") == expected
+        with runtime.evidence() as evidence:
+            assert evidence.selection(selection.company_id, selection.id) == selection
+        first = use_cases.freeze_selection(runtime.evidence, selection.company_id, selection.id)
+        again = use_cases.freeze_selection(runtime.evidence, selection.company_id, selection.id)
+        assert first.created and not again.created
+        assert first.snapshot == again.snapshot == selection.freeze()
