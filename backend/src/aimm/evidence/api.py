@@ -187,17 +187,8 @@ class EvidenceStore(Protocol):
         haar levering; per kwartaaldatum die van de nieuwste import."""
         ...
 
-    def delivered_shares(self, delivery_id: UUID, source_path: str) -> FinancialObservation | None:
-        """De EODHD-aandelenstand op `source_path` uit deze fundamentalslevering, als een
-        geslaagde import haar publiceerde; ook als een nieuwere levering haar weglaat."""
-        ...
-
     def delivery_listing(self, delivery_id: UUID) -> UUID | None:
         """De notering van deze levering; None als de levering niet bestaat."""
-        ...
-
-    def delivery_fetched_at(self, delivery_id: UUID) -> datetime | None:
-        """Het ophaalmoment van deze opgeslagen levering."""
         ...
 
     def find_document(self, security_id: UUID, sha256: str) -> Document | None: ...
