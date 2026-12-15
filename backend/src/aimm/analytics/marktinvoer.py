@@ -84,12 +84,11 @@ def markt_uit_snapshot(snapshot: SnapshotInvoer) -> tuple[Markt, Document]:
             leest(begrip, "peildatum")
             datum = snapshot.peildatum.isoformat()
         item: SnapshotGetal | None
-        if (
-            begrip == "bruto_schuld_totaal"
-            and (start := openingsdatum(snapshot)).soort == "kwartaal"
+        if begrip == "bruto_schuld_totaal" and (
+            (start := openingsdatum(snapshot)).soort == "kwartaal" or snapshot.openingskeuze
         ):
             # AF-08: de schuld van de kwartaalbalans naast de beurswaarde op de peildatum.
-            item = start.posten[begrip]
+            item = start.posten.get(begrip)
         else:
             if begrip == "bruto_schuld_totaal":
                 leest(begrip, "laatste_jaareinde")

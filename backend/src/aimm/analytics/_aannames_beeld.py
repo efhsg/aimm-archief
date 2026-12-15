@@ -25,7 +25,7 @@ from aimm.analytics.beeld_contracts import (
 from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.equity_intelligence.contracts import Aanbeveling
 from aimm.evidence.contracts import Snapshot
-from aimm.snapshot import recorded
+from aimm.snapshot import legacy_revenue, recorded
 
 # Omzet en groei in jaar 5 en de groeilijnen 1-5 lezen de opgeslagen modeljaren, los van H.
 MODELJAAR = 5
@@ -115,25 +115,27 @@ def groeireeks(scenario: Document, jaren: int = MODELJAAR) -> Groeireeks:
 
 
 def ttm_omzet(snapshot: Snapshot) -> tuple[Decimal | None, Decimal | None]:
-    """De TTM-omzet op de peildatum en die een jaar eerder, uit dezelfde EODHD-kwartalen."""
     snapshot = recorded(snapshot)
-    nu = next(
-        (
-            v.value
-            for v in snapshot.analysis_values
-            if v.concept == "netto_omzet"
-            and v.period is None
-            and v.on_date == snapshot.reference_date
-            and v.sources
-            and all(s.source == "eodhd" for s in v.sources)
-        ),
-        None,
-    )
-    eerder = next((v.value for v in snapshot.values if v.use == "groeivergelijking"), None)
-    return nu, eerder
+    opening = snapshot.meaning.opening if snapshot.meaning else None
+    if opening is None:
+        return legacy_revenue(snapshot)
+    omzet = {
+        v.on_date: v.value
+        for v in snapshot.values
+        if v.concept == "netto_omzet" and v.on_date and v.use != "uitgesloten"
+    }
+    if opening.revenue_pair:
+        nu, eerder = opening.revenue_pair
+        return omzet.get(nu), omzet.get(eerder)
+    dag = opening.flows["netto_omzet"].ttm_on
+    return omzet.get(dag) if dag else None, None
 
 
-def ttm_groei(nu: Decimal | None, eerder: Decimal | None) -> tuple[Decimal | None, str | None]:
+def ttm_groei(
+    nu: Decimal | None, eerder: Decimal | None, reden: str | None = None
+) -> tuple[Decimal | None, str | None]:
+    if reden:
+        return None, reden
     if nu is None:
         return None, TTM_NU_ONTBREEKT
     if eerder is None or eerder <= 0:
@@ -660,7 +662,10 @@ def aannames_in_beeld(
             ),
             key=_rangorde,
         )
-        groei, reden = ttm_groei(*ttm_omzet(snapshot))
+        opening = snapshot.meaning.opening if snapshot.meaning else None
+        groei, reden = ttm_groei(
+            *ttm_omzet(snapshot), reden=opening.revenue_pair_reason if opening else None
+        )
         boekjaren = _lijst(_doc(bron.uitvoer.get("historie")).get("boekjaren"))
         laatste = boekjaren[-1] if boekjaren else {}
         irr = _maat(_doc(bron.uitvoer.get("gewogen")).get("irr"))

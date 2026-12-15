@@ -19,7 +19,7 @@ from aimm.analytics.basislijn import (
     basislijn,
     contractpost,
     extra_aftrek,
-    jaaromzet,
+    jaarstroom,
     op_kwartaalopening,
     openingsdatum,
     ttm_periode,
@@ -439,7 +439,7 @@ def _periode_van_omzet(item: SnapshotGetal, start: Openingsdatum) -> Document | 
         return item.periode
     if (
         item.begrip == "netto_omzet"
-        and item.handelsdatum == start.datum
+        and item is start.kwartaal.get("netto_omzet")
         and start.soort == "kwartaal"
     ):
         return ttm_periode(start)
@@ -452,8 +452,8 @@ def _vul_omzet_in(
     """Een weggelaten omzet volgt de TTM-snapshotwaarde of het laatste boekjaar."""
     if "omzet" in opening:
         return []
-    ttm = op_kwartaalopening(snapshot, start, "netto_omzet")
-    item = ttm or jaaromzet(snapshot)
+    ttm = op_kwartaalopening(start, "netto_omzet")
+    item = ttm or jaarstroom(snapshot, "netto_omzet")
     if item is None:
         return []
     opening["omzet"] = item.waarde
@@ -489,7 +489,7 @@ def _ev_bij_p0(snapshot: SnapshotInvoer, start: Openingsdatum) -> Document:
     if start.soort != "kwartaal":
         return uitkomst
     kwartaal = {
-        begrip: op_kwartaalopening(snapshot, start, begrip)
+        begrip: op_kwartaalopening(start, begrip)
         for begrip in (
             "kortlopende_beleggingen",
             "bedrijfsresultaat_ifrs",
@@ -564,7 +564,7 @@ def _vul_opening_in(
     werkkapitaal = start.werkkapitaal()
     posten = [start.posten.get(b) for b in OPENINGSPOSTEN[2:]]
     regel = WERKKAPITAALREGEL
-    jaarposten = start.uit_jaarbalans()
+    jaarposten = start.jaarposten
     terugval = start.soort == "kwartaal" and not _operationeel(waarden)
     if terugval and "waarde" in cast(Document, basislijn(snapshot)["werkkapitaalratio"]):
         # Een kwartaalopening volgt de werkkapitaalratio; de basislijn vult haar.
@@ -805,20 +805,18 @@ def _los_ev_posten_op(
     Zonder boekjaareinde geldt alleen een gevraagde aanname op de peildatum.
     Geeft de posten die nog ontbreken."""
     waarden.pop("ev_posten", None)
-    einde = snapshot.laatste_boekjaareinde
     posten: Document = {}
     ontbreekt: list[str] = []
     for begrip in _EV_POSTEN:
         pad = f"ev_posten.{begrip}"
         herkomst.pop(pad, None)
-        item = (
-            op_kwartaalopening(snapshot, start, begrip)
-            if begrip == "kortlopende_beleggingen"
-            else None
-        )
+        item = op_kwartaalopening(start, begrip) if begrip == "kortlopende_beleggingen" else None
         gegevens: Document = {}
         if item is None:
             leest(begrip, "laatste_jaareinde")
+            keuze = snapshot.openingskeuze
+            post = keuze.posts[begrip] if keuze and begrip == "kortlopende_beleggingen" else None
+            einde = post.on_date if post else snapshot.laatste_boekjaareinde
             items = [
                 v
                 for v in snapshot.zoek(begrip)
@@ -841,14 +839,20 @@ def _los_ev_posten_op(
                 continue
             item = items[0]
             if start.soort == "kwartaal" and begrip == "kortlopende_beleggingen":
-                voorbehoud = (
-                    f"Kortlopende beleggingen per boekjaareinde {einde}: geen kwartaalwaarde "
-                    f"op de openingsdatum {start.datum}."
-                )
-                gegevens["voorbehoud"] = voorbehoud
-                _voeg_voorbehoud_toe(
-                    waarden, {"tekst": voorbehoud, "bron": "Snapshot, laatste boekjaareinde"}
-                )
+                voorbehoud: str | None
+                if post is None:
+                    # Oud snapshot zonder vastgelegde openingskeuze.
+                    voorbehoud = (
+                        f"Kortlopende beleggingen per boekjaareinde {einde}: geen kwartaalwaarde "
+                        f"op de openingsdatum {start.datum}."
+                    )
+                else:
+                    voorbehoud = post.reason if post.on_date else None
+                if voorbehoud:
+                    gegevens["voorbehoud"] = voorbehoud
+                    _voeg_voorbehoud_toe(
+                        waarden, {"tekst": voorbehoud, "bron": "Snapshot, laatste boekjaareinde"}
+                    )
         posten[begrip] = item.waarde
         verwijzing: Document = {"snapshot": begrip}
         verwijzing.update(

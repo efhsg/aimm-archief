@@ -67,6 +67,11 @@ def vraag(  # noqa: PLR0913 — horizon is de keuze van de belegger (spec 36)
             "snapshot": asdict(
                 replace(snapshotinvoer.bron or snapshot, passages=None, analysis=None, meaning=None)
             ),
+            **(
+                {"openingskeuze": asdict(snapshotinvoer.openingskeuze)}
+                if snapshotinvoer.openingskeuze
+                else {}
+            ),
             "gereedheid": snapshotinvoer.gereedheid,
             "verouderd": snapshotinvoer.verouderd,
             "gevraagde_invoer": snapshotinvoer.tekorten,

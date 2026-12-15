@@ -2,7 +2,9 @@
 
 from collections.abc import Collection
 from dataclasses import replace
-from datetime import timedelta
+from datetime import date, timedelta
+from decimal import Decimal
+from typing import Literal
 
 from aimm.evidence.contracts import (
     CONTRACT_NOTICE,
@@ -17,7 +19,7 @@ from aimm.evidence.contracts import (
 
 
 def readiness_for_selection(
-    selection: SelectedValues, markets: Collection[str], opening_key: str, margin: timedelta
+    selection: SelectedValues, markets: Collection[str], opening: date | None, margin: timedelta
 ) -> tuple[dict[str, str], str | None]:
     usable = selection.analysis_values
     origins = {(v.concept, v.period, v.on_date): v.origin for v in usable}
@@ -44,15 +46,6 @@ def readiness_for_selection(
         )
     latest = selection.completeness.latest_quarter
     day = selection.reference_date
-    years = snapshot_boekjaren(selection)
-    opening = next(
-        (
-            v.sources[0].on_date
-            for v in usable
-            if v.concept == opening_key and v.on_date == day and v.sources
-        ),
-        None,
-    ) or (years[-1].end if years else None)
     if latest and opening and opening + margin < latest <= day:
         readiness["opening"] = "verouderd"
         return readiness, f"opening {opening} verouderd, verslagkwartaal tot {latest} bekend"
@@ -136,9 +129,18 @@ def recorded(snapshot: Snapshot) -> Snapshot:
             combinations=tuple(_legacy_reason(row) for row in snapshot.completeness.combinations),
         ),
     )
-    readiness, stale = readiness_for_selection(
-        snapshot, _MARKETS, "liquide_middelen", timedelta(days=31)
-    )
+    years = snapshot_boekjaren(snapshot)
+    opening = next(
+        (
+            v.sources[0].on_date
+            for v in snapshot.analysis_values
+            if v.concept == "liquide_middelen"
+            and v.on_date == snapshot.reference_date
+            and v.sources
+        ),
+        None,
+    ) or (years[-1].end if years else None)
+    readiness, stale = readiness_for_selection(snapshot, _MARKETS, opening, timedelta(days=31))
     definitions = {
         key: InputDefinition("bedrag", "niet-negatief" if key in _AMOUNTS else "vrij", key)
         for key in _AMOUNTS | _FREE
@@ -151,3 +153,58 @@ def recorded(snapshot: Snapshot) -> Snapshot:
             "verhouding" if key == "ongeleverde_sectorbeta" else "fractie", "vrij", key, True
         )
     return replace(snapshot, meaning=SelectionMeaning(tuple(readiness.items()), stale, definitions))
+
+
+def legacy_opening(
+    day: date,
+    end: date | None,
+    reason: str | None,
+    amounts: list[tuple[str, date | None, date | None]],
+) -> tuple[date | None, Literal["kwartaal", "boekjaareinde"], str | None, dict[str, date]]:
+    """Vóór spec 61 codeerden de brondatums de opening en de bruikbare kwartaalbedragen."""
+    quarter = {}
+    if end is not None and end < day:
+        reason = reason or "het snapshot heeft geen EODHD-kwartaalbalans"
+        keys = (
+            "liquide_middelen",
+            "bruto_schuld_totaal",
+            "voorraden",
+            "handelsvorderingen",
+            "schulden_aan_leveranciers",
+        )
+        dates: dict[str, list[date]] = {}
+        for key, on_date, source in amounts:
+            if on_date == day and source is not None:
+                dates.setdefault(key, []).append(source)
+        cash = dates.get(keys[0], [])
+        if (
+            len(cash) == 1
+            and dates.get(keys[1]) == cash
+            and all(dates.get(k) in (cash, [end]) for k in keys[2:])
+        ):
+            moment = cash[0]
+            if moment > end + timedelta(days=31):
+                quarter = {k: day for k, sources in dates.items() if sources.count(moment) == 1}
+                return moment, "kwartaal", None, quarter
+            reason = f"de EODHD-kwartaalsleutel {moment} beschrijft het boekjaareinde {end}"
+    elif end is not None:
+        reason = "de peildatum is het boekjaareinde"
+    return end, "boekjaareinde", reason if end else None, quarter
+
+
+def legacy_revenue(snapshot: Snapshot) -> tuple[Decimal | None, Decimal | None]:
+    """Het oude groeibeeld liet alleen een volledig EODHD-bedrag toe."""
+    current = next(
+        (
+            v.value
+            for v in snapshot.analysis_values
+            if v.concept == "netto_omzet"
+            and v.period is None
+            and v.on_date == snapshot.reference_date
+            and v.sources
+            and all(s.source == "eodhd" for s in v.sources)
+        ),
+        None,
+    )
+    prior = next((v.value for v in snapshot.values if v.use == "groeivergelijking"), None)
+    return current, prior
