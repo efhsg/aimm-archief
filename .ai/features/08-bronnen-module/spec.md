@@ -1,5 +1,7 @@
 # Bronnen als eigen module
 
+**Status:** accepted
+
 **Doel** — Een levering ophalen en duurzaam bewaren kan zelfstandig eindigen vóór normalisatie.
 
 **Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md), [testen](../../../.claude/rules/testing.md).
@@ -11,8 +13,7 @@ Eerste lus uit de [architectuurreview](../../../project/evaluaties/vijf-stappen.
   Neem MIC, marktgegevens en valuta mee. Bootstrap sluit de adapters aan. Splits bij gedeelde
   AI-adapters zoeken van het lezen van opgeslagen documenten zonder de providerclient te kopiëren.
 - Splits `record_import` en `record_report` bij de bestaande levering-ID. Bewaar ruwe invoer,
-  bron, tijd en hash via de bestaande opslaginterface. Application kan daarna afzonderlijk de
-  verwerking starten. Een onderbreking vereist geen tweede download.
+  bron, tijd en hash via de bestaande opslaginterface. Application kan de verwerking apart starten.
 - Bewaar bij nieuwe ESEF-leveringen de feiten vóór filtering. Verplaats de bestaande selectie van
   begrippen, blokken en entiteiten naar de verwerking van de opgeslagen levering. Behoud de
   controle op de juiste onderneming. Oude gefilterde leveringen blijven leesbaar.
@@ -21,9 +22,10 @@ Eerste lus uit de [architectuurreview](../../../project/evaluaties/vijf-stappen.
 ## Meetbare acceptatie
 
 - Draai `sh scripts/check.sh main` en de door `sh scripts/verify-select.sh main` geselecteerde tests.
-- Toon in de bestaande importproeven dat na ophalen zonder normalisator de levering terugleesbaar
-  is, ook een ongefilterd ESEF-feit. Verwerk daarna zonder provider. Een herhaling met gelijke
-  inhoud verdubbelt geen levering. Een verkeerde onderneming vervangt geen geldige feiten.
+- Haal in de bestaande importproeven op zonder normalisator. Lees de levering terug, inclusief een
+  ongefilterd ESEF-feit. Hervat na procesherstart alleen uit lokale opslag met behoud van herkomst
+  en downloadhash. Een herhaling met gelijke inhoud verdubbelt geen levering. Een verkeerde
+  onderneming vervangt geen geldige feiten.
 
 ## Beoordeelbare acceptatie
 
