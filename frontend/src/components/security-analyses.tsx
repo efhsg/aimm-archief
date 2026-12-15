@@ -1252,7 +1252,7 @@ function NormScale({ parent, number, q, hold }: { parent: Analysis; number: numb
 }
 
 function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreated, onLocked }: {
-  run: Analysis; adviceId?: string; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[]; securityId: string;
+  run: Analysis; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[]; securityId: string;
   onCancel: () => void; onCreated: (made: Created) => void; onLocked: () => void;
 }) {
   // Een geldige keuze blijft staan als de lijst ververst; zonder keuze volgt het paneel het
@@ -1574,7 +1574,7 @@ function DecisionPanel({ run, securityId, primary, onLocked, onSaved }: {
 }
 
 function AnalysisCard({ run, adviceId, runs, snapshots, newer, created, reselection, securityId, panel, show, onLocked, onCreated, onSaved, onRevise, restart, onRestart, onAdvice }: {
-  run: Analysis; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[]; newer: AnalysisSnapshot | undefined;
+  run: Analysis; adviceId?: string; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[]; newer: AnalysisSnapshot | undefined;
   created: Created | null; reselection: number; securityId: string; panel: boolean; show: (open: boolean) => void;
   onLocked: () => void; onCreated: (made: Created) => void; onSaved: (decision: Decision) => void; onRevise: (runId: string) => void;
   restart: RestartFailure | null; onRestart: (horizon: Horizon) => void; onAdvice: () => void;
