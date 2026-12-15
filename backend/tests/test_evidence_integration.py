@@ -12,6 +12,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from multiprocessing import get_context
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -43,6 +44,7 @@ from aimm.evidence.contracts import (
     ProviderResponse,
     ReportImport,
 )
+from aimm.normalization.api import select_quarter_shares, shares_max_age
 from aimm.normalization.mapping import delivery_extract, normalize
 from aimm.securities.contracts import ListingInput, ProviderIdentifierInput
 from aimm.sources.adapters.eodhd import EodhdClient
@@ -588,13 +590,35 @@ def test_versie_5_hernormaliseert_pencedividend_en_behoudt_het_koersbereik(
 
 def test_drie_kwartaalstanden_behouden_hun_leveringen(runtime: Runtime) -> None:
     effect, fake = _security(runtime), FakeEodhd()
-    deliveries = set()
-    for quarter in ("2026-03-31", "2026-06-30", "2026-09-30"):
-        payload = fundamentals_payload([], [quarter])
-        fake.answers["fundamentals"] = (200, json.dumps(payload).encode())
-        record = _import(runtime, fake, effect, "fundamentals").record
-        assert record and record.delivery_id
-        deliveries.add(record.delivery_id)
+    deliveries = []
+    with patch("aimm.sources.adapters.eodhd.datetime") as clock:
+        clock.now.return_value = _NOW
+        for quarter, count in (
+            ("2025-12-31", 90),
+            ("2026-03-31", 91),
+            ("2026-06-30", 92),
+            ("2026-09-30", 93),
+            ("2026-09-30", 94),
+        ):
+            payload = fundamentals_payload([], [quarter])
+            payload["outstandingShares"]["quarterly"]["0"]["shares"] = count
+            fake.answers["fundamentals"] = (200, json.dumps(payload).encode())
+            record = _import(runtime, fake, effect, "fundamentals").record
+            assert record and record.delivery_id
+            deliveries.append(record.delivery_id)
+    listing = use_cases.get_security(runtime.securities, effect).listings[0].id
+    with runtime.evidence() as evidence:
+        candidates = evidence._store.share_candidates(listing, _NOW.date())
+    assert len(candidates) == 5
+    rows = select_quarter_shares(sorted(candidates, key=lambda c: c[0].recorded_at), _NOW.date())
+    assert rows == select_quarter_shares(reversed(candidates), _NOW.date())
+    assert select_quarter_shares(candidates, date(2026, 6, 30))[0][0] == deliveries[2]
+    assert [(key, row.provider_key, row.value) for key, row in rows] == [
+        (deliveries[4], date(2026, 9, 30), Decimal(94)),
+        (deliveries[2], date(2026, 6, 30), Decimal(92)),
+        (deliveries[1], date(2026, 3, 31), Decimal(91)),
+    ]
+    assert shares_max_age(tuple(row.provider_key for _, row in rows)) == 212
     splits = _import(runtime, fake, effect, "splits").record
     assert splits and splits.delivery_id
     selected = use_cases.prepare_selection(
@@ -602,9 +626,19 @@ def test_drie_kwartaalstanden_behouden_hun_leveringen(runtime: Runtime) -> None:
     )
     with runtime.evidence() as evidence:
         stored = evidence.selection(selected.company_id, selected.id)
-    assert stored and len(deliveries) == 3
-    assert set(stored.delivery_ids) == deliveries | {splits.delivery_id}
-    assert any(v.concept == "aandelen_uitstaand" for v in stored.values)
+    assert stored
+    assert set(stored.delivery_ids) == {
+        deliveries[4],
+        deliveries[2],
+        deliveries[1],
+        splits.delivery_id,
+    }
+    (stand,) = [v for v in stored.values if v.concept == "aandelen_uitstaand"]
+    assert (stand.value, stand.sources[0].on_date, stand.sources[0].origin) == (
+        Decimal(94),
+        date(2026, 9, 30),
+        str(deliveries[4]),
+    )
 
 
 def _import_year(runtime: Runtime, fake: FakeEodhd, effect: UUID) -> None:

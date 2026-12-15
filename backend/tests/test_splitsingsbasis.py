@@ -88,7 +88,7 @@ def googl() -> tuple[Evidence, MagicMock, SourceListings]:
             NORMALIZATION_VERSION,
         ),
     )
-    store.recent_quarter_shares.return_value = ()
+    store.share_candidates.return_value = ()
     store.revisions_with_close.return_value = (_PRICES.prices,)
     store.add_snapshot.side_effect = lambda snapshot: SnapshotMade(snapshot, True)
     return Evidence(store, MagicMock()), store, SourceListings(None, listing, "USD")

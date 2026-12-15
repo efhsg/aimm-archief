@@ -50,6 +50,7 @@ from aimm.evidence.contracts import (
     ConceptSummary,
     Dataset,
     DeliveryExtract,
+    DeliveryRevision,
     DisputableSource,
     DisputedValue,
     Document,
@@ -895,6 +896,12 @@ def _parameters(value: object) -> Mapping[str, str]:
     return {str(key): str(item) for key, item in value.items()}
 
 
+def _revision(row: Row[*tuple[Any, ...]]) -> DeliveryRevision:
+    return DeliveryRevision(
+        row.delivery_id, row.normalization_version, row.fetched_at, row.recorded_at
+    )
+
+
 def _to_import(row: Row[*tuple[Any, ...]]) -> ImportRecord:
     (
         import_id,
@@ -1685,25 +1692,34 @@ class PostgresEvidenceStore:
             )
         return tuple(tuple(prices) for prices in revisions.values())
 
-    def recent_quarter_shares(
-        self, listing_id: UUID, end: date
-    ) -> tuple[tuple[UUID, FinancialObservation], ...]:
+    def fx_candidates(self, listing_id: UUID, code: str) -> tuple[DeliveryRevision, ...]:
         rows = self._session.execute(
             text(
-                "SELECT DISTINCT ON (f.provider_key) f.delivery_id, f.concept, f.period_kind, "
-                "f.provider_key, f.value, f.unit, f.currency, f.source_path, f.period_start, "
-                "f.report_id "
-                "FROM evidence.financial_observations f "
-                "JOIN evidence.imports i ON i.delivery_id = f.delivery_id "
-                "AND i.normalization_version = f.normalization_version "
-                "WHERE i.listing_id = :listing_id AND i.dataset = 'fundamentals' "
-                "AND i.outcome IN ('published', 'unchanged') "
-                "AND f.concept = 'aandelen_uitstaand' AND f.period_kind = 'kwartaal' "
-                "AND f.value IS NOT NULL AND f.provider_key <= :end "
-                "ORDER BY f.provider_key DESC, i.fetched_at DESC, i.recorded_at DESC LIMIT 3"
+                "SELECT delivery_id, normalization_version, fetched_at, recorded_at "
+                "FROM evidence.imports WHERE listing_id = :listing_id AND dataset = :dataset "
+                "AND provider_code = :code AND outcome IN ('published', 'unchanged')"
             ),
-            {"listing_id": listing_id, "end": end},
-        ).all()
+            {"listing_id": listing_id, "dataset": FX_DATASET, "code": code},
+        )
+        return tuple(_revision(row) for row in rows)
+
+    def share_candidates(
+        self, listing_id: UUID, end: date
+    ) -> tuple[tuple[DeliveryRevision, FinancialObservation], ...]:
+        rows = self._session.execute(
+            text(
+                _REVISION_IMPORTS
+                + "SELECT i.delivery_id, i.normalization_version, i.fetched_at, i.recorded_at, "
+                "f.concept, f.period_kind, f.provider_key, f.value, f.unit, f.currency, "
+                "f.source_path, f.period_start, f.report_id "
+                "FROM evidence.financial_observations f "
+                "JOIN revisions i ON i.delivery_id = f.delivery_id "
+                "AND i.normalization_version = f.normalization_version "
+                "WHERE f.concept = 'aandelen_uitstaand' AND f.period_kind = 'kwartaal' "
+                "AND f.provider_key <= :end"
+            ),
+            {"listing_id": listing_id, "dataset": "fundamentals", "end": end},
+        )
         found = []
         for row in rows:
             if not (_is_financial_kind(row.period_kind) and _is_financial_unit(row.unit)):
@@ -1712,7 +1728,7 @@ class PostgresEvidenceStore:
                 )
             found.append(
                 (
-                    row.delivery_id,
+                    _revision(row),
                     FinancialObservation(
                         concept=row.concept,
                         period_kind=row.period_kind,
