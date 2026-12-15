@@ -87,7 +87,7 @@ keer zo lang als in het profiel.
 - De vele kleine queries per aandeel in de activiteitenlijst (ongeveer 40). De bouwer meldt wat na deze reparatie
   overblijft; groeit dat hinderlijk mee met het aantal aandelen, dan is dat een nieuwe bevinding.
 - Meer werkprocessen, een cache en hoe vaak de pagina herlaadt.
-- De structuurspecs [07](../../../features/07-evidence-opslag-interfaces/spec.md) tot en met
+- De structuurspecs [07](../../../features/.archive/07-evidence-opslag-interfaces/spec.md) tot en met
   [11](../../../features/.archive/11-evidence-facades/spec.md): zij blijven gedragsneutraal en verplaatsen de code zoals die na
   deze reparatie staat.
 - De private ingang, Tailscale en de duur van de imports zelf.

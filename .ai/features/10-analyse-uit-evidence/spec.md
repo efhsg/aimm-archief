@@ -4,7 +4,7 @@
 De uitkomst draagt ook de financiële gegevens voor scherm en rapport.
 
 **Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md), [testen](../../../.claude/rules/testing.md).
-Na [07](../07-evidence-opslag-interfaces/spec.md). Behoud de [financiële definities](../../../project/aimm_canonical_validatie.md)
+Na [07](../.archive/07-evidence-opslag-interfaces/spec.md). Behoud de [financiële definities](../../../project/aimm_canonical_validatie.md)
 en de bestaande rekenmethoden.
 
 ## Resultaat

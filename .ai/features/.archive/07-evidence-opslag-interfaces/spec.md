@@ -4,8 +4,8 @@
 
 **Doel** — Een snapshot zelfstandig vastleggen uit de opgeslagen selectie voor de peildatum.
 
-**Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md), [testen](../../../.claude/rules/testing.md).
-Na [09](../.archive/09-normalisatie-module/spec.md), inclusief de drie open bevindingen van
+**Vereiste kwaliteit** — [Architectuur en principes](../../../../CLAUDE.md), [testen](../../../../.claude/rules/testing.md).
+Na [09](../09-normalisatie-module/spec.md), inclusief de drie open bevindingen van
 [review 9612 in lus 563](http://localhost:8503/template-chain-run/detail?id=563&p=36).
 
 ## Resultaat
