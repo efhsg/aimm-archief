@@ -6,12 +6,15 @@ Ook: cijfers lezen vraagt `bruto_schuld_totaal` alleen zonder getelde bronwaarde
 """
 
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
+from test_aandelenstand_peildatum import _split
 from test_bevestiging import eodhd
+from test_kwartaalopening_document import _bericht, _berichtbalans
+from test_modelvorm import _evidence
 
 from aimm.application.bootstrap import VERPLICHTING
 from aimm.evidence.api import Evidence, _Inputs
@@ -256,3 +259,77 @@ def test_zoeken_en_lezen_volgen_hetzelfde_gat_ook_met_peildatum() -> None:
         assert not vraag(_found(document)).questions
         search = evidence.start_report_search(effect, bedrijf, listings, "codex", _NOW, _REFERENCE)
         assert search.periods == () and search.reason == "niets te zoeken"
+
+
+def test_verplichte_aandelenstand_zonder_kwartaalopening() -> None:
+    evidence = _evidence(None)
+    store = evidence._store
+    assert isinstance(store, Mock)
+    document = replace(_pages(_document(), 1), source_type="kwartaalbericht")
+    bedrijf, effect = uuid4(), document.security_id
+    listings = SourceListings(None, uuid4(), "EUR")
+    kwartaal = ReportPeriod("kwartaal", "2026-Q3", date(2026, 7, 1), date(2026, 9, 30))
+    store.document.return_value = (document, None)
+    store.documents.return_value = [document]
+    store.report_searches.return_value = [_found(document, kwartaal)]
+    store.report_search_periods.return_value = {}
+    store.start_report_search.side_effect = lambda search: search
+    store.passages.return_value = ("Shares outstanding",)
+    begrip = "aandelen_uitstaand"
+
+    def gevraagd() -> bool:
+        search = evidence.start_report_search(effect, bedrijf, listings, "codex", _NOW, _NOW.date())
+        request = evidence.figure_request(
+            bedrijf, effect, document.id, uuid4(), listings, _NOW, "Proef"
+        )
+        assert isinstance(request, FigureRequest)
+        assert not request.texts
+        assert [(q.concept, q.period, q.end) for q in request.questions] == (
+            [(begrip, kwartaal.label, kwartaal.end)] if kwartaal in search.periods else []
+        )
+        return kwartaal in search.periods
+
+    assert gevraagd()
+    stand = FinancialObservation(
+        begrip, "kwartaal", date(2026, 6, 30), Decimal(100), "aantal", None, "shares"
+    )
+    grens = _NOW.date() - timedelta(days=120)
+    store.recent_quarter_shares.return_value = ((uuid4(), replace(stand, provider_key=grens)),)
+    assert not gevraagd()
+    store.recent_quarter_shares.return_value = (
+        (uuid4(), replace(stand, provider_key=grens - timedelta(days=1))),
+    )
+    assert gevraagd()
+    sec = SourceValue("sec", str(uuid4()), replace(stand, provider_key=kwartaal.end))
+    with patch.object(evidence, "_sec_quarter_values", return_value=((sec,), {})):
+        assert not gevraagd()
+    feiten = store.facts.return_value
+    store.facts.return_value = replace(feiten, capital_actions=(_split(date(2026, 10, 1)),))
+    assert not gevraagd()
+    store.facts.return_value = feiten
+    store.manual_observations.return_value = [
+        replace(o, period_label="2026-Q2", period_end=stand.provider_key) for o in _berichtbalans()
+    ]
+    assert not gevraagd()
+    store.facts.return_value = replace(feiten, capital_actions=(_split(date(2026, 7, 1)),))
+    assert gevraagd()
+    store.facts.return_value = feiten
+    opgeslagen = replace(
+        _bericht(begrip, Decimal(104)),
+        company_id=bedrijf,
+        document_id=document.id,
+        document_security_id=effect,
+        period_end=kwartaal.end,
+    )
+    store.manual_observations.return_value = [replace(opgeslagen, withdrawn_at=_NOW)]
+    assert gevraagd()
+    store.manual_observations.return_value = [opgeslagen]
+    store.manual_observation.return_value = opgeslagen
+    assert not gevraagd()
+    snapshot = evidence.make_snapshot(bedrijf, _NOW.date(), _NOW, listings).snapshot
+    (waarde,) = [v for v in snapshot.values if v.concept == begrip and v.on_date == _NOW.date()]
+    assert (waarde.value, waarde.sources[0].origin) == (opgeslagen.value, str(opgeslagen.id))
+    assert any(
+        c.concept == begrip and c.on_date == _NOW.date() and c.status == "beschikbaar"
+        for c in snapshot.completeness.combinations
+    )

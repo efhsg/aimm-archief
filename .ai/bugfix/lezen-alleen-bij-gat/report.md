@@ -105,3 +105,26 @@ verplichte jaaromzet openstaat voor omzet, dat slotkoers en optionele posten afv
 zoeken en lezen hetzelfde gat volgen. Een ander verslag krijgt geen vraag, een upload zonder
 bekende periode wel. Met alleen de EODHD-omzet blijven vragen en teksten leeg en eindigt de
 zoekrun ook met peildatum en een eerder open periode met “niets te zoeken”.
+
+### Aandelenstand en bewaarde citaten
+
+**R1-F1.** Het jaaroverzicht laat de verplichte aandelenstand op de peildatum weg.
+Zonder de optionele kwartaalvragen kon die stand ook buiten het snapshot blijven.
+Zoeken en lezen gebruiken nu samen `_document_gaps`. Die functie toetst ook de
+peildatumstand, met de bestaande keuze voor bevestigde standen, de EODHD-toets op
+ouderdom en splitsingen en de stand uit een bruikbare opening. Ontbreekt de stand,
+dan komt alleen voor dit gegeven het laatste afgesloten bruikbare kwartaal in beeld.
+
+Een losse kwartaalstand uit SEC of een document kan het ontbrekende aantal in het
+snapshot aanvullen zonder de vijf openingsposten. Voor zo'n losse stand gebruik ik
+de bestaande grens voor één stand van 120 dagen en de splitsingscontrole.
+`test_verplichte_aandelenstand_zonder_kwartaalopening` toetst de zoekperiode, de enige
+vraag aan het kwartaalbericht en de bruikbare snapshotwaarde met haar bron. De test
+dekt ook 120 en 121 dagen, SEC, intrekking, een oudere volledige opening en splitsingen.
+
+**R1-F2.** Met de automatische tekstvragen waren ook twee controles op al bewaarde
+citaten verdwenen. `test_tekstbegrippen.py` biedt die waarnemingen nu rechtstreeks aan
+de opslagdubbel aan. Een citaat uit 2024 laat broncontrole over 2025 toe. Een cijfer
+uit 2024 begrenst die controle wel. Na correctie van jaarverslag naar kwartaalbericht
+vervallen de hoofdrisico's in Bevestiging en een nieuw snapshot, terwijl guidance
+blijft meetellen. Hiervoor is geen modelbeurt nodig.

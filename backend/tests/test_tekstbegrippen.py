@@ -6,13 +6,18 @@ nieuwere verdringt en een tekstbegrip dat zonder keuze
 niet in het snapshot komt.
 """
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from uuid import uuid4
+from unittest.mock import Mock
+from uuid import UUID, uuid4
+
+from test_modelvorm import _evidence
+from test_wachtende_begrippen import _document, _pages
 
 from aimm.evidence.catalog import CATALOG
 from aimm.evidence.completeness import confirm, document_value, snapshot_values
-from aimm.evidence.contracts import ManualObservation
+from aimm.evidence.contracts import ManualObservation, SourceListings
 from aimm.evidence.figures import check_quote
 
 PEILDATUM = date(2026, 12, 1)
@@ -77,3 +82,45 @@ def test_het_document_met_de_laatste_verslagperiode_telt_zonder_keuze() -> None:
     (waarde,) = snapshot_values((item,))
     assert [s.origin for s in waarde.sources] == [str(kwartaal.id)]
     assert document_value(later).observation.provider_key > PEILDATUM
+
+
+def test_bewaarde_citaten_begrenzen_broncontrole_niet_en_volgen_het_brontype() -> None:
+    evidence = _evidence(None)
+    store = evidence._store
+    assert isinstance(store, Mock)
+    jaar = _pages(_document(), 2)
+    guidance = replace(
+        _citaat(jaar.filename, date(2024, 12, 31)),
+        document_id=jaar.id,
+        document_security_id=jaar.security_id,
+        quote="Outlook",
+    )
+    risico = replace(guidance, id=uuid4(), concept="hoofdrisicos", quote="Principal risks")
+    store.manual_observations.return_value = [guidance, risico]
+    store.manual_observation.side_effect = {o.id: o for o in (guidance, risico)}.get
+    store.documents.return_value = [jaar]
+    store.document.return_value = (jaar, None)
+    listings = SourceListings(None, uuid4(), "EUR")
+    evidence._source_listings = lambda _: listings
+
+    def doel() -> tuple[UUID, ...]:
+        return evidence.source_check_target(
+            guidance.company_id, jaar.security_id, "netto_omzet", "2025", None
+        ).documents
+
+    assert doel() == (jaar.id,)
+    cijfer = replace(guidance, id=uuid4(), concept="voorraden", unit="bedrag", currency="EUR")
+    store.manual_observations.return_value = [guidance, risico, cijfer]
+    assert doel() == ()
+
+    def citaten() -> set[str]:
+        now = datetime(2026, 12, 1, tzinfo=UTC)
+        view = evidence.confirmation(guidance.company_id, listings, now)
+        zichtbaar = {r.concept for r in view.overview.rows if r.unit == "tekst" and r.usable}
+        snapshot = evidence.make_snapshot(guidance.company_id, PEILDATUM, now, listings).snapshot
+        assert {v.concept for v in snapshot.values if v.unit == "tekst"} == zichtbaar
+        return zichtbaar
+
+    assert citaten() == {"guidance", "hoofdrisicos"}
+    store.document.return_value = (replace(jaar, source_type="kwartaalbericht"), None)
+    assert citaten() == {"guidance"}

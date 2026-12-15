@@ -93,8 +93,11 @@ from aimm.evidence.catalog import (
 from aimm.evidence.completeness import (
     EODHD_KEY_DAYS,
     OPENING_CONCEPTS,
+    Q4_MARGE,
     UNKNOWN_CURRENCY,
     _by_source_order,
+    _opening_document,
+    _opening_sec,
     check_completeness,
     confirm,
     eodhd_period_links,
@@ -152,6 +155,7 @@ from aimm.evidence.contracts import (
     CompanyDataset,
     CompletenessInput,
     Concept,
+    Confirmation,
     ConfirmationOverview,
     ConfirmationResult,
     ConfirmationState,
@@ -1448,6 +1452,67 @@ def blocking_split(
         key=lambda s: s.ex_date,
         default=None,
     )
+
+
+def _snapshot_confirmations(
+    result: ConfirmationResult, reference_date: date
+) -> tuple[Confirmation, ...]:
+    # Op de peildatum geldt voor de automatische aandelenstand `_snapshot_market`,
+    # ook als de peildatum samenvalt met een boekjaareinde met een EODHD- of SEC-stand.
+    return tuple(
+        item
+        for item in result.confirmations
+        if not (
+            item.concept == "aandelen_uitstaand"
+            and item.on_date == reference_date
+            and item.values
+            and all(v.source in ("eodhd", "sec") for v in item.values)
+        )
+    )
+
+
+def _quarter_shares(
+    state: _Inputs,
+    quarterly: tuple[SourceValue, ...],
+    day: date,
+    splits: tuple[CapitalAction, ...],
+) -> tuple[ReportPeriod | None, SnapshotValue | None]:
+    """Het laatste afgesloten kwartaal en de bruikbare stand zonder volledige opening.
+    Eén stand mag hooguit 120 dagen oud zijn en geen splitsing passeren."""
+
+    def current(end: date) -> bool:
+        return (
+            0 <= (day - end).days <= SHARES_MARGIN_DAYS and blocking_split(end, day, splits) is None
+        )
+
+    quarter = max(
+        (p for p in periods_until(state.calendar, day) if p.kind == "kwartaal" and current(p.end)),
+        key=lambda p: p.end,
+        default=None,
+    )
+    concept = "aandelen_uitstaand"
+    sec = [
+        v
+        for v in quarterly
+        if v.observation.concept == concept and current(v.observation.provider_key)
+    ]
+    documents = [
+        o
+        for o in state.manual
+        if o.concept == concept
+        and o.period_kind == "kwartaal"
+        and o.withdrawn_at is None
+        and current(o.period_end)
+    ]
+    ends = {v.observation.provider_key for v in sec} | {o.period_end for o in documents}
+    for end in sorted(ends, reverse=True):
+        highest = _opening_sec(sec, concept, end, day, None)
+        document = _opening_document(documents, concept, end, day, None, own_date=True)
+        if highest and document:
+            return quarter, _by_source_order(highest, document)
+        if highest or document:
+            return quarter, highest or document
+    return quarter, None
 
 
 def _shares_split_reason(split: CapitalAction) -> str:
@@ -3477,21 +3542,11 @@ class Evidence:
         snapshot_splits = _SnapshotSplits(splits, reference_date)
         state = self._read(company_id, listings, now, snapshot_splits=snapshot_splits)
         calculation = state.calculation
-        # Op de peildatum geldt voor de automatische aandelenstand `_snapshot_market`,
-        # ook als de peildatum samenvalt met een boekjaareinde met een EODHD- of SEC-stand.
-        confirmations = tuple(
-            item
-            for item in state.confirmed().confirmations
-            if not (
-                item.concept == "aandelen_uitstaand"
-                and item.on_date == reference_date
-                and item.values
-                and all(v.source in ("eodhd", "sec") for v in item.values)
-            )
-        )
+        confirmations = _snapshot_confirmations(state.confirmed(), reference_date)
         values = self._with_availability(snapshot_values(confirmations), listings)
-        occupied = {item.concept for item in confirmations if item.on_date == reference_date}
-        occupied.update(item.concept for item in values if item.on_date == reference_date)
+        occupied = {c.concept for c in confirmations if c.on_date == reference_date} | {
+            v.concept for v in values if v.on_date == reference_date
+        }
         market, missing = self._snapshot_market(
             listings.eodhd, reference_date, now, occupied, split_record, splits
         )
@@ -3502,8 +3557,9 @@ class Evidence:
             market_day(values + market, reference_date),
         )
         currency = self._snapshot_currency(listings, calculation, reference_date)
-        values += market + self._with_availability(selected, listings)
-        values += _exchange_value(currency, market)
+        values += (
+            market + self._with_availability(selected, listings) + _exchange_value(currency, market)
+        )
         missing += market_missing
         # De openingsdatum (spec 33) vult de vijf balansposten alleen samen op de peildatum.
         extra_on_date: set[str] = set()
@@ -3540,14 +3596,19 @@ class Evidence:
             extra_on_date.update(ruling.concept for ruling in ttm_missing)
             values += opening + ttm
             missing += opening_missing + ttm_missing
+        # De aandelenstand is ook verplicht als de optionele kwartaalbalans niet opent.
+        if any(r.concept == "aandelen_uitstaand" for r in missing):
+            _, stand = _quarter_shares(state, quarterly, reference_date, splits)
+            if stand is not None:
+                values += self._with_availability((stand,), listings)
+                missing = tuple(r for r in missing if r.concept != stand.concept)
         observations = snapshot_observations(values)
         split_rulings = tuple(
             Ruling("aandelen_uitstaand", end, "ontbrekend", _shares_split_reason(split))
             for end, split in snapshot_splits.blocked.items()
             if end < reference_date
         )
-        missing += self._contract_rulings(state, fundamentals)
-        missing += invalid_rulings(confirmations)
+        missing += self._contract_rulings(state, fundamentals) + invalid_rulings(confirmations)
         completeness = check_completeness(
             CompletenessInput(
                 company_id,
@@ -4244,6 +4305,55 @@ class Evidence:
         """Registreer alleen de status van afgebroken runs, zonder hun waarnemingen te wijzigen."""
         return self._store.fail_abandoned_figure_runs(run_ids, now) if run_ids else 0
 
+    def _document_gaps(
+        self, inputs: _Inputs, listings: SourceListings, now: datetime, day: date
+    ) -> Iterator[tuple[str, FiscalPeriod | ReportPeriod]]:
+        """Dezelfde ontbrekende cijfers voor zoeken en lezen. De peildatumstand van
+        aandelen valt buiten het jaaroverzicht en volgt de bronkeuze van het snapshot."""
+        state = self._state(inputs, now)
+        periods = {p.label: p for p in state.calendar}
+        for row in open_requirements(state.overview.rows):
+            if row.calendar_label is not None:
+                yield row.concept, periods[row.calendar_label]
+
+        shares = "aandelen_uitstaand"
+        needed = self._obligations_for(inputs).get(shares)
+        if not needed or not needed.reference_date:
+            return
+        confirmations = _snapshot_confirmations(state.result, day)
+        occupied = {c.concept for c in confirmations if c.on_date == day}
+        if shares in occupied:
+            return
+        record = self._split_import(listings.eodhd)
+        splits = self._import_facts(record).capital_actions
+        if listings.eodhd is not None:
+            stand, _ = self._snapshot_shares(listings.eodhd, day, now, record, splits)
+            if stand is not None:
+                return
+        quarterly, _ = self._sec_quarter_values(self._fundamentals_import(listings), day)
+        quarter, value = _quarter_shares(inputs, quarterly, day, splits)
+        if quarter is None or value is not None:
+            return
+        # Ook een oudere volledige opening kan de peildatumstand al leveren.
+        if not occupied.intersection(OPENING_CONCEPTS):
+            opening, _ = opening_values(
+                inputs.calendar,
+                inputs.values,
+                day,
+                self._balance_keys(inputs.values),
+                inputs.calculation.currency,
+                manual=(
+                    o
+                    for o in inputs.manual
+                    if o.concept != shares or blocking_split(o.period_end, day, splits) is None
+                ),
+                year_values=snapshot_values(confirmations),
+                quarterly=quarterly,
+            )
+            if any(v.concept == shares for v in opening):
+                return
+        yield shares, quarter
+
     def figure_request(  # noqa: PLR0913, PLR0917 — invoer expliciet, reden per weigering
         self,
         company_id: UUID,
@@ -4282,24 +4392,19 @@ class Evidence:
             status = "geen" if extraction is None else extraction.status
             return f"de tekst van het document is niet uitgelezen (extractie {status})"
         inputs = self._read(company_id, listings, now)
-        state = self._state(inputs, now)
         ends = self._document_ends(
             security_id, (o for o in inputs.manual if o.withdrawn_at is None)
         ).get(document_id)
-        dates = {}
-        for row in open_requirements(state.overview.rows):
-            end = row.period.end if row.period is not None else row.on_date
-            if end is not None and (ends is None or end in ends):
-                dates[row.concept, row.calendar_label or ""] = (
-                    None if row.period is None else row.period.start,
-                    end,
-                )
-        by_label = {p.label: p for p in state.calendar}
+        dates = {
+            (concept, period.label): period
+            for concept, period in self._document_gaps(inputs, listings, now, now.date())
+            if ends is None or period.end in ends
+        }
+        by_label = {p.label: p for p in inputs.calendar}
         for concept, label in extra:
             found_period = by_label.get(label)
             if found_period is not None and concept in _CONCEPTS and concept in self._gelezen:
-                start = None if is_stock(concept) else found_period.start
-                dates.setdefault((concept, label), (start, found_period.end))
+                dates.setdefault((concept, label), found_period)
         dates = {key: span for key, span in dates.items() if not is_text(key[0])}
         questions = tuple(
             FigureQuestion(
@@ -4307,10 +4412,11 @@ class Evidence:
                 _question_definition(concept),
                 _CONCEPTS[concept].sign,
                 label,
-                start,
-                end,
+                None if is_stock(concept) else period.start,
+                period.end,
+                Q4_MARGE.days if period.kind == "kwartaal" else 0,
             )
-            for (concept, label), (start, end) in dates.items()
+            for (concept, label), period in dates.items()
         )
         asked = tuple(pair for pair in dict.fromkeys(extra) if pair in dates)
         return FigureRequest(
@@ -4710,14 +4816,12 @@ class Evidence:
         open periode eindigt de zoekrun direct `gereed` met "niets te zoeken"."""
         self._store.lock_report_searches(security_id)
         inputs = self._read(company_id, listings, now)
-        state = self._state(inputs, now)
-        open_labels = {
-            row.calendar_label
-            for row in open_requirements(state.overview.rows)
-            if row.calendar_label is not None
+        wanted = {
+            p.label: p
+            for _, p in self._document_gaps(inputs, listings, now, reference_date or now.date())
         }
         periods = report_periods(
-            state.calendar, open_labels, self._store.report_search_periods(security_id)
+            wanted.values(), wanted, self._store.report_search_periods(security_id)
         )
         search = ReportSearch(uuid4(), security_id, "bezig", now, provider, periods)
         if not periods:
