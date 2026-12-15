@@ -48,7 +48,7 @@ from aimm.equity_intelligence.contracts import (
     AanbevelingInput,
     InvalidNoteError,
 )
-from aimm.evidence.api import EodhdPort, ReportingSource, concepts, find_reporting_identity
+from aimm.evidence.api import concepts
 from aimm.evidence.contracts import (
     DATASETS,
     SOURCE_NAMES,
@@ -78,6 +78,7 @@ from aimm.evidence.contracts import (
     SourceValue,
 )
 from aimm.securities.contracts import SecurityNotFoundError
+from aimm.sources.api import EodhdPort, ReportingSource, find_reporting_identity
 
 _OUTCOME = {"published": "gepubliceerd", "unchanged": "ongewijzigd", "failed": "mislukt"}
 _FRESHNESS = {"current": "actueel", "stale": "verouderd", "missing": "ontbreekt"}

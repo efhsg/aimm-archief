@@ -17,8 +17,6 @@ from datetime import UTC, date, datetime, timedelta
 from http.client import HTTPException
 from typing import Any
 
-from aimm.evidence.adapters.eodhd import Attempts, error_kind, raise_if_cut_off
-from aimm.evidence.adapters.web import TIMEOUT_SECONDS, _user_agent
 from aimm.evidence.contracts import (
     DOCUMENT_MAX_BYTES,
     SEC_COMPANYFACTS_URL,
@@ -30,6 +28,8 @@ from aimm.evidence.contracts import (
     ReportPeriod,
     ReportSearchRequest,
 )
+from aimm.sources.adapters.eodhd import Attempts, error_kind, raise_if_cut_off
+from aimm.sources.adapters.web import TIMEOUT_SECONDS, _user_agent
 
 _INDEX = "https://data.sec.gov/submissions/CIK{cik:0>10}.json"
 _ARCHIVE = "https://www.sec.gov/Archives/edgar/data/{cik}/{accession}/{document}"

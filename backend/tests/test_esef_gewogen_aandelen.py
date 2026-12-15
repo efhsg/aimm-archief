@@ -12,11 +12,11 @@ from decimal import Decimal
 from typing import Any
 
 import pytest
-from test_esef_normalization import YEAR, fact, xbrl
+from test_esef_normalization import LEI, YEAR, fact, xbrl
 
-from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.contracts import ReportReference
-from aimm.evidence.normalization import normalize
+from aimm.evidence.normalization import normalize, select_esef
+from aimm.sources.adapters.esef import EsefSource
 
 PRIOR = "2024-01-01T00:00:00/2024-12-30T00:00:00"
 BASIC = "gewogen_gemiddeld_aantal_aandelen"
@@ -140,7 +140,7 @@ def test_ontbrekend_of_misvormd_blok_laat_de_getagde_feiten_staan(
     ]
 
 
-def test_ruwe_levering_bewaart_alleen_het_eps_blok_ongewijzigd() -> None:
+def test_selectie_bewaart_alleen_het_eps_blok_ongewijzigd() -> None:
     eps = block(AHOLD_EPS)
     other = {
         **block("<p>Omzet</p>"),
@@ -152,7 +152,10 @@ def test_ruwe_levering_bewaart_alleen_het_eps_blok_ongewijzigd() -> None:
     )
 
     delivery = EsefSource(lambda _: (200, document.encode())).fetch_report(reference)
-    kept = json.loads(delivery.payload)["facts"]
+    assert other in json.loads(delivery.payload)["facts"].values()
+    selected = select_esef(delivery.payload, LEI)
+    kept = json.loads(selected)["facts"]
+    assert json.loads(select_esef(selected, LEI)) == json.loads(selected)
 
     assert [f["dimensions"]["concept"] for f in kept.values() if "unit" not in f["dimensions"]] == [
         EPS_BLOCK

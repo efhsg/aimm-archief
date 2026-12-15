@@ -26,10 +26,10 @@ from test_sec_feiten import (
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.application.use_cases import create_security, snapshot_invoer
-from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.api import Evidence
 from aimm.evidence.contracts import ProviderRequest, ProviderResponse
 from aimm.securities.contracts import CreateSecurity, ListingInput, ProviderIdentifierInput
+from aimm.sources.adapters.eodhd import EodhdClient
 
 pytestmark = pytest.mark.integration
 _DATE = "2026-03-01"

@@ -7,10 +7,10 @@ from typing import Any
 
 import pytest
 
-from aimm.evidence.adapters.eodhd import EodhdClient
-from aimm.evidence.api import provider_request
 from aimm.evidence.contracts import Dataset, InvalidDeliveryError
 from aimm.evidence.normalization import normalize
+from aimm.sources.adapters.eodhd import EodhdClient
+from aimm.sources.api import provider_request
 
 
 def test_prices_are_parsed_as_exact_decimals_and_empty_stays_empty() -> None:

@@ -8,7 +8,7 @@ import subprocess
 from http.client import HTTPConnection
 from urllib.parse import urlsplit
 
-from aimm.evidence.adapters.codex import CODEX_MODEL
+from aimm.ai.codex import CODEX_MODEL
 
 MODEL = {
     "slug": CODEX_MODEL,

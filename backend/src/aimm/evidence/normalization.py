@@ -34,22 +34,12 @@ from aimm.evidence.contracts import (
     SecFact,
     SecFilings,
     SnapshotSource,
+    quote_subunit,
 )
+from aimm.evidence.payload import parse_payload
 
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _CURRENCY = re.compile(r"[A-Z]{3}")
-
-
-def _reject_constant(name: str) -> object:
-    raise InvalidDeliveryError(f"ongeldig getal {name}")
-
-
-def parse_payload(text: str) -> object:
-    """JSON met decimale getallen; NaN en Infinity zijn ongeldig."""
-    try:
-        return json.loads(text, parse_float=Decimal, parse_constant=_reject_constant)
-    except json.JSONDecodeError:
-        raise InvalidDeliveryError("geen JSON") from None
 
 
 def normalize(
@@ -144,18 +134,6 @@ def _eod(payload: object, currency: str) -> NormalizedFacts:
             )
         )
     return NormalizedFacts(prices=tuple(sorted(prices, key=lambda price: price.trade_date)))
-
-
-# Subeenheden van een valuta in een dividendlevering: bedrag maal 0,01 in de hoofdvaluta
-# (besluit valuta, punt 3).
-_SUBUNITS = {"GBX": "GBP", "GBp": "GBP", "ZAc": "ZAR"}
-_SUBUNIT = Decimal("0.01")
-
-
-def quote_subunit(raw: str) -> tuple[str, Decimal] | None:
-    """De hoofdvaluta en factor van een bekende koerseenheid."""
-    currency = _SUBUNITS.get(raw)
-    return (currency, _SUBUNIT) if currency is not None else None
 
 
 def _dividends(payload: object, listing_currency: str, quote_unit: Decimal) -> NormalizedFacts:
@@ -1717,6 +1695,38 @@ def net_revenue(
         if same is not None:
             return value, f"{path} - {excise[0].path} = {same.path}", same
     return revenue, path, None
+
+
+def select_esef(payload: str, expected: str | None = None) -> str:
+    """Dezelfde selectie voor nieuwe downloads en al gefilterde historische leveringen."""
+    document = json.loads(payload, parse_float=str)
+    if not isinstance(document, dict) or not isinstance(document.get("facts"), dict):
+        raise InvalidDeliveryError("esef: verwacht een xBRL-JSON-object met facts")
+    info = document.get("documentInfo")
+    namespaces = info.get("namespaces") if isinstance(info, dict) else None
+    facts = {}
+    entities: set[str] = set()
+    for key, fact in document["facts"].items():
+        dimensions = fact.get("dimensions") if isinstance(fact, dict) else None
+        if not isinstance(dimensions, dict):
+            continue
+        concept = dimensions.get("concept")
+        if not (
+            "unit" in dimensions
+            or esef_mapped(namespaces, concept)
+            or esef_retained_block(namespaces, concept)
+        ):
+            continue
+        facts[key] = fact
+        entity = dimensions.get("entity")
+        if isinstance(entity, str) and not esef_segment_block(namespaces, concept):
+            entities.add(entity.rpartition(":")[2])
+    if expected is not None and entities != {expected}:
+        found = ", ".join(sorted(entities)) or "geen"
+        raise InvalidDeliveryError(
+            f"andere onderneming in de rapportage: {found}, verwacht {expected}"
+        )
+    return json.dumps({"documentInfo": info, "facts": facts}, ensure_ascii=False)
 
 
 def _esef(payload: object, _: str) -> NormalizedFacts:

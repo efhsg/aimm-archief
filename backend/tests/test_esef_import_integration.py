@@ -23,18 +23,23 @@ from uuid import UUID
 import pytest
 from sqlalchemy import create_engine, text
 from test_esef_normalization import LEI, fact, xbrl
+from test_evidence_integration import resume_locally
 from test_reporting_identity import FakeServices
 from test_security_identity import AHOLD
 
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
-from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.contracts import (
+    PendingDelivery,
+    ReportImport,
+    ReportingIdentifier,
     ReportOutcome,
 )
 from aimm.evidence.normalization import normalize
 from aimm.securities.contracts import ListingInput, ProviderIdentifierInput
+from aimm.sources.adapters.esef import EsefSource
+from aimm.sources.api import find_reports
 
 pytestmark = pytest.mark.integration
 
@@ -62,7 +67,7 @@ def register_filing(
 
 def revenue(value: str, period_end: str, entity: str = LEI) -> bytes:
     """Een xBRL-JSON-bestand met de omzet over het boekjaar tot `period_end` (inclusief) en
-    een tekstblok, dat niet in de ruwe levering komt."""
+    een tekstblok dat pas bij verwerking wegvalt."""
     end = date.fromisoformat(period_end) + timedelta(days=1)
     start = end - timedelta(days=364)
     item = fact("Revenue", value, f"{start}T00:00:00/{end}T00:00:00")
@@ -185,7 +190,8 @@ def test_twee_filings_herhaling_force_en_nieuwe_filing(
 
     first = _import(runtime, fake, ids[0])
     stored = _count(
-        test_database_url, "SELECT octet_length(payload::text) FROM evidence.deliveries LIMIT 1"
+        test_database_url,
+        "SELECT count(*) FROM evidence.deliveries WHERE payload->'facts' ? 'tekst'",
     )
     again = _import(runtime, fake, ids[0])
     downloads = fake.downloaded
@@ -198,7 +204,7 @@ def test_twee_filings_herhaling_force_en_nieuwe_filing(
     assert record is not None and record.download_hash is not None
     assert record.download_hash == hashlib.sha256(latest).hexdigest()
     assert record.report.location.endswith("vrzn-25.zip")
-    assert stored < 1000  # het tekstblok staat niet in de ruwe levering
+    assert stored == 2
     assert _outcomes(again) == [("24", "overgeslagen"), ("25", "overgeslagen")]
     assert downloads == 2  # de herhaling vroeg alleen het register
     assert _outcomes(forced) == [("24", "unchanged"), ("25", "unchanged")]
@@ -361,6 +367,52 @@ def test_vervanging_mislukte_vervanging_en_verschuivend_bereik(
     )
 
 
-# --- Contract: een tweede nepimplementatie met de vorm van de SEC -----------------------
-# Eén levering met feiten van meer rapportages (accessienummer per feit), een eigen
-# taxonomietabel en de kern van de normalisatie; opslag en leespad zijn dezelfde.
+def test_hervat_esef_uit_opslag_en_weiger_andere_onderneming(
+    runtime: Runtime, test_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FakeRegister()
+    filing = register_filing("25", "2025-12-28")
+    body = revenue("92352", "2025-12-28")
+    fake.add(filing, body)
+    ids = _security(runtime)
+    source = EsefSource(fake, "http://gleif.test/api/v1", _FILINGS)
+    target = use_cases.import_target(
+        use_cases.get_security(runtime.securities, ids[0]), _NOW, "esef"
+    )
+    with runtime.import_lock(), monkeypatch.context() as offline:
+        offline.delattr("aimm.evidence.api.normalize")
+        offline.delattr("aimm.evidence.api.select_esef")
+        (reference,) = find_reports(
+            source, ReportingIdentifier("esef", LEI), date(2025, 1, 1), _NOW.date()
+        )
+        saved = use_cases.collect_report(
+            runtime.evidence,
+            source,
+            target,
+            reference,
+            (reference.period_end, reference.period_end),
+            _NOW,
+        )
+    assert isinstance(saved, PendingDelivery)
+    delivery_id = saved.record.delivery_id
+    assert delivery_id is not None
+    assert _rows(test_database_url) == (0, 1, 0)
+    assert _read(runtime, ids) == []
+    with runtime.normalization() as local:
+        assert json.loads(local.delivery_payload(delivery_id)) == json.loads(body)
+    record = resume_locally(test_database_url, delivery_id)
+    assert isinstance(record, ReportImport)
+    assert record.outcome == "published" and record.report == reference
+    assert record.fetched_at == saved.record.fetched_at
+    assert record.provider == "esef" and record.provider_code == LEI
+    assert record.download_hash == hashlib.sha256(body).hexdigest()
+    assert fake.downloaded == 1
+    assert _read(runtime, ids) == [("25", "2025-12-28", Decimal(92352))]
+    assert _outcomes(_import(runtime, fake, ids[0], force=True)) == [("25", "unchanged")]
+    assert _rows(test_database_url) == (2, 1, 1)
+    fake.add(filing, revenue("1", "2025-12-28", "OTHER"))
+    (wrong,) = _import(runtime, fake, ids[0], force=True)
+    assert wrong.record is not None and wrong.record.outcome == "failed"
+    assert "andere onderneming" in (wrong.record.error or "")
+    assert _read(runtime, ids) == [("25", "2025-12-28", Decimal(92352))]
+    assert _rows(test_database_url) == (3, 2, 1)

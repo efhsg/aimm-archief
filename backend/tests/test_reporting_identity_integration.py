@@ -22,14 +22,14 @@ from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import AuthSettings, Settings
 from aimm.application.http import build_app
-from aimm.evidence.adapters.eodhd import EodhdClient
-from aimm.evidence.adapters.esef import EsefSource
 from aimm.securities.contracts import (
     CreateSecurity,
     ListingInput,
     ProviderIdentifierInput,
     Security,
 )
+from aimm.sources.adapters.eodhd import EodhdClient
+from aimm.sources.adapters.esef import EsefSource
 
 pytestmark = pytest.mark.integration
 

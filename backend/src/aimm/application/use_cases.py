@@ -59,30 +59,19 @@ from aimm.equity_intelligence.contracts import (
 from aimm.evidence.api import (
     DocumentReader,
     DocumentStorage,
-    EodhdPort,
     Evidence,
     FigureReader,
-    ReportFinder,
-    ReportingSource,
-    SearchPort,
-    WebSource,
     check_snapshot_figure,
     concepts,
     counts_for_analysis,
     document_source,
-    find_reporting_identity,
-    find_reports,
-    fx_code,
     is_market_concept,
-    lookup_listing_mic,
     market_observation_scope,
     prepare_document,
     prepare_web_document,
-    primary_listing_request,
     read_in_parts,
     report_refusal,
     report_window,
-    search_instruments,
     select_reports,
     skipped_in,
     snapshot_overview,
@@ -96,7 +85,6 @@ from aimm.evidence.contracts import (
     REPORT_MAX_AGE,
     REPORT_SEARCH_MAX_CANDIDATES,
     REPORT_SEARCH_REASON_MAX_LENGTH,
-    SEC_COMPANYFACTS_URL,
     AiTurn,
     AiTurnKind,
     AiUsage,
@@ -139,6 +127,7 @@ from aimm.evidence.contracts import (
     OpenPeriod,
     PassageNotFoundError,
     PassageSearch,
+    PendingDelivery,
     PreparedDocument,
     ProviderRequest,
     ProviderResponse,
@@ -149,11 +138,13 @@ from aimm.evidence.contracts import (
     ReportDataset,
     ReportDelivery,
     ReportFinding,
+    ReportImport,
     ReportingIdentifier,
     ReportingPeriod,
     ReportingSourceUnavailableError,
     ReportOutcome,
     ReportPeriod,
+    ReportReference,
     ReportsContent,
     ReportSearch,
     ReportSearchRequest,
@@ -180,6 +171,25 @@ from aimm.securities.contracts import (
     ProviderIdentifierInput,
     Security,
     SecurityNotFoundError,
+)
+from aimm.sources.api import (
+    EodhdPort,
+    ReportFinder,
+    ReportingSource,
+    SearchPort,
+    WebSource,
+    download,
+    fetch_dataset,
+    fetch_report,
+    fetch_sec,
+    find_reporting_identity,
+    find_reports,
+    fx_code,
+    lookup_listing_mic,
+    primary_listing_request,
+    provider_request,
+    search_instruments,
+    search_reports,
 )
 
 type OpenSecurities = Callable[[], AbstractContextManager[Securities]]
@@ -515,8 +525,8 @@ def import_eodhd(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
     telt de levering van die code, met de eigen code in de importparameters; mislukt zij, dan
     blijft de actuele dataset staan, bij de eerste import de eigen levering.
 
-    Plannen en vastleggen zijn elk één transactie; de leveranciersrequest valt daartussen,
-    buiten een open transactie. De lock houdt overlappende imports tegen.
+    Plannen, bewaren en verwerken hebben elk een eigen transactie.
+    De request valt buiten de transactie. De lock houdt overlappende imports tegen.
     """
     with open_securities() as securities:
         target = import_target(securities.get_security(security_id), now)
@@ -543,24 +553,72 @@ def _import_dataset(  # noqa: PLR0913 — zelfde import onder de bestaande lock
 ) -> ImportResult:
     with open_evidence() as evidence:
         renormalized = evidence.renormalize(target, dataset)
-        request = evidence.plan_import(target, dataset, force=force, now=now)
-        if request is None:
+        if not force and not evidence.needs_import(target, dataset, now):
             return ImportResult(renormalized, evidence.status(target.listing_id, dataset, now))
-    response = provider.fetch(request)
-    primary = primary_listing_request(request, response)
-    primary_response = None if primary is None else provider.fetch(primary)
+    request = provider_request(dataset, target.code, now.date())
+    saved = collect_dataset(open_evidence, provider, target, request)
+    *fallback, selected = saved
+    for attempt in fallback:
+        _process_dataset(open_evidence, attempt)
+    record = _process_dataset(open_evidence, selected)
     with open_evidence() as evidence:
-        if primary is not None and primary_response is not None:
-            # De fundamentals van de hoofdnotering; de eigen levering alleen bij de eerste
-            # import, zodat een mislukte hoofdnotering de actuele dataset laat staan.
-            if evidence.status(target.listing_id, dataset, now).last_success is None:
-                evidence.record_import(target, request, response)
-            parameters = {**primary.parameters, PRIMARY_LISTING_OF: target.code}
-            request, response = replace(primary, parameters=parameters), primary_response
-            target = replace(target, code=primary.code)
-        record = evidence.record_import(target, request, response)
-        # Commit bij het verlaten van deze context, vóór het resultaat terugkomt.
         return ImportResult(record, evidence.status(target.listing_id, dataset, now))
+
+
+def collect_dataset(
+    open_evidence: OpenEvidence,
+    provider: EodhdPort,
+    target: ImportTarget,
+    request: ProviderRequest,
+) -> tuple[PendingDelivery | ImportRecord, ...]:
+    """Bewaar onder het importslot zonder verwerking, bij de eerste import ook de
+    eigen fundamentals als terugval voor een afwijkende hoofdnotering."""
+    response = fetch_dataset(provider, request)
+    primary = primary_listing_request(request, response)
+    fallback: PendingDelivery | ImportRecord | None = None
+    if primary is not None:
+        with open_evidence() as evidence:
+            if (
+                evidence.status(target.listing_id, "fundamentals", response.fetched_at).last_success
+                is None
+            ):
+                fallback = evidence.save_import(target, request, response)
+        primary_response = fetch_dataset(provider, primary)
+        parameters = {**primary.parameters, PRIMARY_LISTING_OF: target.code}
+        request, response = replace(primary, parameters=parameters), primary_response
+        target = replace(target, code=primary.code)
+    with open_evidence() as evidence:
+        saved = evidence.save_import(target, request, response)
+    return (saved,) if fallback is None else (fallback, saved)
+
+
+def process_delivery(
+    open_normalization: OpenEvidence, lock: ImportLock, delivery_id: UUID
+) -> ImportRecord | ReportImport:
+    """Hervat de oudste open poging uitsluitend uit lokale opslag."""
+    with lock(), open_normalization() as evidence:
+        return evidence.process_delivery(delivery_id)
+
+
+def _process_pending(
+    open_normalization: OpenEvidence, pending: PendingDelivery
+) -> ImportRecord | ReportImport:
+    """De bestaande import heeft het importslot al en verwerkt precies deze poging."""
+    if pending.record.delivery_id is None:
+        raise ValueError("Levering ontbreekt")
+    with open_normalization() as evidence:
+        return evidence.process_delivery(pending.record.delivery_id, pending.record.id)
+
+
+def _process_dataset(
+    open_evidence: OpenEvidence, saved: PendingDelivery | ImportRecord
+) -> ImportRecord:
+    if isinstance(saved, ImportRecord):
+        return saved
+    record = _process_pending(open_evidence, saved)
+    if not isinstance(record, ImportRecord):
+        raise TypeError("Dataset verwacht")
+    return record
 
 
 def import_exchange_rate(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
@@ -575,8 +633,8 @@ def import_exchange_rate(  # noqa: PLR0913 — de afhankelijkheden blijven expli
     """Bij een valutaverschil de dagelijkse wisselkoers van noteringsvaluta naar rekenvaluta
     over 5 jaar tot vandaag (EODHD `{noteringsvaluta}{rekenvaluta}.FOREX`, besluit valuta),
     opgehaald zoals Koersen en vastgelegd bij de slotkoersnotering; telkens een nieuw request.
-    None zonder slotkoersnotering, rekenvaluta of valutaverschil. Plannen en vastleggen zijn
-    elk één transactie; de request valt daartussen, onder de importlock."""
+    None zonder slotkoersnotering, rekenvaluta of valutaverschil. Bewaren en verwerken hebben
+    elk een eigen transactie onder de importlock."""
     with open_securities() as securities:
         security = securities.get_security(security_id)
     listings = _source_listings(security, now, strict=False)
@@ -590,13 +648,9 @@ def import_exchange_rate(  # noqa: PLR0913 — de afhankelijkheden blijven expli
         raise MissingProviderIdentifierError("EODHD-sleutel ontbreekt")
     target = ImportTarget(listings.eodhd, fx_code(f"{listings.currency}{currency}"), currency)
     with lock():
-        with open_evidence() as evidence:
-            request = evidence.plan_import(target, FX_DATASET, force=True, now=now)
-        if request is None:
-            return None
-        response = provider.fetch(request)
-        with open_evidence() as evidence:
-            return evidence.record_import(target, request, response)
+        request = provider_request(FX_DATASET, target.code, now.date())
+        (saved,) = collect_dataset(open_evidence, provider, target, request)
+        return _process_dataset(open_evidence, saved)
 
 
 def import_sec_facts(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
@@ -628,18 +682,11 @@ def import_sec_facts(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
         if not force and status is not None and status.freshness == "current":
             return ImportResult(None, status)
         target = ImportTarget(listings.eodhd, cik, listings.currency or "")
-        request = ProviderRequest(
-            "sec",
-            cik,
-            SEC_COMPANYFACTS_URL.format(cik=cik),
-            None,
-            {},
-            None,
-            None,
-        )
-        response = fetch(request)
+        request, response = fetch_sec(fetch, cik)
         with open_evidence() as evidence:
-            record = evidence.record_import(target, request, response)
+            saved = evidence.save_import(target, request, response)
+        record = _process_dataset(open_evidence, saved)
+        with open_evidence() as evidence:
             return ImportResult(
                 record, evidence.status(target.listing_id, "sec", now, provider_code=cik)
             )
@@ -678,6 +725,39 @@ _REPORT_DATASET: ReportDataset = "esef"
 
 class ReportNotSelectedError(Exception):
     """De gevraagde rapportage zit niet in de selectie van deze import."""
+
+
+def collect_report(  # noqa: PLR0913, PLR0917 — de geselecteerde rapportage onder het importslot
+    open_evidence: OpenEvidence,
+    source: ReportingSource,
+    target: ImportTarget,
+    reference: ReportReference,
+    window: tuple[date, date],
+    now: datetime,
+) -> PendingDelivery | ReportImport:
+    """Haal onder het importslot één rapportage op en commit zonder normalisator."""
+    error = report_refusal(reference)
+    delivery: ReportDelivery | None = None
+    requests = 0
+    if error is None:
+        requests = 0 if reference.data_location is None else 1
+        try:
+            delivery = fetch_report(source, reference)
+        except (ReportingSourceUnavailableError, InvalidDeliveryError) as failure:
+            requests = failure.request_count or requests
+            error = str(failure)
+    with open_evidence() as evidence:
+        return evidence.save_report(
+            target,
+            reference,
+            provider=source.provider,
+            dataset=_REPORT_DATASET,
+            selection=window,
+            delivery=delivery,
+            error=error,
+            now=now,
+            request_count=requests,
+        )
 
 
 def import_reports(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
@@ -723,8 +803,7 @@ def import_reports(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
         for reference in selection:
             # Een weigering volgens het register gaat vóór de actualiteit: ook een eerder
             # geïmporteerde rapportage met registerfouten is een mislukte import.
-            error = report_refusal(reference)
-            if error is None:
+            if report_refusal(reference) is None:
                 with open_evidence() as evidence:
                     current = evidence.report_current(
                         target.listing_id,
@@ -736,28 +815,15 @@ def import_reports(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
                 if current and not force:
                     outcomes.append(ReportOutcome(reference, None))
                     continue
-            delivery: ReportDelivery | None = None
-            requests = 0
-            if error is None:
-                requests = 0 if reference.data_location is None else 1
-                try:
-                    delivery = source.fetch_report(reference)
-                except (ReportingSourceUnavailableError, InvalidDeliveryError) as failure:
-                    requests = failure.request_count or requests
-                    error = str(failure)
             try:
-                with open_evidence() as evidence:
-                    record = evidence.record_report(
-                        target,
-                        reference,
-                        provider=source.provider,
-                        dataset=dataset,
-                        selection=window,
-                        delivery=delivery,
-                        error=error,
-                        now=now,
-                        request_count=requests,
-                    )
+                saved = collect_report(open_evidence, source, target, reference, window, now)
+                if isinstance(saved, PendingDelivery):
+                    result = _process_pending(open_evidence, saved)
+                    if not isinstance(result, ReportImport):
+                        raise TypeError("Rapportage verwacht")
+                    record = result
+                else:
+                    record = saved
             except Exception as failure:  # deze rapportage is teruggedraaid; ga door
                 _logger.warning(
                     "Rapportage %s niet vastgelegd: %s",
@@ -897,7 +963,7 @@ def add_document_from_url(  # noqa: PLR0913, PLR0917 — transacties, bron en op
     with open_securities() as securities:
         securities.get_security(security_id)
     document_source(source_type, source_description)
-    page = web.fetch(url)
+    page = download(web, url)
     document, origin = prepare_web_document(page, source_type, source_description)
     return _store_document(
         open_evidence, storage, file_lock, security_id, document, now, origin, confirm
@@ -1654,7 +1720,7 @@ def _known_urls(open_evidence: OpenEvidence, security_id: UUID, run_id: UUID) ->
 def _find_reports(finder: ReportFinder, request: ReportSearchRequest) -> ReportFinding:
     """De zoekbeurt; een onverwachte fout wordt een uitkomst met reden."""
     try:
-        return finder.find(request)
+        return search_reports(finder, request)
     except Exception as error:
         return ReportFinding(
             None, None, reason=f"onverwachte fout bij het zoeken ({type(error).__name__})"

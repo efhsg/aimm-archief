@@ -25,12 +25,12 @@ from test_waarneming_integration import _HEADERS, _KEY, _calendar, _client, _upl
 
 from aimm.application import marktgegevens, use_cases
 from aimm.application.bootstrap import Runtime
-from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.api import Evidence
 from aimm.evidence.catalog import MARKET_CONCEPTS
 from aimm.evidence.contracts import HeadlessReading
 from aimm.lokale_tijd import LOKALE_ZONE
 from aimm.securities.contracts import ListingInput, ProviderIdentifierInput
+from aimm.sources.adapters.eodhd import EodhdClient
 
 __all__ = ("runtime",)
 pytestmark = pytest.mark.integration

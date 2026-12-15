@@ -21,7 +21,7 @@ from aimm.application.config import (
     load_search_settings,
 )
 from aimm.application.http import build_app
-from aimm.evidence.adapters.eodhd import EodhdClient
+from aimm.sources.adapters.eodhd import EodhdClient
 
 _LEVERANCIERSSLEUTEL = "synthetische-zoeksleutel"
 _KEY = "d" * 64

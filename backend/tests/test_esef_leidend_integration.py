@@ -30,9 +30,9 @@ from test_waarneming_integration import _HEADERS, _cli, _client, _scalar, _secur
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
-from aimm.evidence.adapters.eodhd import EodhdClient
-from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.contracts import SnapshotValue
+from aimm.sources.adapters.eodhd import EodhdClient
+from aimm.sources.adapters.esef import EsefSource
 
 pytestmark = pytest.mark.integration
 

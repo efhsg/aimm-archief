@@ -17,7 +17,7 @@ from test_waarneming_integration import _HEADERS, _client, _upload
 
 from aimm.application import marktgegevens, use_cases
 from aimm.application.bootstrap import Runtime
-from aimm.evidence.adapters.eodhd import EodhdClient
+from aimm.sources.adapters.eodhd import EodhdClient
 
 __all__ = ("runtime",)
 pytestmark = pytest.mark.integration

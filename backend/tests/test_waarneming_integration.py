@@ -25,9 +25,9 @@ from aimm.application import cli, use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import AuthSettings, Settings
 from aimm.application.http import build_app
-from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.contracts import Confirmation, ManualObservation
 from aimm.securities.contracts import CreateSecurity, ProviderIdentifierInput
+from aimm.sources.adapters.esef import EsefSource
 
 pytestmark = pytest.mark.integration
 

@@ -14,8 +14,8 @@ from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import AuthSettings, Settings
 from aimm.application.http import build_app
-from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.contracts import ImportBusyError
+from aimm.sources.adapters.eodhd import EodhdClient
 
 pytestmark = pytest.mark.integration
 _KEY = "http-test-" + "a" * 64

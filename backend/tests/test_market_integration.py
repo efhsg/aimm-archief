@@ -40,11 +40,12 @@ from aimm.application import eerste_analyse, use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.application.rapport_schema import schema8
-from aimm.evidence.adapters.eodhd import EodhdClient
-from aimm.evidence.adapters.esef import EsefSource
-from aimm.evidence.contracts import FX_DATASET, ExchangeRate, ImportTarget
+from aimm.evidence.contracts import FX_DATASET, ExchangeRate, ImportTarget, PendingDelivery
 from aimm.report import render
 from aimm.securities.contracts import CreateSecurity, ListingInput, ProviderIdentifierInput
+from aimm.sources.adapters.eodhd import EodhdClient
+from aimm.sources.adapters.esef import EsefSource
+from aimm.sources.api import provider_request
 
 pytestmark = pytest.mark.integration
 NOW = datetime.now(UTC)
@@ -521,12 +522,15 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # no
     client_gbp = EodhdClient(
         "synthetisch", "http://eodhd.test/api", lambda _: (200, _levering({"2026-11-20": "0.85"}))
     )
-    with runtime.evidence() as evidence:
-        request = evidence.plan_import(target, FX_DATASET, force=True, now=_IMPORT)
-    assert request is not None
+    request = provider_request(FX_DATASET, target.code, _IMPORT.date())
     response = client_gbp.fetch(request)
-    with runtime.normalization() as evidence:
-        assert evidence.record_import(target, request, response).outcome == "published"
+    with runtime.import_lock(), runtime.evidence() as evidence:
+        pending = evidence.save_import(target, request, response)
+    assert isinstance(pending, PendingDelivery) and pending.record.delivery_id is not None
+    result = use_cases.process_delivery(
+        runtime.normalization, runtime.import_lock, pending.record.delivery_id
+    )
+    assert result.outcome == "published"
     opnieuw = use_cases.make_snapshot(
         runtime.securities, runtime.normalization, effect, date(2026, 11, 21), _IMPORT
     ).snapshot

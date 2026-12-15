@@ -8,9 +8,7 @@ vindt de ISIN de onderneming ook als de naam afwijkt van de juridische naam bij 
 kandidaten vervalt de registervraag.
 
 Rapportages vinden vraagt het register op LEI en periode. Rapportage ophalen downloadt het
-xBRL-JSON-bestand van de filing (één request) en bewaart daarvan alleen `documentInfo`, de
-feiten met een eenheid, de feiten met een gemapt concept en, ongewijzigd, de tekstblokken met
-de EPS- en segmenttoelichting; het rapportpakket zelf niet.
+volledige xBRL-JSON-bestand van de filing.
 """
 
 import hashlib
@@ -22,13 +20,6 @@ from typing import Any
 from urllib.error import URLError
 from urllib.parse import quote, urlencode
 
-from aimm.evidence.adapters.eodhd import (
-    Attempts,
-    ResponseTooLargeError,
-    Transport,
-    error_kind,
-    urllib_transport,
-)
 from aimm.evidence.contracts import (
     IdentityCandidate,
     InvalidDeliveryError,
@@ -37,7 +28,13 @@ from aimm.evidence.contracts import (
     ReportingSourceUnavailableError,
     ReportReference,
 )
-from aimm.evidence.normalization import esef_mapped, esef_retained_block, esef_segment_block
+from aimm.sources.adapters.eodhd import (
+    Attempts,
+    ResponseTooLargeError,
+    Transport,
+    error_kind,
+    urllib_transport,
+)
 
 PROVIDER = "esef"
 GLEIF_URL = "https://api.gleif.org/api/v1"
@@ -117,7 +114,7 @@ class EsefSource:
         ]
 
     def fetch_report(self, reference: ReportReference) -> ReportDelivery:
-        """De numerieke feiten van één filing; een fout geeft ReportingSourceUnavailableError
+        """Alle feiten van één filing; een fout geeft ReportingSourceUnavailableError
         (download) of InvalidDeliveryError (geen xBRL-JSON), elk met `request_count`."""
         if reference.data_location is None:
             raise ReportingSourceUnavailableError("het register noemt geen xBRL-JSON-bestand")
@@ -134,42 +131,19 @@ class EsefSource:
         fetched_at = datetime.now(UTC)
         body = self._download(location, attempts)
         try:
-            document = json.loads(body)
+            payload = body.decode("utf-8-sig")
+            document = json.loads(payload)
         except ValueError:
             raise InvalidDeliveryError("geen JSON") from None
         if not isinstance(document, dict) or not isinstance(document.get("facts"), dict):
             raise InvalidDeliveryError("esef: verwacht een xBRL-JSON-object met facts")
-        # Feiten zonder eenheid zijn tekst(blokken); die blijven buiten de ruwe levering. Een
-        # gemapt concept blijft er ook zonder eenheid in: de normalisatie keurt dat af. Het
-        # EPS- en segmenttoelichtingen blijven er ongewijzigd in voor de normalisatie.
-        namespaces = _field(document, "documentInfo", "namespaces")
-        facts = {
-            fact_id: fact
-            for fact_id, fact in document["facts"].items()
-            if isinstance(dimensions := _field(fact, "dimensions"), dict)
-            and (
-                "unit" in dimensions
-                or esef_mapped(namespaces, concept := dimensions.get("concept"))
-                or esef_retained_block(namespaces, concept)
-            )
-        }
-        entities = sorted(
-            {
-                entity.rpartition(":")[2]
-                for fact in facts.values()
-                if not esef_segment_block(namespaces, _field(fact, "dimensions", "concept"))
-                and isinstance(entity := _field(fact, "dimensions", "entity"), str)
-            }
-        )
-        payload = {"documentInfo": document.get("documentInfo"), "facts": facts}
         return ReportDelivery(
             reference=reference,
             dataset="esef",
-            payload=json.dumps(payload, ensure_ascii=False),
+            payload=payload,
             download_hash=hashlib.sha256(body).hexdigest(),
             fetched_at=fetched_at,
             request_count=attempts.count,
-            entities=tuple(entities),
         )
 
     def _download(self, url: str, attempts: Attempts) -> bytes:
@@ -232,7 +206,8 @@ class EsefSource:
         if status != _HTTP_OK:
             raise ReportingSourceUnavailableError(f"{service} gaf HTTP {status}")
         try:
-            document = json.loads(body)
+            payload = body.decode("utf-8-sig")
+            document = json.loads(payload)
         except ValueError:
             raise ReportingSourceUnavailableError(f"onleesbaar antwoord van {service}") from None
         if not isinstance(document, dict):

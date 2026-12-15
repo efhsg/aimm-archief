@@ -2,16 +2,9 @@
 
 De opslag wordt geïnjecteerd via de interne protocollen `_EvidenceStore` (metadata) en
 `_DocumentFiles` (bestanden in de documentmap); `DocumentStorage` schrijft een bestand
-zonder database, zodat Application dat buiten een open transactie doet. De leverancier
-zit achter de poort `EodhdPort`. Application gebruikt die buiten een open transactie voor
-import en voor `lookup_listing_mic`. `search_instruments` achter `SearchPort` geeft een
-voorstel voor het aanmaakformulier, zonder opslag. Dossierlezingen gebruiken alleen de opslag.
-
-Rapportagebron: de poort `ReportingSource` heeft per regio een adapter (eerst ESEF). Alleen
-`find_reporting_identity` (zoeken op de dossierpagina en in de CLI) en het importpad
-(`find_reports`, `fetch_report`, buiten een open transactie) roepen die aan; zoeken slaat
-niets op. Elke rapportage publiceert met `Evidence.record_report` in een eigen transactie;
-`Evidence.reports` leest de actuele selectie zonder netwerk.
+zonder database, zodat Application dat buiten een open transactie doet.
+Application haalt via aimm.sources een levering op en bewaart die
+met save_import of save_report. Pas process_delivery publiceert uit lokale opslag.
 
 Tekstextractie (F2.8): `DocumentReader` leest de tekst van een opgeslagen bestand zonder
 database; PDF's via de poort `_DocumentText` (pdftotext), tekstbestanden met
@@ -60,7 +53,6 @@ gebruiken dezelfde controles; een mislukte controle is een melding.
 """
 
 import hashlib
-import json
 import re
 import unicodedata
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
@@ -72,8 +64,6 @@ from itertools import pairwise
 from pathlib import Path
 from typing import BinaryIO, Literal, Protocol
 from uuid import UUID, uuid4
-
-from iso4217 import Currency
 
 from aimm.evidence.actualiteit import (
     actualiteit,
@@ -141,8 +131,6 @@ from aimm.evidence.contracts import (
     REPORT_NORMALIZATION_VERSION,
     REPORT_SEARCH_MAX_PERIODS,
     REPORT_SEARCH_REASON_MAX_LENGTH,
-    SEARCH_QUERY_MAX_LENGTH,
-    SEARCH_QUERY_MIN_LENGTH,
     SEC_NORMALIZATION_VERSION,
     SOURCE_RULE,
     AiTurn,
@@ -200,23 +188,18 @@ from aimm.evidence.contracts import (
     FinancialObservation,
     FiscalPeriod,
     Freshness,
-    IdentityCandidate,
-    IdentitySearch,
     ImportOutcome,
     ImportPoging,
     ImportRecord,
     ImportTarget,
-    InstrumentMatch,
     InvalidCitationError,
     InvalidDeliveryError,
     InvalidDocumentError,
     InvalidObservationError,
     InvalidPassageTermError,
-    InvalidSearchQueryError,
     InvalidSnapshotError,
     LastClose,
     LatestDividend,
-    ListingProposal,
     ManualObservation,
     MarketProof,
     MarketSummary,
@@ -227,6 +210,7 @@ from aimm.evidence.contracts import (
     OverviewValue,
     PassageNotFoundError,
     PassageSearch,
+    PendingDelivery,
     PeriodRequirement,
     PreparedDocument,
     PriceObservation,
@@ -237,19 +221,13 @@ from aimm.evidence.contracts import (
     ReportCandidateResult,
     ReportDataset,
     ReportDelivery,
-    ReportFinding,
     ReportImport,
-    ReportingIdentifier,
     ReportPeriod,
     ReportReference,
     ReportsContent,
     ReportSearch,
-    ReportSearchRequest,
     RowWait,
     Ruling,
-    SearchExchange,
-    SearchFailedError,
-    SearchUnavailableError,
     Snapshot,
     SnapshotCurrency,
     SnapshotMade,
@@ -264,6 +242,8 @@ from aimm.evidence.contracts import (
     StoredDataset,
     TextExtractionError,
     WebPage,
+    fx_code,
+    years_back,
 )
 from aimm.evidence.figures import (
     FIGURE_READ_VERSION,
@@ -300,18 +280,17 @@ from aimm.evidence.normalization import (
     TTM_CONCEPTS,
     delivery_extract,
     normalize,
-    parse_payload,
-    quote_subunit,
     sec_contract_signal,
     sec_debt_notice,
     sec_filings,
     sec_financials,
     sec_quarter_financials,
+    select_esef,
 )
+from aimm.evidence.payload import payload_json
 from aimm.evidence.supplements import check_snapshot_figure as check_snapshot_figure  # noqa: PLC0414 — publieke voordeur
 from aimm.lokale_tijd import LOKALE_ZONE
 
-_DIVIDENDS_FROM = date(2016, 1, 1)
 _PRICE_YEARS = 5
 # Overzicht: de vijf laatste volledige kalenderjaren met dividend; "vandaag" in Nederland.
 _DIVIDEND_YEARS = 5
@@ -324,49 +303,6 @@ EXTRACT_VERSIONS: Mapping[str, int] = {
     "esef": REPORT_NORMALIZATION_VERSION,
     "sec": SEC_NORMALIZATION_VERSION,
 }
-
-# De normalisatie van een rapportagelevering: opgeslagen payload naar feiten.
-type ReportNormalizer = Callable[[str], NormalizedFacts]
-
-
-class EodhdPort(Protocol):
-    def fetch(self, request: ProviderRequest) -> ProviderResponse:
-        """Precies één request; fouten komen terug in het antwoord, niet als uitzondering."""
-        ...
-
-
-class SearchPort(Protocol):
-    def search(self, query: str, exchange: str | None = None) -> ProviderResponse:
-        """Precies één zoekrequest; fouten komen terug in het antwoord, niet als uitzondering."""
-        ...
-
-
-class ReportingSource(Protocol):
-    """Het register van gedeponeerde rapportages van één regio.
-
-    Beide operaties geven ReportingSourceUnavailableError als het register of de
-    identiteitsdienst geen bruikbaar antwoord geeft; nooit een leeg resultaat.
-    """
-
-    @property
-    def provider(self) -> str:
-        """De leverancier van de identifiers die deze bron levert."""
-        ...
-
-    def find_identity(self, name: str, isin: str) -> list[IdentityCandidate]:
-        """Kandidaten op naam, met de controles ISIN-koppeling en rapportages aanwezig."""
-        ...
-
-    def find_reports(
-        self, identifier: ReportingIdentifier, period_from: date, period_until: date
-    ) -> list[ReportReference]:
-        """Rapportages met een periode-einde in het bereik, grenzen inclusief."""
-        ...
-
-    def fetch_report(self, reference: ReportReference) -> ReportDelivery:
-        """De ruwe levering van één rapportage; ReportingSourceUnavailableError als de
-        download mislukt, InvalidDeliveryError als de inhoud onleesbaar is."""
-        ...
 
 
 class FigureReader(Protocol):
@@ -382,33 +318,6 @@ class FigureReader(Protocol):
     def provider(self) -> FigureProvider: ...
 
     def read(self, request: FigureRequest) -> FigureReading: ...
-
-
-class ReportFinder(Protocol):
-    """Eén bron van de bronnenketen die kandidaat-URL's van rapporten noemt
-    (rapporten-zoeken): de SEC-index (`sec`) of een headless modelbeurt met alleen de
-    zoektool van de provider (`source` is dan de provider).
-
-    Geen lokale tool, database of leverancier; de bron haalt zelf geen document op. Een
-    verwacht falen (CLI-fout, ontbrekende login, time-out, een schema-ongeldig antwoord, een
-    lokale tool, een onleesbare index) wordt een uitkomst met reden. Application roept `find`
-    buiten een open transactie aan.
-    """
-
-    @property
-    def source(self) -> str: ...
-
-    def find(self, request: ReportSearchRequest) -> ReportFinding: ...
-
-
-class WebSource(Protocol):
-    """Haalt één URL veilig op; kent geen aandeel, document of database."""
-
-    def fetch(self, url: str) -> WebPage:
-        """Het antwoord; WebSourceRefusedError bij een geweigerde URL, geweigerd adres,
-        niet-ondersteund mediatype of te groot antwoord, WebSourceUnavailableError als de
-        bron niet bereikbaar is of een fout geeft."""
-        ...
 
 
 class _DeliveryPayloads(Protocol):
@@ -512,6 +421,10 @@ class _EvidenceStore(Protocol):
         normalization_version: int,
         facts: NormalizedFacts,
     ) -> None: ...
+
+    def stage_delivery(self, pending: PendingDelivery) -> None: ...
+
+    def take_delivery(self, delivery_id: UUID, attempt_id: UUID | None) -> PendingDelivery: ...
 
     def add_import(self, record: ImportRecord) -> None: ...
 
@@ -861,150 +774,6 @@ class _DocumentText(Protocol):
         ...
 
 
-def provider_request(dataset: EodhdDataset, code: str, today: date) -> ProviderRequest:
-    """Het begrensde request per dataset: koersen vijf jaar, dividenden vanaf 2016."""
-    if dataset in ("eod", FX_DATASET):
-        # Een wisselkoers heeft dezelfde vorm en hetzelfde venster als de koersen.
-        start = _years_back(today, _PRICE_YEARS)
-        return ProviderRequest(
-            dataset,
-            code,
-            "eod/{code}",
-            None,
-            {"from": start.isoformat(), "to": today.isoformat(), "fmt": "json"},
-            start,
-            today,
-        )
-    if dataset == "div":
-        return ProviderRequest(
-            dataset,
-            code,
-            "div/{code}",
-            None,
-            {"from": _DIVIDENDS_FROM.isoformat(), "fmt": "json"},
-            _DIVIDENDS_FROM,
-            None,
-        )
-    if dataset == "splits":
-        return ProviderRequest(dataset, code, "splits/{code}", None, {"fmt": "json"}, None, None)
-    return ProviderRequest(
-        dataset, code, "v1.1/fundamentals/{code}", "v1.1", {"fmt": "json"}, None, None
-    )
-
-
-def primary_listing_request(
-    request: ProviderRequest, response: ProviderResponse
-) -> ProviderRequest | None:
-    """Het fundamentals-request voor de hoofdnotering als de levering in
-    `General.PrimaryTicker` een andere code noemt (bugfix dataset-voor-elk-aandeel): de
-    fundamentals horen bij de onderneming, en een tweede notering heeft bij EODHD vaak maar een
-    deel van de jaarcijfers. None bij een andere dataset, een mislukte of onleesbare levering,
-    of dezelfde code."""
-    if request.dataset != "fundamentals" or response.http_status != _HTTP_OK:
-        return None
-    try:
-        code = json.loads(response.body or b"")["General"]["PrimaryTicker"]
-    except ValueError, TypeError, KeyError:
-        return None
-    if not isinstance(code, str) or not code.strip() or code.strip() == request.code:
-        return None
-    return replace(request, code=code.strip())
-
-
-# Bron: EODHD /api/exchanges-list/ (6 december 2026), codes met precies één OperatingMIC.
-_EXCHANGE_MIC = {
-    "AS": "XAMS",
-    "AT": "ASEX",
-    "AU": "XASX",
-    "BA": "XBUE",
-    "BC": "XCAS",
-    "BK": "XBKK",
-    "BR": "XBRU",
-    "BUD": "XBUD",
-    "CC": "CRYP",
-    "CM": "XCOL",
-    "CO": "XCSE",
-    "DSE": "XDAR",
-    "DU": "XDUS",
-    "EGX": "NILX",
-    "F": "XFRA",
-    "FOREX": "CDSL",
-    "GSE": "XGHA",
-    "HA": "XHAN",
-    "HE": "XHEL",
-    "HM": "XHAM",
-    "IR": "XDUB",
-    "JK": "XIDX",
-    "JSE": "XJSE",
-    "KAR": "XKAR",
-    "KLSE": "XKLS",
-    "KO": "XKRX",
-    "KQ": "XKRX",
-    "LIM": "XLIM",
-    "LS": "XLIS",
-    "LSE": "XLON",
-    "LU": "XLUX",
-    "LUSE": "XLUS",
-    "MC": "BMEX",
-    "MSE": "XMSW",
-    "MU": "XMUN",
-    "MX": "XMEX",
-    "NEO": "NEOE",
-    "OL": "XOSL",
-    "PA": "XPAR",
-    "PR": "XPRA",
-    "PSE": "XPHS",
-    "RO": "XBSE",
-    "RSE": "RSEX",
-    "SA": "BVMF",
-    "SEM": "XMAU",
-    "SHE": "XSHE",
-    "SHG": "XSHG",
-    "SN": "XSGO",
-    "ST": "XSTO",
-    "STU": "XSTU",
-    "SW": "XSWX",
-    "TO": "XTSE",
-    "TW": "XTAI",
-    "TWO": "ROCO",
-    "USE": "XUGA",
-    "V": "XTSX",
-    "VFEX": "VFEX",
-    "VI": "XWBO",
-    "VN": "XSTC",
-    "WAR": "XWAR",
-    "XBOT": "XBOT",
-    "XETRA": "XETR",
-    "XNAI": "XNAI",
-    "XNSA": "XNSA",
-    "XZIM": "XZIM",
-    "ZSE": "XZAG",
-}
-# EODHD-beurscode naar beursnaam, voor de keuze van de notering; `US` zonder één beurs.
-_EXCHANGE_NAME = {
-    "AS": "Euronext Amsterdam",
-    "BR": "Euronext Brussel",
-    "PA": "Euronext Parijs",
-    "LSE": "London Stock Exchange",
-    "XETRA": "Xetra",
-    "F": "Frankfurt",
-    "STU": "Stuttgart",
-    "US": "Verenigde Staten",
-}
-_COMMON_STOCK = "Common Stock"
-
-
-def search_query(raw: str) -> str:
-    """De getrimde zoekterm; InvalidSearchQueryError als die te kort of te lang is."""
-    query = raw.strip()
-    if not SEARCH_QUERY_MIN_LENGTH <= len(query) <= SEARCH_QUERY_MAX_LENGTH:
-        raise InvalidSearchQueryError(
-            f"Gebruik een zoekterm van {SEARCH_QUERY_MIN_LENGTH} tot en met "
-            f"{SEARCH_QUERY_MAX_LENGTH} tekens."
-        )
-    return query
-
-
 def passage_term(raw: str) -> str:
     """De getrimde zoekterm voor passages; InvalidPassageTermError als die leeg of te lang is
     of een NUL-teken bevat."""
@@ -1018,123 +787,6 @@ def passage_term(raw: str) -> str:
             f"Gebruik een zoekterm van hoogstens {PASSAGE_TERM_MAX_LENGTH} tekens."
         )
     return term
-
-
-def search_exchanges() -> list[SearchExchange]:
-    """De ondersteunde beursfilters, in volgorde van de keuzelijst."""
-    return [SearchExchange(code, name) for code, name in _EXCHANGE_NAME.items()]
-
-
-def search_instruments(
-    provider: SearchPort | None, raw_query: str, exchange: str | None = None
-) -> list[InstrumentMatch]:
-    """Eén zoekrequest; gewone aandelen per ISIN, in volgorde van het antwoord.
-
-    Elke leverancierscode staat één keer per ISIN; bij een dubbele treffer blijft de
-    primaire, anders de eerste. Een ongeldige zoekterm doet geen request. Een fout of
-    onleesbaar antwoord geeft SearchFailedError met een vaste melding. Slaat niets op.
-    """
-    if exchange is not None and exchange not in _EXCHANGE_NAME:
-        raise InvalidSearchQueryError("Kies een geldige beurs.")
-    if provider is None:
-        raise SearchUnavailableError
-    response = provider.search(search_query(raw_query), exchange)
-    if response.body is None:
-        raise SearchFailedError(response.error or "geen antwoord van de leverancier")
-    if response.http_status != _HTTP_OK:
-        raise SearchFailedError(f"de leverancier gaf HTTP {response.http_status}")
-    try:
-        items = json.loads(response.body)
-    except ValueError:
-        raise SearchFailedError("onleesbaar antwoord van de leverancier") from None
-    if not isinstance(items, list):
-        raise SearchFailedError("onleesbaar antwoord van de leverancier")
-    groups: dict[str, tuple[str, dict[str, ListingProposal]]] = {}
-    for item in items:
-        found = _search_hit(item)
-        if found is not None:
-            isin, name, listing = found
-            listings = groups.setdefault(isin, (name, {}))[1]
-            known = listings.get(listing.provider_code)
-            if known is None or (listing.primary and not known.primary):
-                listings[listing.provider_code] = listing
-    return [
-        InstrumentMatch(
-            isin,
-            name,
-            tuple(sorted(listings.values(), key=lambda listing: not listing.primary)),
-        )
-        for isin, (name, listings) in groups.items()
-    ]
-
-
-def lookup_listing_mic(provider: EodhdPort, code: str) -> str:
-    """Vraagt de operating MIC op met één fundamentals-request en slaat niets op."""
-    request = ProviderRequest(
-        "fundamentals",
-        code,
-        "v1.1/fundamentals/{code}",
-        "v1.1",
-        {"filter": "General::OperatingMIC", "fmt": "json"},
-        None,
-        None,
-    )
-    response = provider.fetch(request)
-    if response.http_status != _HTTP_OK or response.body is None:
-        raise SearchFailedError("geen bruikbaar antwoord van de leverancier")
-    try:
-        mic = json.loads(response.body)
-    except ValueError:
-        raise SearchFailedError("onleesbaar antwoord van de leverancier") from None
-    if not isinstance(mic, str) or not re.fullmatch(r"[A-Z0-9]{4}", mic):
-        raise SearchFailedError("de leverancier gaf geen geldige MIC")
-    return mic
-
-
-def find_reporting_identity(
-    source: ReportingSource, raw_name: str, raw_isin: str
-) -> IdentitySearch:
-    """Zoek de onderneming bij de rapportagebron; slaat niets op.
-
-    Een ongeldige zoekterm of ISIN geeft InvalidSearchQueryError zonder request.
-    Kandidaten met beide controles staan bovenaan (verder in de volgorde van de bron); is
-    er precies één, dan is die voorgeselecteerd.
-    """
-    name = search_query(raw_name)
-    isin = raw_isin.strip().upper()
-    if not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", isin):
-        raise InvalidSearchQueryError("Het effect heeft geen geldige ISIN.")
-    found = source.find_identity(name, isin)
-    candidates = sorted(found, key=lambda c: not (c.isin_linked and c.has_reports))
-    both = [c for c in candidates if c.isin_linked and c.has_reports]
-    notices: list[str] = []
-    if not candidates:
-        notices.append("Geen treffer bij het register; probeer een andere naam.")
-    elif not any(c.isin_linked for c in candidates):
-        notices.append(
-            "Geen kandidaat is aan de ISIN van het effect gekoppeld; controleer de keuze."
-        )
-    elif not both:
-        notices.append("Geen kandidaat met ISIN-koppeling heeft rapportages in het register.")
-    elif len(both) > 1:
-        notices.append("Meer dan één kandidaat heeft beide controles; kies zelf.")
-    return IdentitySearch(
-        tuple(candidates), both[0].identifier if len(both) == 1 else None, tuple(notices)
-    )
-
-
-def find_reports(
-    source: ReportingSource,
-    identifier: ReportingIdentifier,
-    period_from: date,
-    period_until: date,
-) -> list[ReportReference]:
-    """Rapportages met een periode-einde binnen het bereik, grenzen inclusief, op periode."""
-    reports = source.find_reports(identifier, period_from, period_until)
-    return sorted(
-        (r for r in reports if period_from <= r.period_end <= period_until),
-        key=lambda r: (r.period_end, r.registered_at, r.source_id),
-    )
 
 
 def outdated_figure_documents(
@@ -1171,7 +823,7 @@ def outdated_html_documents(documents: Iterable[Document]) -> tuple[UUID, ...]:
 
 def report_window(today: date) -> tuple[date, date]:
     """Het bereik voor "rapportages vinden": ruim de laatste vijf afgesloten boekjaren."""
-    return _years_back(today, _REPORT_YEARS + 1), today - timedelta(days=1)
+    return years_back(today, _REPORT_YEARS + 1), today - timedelta(days=1)
 
 
 def select_reports(
@@ -1190,7 +842,7 @@ def _report_year(end: date, fiscal_year_end: date | None) -> date | None:
     if fiscal_year_end is None:
         return end
     for year in range(max(date.min.year, end.year - 1), min(date.max.year, end.year + 1) + 1):
-        anchor = _years_back(fiscal_year_end, fiscal_year_end.year - year)
+        anchor = years_back(fiscal_year_end, fiscal_year_end.year - year)
         if abs((end - anchor).days) <= EODHD_KEY_DAYS:
             return anchor
     return None
@@ -1349,7 +1001,7 @@ def _append_eodhd_years(years: list[FiscalPeriod], year_ends: Iterable[date]) ->
         if previous is not None:
             start = previous.end + timedelta(days=1)
         else:
-            start = _years_back(end, 1) + timedelta(days=1) if end.year > 1 else date.min
+            start = years_back(end, 1) + timedelta(days=1) if end.year > 1 else date.min
         label = _year_label(start, end)
         if previous is not None and label in labels:
             label = str(int(previous.label) + 1)
@@ -1577,11 +1229,6 @@ def _shares_before_split(
                 continue
         found.append(value)
     return found
-
-
-def fx_code(pair: str) -> str:
-    """De EODHD-code van een wisselkoers: `EURUSD.FOREX` is één EUR in USD."""
-    return f"{pair}.FOREX"
 
 
 def _exchange_value(
@@ -1857,65 +1504,6 @@ def _in_report(observation: FinancialObservation, source_id: str) -> FinancialOb
     )
 
 
-def _search_hit(item: object) -> tuple[str, str, ListingProposal] | None:
-    """ISIN, naam en notering van een gewoon aandeel; None voor iets anders of onvolledigs."""
-    if not isinstance(item, dict):
-        return None
-    text = {
-        key: value.strip() if isinstance(value, str) else ""
-        for key, value in item.items()
-        if isinstance(key, str)
-    }
-    isin = text.get("ISIN", "").upper()
-    symbol, exchange = text.get("Code", ""), text.get("Exchange", "")
-    if text.get("Type") != _COMMON_STOCK or not (isin and symbol and exchange):
-        return None
-    raw_currency = text.get("Currency", "")
-    currency, quote_unit = quote_subunit(raw_currency) or (_iso_currency(raw_currency), Decimal(1))
-    listing = ListingProposal(
-        symbol=symbol,
-        exchange_code=exchange,
-        mic=_EXCHANGE_MIC.get(exchange.upper()),
-        currency=currency,
-        quote_unit=quote_unit if currency else None,
-        provider=PROVIDER,
-        provider_code=f"{symbol}.{exchange}",
-        primary=item.get("isPrimary") is True,
-        exchange_name=_EXCHANGE_NAME.get(exchange.upper()),
-        previous_close=_positive_number(item.get("previousClose")),
-        previous_close_date=_iso_date(text.get("previousCloseDate", "")),
-        close_currency=text.get("Currency") or None,
-    )
-    return isin, text.get("Name", ""), listing
-
-
-def _positive_number(raw: object) -> Decimal | None:
-    """Een JSON-getal groter dan nul; een tekst, boolean, NaN of oneindig niet."""
-    if isinstance(raw, bool) or not isinstance(raw, int | float):
-        return None
-    value = Decimal(str(raw))
-    return value if value.is_finite() and value > 0 else None
-
-
-def _iso_date(raw: str) -> date | None:
-    """Een datum als JJJJ-MM-DD; anders None."""
-    try:
-        return date.fromisoformat(raw) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw) else None
-    except ValueError:
-        return None
-
-
-def _iso_currency(raw: str) -> str | None:
-    """Alleen een ISO 4217-code van drie hoofdletters; `GBX` en `ZAc` niet."""
-    if not re.fullmatch(r"[A-Z]{3}", raw):
-        return None
-    try:
-        Currency(raw)
-    except ValueError:
-        return None
-    return raw
-
-
 def _split_adjusted(
     amount: Decimal, day: date, last_day: date, splits: Iterable[CapitalAction]
 ) -> Decimal | None:
@@ -1965,7 +1553,7 @@ def price_summary(
     if not closes:
         return PriceSummary(status, None, ())
     last_date, last_close, currency = closes[-1]
-    start = _years_back(last_date, _PRICE_YEARS)
+    start = years_back(last_date, _PRICE_YEARS)
     return PriceSummary(
         status,
         LastClose(last_date, last_close, currency),
@@ -2036,26 +1624,6 @@ def latest_dividend(actions: Iterable[CapitalAction]) -> LatestDividend | None:
         return None
     latest = max(dividends, key=lambda action: action.ex_date)
     return LatestDividend(latest.ex_date, latest.amount, latest.currency)
-
-
-def _years_back(today: date, years: int) -> date:
-    try:
-        return today.replace(year=today.year - years)
-    except ValueError:  # 29 februari
-        return today.replace(year=today.year - years, day=28)
-
-
-def _payload_json(body: bytes) -> str:
-    """De inhoud als JSON voor JSONB; geen JSON (bijvoorbeeld een foutpagina) wordt een string."""
-    text = body.decode("utf-8", errors="replace").replace("\x00", "�")
-    if "\\u0000" not in text:  # JSONB weigert een NUL-teken in tekst
-        try:
-            parse_payload(text)
-        except InvalidDeliveryError:
-            pass
-        else:
-            return text
-    return json.dumps(text)
 
 
 def document_filename(raw: str) -> str:
@@ -2414,7 +1982,7 @@ class Evidence:
         _, _, calendar, _ = self._fiscal_inputs(self._listings_for(security_id))
         return calendar
 
-    def _payload(self, delivery_id: UUID) -> str:
+    def delivery_payload(self, delivery_id: UUID) -> str:
         """De ruwe levering; alleen voor de normalisatiestap."""
         if self._payloads is None:
             raise RuntimeError("Ruwe leveringen niet aangesloten")
@@ -5200,8 +4768,8 @@ class Evidence:
         older = self._store.historical_closes(
             listing_id,
             last.currency,
-            _years_back(last.trade_date, years) if years is not None else date.min,
-            _years_back(last.trade_date, _PRICE_YEARS),
+            years_back(last.trade_date, years) if years is not None else date.min,
+            years_back(last.trade_date, _PRICE_YEARS),
         )
         return replace(current, closes=older + current.closes)
 
@@ -5267,38 +4835,21 @@ class Evidence:
             ),
         )
 
-    def plan_import(
-        self, target: ImportTarget, dataset: EodhdDataset, *, force: bool, now: datetime
-    ) -> ProviderRequest | None:
-        """Een actuele dataset zonder `force` overslaan, tenzij splitsingsdekking ontbreekt."""
-        if (
-            not force
-            and dataset != "wisselkoers"
-            and self.status(target.listing_id, dataset, now).freshness == "current"
-            and not (
-                dataset == "splits" and self.needs_splits(target.listing_id, retry_incomplete=True)
-            )
-        ):
-            return None
-        return provider_request(dataset, target.code, now.date())
+    def needs_import(self, target: ImportTarget, dataset: Dataset, now: datetime) -> bool:
+        """Een actuele dataset overslaan, tenzij splitsingsdekking ontbreekt."""
+        return self.status(target.listing_id, dataset, now).freshness != "current" or (
+            dataset == "splits" and self.needs_splits(target.listing_id, retry_incomplete=True)
+        )
 
-    def record_import(
+    def save_import(
         self, target: ImportTarget, request: ProviderRequest, response: ProviderResponse
-    ) -> ImportRecord:
-        """Bewaar de levering en publiceer haar als nieuwe actuele dataset als ze geldig is.
-
-        Alles in de transactie van de aanroeper: feiten en import slagen samen of niet.
-        Een gelijke inhoud maakt geen nieuwe levering of feiten; een ongeldige of
-        mislukte levering laat de actuele dataset staan.
-        """
+    ) -> PendingDelivery | ImportRecord:
+        """Bewaar het antwoord. Een transportfout is direct een afgeronde poging."""
         dataset = request.dataset
         provider = "sec" if dataset == "sec" else PROVIDER
         delivery_id: UUID | None = None
         content_hash: str | None = None
-        outcome: ImportOutcome = "failed"
         error = response.error
-        fact_count = 0
-        version: int | None = None
         if response.body is None:
             error = error or "geen antwoord van de leverancier"
         else:
@@ -5314,14 +4865,11 @@ class Evidence:
                     dataset,
                     provider=provider,
                     content_hash=content_hash,
-                    payload_json=_payload_json(response.body),
+                    payload_json=payload_json(response.body),
                     fetched_at=response.fetched_at,
                 )
             if response.http_status != _HTTP_OK:
                 error = error or f"HTTP {response.http_status}"
-            else:
-                outcome, error, fact_count = self._publish(target, dataset, delivery_id)
-                version = SEC_NORMALIZATION_VERSION if dataset == "sec" else NORMALIZATION_VERSION
         record = ImportRecord(
             id=uuid4(),
             provider=provider,
@@ -5336,13 +4884,17 @@ class Evidence:
             fetched_at=response.fetched_at,
             http_status=response.http_status,
             request_count=response.request_count,
-            outcome=outcome,
-            error=error if outcome == "failed" else None,
+            outcome="failed",
+            error=error,
             delivery_id=delivery_id,
             content_hash=content_hash,
-            fact_count=fact_count,
-            normalization_version=version if outcome != "failed" else None,
+            fact_count=0,
+            normalization_version=None,
         )
+        if delivery_id is not None and response.http_status == _HTTP_OK:
+            pending = PendingDelivery(target, record)
+            self._store.stage_delivery(pending)
+            return pending
         self._store.add_import(record)
         return record
 
@@ -5377,7 +4929,7 @@ class Evidence:
         self, target: ImportTarget, dataset: StoredDataset, delivery_id: UUID
     ) -> tuple[ImportOutcome, str | None, int]:
         """Normaliseer uit de opgeslagen payload; feiten alleen voor een nieuwe levering."""
-        payload = self._payload(delivery_id)
+        payload = self.delivery_payload(delivery_id)
         try:
             if dataset == "sec":
                 # De aanvulling hangt af van de actuele jaarsleutels en EODHD-waarden.
@@ -5458,7 +5010,7 @@ class Evidence:
             )
         )
 
-    def record_report(  # noqa: PLR0913 — de herkomstvelden blijven expliciet
+    def save_report(  # noqa: PLR0913 — de herkomstvelden blijven expliciet
         self,
         target: ImportTarget,
         reference: ReportReference,
@@ -5470,22 +5022,12 @@ class Evidence:
         error: str | None,
         now: datetime,
         request_count: int = 0,
-        normalizer: ReportNormalizer | None = None,
-    ) -> ReportImport:
-        """Bewaar de levering van één rapportage en publiceer haar als ze geldig is.
-
-        Alles in de transactie van de aanroeper: levering, waarnemingen en importregel slagen
-        samen of niet. Een gelijke inhoud maakt geen nieuwe levering of waarnemingen. Zonder
-        levering, met `error`, of met een levering van een andere onderneming is de import
-        mislukt; de vorige levering van deze rapportage blijft dan actueel. `selection` is
-        het bereik (oudste en nieuwste periode-einde) van de selectie van deze import.
-        """
+    ) -> PendingDelivery | ReportImport:
+        """Bewaar de download en herkomst zonder selectie of publicatie."""
         delivery_id: UUID | None = None
         content_hash: str | None = None
-        outcome: ImportOutcome = "failed"
-        fact_count = 0
         if delivery is not None:
-            payload = _payload_json(delivery.payload.encode())
+            payload = payload_json(delivery.payload.encode())
             content_hash = hashlib.sha256(delivery.payload.encode()).hexdigest()
             # Een levering hoort bij één rapportage: een gelijke inhoud van een andere
             # rapportage is een eigen levering met eigen waarnemingen.
@@ -5508,13 +5050,6 @@ class Evidence:
                     fetched_at=delivery.fetched_at,
                     report_id=reference.source_id,
                 )
-            if error is None and delivery.entities != (target.code,):
-                found = ", ".join(delivery.entities) or "geen"
-                error = f"andere onderneming in de rapportage: {found}, verwacht {target.code}"
-            if error is None:
-                outcome, error, fact_count = self._publish_report(
-                    target, reference, dataset, delivery_id, normalizer
-                )
         record = ReportImport(
             id=uuid4(),
             provider=provider,
@@ -5526,16 +5061,51 @@ class Evidence:
             period_to=selection[1],
             fetched_at=now if delivery is None else delivery.fetched_at,
             request_count=request_count if delivery is None else delivery.request_count,
-            outcome=outcome,
-            error=(error or "geen levering") if outcome == "failed" else None,
+            outcome="failed",
+            error=error if delivery else (error or "geen levering"),
             delivery_id=delivery_id,
             content_hash=content_hash,
             download_hash=None if delivery is None else delivery.download_hash,
-            fact_count=fact_count,
-            normalization_version=REPORT_NORMALIZATION_VERSION if outcome != "failed" else None,
+            fact_count=0,
+            normalization_version=None,
         )
+        if delivery_id is not None and error is None:
+            pending = PendingDelivery(target, record)
+            self._store.stage_delivery(pending)
+            return pending
         self._store.add_report_import(record)
         return record
+
+    def process_delivery(
+        self, delivery_id: UUID, attempt_id: UUID | None = None
+    ) -> ImportRecord | ReportImport:
+        """Verwerk één bewaarde poging atomair met haar publicatie en foutregistratie."""
+        pending = self._store.take_delivery(delivery_id, attempt_id)
+        record = pending.record
+        if isinstance(record, ReportImport):
+            outcome, error, count = self._publish_report(
+                pending.target, record.report, record.dataset, delivery_id
+            )
+            report = replace(
+                record,
+                outcome=outcome,
+                error=error,
+                fact_count=count,
+                normalization_version=REPORT_NORMALIZATION_VERSION if outcome != "failed" else None,
+            )
+            self._store.add_report_import(report)
+            return report
+        outcome, error, count = self._publish(pending.target, record.dataset, delivery_id)
+        version = SEC_NORMALIZATION_VERSION if record.dataset == "sec" else NORMALIZATION_VERSION
+        result = replace(
+            record,
+            outcome=outcome,
+            error=error,
+            fact_count=count,
+            normalization_version=version if outcome != "failed" else None,
+        )
+        self._store.add_import(result)
+        return result
 
     def _publish_report(
         self,
@@ -5543,15 +5113,15 @@ class Evidence:
         reference: ReportReference,
         dataset: ReportDataset,
         delivery_id: UUID,
-        normalizer: ReportNormalizer | None,
     ) -> tuple[ImportOutcome, str | None, int]:
         """Normaliseer uit de opgeslagen payload; waarnemingen alleen voor een nieuwe levering."""
-        payload = self._payload(delivery_id)
+        payload = self.delivery_payload(delivery_id)
         try:
-            if normalizer is None:
-                facts = normalize(dataset, payload, target.currency)
-            else:
-                facts = normalizer(payload)
+            payload = select_esef(payload, target.code)
+        except InvalidDeliveryError as invalid:
+            return "failed", str(invalid), 0
+        try:
+            facts = normalize(dataset, payload, target.currency)
         except InvalidDeliveryError as invalid:
             return "failed", f"ongeldige levering: {invalid}", 0
         facts = NormalizedFacts(
@@ -5628,7 +5198,13 @@ class Evidence:
         )
         missing = self._payloads.deliveries_without_extract(EXTRACT_VERSIONS)
         for delivery_id, dataset, report_id in missing:
-            extract = delivery_extract(dataset, self._payload(delivery_id), report_id)
+            payload = self.delivery_payload(delivery_id)
+            if dataset == "esef":
+                try:
+                    payload = select_esef(payload)
+                except InvalidDeliveryError:
+                    payload = "{}"
+            extract = delivery_extract(dataset, payload, report_id)
             self._store.add_delivery_extract(delivery_id, EXTRACT_VERSIONS[dataset], extract)
         return fundamentals, reports, len(missing)
 
@@ -5652,7 +5228,7 @@ class Evidence:
                 continue
             target = ImportTarget(listing_id, record.provider_code, "")
             outcome, _, fact_count = self._publish_report(
-                target, record.report, dataset, record.delivery_id, None
+                target, record.report, dataset, record.delivery_id
             )
             if outcome == "failed":
                 continue

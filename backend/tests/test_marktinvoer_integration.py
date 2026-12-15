@@ -20,7 +20,7 @@ from aimm.analytics.run_contracts import Document
 from aimm.analytics.runs import json_tekst, lees_document
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
-from aimm.evidence.adapters.eodhd import EodhdClient
+from aimm.sources.adapters.eodhd import EodhdClient
 
 __all__ = ("runtime",)
 pytestmark = pytest.mark.integration

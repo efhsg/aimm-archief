@@ -28,8 +28,6 @@ from test_waarneming_integration import _HEADERS, _client, _scalar, _upload
 from aimm.application import cli, use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
-from aimm.evidence.adapters.eodhd import EodhdClient
-from aimm.evidence.adapters.esef import EsefSource
 from aimm.evidence.contracts import (
     NORMALIZATION_VERSION,
     CalculationCurrency,
@@ -41,6 +39,8 @@ from aimm.evidence.contracts import (
 )
 from aimm.evidence.normalization import normalize
 from aimm.securities.contracts import CreateSecurity, ListingInput, ProviderIdentifierInput
+from aimm.sources.adapters.eodhd import EodhdClient
+from aimm.sources.adapters.esef import EsefSource
 
 pytestmark = pytest.mark.integration
 

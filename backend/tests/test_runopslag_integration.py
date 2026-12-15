@@ -41,9 +41,9 @@ from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.equity_intelligence.contracts import AanbevelingInput
-from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.contracts import Snapshot
 from aimm.securities.contracts import ProviderIdentifierInput
+from aimm.sources.adapters.eodhd import EodhdClient
 
 __all__ = ("client", "runtime")
 

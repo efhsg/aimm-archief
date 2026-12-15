@@ -16,8 +16,8 @@ from importlib.metadata import version
 
 import pytest
 
-from aimm.evidence.adapters.web import HttpWebSource
 from aimm.evidence.contracts import WebSourceRefusedError
+from aimm.sources.adapters.web import HttpWebSource
 
 _LOCAL = ipaddress.ip_address("127.0.0.1")
 _PDF = b"%PDF-1.7\nsynthetisch\n%%EOF\n"

@@ -12,17 +12,17 @@ from urllib.error import HTTPError, URLError
 
 import pytest
 
-from aimm.evidence.adapters import eodhd
-from aimm.evidence.adapters.eodhd import EodhdClient
-from aimm.evidence.adapters.esef import EsefSource
-from aimm.evidence.adapters.sec import SecCompanyFacts, SecReportFinder
-from aimm.evidence.api import provider_request
 from aimm.evidence.contracts import (
     ProviderRequest,
     ReportingSourceUnavailableError,
     ReportReference,
     ReportSearchRequest,
 )
+from aimm.sources.adapters import eodhd
+from aimm.sources.adapters.eodhd import EodhdClient
+from aimm.sources.adapters.esef import EsefSource
+from aimm.sources.adapters.sec import SecCompanyFacts, SecReportFinder
+from aimm.sources.api import provider_request
 
 _KEY = "geheime-sleutel"
 
