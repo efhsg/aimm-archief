@@ -1954,11 +1954,37 @@ class InputDefinition:
 
 
 @dataclass(frozen=True, slots=True)
+class OpeningPost:
+    on_date: date | None
+    source_date: date | None
+    reason: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class OpeningFlow:
+    # Sleutels in values: begrip + peildatum voor TTM, begrip + boekjaar voor terugval.
+    ttm_on: date | None
+    annual: ReportingPeriod | None
+    reason: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class OpeningChoice:
+    end: date | None
+    kind: Literal["kwartaal", "boekjaareinde"]
+    reason: str | None
+    posts: dict[str, OpeningPost]
+    flows: dict[str, OpeningFlow]
+    revenue_pair: tuple[date, date] | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class SelectionMeaning:
     # Bewaar de volgorde van de tekorten ook bij opslag in JSONB.
     readiness: tuple[tuple[str, str], ...]
     stale: str | None
     definitions: dict[str, InputDefinition]
+    opening: OpeningChoice | None = None
 
 
 @dataclass(frozen=True, slots=True)

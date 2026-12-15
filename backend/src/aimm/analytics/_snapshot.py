@@ -330,16 +330,20 @@ def snapshot_invoer(bron: Snapshot) -> SnapshotInvoer:
     if historie and bron.p0_shares_reason is not None:
         historie[-1]["p0_aandelen_reden"] = bron.p0_shares_reason
     # De oorzaak die Evidence bij een ontbrekende kwartaalopening noemde (spec 33).
-    opening_reden = next(
-        (
-            reden
-            for c in bron.completeness.combinations
-            if c.concept == "liquide_middelen"
-            and c.on_date == bron.reference_date
-            and c.status != "beschikbaar"
-            for reden in c.reasons
-        ),
-        None,
+    opening_reden = (
+        meaning.opening.reason
+        if meaning.opening
+        else next(
+            (
+                reden
+                for c in bron.completeness.combinations
+                if c.concept == "liquide_middelen"
+                and c.on_date == bron.reference_date
+                and c.status != "beschikbaar"
+                for reden in c.reasons
+            ),
+            None,
+        )
     )
     getallen = (_analysewaarde(waarde) for waarde in bron.analysis_values)
     invoer = SnapshotInvoer(
@@ -354,10 +358,17 @@ def snapshot_invoer(bron: Snapshot) -> SnapshotInvoer:
         boekjaren[-1].end if boekjaren else None,
         tuple(historie),
         opening_reden,
+        openingskeuze=meaning.opening,
         gereedheid=dict(meaning.readiness),
         verouderd=meaning.stale,
         peildatum_aandelen_reden=aandelen_redenen.get(bron.reference_date),
         ttm_redenen={
+            key: flow.reason
+            for key, flow in meaning.opening.flows.items()
+            if flow.reason and meaning.opening.kind == "kwartaal"
+        }
+        if meaning.opening
+        else {
             row.concept: reason
             for row in bron.completeness.combinations
             if row.on_date == bron.reference_date

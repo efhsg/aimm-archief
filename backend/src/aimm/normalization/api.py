@@ -83,6 +83,7 @@ from aimm.evidence.contracts import (
     MarketProof,
     NormalizedFacts,
     ObservationInput,
+    OpeningPost,
     OverviewRow,
     OverviewValue,
     PeriodRequirement,
@@ -145,6 +146,7 @@ from aimm.normalization.completeness import (
     is_stock,
     is_text,
     open_requirements,
+    opening_balance,
     opening_values,
     overview,
     row_waits,
@@ -1943,7 +1945,7 @@ class SelectionInputs:
     ]
 
     def select(self, selection_id: UUID) -> Selection:
-        selection = with_meaning(self._values(selection_id), CONCEPTS, MARKET_KEYS)
+        selection = self._values(selection_id)
         cited = {
             s.document_id
             for v in selection.values
@@ -2022,8 +2024,9 @@ class SelectionInputs:
         quarterly, debt_notices = quarter_values(
             self.fiscal.sec_id, self.fiscal.sec, reference_date
         )
+        opening_posts: dict[str, OpeningPost] = {}
         if not occupied.intersection(OPENING_CONCEPTS):
-            opening, opening_missing = opening_values(
+            opening, opening_missing, opening_posts = opening_balance(
                 state.calendar,
                 state.values,
                 reference_date,
@@ -2099,7 +2102,7 @@ class SelectionInputs:
                     for row in completeness.combinations
                 ),
             )
-        return Selection(
+        selection = Selection(
             id=selection_id,
             calendar=state.calendar,
             delivery_ids=tuple(
@@ -2144,6 +2147,8 @@ class SelectionInputs:
             p0_shares_reason=_p0_shares_reason(state, values, reference_date, splits),
             model_scope_reason=state.out_of_scope,
         )
+
+        return with_meaning(selection, CONCEPTS, MARKET_KEYS, opening_posts=opening_posts)
 
     def _latest_quarter(
         self, state: FiscalInputs, quarterly: tuple[SourceValue, ...], reference_date: date

@@ -13,9 +13,10 @@ from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Context, Decimal, localcontext
 from typing import cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
+from pydantic import TypeAdapter
 from test_basislijn import boekjaar
 from test_eerste_analyse import Omgeving
 from test_eerste_analyse import bron as proefsnapshot
@@ -32,6 +33,8 @@ from test_waarneming_integration import (
     runtime,
 )
 
+from aimm.analytics._aannames_beeld import ttm_groei, ttm_omzet
+from aimm.analytics.basislijn import openingsdatum
 from aimm.analytics.overzicht import jaarbasis, multiples_op_koers, ttm_grondslag
 from aimm.analytics.rapportinvoer import kasbasis
 from aimm.analytics.run_contracts import Document, Json, Run, SnapshotGetal, SnapshotInvoer
@@ -46,18 +49,23 @@ from aimm.evidence.contracts import (
     CompletenessInput,
     FinancialObservation,
     FiscalPeriod,
+    OpeningPost,
     ReportingPeriod,
+    Selection,
     SnapshotSource,
     SnapshotValue,
     SourceValue,
 )
+from aimm.normalization.api import CONCEPTS, MARKET_KEYS
 from aimm.normalization.completeness import (
     check_completeness,
+    opening_balance,
     opening_values,
     snapshot_observations,
     ttm_values,
 )
 from aimm.normalization.mapping import normalize, quarter_balance_keys
+from aimm.normalization.supplements import with_meaning
 from aimm.report.schema import Bronnen
 
 __all__ = ("runtime",)
@@ -911,11 +919,13 @@ def test_ttm_van_eodhd_tot_bewaard_snapshot_en_run(
     opening.pop("omzet")
     opening["aandelen"] = {"snapshot": "aandelen_uitstaand", "datum": str(peil)}
     nul = Omgeving().dossier.analytics.maak(effect, basis, data, None, profiel=profiel).run
+    _andere_marge(runtime, effect, nu, basis, monkeypatch)
     monkeypatch.setattr("aimm.normalization.api.CONCEPTS", {})
     monkeypatch.setattr("aimm.normalization.api.MARKET_KEYS", frozenset())
     monkeypatch.setattr("aimm.normalization.api.with_meaning", None)
     bron = use_cases.freeze_selection(runtime.evidence, selectie.company_id, selectie.id).snapshot
     run = use_cases.analyse_run(runtime.dossier, data, effect_id=effect, snapshot_id=bron.id).run
+    assert bron.meaning == selectie.meaning
     assert run.opgeloste_invoer == nul.opgeloste_invoer
     assert run.uitvoer == nul.uitvoer
     assert run.geen_oordeel == nul.geen_oordeel
@@ -927,6 +937,26 @@ def test_ttm_van_eodhd_tot_bewaard_snapshot_en_run(
         assert snapshot_invoer(dossier, bron, security) == basis
     assert bron.completeness.latest_quarter == KWARTAAL
     _controleer_ttm(bewaard, zonder_kas)
+
+
+def _andere_marge(
+    runtime: Runtime,
+    effect: UUID,
+    nu: datetime,
+    basis: SnapshotInvoer,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("aimm.normalization.completeness.Q4_MARGE", timedelta(days=300))
+    gewijzigd = use_cases.prepare_selection(
+        runtime.securities, runtime.normalization, effect, basis.peildatum, nu
+    )
+    with runtime.dossier() as dossier:
+        invoer = snapshot_invoer(
+            dossier, gewijzigd.freeze(), dossier.securities.get_security(effect)
+        )
+    assert openingsdatum(invoer).soort == "boekjaareinde"
+    assert openingsdatum(invoer).datum == basis.laatste_boekjaareinde
+    assert ttm_grondslag(invoer) is None
 
 
 def _controleer_ttm(bewaard: Run, zonder_kas: bool) -> None:
@@ -1239,3 +1269,94 @@ def test_overzicht_waardeert_op_dezelfde_ttm_grondslag_als_de_run(geval: str) ->
     assert maten["ev_ebit"].waarde == pytest.approx(
         maten["ev_ebitda"].waarde * (D(156976) + D(27995)) / D(156976)
     )
+
+
+def _selectie(
+    env: Omgeving, waarden: tuple[SnapshotValue, ...], posten: dict[str, OpeningPost]
+) -> Selection:
+    s = env.snapshot
+    return with_meaning(
+        Selection(s.id, s.company_id, P, s.catalog_version, s.recorded_at, waarden, s.completeness),
+        CONCEPTS,
+        MARKET_KEYS,
+        opening_posts=posten,
+    )
+
+
+@pytest.mark.parametrize("geval", ["52-weken", "afschrijvingen", "afwijking"])
+def test_openingskeuze_bewaart_de_nulmeting(geval: str) -> None:
+    env = Omgeving()
+    _ttm_snapshot(env, geval)
+    levering, jaar = _ttm_levering(geval)
+    feiten = normalize("fundamentals", levering, "USD").financials
+    post = "schulden_aan_leveranciers"
+    bronnen = tuple(SourceValue("eodhd", "L1", f) for f in feiten if f.concept != post)
+    jaarpost = replace(_jaaromzet(jaar, "30"), concept=post, period=None, on_date=jaar.end)
+    opening, _, posten = opening_balance(
+        (jaar,), bronnen, P, currency="USD", year_values=(jaarpost,)
+    )
+    waarden = tuple(v for v in env.snapshot.values if not (v.concept == post and v.on_date == P))
+    waarden += (jaarpost, next(v for v in opening if v.concept == post))
+    selectie = _selectie(env, waarden, posten)
+    # Formaat 60 behield dezelfde catalogus en bewijsdoelen, zonder openingskeuze.
+    assert selectie.meaning
+    oud = snapshot_invoer(
+        env.dossier, replace(selectie.freeze(), meaning=replace(selectie.meaning, opening=None))
+    )
+    adapter = TypeAdapter(Selection)
+    vast = adapter.validate_json(adapter.dump_json(selectie)).freeze()
+    nieuw = snapshot_invoer(env.dossier, vast)
+    keuze = nieuw.openingskeuze
+    assert keuze and keuze.end == KWARTAAL
+    assert keuze.posts[post].source_date == jaar.end and keuze.posts[post].reason
+    assert keuze.posts["liquide_middelen"].source_date == KWARTAAL
+    assert keuze.posts["bruto_schuld_totaal"].source_date == KWARTAAL
+    if geval == "afschrijvingen":
+        stroom = keuze.flows["afschrijvingen_amortisatie"]
+        assert stroom.ttm_on is None and stroom.annual == jaar.period and stroom.reason
+    assert nieuw.waarden == oud.waarden
+    assert nieuw.tekorten == oud.tekorten
+    assert openingsdatum(nieuw).posten == openingsdatum(oud).posten
+    data = _zonder_opening(aannames())
+    data["p0"] = {"snapshot": "slotkoers", "datum": str(P)}
+    cast(Document, data["opening"]).pop("omzet")
+    nul, herhaald = (
+        env.dossier.analytics.maak(env.effect, b, data, None).run for b in (oud, nieuw)
+    )
+    assert herhaald.opgeloste_invoer == nul.opgeloste_invoer
+    assert herhaald.uitvoer == nul.uitvoer
+    assert herhaald.geen_oordeel == nul.geen_oordeel
+
+
+def test_groei_volgt_het_herijkte_omzetpaar() -> None:
+    jaren, bronnen = _vorige_ttm_levering("400")
+    jaar = _jaaromzet(jaren[-1], "484")
+    ttm, _ = ttm_values(jaren, bronnen, P, (_KWARTAALKAS,), "USD", year_values=(jaar,))
+    env = Omgeving()
+    _ttm_snapshot(env, "ttm")
+    waarden = tuple(v for v in env.snapshot.values if v.concept != "netto_omzet")
+    _, _, posten = opening_balance(jaren, bronnen, P, currency="USD")
+    vast = _selectie(env, (*waarden, jaar, *ttm), posten).freeze()
+    assert vast.meaning and vast.meaning.opening
+    assert vast.meaning.opening.revenue_pair == (P, date(2025, 9, 30))
+    assert ttm_omzet(vast) == (D("533.5"), D(473))
+    assert ttm_groei(*ttm_omzet(vast)) == (D("533.5") / D(473) - 1, None)
+    invoer = snapshot_invoer(env.dossier, vast)
+    assert [v.waarde for v in invoer.zoek("netto_omzet") if not v.periode] == [D("533.5")]
+
+
+def test_kleinere_marge_opent_binnen_de_oude_q4_grens(monkeypatch: pytest.MonkeyPatch) -> None:
+    env = Omgeving()
+    sleutel = date(2025, 12, 31)
+    rijen = [_kwartaalrij(c, sleutel, v) for c, v in AHOLD_Q3.items()]
+
+    def invoer() -> SnapshotInvoer:
+        opening, _, posten = opening_balance((Y2025,), rijen, P, currency="EUR")
+        selectie = _selectie(env, (*env.snapshot.values, *opening), posten)
+        return snapshot_invoer(env.dossier, selectie.freeze())
+
+    assert openingsdatum(invoer()).datum == EINDE
+    monkeypatch.setattr("aimm.normalization.completeness.Q4_MARGE", timedelta(days=2))
+    start = openingsdatum(invoer())
+    assert (start.soort, start.datum) == ("kwartaal", sleutel)
+    assert {k: v.waarde for k, v in start.posten.items()} == AHOLD_Q3

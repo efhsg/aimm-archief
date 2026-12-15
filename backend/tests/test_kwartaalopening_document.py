@@ -28,7 +28,7 @@ from aimm.evidence.contracts import (
     SourceValue,
 )
 from aimm.normalization.api import _period_mismatch
-from aimm.normalization.completeness import _CONCEPTS, opening_values, ttm_values
+from aimm.normalization.completeness import _CONCEPTS, opening_balance, opening_values, ttm_values
 from aimm.normalization.figures import check_cells, column_dates
 from aimm.normalization.mapping import quarter_filing_dates
 
@@ -68,7 +68,9 @@ def _deels() -> list[SourceValue]:
 @pytest.mark.parametrize("einde", [date(2026, 9, 27), VORIG_KWARTAAL])
 def test_documentwaarde_binnen_31_dagen_vult_de_opening_aan(einde: date) -> None:
     documenten = [_documentstand(c, einde, AHOLD_Q3[c]) for c in ONTBREKEND]
-    waarden, uitspraken = opening_values((Y2025,), _deels(), P, currency="EUR", manual=documenten)
+    waarden, uitspraken, posten = opening_balance(
+        (Y2025,), _deels(), P, currency="EUR", manual=documenten
+    )
     if einde == VORIG_KWARTAAL:  # een ander kwartaal vult niet aan: de opening slaat over
         assert uitspraken == ()
         assert {s.on_date for v in waarden for s in v.sources} == {VORIG_KWARTAAL}
@@ -76,6 +78,9 @@ def test_documentwaarde_binnen_31_dagen_vult_de_opening_aan(einde: date) -> None
         return
     assert uitspraken == ()
     assert {v.concept: v.value for v in waarden} == AHOLD_Q3
+    assert posten["liquide_middelen"].source_date == einde
+    assert posten["liquide_middelen"].reason is None
+    assert posten["bruto_schuld_totaal"].source_date == KWARTAAL
     # Alle vijf posten delen de EODHD-balansdatum; de aangevulde rusten op het document.
     assert {s.on_date for v in waarden for s in v.sources} == {KWARTAAL}
     bronnen = {v.concept: v.sources[0].source for v in waarden}

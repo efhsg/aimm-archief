@@ -11,7 +11,7 @@ from pydantic import WithJsonSchema
 
 from aimm import run_document
 from aimm.analytics.beeld_contracts import AannamesInBeeld
-from aimm.evidence.contracts import CloseRange, Snapshot
+from aimm.evidence.contracts import CloseRange, OpeningChoice, Snapshot
 
 type Json = run_document.Json
 type Document = run_document.Document
@@ -166,6 +166,7 @@ class SnapshotInvoer:
 
     bron: Snapshot | None = None
     notering: tuple[str, str, str] | None = None
+    openingskeuze: OpeningChoice | None = None
 
     def zoek(
         self, begrip: str, *, periode: Json = None, datum: str | None = None

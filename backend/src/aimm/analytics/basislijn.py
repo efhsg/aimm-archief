@@ -1,7 +1,7 @@
 """Jaarverhoudingen uit één afgesloten snapshotboekjaar, zonder analistenoordeel."""
 
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date
 from decimal import Context, Decimal, InvalidOperation, localcontext
 from statistics import median
 from typing import Literal, cast
@@ -9,6 +9,7 @@ from typing import Literal, cast
 from aimm.analytics.kasbrug import leaserente_in_leasebetalingen
 from aimm.analytics.leesbehoefte import Periode, leest
 from aimm.analytics.run_contracts import Document, Json, SnapshotGetal, SnapshotInvoer, opzoeking
+from aimm.snapshot import legacy_opening
 
 JAARVELDEN = (
     "ebitmarge",
@@ -56,16 +57,8 @@ class Openingsdatum:
     posten: dict[str, SnapshotGetal]
     reden: str | None  # bij elke opening op een bekend boekjaareinde
 
-    def uit_jaarbalans(self) -> dict[str, date]:
-        """De werkkapitaalposten van een kwartaalopening die van een eerder balansmoment (het
-        boekjaareinde) komen, met die datum."""
-        return {
-            begrip: item.handelsdatum
-            for begrip, item in self.posten.items()
-            if self.soort == "kwartaal"
-            and item.handelsdatum is not None
-            and item.handelsdatum != self.datum
-        }
+    kwartaal: dict[str, SnapshotGetal]
+    jaarposten: dict[str, date]
 
     def werkkapitaal(self) -> Decimal | None:
         voorraad, vorderingen, leveranciers = (self.posten.get(b) for b in OPENINGSPOSTEN[2:])
@@ -75,52 +68,52 @@ class Openingsdatum:
             return voorraad.waarde + vorderingen.waarde - leveranciers.waarde
 
 
-# Zoals Evidence: een kwartaalsleutel tot 31 dagen na het boekjaareinde beschrijft dat einde.
-Q4_MARGE = timedelta(days=31)
-
-
 def openingsdatum(snapshot: SnapshotInvoer) -> Openingsdatum:
-    """De kwartaalbalans die Evidence op de peildatum zette (vijf posten met één
-    kwartaaldatum in de bron), anders het laatste boekjaareinde met zijn eenduidige posten."""
-    einde = snapshot.laatste_boekjaareinde
+    keuze = snapshot.openingskeuze
+    bedragen = [v for v in snapshot.waarden if v.periode is None and v.eenheid == "bedrag"]
+    if keuze is None:
+        dag, soort, reden, verwijzingen = legacy_opening(
+            snapshot.peildatum,
+            snapshot.laatste_boekjaareinde,
+            snapshot.opening_reden,
+            [(v.begrip, v.datum, v.handelsdatum) for v in bedragen],
+        )
+        moment = snapshot.peildatum if soort == "kwartaal" else dag
+        datums = dict.fromkeys(OPENINGSPOSTEN, moment)
+    else:
+        dag, soort, reden = keuze.end, keuze.kind, keuze.reason
+        datums = {k: keuze.posts[k].on_date for k in OPENINGSPOSTEN}
+        verwijzingen = {k: f.ttm_on for k, f in keuze.flows.items() if f.ttm_on}
+        beleggingen = keuze.posts["kortlopende_beleggingen"]
+        if soort == "kwartaal" and beleggingen.on_date:
+            verwijzingen["kortlopende_beleggingen"] = beleggingen.on_date
 
-    def posten(dag: date, *, kwartaal: bool) -> dict[str, SnapshotGetal]:
-        gevonden = {}
-        for begrip in OPENINGSPOSTEN:
-            leest(begrip, "peildatum" if kwartaal else "laatste_jaareinde")
-            item, aantal = opzoeking(
-                snapshot,
-                begrip,
-                datum=dag.isoformat(),
-                filter_=lambda v: (
-                    v.periode is None
-                    and v.eenheid == "bedrag"
-                    and (not kwartaal or v.handelsdatum is not None)
+    def bedrag(begrip: str, datum: date | None) -> SnapshotGetal | None:
+        items = [v for v in bedragen if v.begrip == begrip and datum and v.datum == datum]
+        return items[0] if len(items) == 1 else None
+
+    posten = {}
+    jaarposten = {}
+    for begrip, datum in datums.items():
+        leest(begrip, "peildatum" if soort == "kwartaal" else "laatste_jaareinde")
+        item = bedrag(begrip, datum)
+        if item is None and soort == "boekjaareinde":
+            item = next(
+                (
+                    v
+                    for v in bedragen
+                    if v.begrip == begrip and v.herkomst.get("oorsprong") == "aanname"
                 ),
+                None,
             )
-            if item is not None and aantal == 1:
-                gevonden[begrip] = item
-        return gevonden
-
-    # Elke opening op een bekend boekjaareinde draagt haar reden (spec 33, resultaat 3).
-    reden = None
-    if einde is not None and einde < snapshot.peildatum:
-        reden = snapshot.opening_reden or "het snapshot heeft geen EODHD-kwartaalbalans"
-        kwartaal = posten(snapshot.peildatum, kwartaal=True)
-        # Kas en schuld bepalen het kwartaal; een werkkapitaalpost mag van het boekjaareinde
-        # komen (werkkapitaalpost-uit-jaarbalans).
-        datums = {v.handelsdatum for b, v in kwartaal.items() if b in OPENINGSPOSTEN[:2]}
-        overig = {v.handelsdatum for b, v in kwartaal.items() if b in OPENINGSPOSTEN[2:]}
-        if len(kwartaal) == len(OPENINGSPOSTEN) and len(datums) == 1 and overig <= {*datums, einde}:
-            dag = cast(date, datums.pop())
-            if dag > einde + Q4_MARGE:
-                return Openingsdatum(dag, "kwartaal", kwartaal, None)
-            # Een bestaand snapshot met de Q4-sleutel van een 52/53-weeks boekjaar.
-            reden = f"de EODHD-kwartaalsleutel {dag} beschrijft het boekjaareinde {einde}"
-    elif einde is not None:
-        reden = "de peildatum is het boekjaareinde"
-    jaar = {} if einde is None else posten(einde, kwartaal=False)
-    return Openingsdatum(einde, "boekjaareinde", jaar, reden)
+        if item:
+            posten[begrip] = item
+            bron = keuze.posts[begrip].source_date if keuze else item.handelsdatum
+            jaarpost = keuze.posts[begrip].reason is not None if keuze else bron != dag
+            if soort == "kwartaal" and bron and jaarpost:
+                jaarposten[begrip] = bron
+    kwartaal = {k: v for k, d in verwijzingen.items() if (v := bedrag(k, d))}
+    return Openingsdatum(dag, soort, posten, reden, kwartaal, jaarposten)
 
 
 def _zoek(snapshot: SnapshotInvoer, begrip: str, periode: Periode) -> list[SnapshotGetal]:
@@ -180,29 +173,35 @@ TTM_STROMEN = (
 )
 
 
-def op_kwartaalopening(
-    snapshot: SnapshotInvoer, start: Openingsdatum, begrip: str
-) -> SnapshotGetal | None:
+def op_kwartaalopening(start: Openingsdatum, begrip: str) -> SnapshotGetal | None:
     if start.soort != "kwartaal":
         return None
     leest(begrip, "peildatum")
-    items = [
-        v
-        for v in snapshot.zoek(begrip, datum=snapshot.peildatum.isoformat())
-        if v.periode is None and v.eenheid == "bedrag" and v.handelsdatum == start.datum
-    ]
-    return items[0] if len(items) == 1 else None
+    return start.kwartaal.get(begrip)
 
 
 def ttm_periode(start: Openingsdatum) -> Document:
     return {"kind": "ttm", "end": str(start.datum)}
 
 
-def jaaromzet(snapshot: SnapshotInvoer) -> SnapshotGetal | None:
-    leest("netto_omzet", "laatste_boekjaar")
+def jaarstroom(snapshot: SnapshotInvoer, begrip: str) -> SnapshotGetal | None:
+    leest(begrip, "laatste_boekjaar")
+    if snapshot.openingskeuze:
+        jaar = snapshot.openingskeuze.flows[begrip].annual
+        if jaar is None:
+            return next(
+                (v for v in snapshot.zoek(begrip) if v.herkomst.get("oorsprong") == "aanname"), None
+            )
+        periode: Document = {
+            "kind": jaar.kind,
+            "label": jaar.label,
+            "start": str(jaar.start),
+            "end": str(jaar.end),
+        }
+        return next(iter(snapshot.zoek(begrip, periode=periode)), None)
     items = [
         v
-        for v in snapshot.zoek("netto_omzet")
+        for v in snapshot.zoek(begrip)
         if v.eenheid == "bedrag"
         and v.periode is not None
         and v.periode.get("kind") == "boekjaar"
@@ -216,7 +215,7 @@ def ttm_kolom(snapshot: SnapshotInvoer) -> Document:
     start = openingsdatum(snapshot)
     if start.soort != "kwartaal":
         return {}
-    stromen = {begrip: op_kwartaalopening(snapshot, start, begrip) for begrip in TTM_STROMEN}
+    stromen = {begrip: op_kwartaalopening(start, begrip) for begrip in TTM_STROMEN}
     omzet = stromen["netto_omzet"]
     with localcontext(Context(prec=34)):
         return {
@@ -359,7 +358,7 @@ def basislijn(  # noqa: PLR0915 — de regels volgen de invoervelden van één b
         post = jaarpost(begrip, balans=balans)
         return post.waarde if post else None
 
-    jaaromzetpost = jaarpost("netto_omzet")
+    jaaromzetpost = jaarstroom(snapshot, "netto_omzet")
     omzet = jaaromzetpost.waarde if jaaromzetpost else None
     voorraad, vorderingen, leveranciers = (
         vind(k, balans=True)
@@ -368,10 +367,11 @@ def basislijn(  # noqa: PLR0915 — de regels volgen de invoervelden van één b
     start = openingsdatum(snapshot)
     bij_opening = {begrip: item.waarde for begrip, item in start.posten.items()}
     resultaat: Document = {}
-    ttm_omzet = op_kwartaalopening(snapshot, start, "netto_omzet")
+    ttm_omzet = op_kwartaalopening(start, "netto_omzet")
     openingsomzet = ttm_omzet.waarde if ttm_omzet else omzet
-    jaar = jaaromzet(snapshot)
-    periode = ttm_periode(start) if ttm_omzet else (jaar.periode if jaar else None)
+    periode = (
+        ttm_periode(start) if ttm_omzet else (jaaromzetpost.periode if jaaromzetpost else None)
+    )
 
     def voeg_toe(
         veld: str, regel: str, teller: Decimal | None, noemer: Decimal | None = None
@@ -457,9 +457,11 @@ def basislijn(  # noqa: PLR0915 — de regels volgen de invoervelden van één b
             ("capexratio", "capex_totaal"),
             ("sbc_ratio", "aandelengebaseerde_beloning"),
         ):
-            ttm = op_kwartaalopening(snapshot, start, teller)
+            ttm = op_kwartaalopening(start, teller)
             boven, onder = (
-                (ttm, ttm_omzet) if ttm and ttm_omzet else (jaarpost(teller), jaaromzetpost)
+                (ttm, ttm_omzet)
+                if ttm and ttm_omzet
+                else (jaarstroom(snapshot, teller), jaaromzetpost)
             )
             voeg_toe(
                 veld,

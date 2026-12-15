@@ -64,6 +64,7 @@ from aimm.evidence.contracts import (
     Obligation,
     Observation,
     ObservationSource,
+    OpeningPost,
     OpenPeriod,
     OverviewRow,
     OverviewStatus,
@@ -1340,6 +1341,33 @@ def opening_values(  # noqa: PLR0913 — de invoer blijft expliciet
     quarterly: Iterable[SourceValue] = (),
     debt_notices: Mapping[date, str] | None = None,
 ) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...]]:
+    """Alleen de feiten en tekorten voor de bestaande afnemers."""
+    opening, missing, _ = opening_balance(
+        calendar,
+        values,
+        reference_date,
+        balance_keys,
+        currency,
+        manual=manual,
+        year_values=year_values,
+        quarterly=quarterly,
+        debt_notices=debt_notices,
+    )
+    return opening, missing
+
+
+def opening_balance(  # noqa: PLR0913 — de invoer blijft expliciet
+    calendar: Iterable[FiscalPeriod],
+    values: Iterable[SourceValue],
+    reference_date: date,
+    balance_keys: Iterable[date] = (),
+    currency: str | None = None,
+    *,
+    manual: Iterable[ManualObservation] = (),
+    year_values: Iterable[SnapshotValue] = (),
+    quarterly: Iterable[SourceValue] = (),
+    debt_notices: Mapping[date, str] | None = None,
+) -> tuple[tuple[SnapshotValue, ...], tuple[Ruling, ...], dict[str, OpeningPost]]:
     """De openingsdatum (spec 33): de nieuwste EODHD-kwartaalsleutel meer dan 31 dagen na het
     laatste boekjaareinde en uiterlijk op de peildatum met een volledige opening
     (opening-op-nieuwste-bruikbare-kwartaalbalans); elke nieuwere, onbruikbare sleutel staat
@@ -1386,15 +1414,17 @@ def opening_values(  # noqa: PLR0913 — de invoer blijft expliciet
     }
     balances = _opening_balances(calendar, values, reference_date, balance_keys, currency, ends)
     if balances is None:
-        return (), ()
+        return (), (), {}
     if isinstance(balances, str):
-        return (), tuple(
-            Ruling(c, reference_date, "ontbrekend", balances) for c in OPENING_CONCEPTS
+        return (
+            (),
+            tuple(Ruling(c, reference_date, "ontbrekend", balances) for c in OPENING_CONCEPTS),
+            {},
         )
     # Van nieuw naar oud: de eerste volledige balans opent; een overgeslagen balans is een melding.
     skipped: list[tuple[date, str]] = []
     for key, eodhd, problems in balances:
-        found, invalid = _filled(
+        found, invalid, posts = _filled(
             (calendar, manual, year_values, quarterly),
             key,
             eodhd,
@@ -1423,10 +1453,10 @@ def opening_values(  # noqa: PLR0913 — de invoer blijft expliciet
             taken = tuple(
                 replace(v, notice="; ".join(filter(None, (v.notice, notice)))) for v in taken
             )
-        return taken, ()
+        return taken, (), posts
     newest, shown = skipped[0]
     reason = f"de kwartaalbalans van {newest} is niet bruikbaar ({shown})"
-    return (), tuple(Ruling(c, reference_date, "ontbrekend", reason) for c in OPENING_CONCEPTS)
+    return (), tuple(Ruling(c, reference_date, "ontbrekend", reason) for c in OPENING_CONCEPTS), {}
 
 
 def _filled(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
@@ -1441,11 +1471,11 @@ def _filled(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
     invalid: dict[str, str],
     reference_date: date,
     currency: str | None,
-) -> tuple[dict[str, SnapshotValue], dict[str, str]]:
+) -> tuple[dict[str, SnapshotValue], dict[str, str], dict[str, OpeningPost]]:
     """De kwartaalbalans op `key` zoals `opening_values` beschrijft: per post de 10-Q-stand,
     anders de documentwaarde, anders de EODHD-post; alle op de openingsdatum. Daarna een
     werkkapitaalpost uit de jaarbalans als kas en bruto schuld er zijn. Geeft posten en
-    resterende oorzaken."""
+    resterende oorzaken, plus de brondatums vóór uitlijning."""
     calendar, manual, year_values, quarterly = inputs
     eodhd_valid = any(c in found for c in OPENING_CONCEPTS)
     found, invalid = dict(found), dict(invalid)
@@ -1462,6 +1492,12 @@ def _filled(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         if ranked:
             found[concept] = _by_source_order(*ranked)
             invalid.pop(concept, None)
+    # Bewaar de eigen standdatum vóór uitlijning op het gezamenlijke kwartaal.
+    posts = {
+        c: OpeningPost(reference_date, v.sources[0].on_date)
+        for c, v in found.items()
+        if c in (*OPENING_CONCEPTS, "kortlopende_beleggingen")
+    }
     cash = found.get(OPENING_CONCEPTS[0])
     if cash is not None:
         source = cash.sources[0]
@@ -1475,8 +1511,10 @@ def _filled(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
             fallback = _opening_year_value(year_values, concept, reference_date, calendar)
             if fallback is not None:
                 found[concept] = fallback
-                del invalid[concept]
-    return found, invalid
+                posts[concept] = OpeningPost(
+                    reference_date, fallback.sources[0].on_date, invalid.pop(concept)
+                )
+    return found, invalid, posts
 
 
 def _by_source_order(value: SnapshotValue, *lower: SnapshotValue) -> SnapshotValue:
@@ -1571,7 +1609,10 @@ def _opening_balances(  # noqa: PLR0913, PLR0917 — de invoer blijft expliciet
         if allowed(end) and all(abs(end - key) > Q4_MARGE for key in keys)
     }
     if not keys:
-        return f"geen EODHD-kwartaalbalans later dan 31 dagen na {year_end} tot en met de peildatum"
+        return (
+            f"geen EODHD-kwartaalbalans later dan {Q4_MARGE.days} dagen na {year_end} "
+            "tot en met de peildatum"
+        )
     return [_balance_at(rows, key, reference_date, currency) for key in sorted(keys, reverse=True)]
 
 
