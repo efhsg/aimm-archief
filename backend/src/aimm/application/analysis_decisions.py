@@ -84,7 +84,9 @@ def aanbeveling_vastleggen(
             if key not in van_run or key not in gebruikt:
                 raise InvalidOnderbouwingError("Bron komt niet uit de snapshotpassages van de run")
             try:
-                citaat = dossier.evidence.cite(run.effect_id, bron.document_id, bron.positie, now)
+                citaat = dossier.evidence.cite(
+                    run.effect_id, bron.document_id, bron.positie, now, snapshot=snapshot
+                )
             except DocumentNotFoundError:
                 raise InvalidOnderbouwingError("Bron hoort niet meer bij dit aandeel") from None
             except PassageNotFoundError:

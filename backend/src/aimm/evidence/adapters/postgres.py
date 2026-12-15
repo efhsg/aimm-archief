@@ -18,6 +18,7 @@ import hashlib
 import json
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import asdict, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, Literal, TypeIs, get_args
@@ -1995,6 +1996,16 @@ class PostgresEvidenceStore:
         ).one_or_none()
         return None if row is None else Citation(*row)
 
+    def add_snapshot_citation(self, citation: Citation) -> None:
+        self._session.execute(
+            text(
+                "INSERT INTO evidence.citations (id, document_id, position, extraction_run, "
+                "location, text, cited_at) VALUES (:id, :document_id, :position, :extraction_run, "
+                ":location, :text, :cited_at)"
+            ),
+            asdict(citation),
+        )
+
     def citations(self, citation_ids: tuple[UUID, ...]) -> list[Citation]:
         rows = self._session.execute(
             text(
@@ -2804,7 +2815,7 @@ class PostgresEvidenceStore:
                     "recorded_at) VALUES (:id, :company_id, :reference_date, :catalog_version, "
                     ":outcome, :fingerprint, CAST(:snapshot_values AS jsonb), "
                     "CAST(:completeness AS jsonb), :recorded_at) "
-                    "ON CONFLICT (company_id, fingerprint) DO NOTHING RETURNING id"
+                    "ON CONFLICT DO NOTHING RETURNING id"
                 ),
                 {
                     "id": snapshot.id,
@@ -2820,7 +2831,15 @@ class PostgresEvidenceStore:
             ).one_or_none()
         stored = self._snapshot_by_hash(snapshot.company_id, fingerprint)
         if stored is None:
-            raise InvalidSnapshotError("Snapshot ontbreekt na vastleggen")
+            # In 0054 bevatte alleen de selectie de kalender. Bij dezelfde selectie-ID
+            # kan daardoor de oude inhoudssleutel afwijken. Vergelijk ook alle bronwaarden.
+            stored = self.snapshot(snapshot.id)
+            if (
+                stored is None
+                or stored.calendar is not None
+                or stored != replace(snapshot, calendar=None, passages=snapshot.passages or None)
+            ):
+                raise InvalidSnapshotError("Snapshot-ID hoort niet bij deze selectie")
         return SnapshotMade(stored, created=inserted is not None)
 
     def _snapshot_by_hash(self, company_id: UUID, fingerprint: str) -> Snapshot | None:

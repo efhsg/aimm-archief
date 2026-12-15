@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from datetime import date, datetime
 from pathlib import Path
 from typing import BinaryIO, Protocol
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from aimm.evidence.contracts import (
     AiTurn,
@@ -13,6 +13,7 @@ from aimm.evidence.contracts import (
     DeliveryExtract,
     Document,
     DocumentExtraction,
+    DocumentNotFoundError,
     DocumentOrigin,
     DocumentPassage,
     DocumentSourceType,
@@ -25,9 +26,11 @@ from aimm.evidence.contracts import (
     ImportPoging,
     ImportRecord,
     ImportTarget,
+    InvalidCitationError,
     InvalidSnapshotError,
     ManualObservation,
     NormalizedFacts,
+    PassageNotFoundError,
     PassageSearch,
     PendingDelivery,
     PreparedDocument,
@@ -271,6 +274,10 @@ class EvidenceStore(Protocol):
         haar run als revisie, in één opdracht; None (en niets vastgelegd) als die er niet is."""
         ...
 
+    def add_snapshot_citation(self, citation: Citation) -> None:
+        """Bewaar de tekst en revisie uit een vastgelegde snapshotpassage."""
+        ...
+
     def citations(self, citation_ids: tuple[UUID, ...]) -> list[Citation]:
         """De citaten met deze ID's, in willekeurige volgorde."""
         ...
@@ -462,6 +469,50 @@ class Evidence:
 
     def __init__(self, store: EvidenceStore) -> None:
         self._store = store
+
+    def cite(
+        self,
+        security_id: UUID,
+        document_id: UUID,
+        position: int,
+        now: datetime,
+        *,
+        snapshot: Snapshot | None = None,
+    ) -> Citation:
+        """Citeer de snapshotrevisie. Alleen zonder bewaarde context geldt de actuele tekst.
+        De gedeelde documentlock beschermt beide paden tegen gelijktijdig verwijderen."""
+        document = self._store.lock_document(security_id, document_id, exclusive=False)
+        if document is None:
+            raise DocumentNotFoundError
+        if document.withdrawn_at is not None:
+            raise InvalidCitationError(f"Document {document.filename} is ingetrokken")
+        if snapshot is not None and snapshot.passages is not None:
+            for source in snapshot.passages.get(security_id, ()):
+                passage = source.passage
+                if passage.document_id == document_id and passage.position == position:
+                    unit = "pagina" if document.media_type == "application/pdf" else "passage"
+                    frozen = Citation(
+                        uuid4(),
+                        document_id,
+                        position,
+                        source.revision,
+                        f"{unit} {position}",
+                        passage.text,
+                        now,
+                    )
+                    self._store.add_snapshot_citation(frozen)
+                    return frozen
+            raise PassageNotFoundError
+        if document.extraction is None or not document.extraction.has_text:
+            raise InvalidCitationError(f"Document {document.filename} is niet uitgelezen")
+        citation = self._store.add_citation(uuid4(), document_id, position, now)
+        if citation is None:
+            raise PassageNotFoundError
+        return citation
+
+    def citations(self, citation_ids: tuple[UUID, ...]) -> dict[UUID, Citation]:
+        """De vastgelegde citaten per ID; alleen lezen."""
+        return {c.id: c for c in self._store.citations(citation_ids)}
 
     def add_selection(self, selection: Selection) -> None:
         self._store.add_selection(selection)

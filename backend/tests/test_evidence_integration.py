@@ -36,6 +36,7 @@ from aimm.evidence.contracts import (
     DatasetContent,
     ImportRecord,
     ImportResult,
+    InvalidSnapshotError,
     NormalizedFacts,
     PendingDelivery,
     ProviderRequest,
@@ -606,6 +607,40 @@ def test_drie_kwartaalstanden_behouden_hun_leveringen(runtime: Runtime) -> None:
     assert any(v.concept == "aandelen_uitstaand" for v in stored.values)
 
 
+def _import_year(runtime: Runtime, fake: FakeEodhd, effect: UUID) -> None:
+    payload = fundamentals_payload(["2025-12-31"], [])
+    payload["Financials"]["Balance_Sheet"]["yearly"]["2025-12-31"]["totalAssets"] = 1000
+    payload["Financials"]["Income_Statement"]["yearly"]["2025-12-31"]["netIncome"] = 100
+    fake.answers["fundamentals"] = (200, json.dumps(payload).encode())
+    _import(runtime, fake, effect, "fundamentals")
+
+
+def test_selectie_0054_met_kalender_behoudt_het_bestaande_snapshot(
+    runtime: Runtime, test_database_url: str
+) -> None:
+    effect, fake = _security(runtime), FakeEodhd()
+    _import_year(runtime, fake, effect)
+    base = use_cases.prepare_selection(
+        runtime.securities, runtime.normalization, effect, None, _NOW
+    )
+    assert base.calendar
+    selected = replace(base, id=uuid4(), passages=None)
+    # In 0054 stond de kalender alleen in de selectie. Beide rijen delen de sleutel.
+    engine = create_engine(test_database_url)
+    try:
+        with Session(engine) as session, session.begin():
+            store = PostgresEvidenceStore(session)
+            store.add_selection(selected)
+            old = store.add_snapshot(replace(selected.freeze(), calendar=None))
+    finally:
+        engine.dispose()
+    for _ in range(2):
+        made = use_cases.freeze_selection(runtime.evidence, selected.company_id, selected.id)
+        assert not made.created and made.snapshot == old.snapshot
+    with pytest.raises(InvalidSnapshotError), runtime.evidence() as evidence:
+        evidence.freeze_selection(replace(selected, catalog_version=selected.catalog_version + 1))
+
+
 def test_leeg_jaarultimo_hergebruikt_snapshot_van_voor_0054(runtime: Runtime) -> None:
     selected = use_cases.prepare_selection(
         runtime.securities, runtime.normalization, _security(runtime), None, _NOW
@@ -625,11 +660,7 @@ def test_snapshot_behoudt_koersrevisie_bij_zelfde_p0(
     runtime: Runtime, monkeypatch: pytest.MonkeyPatch, changed: str
 ) -> None:
     effect, fake = _security(runtime), FakeEodhd()
-    payload = fundamentals_payload(["2025-12-31"], [])
-    payload["Financials"]["Balance_Sheet"]["yearly"]["2025-12-31"]["totalAssets"] = 1000
-    payload["Financials"]["Income_Statement"]["yearly"]["2025-12-31"]["netIncome"] = 100
-    fake.answers["fundamentals"] = (200, json.dumps(payload).encode())
-    _import(runtime, fake, effect, "fundamentals")
+    _import_year(runtime, fake, effect)
     prices = [{"date": day, "close": 10} for day in ("2025-12-31", "2026-10-30", "2026-11-02")]
     fake.answers["eod"] = (200, json.dumps(prices).encode())
     old_prices = [dict(p, close=5) if p["date"] == changed else p for p in prices]

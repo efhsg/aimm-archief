@@ -14,6 +14,7 @@ from pydantic import TypeAdapter
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from test_aanbevelingsopdracht import advies_json
+from test_documentcijfers_integration import _extract
 from test_keuze_snapshot_integration import client, runtime
 from test_runopslag_integration import Analyse, _aannames, _nieuwe_run, _snapshot, analyse
 from test_security_identity import ASML
@@ -25,6 +26,7 @@ from aimm.application.bootstrap import Runtime
 from aimm.equity_intelligence.contracts import AanbevelingInput
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.contracts import (
+    ExtractedText,
     HeadlessReading,
     ObservationInput,
     ReportCandidateResult,
@@ -161,6 +163,13 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
     dekking(runtime, test_database_url, effect, document, date(2026, 11, 3))
     with runtime.evidence() as evidence:
         zoekrun = evidence.report_search(effect)
+    # De adviesbeurt moet de oorspronkelijke passage en revisie blijven citeren.
+    assert snapshot.passages
+    (original,) = snapshot.passages[effect]
+    reread = _extract(
+        runtime, effect, str(document), ExtractedText("vast", "2", ("Titel", original.passage.text))
+    )
+    assert reread and reread.text_run_id and reread.text_run_id != original.revision
     schrijver = TestSchrijver()
     runtime.adviesschrijver = schrijver
     basis = f"/api/v1/securities/{effect}/analyses/{run}"
@@ -215,6 +224,8 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
             runtime.dossier, run, TypeAdapter(AanbevelingInput).validate_python(invalid)
         )
 
+    # Ook als de actuele passage is verdwenen blijft dezelfde adviesbron bruikbaar.
+    _extract(runtime, effect, str(document), ExtractedText("vast", "3", ("Andere tekst",)))
     # Ook het CLI-transport schrijft via dezelfde contractcontrole.
     geldig = copy.deepcopy(schrijver.raw)
     geldig["onderbouwing"]["volgmoment"] = {
@@ -233,6 +244,9 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
 
     with runtime.dossier() as dossier:
         opgeslagen = dossier.equity_intelligence.recommendations(run)[0]
+        bron = opgeslagen.onderbouwing[0].bronnen[0]
+        bewaard = dossier.evidence.citations((bron.citaat_id,))[bron.citaat_id]
+        assert (bewaard.text, bewaard.extraction_run) == (original.passage.text, original.revision)
     volg = next(r for r in opgeslagen.onderbouwing if r.veld == "volgmoment")
     assert volg.datum == "2027-03-01"
     assert volg.drempel == {"begrip": "slotkoers EUR", "periode": "2027-Q1", "waarde": "2.5"}
