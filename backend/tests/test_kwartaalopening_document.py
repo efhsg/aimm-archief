@@ -6,18 +6,29 @@ import json
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from typing import cast
 from uuid import uuid4
 
 import pytest
-from test_marktinvoer import P
+from test_aannames_beeld import _run
+from test_eerste_analyse import Omgeving
+from test_marktinvoer import PROFIEL, P, aannames
 from test_opening_peildatum import (
     AHOLD_Q3,
     KWARTAAL,
     VORIG_KWARTAAL,
     Y2025,
+    _jaaromzet,
     _kwartaalrij,
+    _selectie,
+    _vorige_ttm_levering,
+    _zonder_opening,
 )
 
+from aimm.analytics.analyse import aannames_in_beeld
+from aimm.analytics.run_contracts import Document
+from aimm.analytics.runs import los_op
+from aimm.application.use_cases import snapshot_invoer
 from aimm.evidence.contracts import (
     FigureProposal,
     FigureQuestion,
@@ -275,3 +286,40 @@ def test_ttm_uit_het_kwartaalbericht_is_boekjaar_plus_ytd_min_vorig_ytd() -> Non
         assert ttm == ()
         reden = {u.concept: u.reason for u in uitspraken}["netto_omzet"]
         assert reden == "TTM ontbreekt: YTD 2025-Q3-YTD ontbreekt in het kwartaalbericht."
+
+
+def test_documentdatum_blijft_in_de_bronnen_van_de_opening() -> None:
+    env = Omgeving()
+    dag = date(2026, 9, 27)
+    documenten = [_documentstand(c, dag, AHOLD_Q3[c]) for c in ONTBREKEND]
+    feiten, _, posten = opening_balance((Y2025,), _deels(), P, currency="EUR", manual=documenten)
+    vast = _selectie(env, (*env.snapshot.values, *feiten), posten).freeze()
+    invoer = snapshot_invoer(env.dossier, vast)
+    _, opgelost = los_op(_zonder_opening(aannames()), invoer, PROFIEL)
+    assert cast(Document, opgelost["openingsdatum"])["datum"] == str(KWARTAAL)
+    herkomst = cast(Document, opgelost["herkomst"])
+    for veld in ("opening.cash", "opening.werkkapitaal"):
+        bronnen = cast(list[Document], cast(Document, herkomst[veld])["bronnen"])
+        assert [b["datum"] for b in bronnen if b["bron"] == "document"] == [str(dag)]
+
+
+def test_eerdere_omzet_aanwezig_maar_niet_vergelijkbaar_met_bericht() -> None:
+    jaren, bronnen = _vorige_ttm_levering("400")
+    jaar = _jaaromzet(jaren[-1], "440")
+    ytd = [
+        replace(_bericht("netto_omzet", D(bedrag), (date(j, 1, 1), date(j, 9, 30))), currency="USD")
+        for j, bedrag in ((2026, 375), (2025, 330))
+    ]
+    balans, _, posten = opening_balance(jaren, bronnen, P, currency="USD")
+    ttm, _ = ttm_values(jaren, bronnen, P, balans, "USD", year_values=(jaar,), manual=ytd)
+    vast = _selectie(Omgeving(), (*balans, jaar, *ttm), posten).freeze()
+    assert any(v.use == "groeivergelijking" and v.value == 430 for v in vast.values)
+    assert (
+        next(v for v in ttm if v.concept == "netto_omzet" and v.on_date == P).sources[0].source
+        == "document"
+    )
+    assert vast.meaning and vast.meaning.opening and not vast.meaning.opening.revenue_pair
+    beeld = aannames_in_beeld(_run(), vast, set())
+    assert beeld.ttm_groei is None
+    assert beeld.ttm_reden and "niet vergelijkbaar" in beeld.ttm_reden
+    assert beeld.ttm_reden == vast.meaning.opening.revenue_pair_reason

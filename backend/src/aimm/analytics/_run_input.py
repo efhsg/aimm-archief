@@ -805,7 +805,6 @@ def _los_ev_posten_op(
     Zonder boekjaareinde geldt alleen een gevraagde aanname op de peildatum.
     Geeft de posten die nog ontbreken."""
     waarden.pop("ev_posten", None)
-    einde = snapshot.laatste_boekjaareinde
     posten: Document = {}
     ontbreekt: list[str] = []
     for begrip in _EV_POSTEN:
@@ -815,6 +814,9 @@ def _los_ev_posten_op(
         gegevens: Document = {}
         if item is None:
             leest(begrip, "laatste_jaareinde")
+            keuze = snapshot.openingskeuze
+            post = keuze.posts[begrip] if keuze and begrip == "kortlopende_beleggingen" else None
+            einde = post.on_date if post else snapshot.laatste_boekjaareinde
             items = [
                 v
                 for v in snapshot.zoek(begrip)
@@ -837,14 +839,20 @@ def _los_ev_posten_op(
                 continue
             item = items[0]
             if start.soort == "kwartaal" and begrip == "kortlopende_beleggingen":
-                voorbehoud = (
-                    f"Kortlopende beleggingen per boekjaareinde {einde}: geen kwartaalwaarde "
-                    f"op de openingsdatum {start.datum}."
-                )
-                gegevens["voorbehoud"] = voorbehoud
-                _voeg_voorbehoud_toe(
-                    waarden, {"tekst": voorbehoud, "bron": "Snapshot, laatste boekjaareinde"}
-                )
+                voorbehoud: str | None
+                if post is None:
+                    # Oud snapshot zonder vastgelegde openingskeuze.
+                    voorbehoud = (
+                        f"Kortlopende beleggingen per boekjaareinde {einde}: geen kwartaalwaarde "
+                        f"op de openingsdatum {start.datum}."
+                    )
+                else:
+                    voorbehoud = post.reason if post.on_date else None
+                if voorbehoud:
+                    gegevens["voorbehoud"] = voorbehoud
+                    _voeg_voorbehoud_toe(
+                        waarden, {"tekst": voorbehoud, "bron": "Snapshot, laatste boekjaareinde"}
+                    )
         posten[begrip] = item.waarde
         verwijzing: Document = {"snapshot": begrip}
         verwijzing.update(

@@ -1976,6 +1976,7 @@ class OpeningChoice:
     posts: dict[str, OpeningPost]
     flows: dict[str, OpeningFlow]
     revenue_pair: tuple[date, date] | None = None
+    revenue_pair_reason: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

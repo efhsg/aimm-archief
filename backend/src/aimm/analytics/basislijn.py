@@ -85,7 +85,7 @@ def openingsdatum(snapshot: SnapshotInvoer) -> Openingsdatum:
         datums = {k: keuze.posts[k].on_date for k in OPENINGSPOSTEN}
         verwijzingen = {k: f.ttm_on for k, f in keuze.flows.items() if f.ttm_on}
         beleggingen = keuze.posts["kortlopende_beleggingen"]
-        if soort == "kwartaal" and beleggingen.on_date:
+        if soort == "kwartaal" and beleggingen.on_date and not beleggingen.reason:
             verwijzingen["kortlopende_beleggingen"] = beleggingen.on_date
 
     def bedrag(begrip: str, datum: date | None) -> SnapshotGetal | None:

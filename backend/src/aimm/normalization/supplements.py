@@ -2,6 +2,7 @@
 
 from collections.abc import Collection, Mapping
 from dataclasses import replace
+from datetime import date
 
 from aimm.evidence.contracts import (
     Concept,
@@ -102,7 +103,7 @@ def _opening(
                 OPENING_CONCEPTS[0], "het snapshot heeft geen EODHD-kwartaalbalans"
             )
     posts = dict(opening_posts or {}) if quarter else {}
-    for key in (*OPENING_CONCEPTS, "kortlopende_beleggingen"):
+    for key in OPENING_CONCEPTS:
         if key in posts:
             continue
         value = dated.get((key, end)) if end and not quarter else None
@@ -111,6 +112,9 @@ def _opening(
             posts[key] = OpeningPost(end, source or end)
         else:
             posts[key] = OpeningPost(None, None, reasons.get(key, f"{key} ontbreekt"))
+    investments = "kortlopende_beleggingen"
+    if investments not in posts or (investments, day) not in dated:
+        posts[investments] = _annual_investments(amounts, end, quarter)
     flows = {}
     for key in TTM_CONCEPTS:
         current = dated.get((key, day)) if quarter else None
@@ -122,18 +126,62 @@ def _opening(
             year if len(annual) == 1 else None,
             None if current else reason or reasons.get(key, "TTM ontbreekt."),
         )
-    prior = next((v.on_date for v in selection.values if v.use == "groeivergelijking"), None)
-    revenue = dated.get((PRIOR_TTM_CONCEPT, day))
-    # De eerdere som hoort bij de vier kwartalen, ook na herijking met een
-    # jaarwaarde uit een andere bron. Een gekozen YTD-route heeft geen eigen vorig paar.
-    pair = None
-    if (
-        flows[PRIOR_TTM_CONCEPT].ttm_on
-        and prior
-        and revenue
-        and revenue.sources[0].source == "eodhd"
-    ):
-        pair = day, prior
+    pair, pair_reason = _revenue_pair(
+        selection, flows[PRIOR_TTM_CONCEPT], dated.get((PRIOR_TTM_CONCEPT, day))
+    )
     return OpeningChoice(
-        quarter or end, "kwartaal" if quarter else "boekjaareinde", reason, posts, flows, pair
+        quarter or end,
+        "kwartaal" if quarter else "boekjaareinde",
+        reason,
+        posts,
+        flows,
+        pair,
+        pair_reason,
+    )
+
+
+def _annual_investments(
+    amounts: list[SnapshotValue], end: date | None, quarter: date | None
+) -> OpeningPost:
+    matches = [
+        v
+        for v in amounts
+        if v.concept == "kortlopende_beleggingen"
+        and end
+        and (
+            v.on_date == end
+            if v.period is None
+            else v.period.kind == "boekjaar" and v.period.end == end
+        )
+    ]
+    if len(matches) != 1:
+        return OpeningPost(
+            None,
+            None,
+            "Kortlopende beleggingen ontbreken of zijn niet eenduidig op het boekjaareinde.",
+        )
+    value = matches[0]
+    source = value.sources[0].on_date if value.sources else None
+    return OpeningPost(
+        end,
+        source or end,
+        f"Kortlopende beleggingen per boekjaareinde {end}: geen kwartaalwaarde "
+        f"op de openingsdatum {quarter}."
+        if quarter
+        else None,
+    )
+
+
+def _revenue_pair(
+    selection: Selection, flow: OpeningFlow, revenue: SnapshotValue | None
+) -> tuple[tuple[date, date] | None, str | None]:
+    prior = next((v.on_date for v in selection.values if v.use == "groeivergelijking"), None)
+    if not flow.ttm_on or not prior or not revenue:
+        return None, None
+    # De eerdere som hoort ook na herijking met een andere jaarbron bij de vier kwartalen.
+    if revenue.sources[0].source == "eodhd":
+        return (flow.ttm_on, prior), None
+    return None, (
+        "De TTM-omzet uit het jaarbedrag en de tussentijdse cijfers is niet vergelijkbaar "
+        "met de eerdere TTM-omzet uit vier EODHD-kwartalen."
     )

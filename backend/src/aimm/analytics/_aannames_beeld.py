@@ -131,7 +131,11 @@ def ttm_omzet(snapshot: Snapshot) -> tuple[Decimal | None, Decimal | None]:
     return omzet.get(dag) if dag else None, None
 
 
-def ttm_groei(nu: Decimal | None, eerder: Decimal | None) -> tuple[Decimal | None, str | None]:
+def ttm_groei(
+    nu: Decimal | None, eerder: Decimal | None, reden: str | None = None
+) -> tuple[Decimal | None, str | None]:
+    if reden:
+        return None, reden
     if nu is None:
         return None, TTM_NU_ONTBREEKT
     if eerder is None or eerder <= 0:
@@ -658,7 +662,10 @@ def aannames_in_beeld(
             ),
             key=_rangorde,
         )
-        groei, reden = ttm_groei(*ttm_omzet(snapshot))
+        opening = snapshot.meaning.opening if snapshot.meaning else None
+        groei, reden = ttm_groei(
+            *ttm_omzet(snapshot), reden=opening.revenue_pair_reason if opening else None
+        )
         boekjaren = _lijst(_doc(bron.uitvoer.get("historie")).get("boekjaren"))
         laatste = boekjaren[-1] if boekjaren else {}
         irr = _maat(_doc(bron.uitvoer.get("gewogen")).get("irr"))

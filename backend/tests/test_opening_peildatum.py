@@ -39,7 +39,7 @@ from aimm.analytics.overzicht import jaarbasis, multiples_op_koers, ttm_grondsla
 from aimm.analytics.rapportinvoer import kasbasis
 from aimm.analytics.run_contracts import Document, Json, Run, SnapshotGetal, SnapshotInvoer
 from aimm.analytics.run_output import bereken_run
-from aimm.analytics.runs import lees_document, los_op
+from aimm.analytics.runs import ev_posten_ontbreken, lees_document, los_op
 from aimm.analytics.snapshotvariant import snapshotvariant
 from aimm.application import use_cases
 from aimm.application.bootstrap import VERPLICHTING, Runtime
@@ -1283,7 +1283,7 @@ def _selectie(
     )
 
 
-@pytest.mark.parametrize("geval", ["52-weken", "afschrijvingen", "afwijking"])
+@pytest.mark.parametrize("geval", ["52-weken", "afschrijvingen", "afwijking", "beleggingen"])
 def test_openingskeuze_bewaart_de_nulmeting(geval: str) -> None:
     env = Omgeving()
     _ttm_snapshot(env, geval)
@@ -1314,6 +1314,18 @@ def test_openingskeuze_bewaart_de_nulmeting(geval: str) -> None:
     if geval == "afschrijvingen":
         stroom = keuze.flows["afschrijvingen_amortisatie"]
         assert stroom.ttm_on is None and stroom.annual == jaar.period and stroom.reason
+    if geval == "beleggingen":
+        beleggingen = keuze.posts["kortlopende_beleggingen"]
+        assert beleggingen.on_date == beleggingen.source_date == jaar.end
+        assert beleggingen.reason and ttm_grondslag(nieuw) is None
+        # Ook met de jaarwaarde in het snapshot mag analyse die niet zelf kiezen.
+        zonder = replace(
+            keuze,
+            posts={**keuze.posts, "kortlopende_beleggingen": OpeningPost(None, None, "ontbreekt")},
+        )
+        assert "kortlopende_beleggingen" in ev_posten_ontbreken(
+            replace(nieuw, openingskeuze=zonder)
+        )
     assert nieuw.waarden == oud.waarden
     assert nieuw.tekorten == oud.tekorten
     assert openingsdatum(nieuw).posten == openingsdatum(oud).posten

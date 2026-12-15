@@ -20,6 +20,7 @@ from aimm.analytics.run_output import multipleband, multiples_op_h, multiplewaar
 from aimm.evidence.contracts import (
     FigureProposal,
     MarketConversion,
+    OpeningChoice,
     ReportingPeriod,
     Snapshot,
     SnapshotCurrency,
@@ -32,7 +33,16 @@ from aimm.run_document import koersformule
 from aimm.snapshot import recorded
 
 
-def _analysewaarde(waarde: SnapshotValue) -> SnapshotGetal:
+def _analysewaarde(waarde: SnapshotValue, opening: OpeningChoice | None = None) -> SnapshotGetal:
+    # De gedeelde kwartaalstand blijft de openingsdatum. Een bericht kan zelf
+    # enkele dagen eerder zijn afgesloten dan de uitgelijnde kwartaalsleutel.
+    if opening and opening.kind == "kwartaal" and waarde.on_date:
+        post = opening.posts.get(waarde.concept)
+        if post and post.on_date == waarde.on_date and post.source_date and not post.reason:
+            waarde = replace(
+                waarde,
+                sources=tuple(replace(bron, on_date=post.source_date) for bron in waarde.sources),
+            )
     periode: AnalyseDocument | None = None
     if waarde.period is not None:
         periode = {
@@ -345,7 +355,7 @@ def snapshot_invoer(bron: Snapshot) -> SnapshotInvoer:
             None,
         )
     )
-    getallen = (_analysewaarde(waarde) for waarde in bron.analysis_values)
+    getallen = (_analysewaarde(waarde, meaning.opening) for waarde in bron.analysis_values)
     invoer = SnapshotInvoer(
         bron.id,
         bron.reference_date,
