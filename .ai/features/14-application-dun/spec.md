@@ -1,5 +1,7 @@
 # Rapporteren uit de opgeslagen analyse
 
+**Status:** accepted
+
 **Doel** — Maak het rapport zelfstandig uit de opgeslagen analyse met de gekozen adviesversie,
 inclusief de situatie zonder advies.
 
@@ -26,8 +28,8 @@ Na [10](../.archive/10-analyse-uit-evidence/spec.md).
 - Render met de bestaande rapportproef uit alleen de opgeslagen invoer, zonder dossier,
   bronadapter, normalisator of rekenkern. Herhaal met en zonder onderbouwd advies. Vergelijk
   schemawaarden, bronverwijzingen, zichtbare schattingen en meldingen met de uitgangssituatie.
-- Rond de [vergelijking voor de hele proefset](../../../project/evaluaties/vijf-stappen.md#vergelijking-voor-en-na)
-  af en verantwoord ook de oudere runs en de uitval.
+- [Vergelijk](../../../project/evaluaties/vijf-stappen.md#vergelijking-voor-en-na) alle runs met
+  invoer en nulmeting, ook oudere. Meld per reeks wat onbewezen is.
 
 ## Beoordeelbare acceptatie
 
