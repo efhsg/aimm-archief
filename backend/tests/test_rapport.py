@@ -30,11 +30,12 @@ from test_eerste_analyse import (
 )
 
 from aimm.analytics._run_input import rekeninvoer
+from aimm.analytics.adapters.postgres import _lees_beeld, volgdocument
 from aimm.analytics.api import CALCULATION_VERSION
 from aimm.analytics.contracts import Maat, Voorbehoud
 from aimm.analytics.decision import meets_return
 from aimm.analytics.returns import horizonrendement
-from aimm.analytics.run_contracts import Document, Json, Volggegevens
+from aimm.analytics.run_contracts import Document, Json, Presentatie, Volggegevens
 from aimm.analytics.run_output import bereken_run
 from aimm.analytics.runs import json_tekst, lees_document
 from aimm.application import rapport
@@ -249,6 +250,31 @@ def test_rapport_komt_met_lange_lacunes_en_toont_blokkadestatus(buffer: str) -> 
         invoer, run=replace(invoer.run, notering=("Lange bedrijfsnaam " * 60, "PRF", "XAMS"))
     )
     assert render(schema8(invoer)).startswith(b"%PDF-")
+
+
+def test_staatslening_met_null_snapshotwaarden_blijft_rapporteerbaar() -> None:
+    bron = rapportinvoer()
+    rij: Document = {
+        "label": "Staatslening",
+        "role": "riskfree",
+        "status": "bruikbaar",
+        "return_kind": "ytm",
+        "waarde": Decimal("0.03"),
+        "source_refs": ["DSTA"],
+        "snapshotwaarden": None,
+    }
+    bron.run.uitvoer["alternatieven"] = {"status": "bruikbaar", "rijen": [rij]}
+    vast = replace(bron, aanbeveling=None).opgeslagen()
+    run = vast.run
+    dossier = SimpleNamespace(analytics=SimpleNamespace(toon=lambda _: run))
+    pdf = rapport.rapport_pdf(
+        lambda: nullcontext(cast(Any, dossier)), run.effect_id, run.id, aanbeveling_id="geen"
+    )
+    data = rapport_schema.schema8(vast.invoer())
+    lening = data["audit_page"]["prepared"]["rows"][1]
+    assert lening["label"] == "Staatslening" and lening["point_label"] == "3,0%"
+    assert lening["basis_label"].strip() == "Rendement tot aflossing"
+    assert pdf == render(data)
 
 
 @pytest.mark.parametrize("per_alternatief", [2, 8])
@@ -477,6 +503,14 @@ def _basislijnrun() -> tuple[Any, Any]:
 def test_fy_basislijn_via_testprovider_tot_scenarios_en_kasbrug_in_pdf(tmp_path: Path) -> None:
     env, run = _basislijnrun()
     assert run.calculation_version == CALCULATION_VERSION
+    # In de opgeslagen aanvulling verwijzen omzet en EBIT naar dezelfde historische rij.
+    invoer = run.opgeloste_invoer
+    beeld = lees_document(json_tekst(volgdocument(run.presentatie, invoer), behoud_schaal=True))
+    feiten = cast(Any, beeld["bronnen"])["feiten"]
+    for begrip in ("netto_omzet", "bedrijfsresultaat_ifrs"):
+        jaarfeiten = [f for f in feiten if f["concept"] == begrip and f.get("on_date") is None]
+        assert jaarfeiten and all(set(f) == {"historie", "concept"} for f in jaarfeiten)
+    assert TypeAdapter(Presentatie).validate_python(_lees_beeld(beeld, invoer)) == run.presentatie
     toets = cast(dict[str, Any], run.uitvoer["kasbrugtoets"])
     assert toets["basis_j1"] == pytest.approx(Decimal(1980000000), rel=Decimal(".005"))
     assert toets["gerealiseerd"]["waarde"] == 2220000000

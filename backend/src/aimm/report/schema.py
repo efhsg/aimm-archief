@@ -2198,6 +2198,15 @@ _INDEXROUTE = {
 }
 
 
+def _alternatiefbronnen(ctx: _Context, rij: Document, index: int) -> list[int]:
+    if "snapshotwaarden" not in rij:
+        return ctx.bronnen.analist(rij.get("source_refs"), volledig=True)
+    if not isinstance(rij["snapshotwaarden"], list):
+        # Oude rijen met expliciet null hadden geen bronnummers.
+        return []
+    return _nummers(ctx, ctx.invoer.bronnen.invoer[f"alternatief.{index}"])
+
+
 def _alternatieven(ctx: _Context) -> tuple[list[Data], list[str]]:
     rijen: list[Any] = []
     notities: list[str] = []
@@ -2241,18 +2250,14 @@ def _alternatieven(ctx: _Context) -> tuple[list[Data], list[str]]:
     for i, rij in enumerate(alternatiefrijen if isinstance(alternatiefrijen, list) else []):
         gegevens = _object(rij, "alternatieven.rijen[]")
         label = str(gegevens.get("label") or gegevens.get("name") or gegevens.get("role") or "")
-        refs = (
-            _nummers(ctx, ctx.invoer.bronnen.invoer[f"alternatief.{i}"])
-            if "snapshotwaarden" in gegevens
-            else ctx.bronnen.analist(gegevens.get("source_refs"), volledig=True)
-        )
+        refs = _alternatiefbronnen(ctx, gegevens, i)
         basis = " ".join(f"[{n}]" for n in refs)
-        indexrij = gegevens.get("role") == "index" and "snapshotwaarden" in gegevens
-        if indexrij:
+        indexwaarden = gegevens.get("snapshotwaarden") if gegevens.get("role") == "index" else None
+        if isinstance(indexwaarden, list):
             # Spec 34: de rij is smal; label, route en peildatum staan voluit in het onderschrift.
             route = " + ".join(
                 _INDEXROUTE.get(str(_object(v, "snapshotwaarden[]").get("snapshot")), "?")
-                for v in _lijst(gegevens["snapshotwaarden"], "snapshotwaarden")
+                for v in indexwaarden
             )
             dag = gegevens.get("as_of")
             notities.append(
@@ -2311,7 +2316,7 @@ def _alternatieven(ctx: _Context) -> tuple[list[Data], list[str]]:
                     "label": label,
                     "basis_label": (
                         "beperkt vergelijkbaar"
-                        if indexrij
+                        if isinstance(indexwaarden, list)
                         else {
                             "capm_required": "Vereist rendement",
                             "ytm": "Rendement tot aflossing",

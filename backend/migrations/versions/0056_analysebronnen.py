@@ -17,8 +17,9 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session
 
 from aimm.analysebronnen import Adviescitaat
+from aimm.analytics.adapters.postgres import volgdocument
 from aimm.analytics.analyse import volggegevens
-from aimm.analytics.run_contracts import Volggegevens
+from aimm.analytics.runs import json_tekst
 from aimm.application.analysis_decisions import adviescitaten
 from aimm.application.bootstrap import dossier_in_sessie
 from aimm.application.config import load_settings
@@ -35,7 +36,6 @@ depends_on: str | Sequence[str] | None = None
 
 
 _log = logging.getLogger(__name__)
-_volg = TypeAdapter(Volggegevens)
 _citaten = TypeAdapter(dict[UUID, Adviescitaat])
 
 
@@ -57,7 +57,10 @@ def _aanvullen(session: Session, dossier: Dossier, run_id: UUID) -> None:
                 resolved_input, '{_volggegevens}', CAST(:beeld AS jsonb))
             WHERE id=:id AND NOT resolved_input ? '_volggegevens'
         """),
-            {"id": run_id, "beeld": _volg.dump_json(beeld).decode()},
+            {
+                "id": run_id,
+                "beeld": json_tekst(volgdocument(beeld, run.opgeloste_invoer), behoud_schaal=True),
+            },
         )
     else:
         session.execute(
@@ -66,7 +69,10 @@ def _aanvullen(session: Session, dossier: Dossier, run_id: UUID) -> None:
                 resolved_input, '{_presentatie,bronnen}', CAST(:beeld AS jsonb)->'bronnen')
             WHERE id=:id AND NOT (resolved_input->'_presentatie') ? 'bronnen'
         """),
-            {"id": run_id, "beeld": _volg.dump_json(beeld).decode()},
+            {
+                "id": run_id,
+                "beeld": json_tekst(volgdocument(beeld, run.opgeloste_invoer), behoud_schaal=True),
+            },
         )
     for advies in dossier.equity_intelligence.recommendations(run_id):
         regels: tuple[Onderbouwingsregel | DragendeAanname, ...] = (
