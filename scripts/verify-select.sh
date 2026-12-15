@@ -47,7 +47,7 @@ frontend/next.config.ts                   verify-backup
 .promptmanager/*                          verify-compose-setup
 .promptmanager/acceptance-start.sh        verify-acceptance-start
 docker/setup-env.sh                       verify-compose-setup
-backend/src/aimm/evidence/adapters/eodhd.py     verify-f2.6
+backend/src/aimm/sources/adapters/eodhd.py      verify-f2.6
 backend/src/aimm/application/cli.py             verify-f2.6
 scripts/eodhd-fake.mjs                          verify-f2.6
 frontend/src/components/note-editor.tsx      verify-invoerbehoud
@@ -87,6 +87,16 @@ targets() { printf '%s\n' "$rules" | awk 'NF == 2 && !seen[$2]++ { print $2 }'; 
 
 check_rules() {
     problems=0
+    # Een verplaatst bestand kan ongemerkt zijn controle verliezen.
+    while read -r path target; do
+        case $path in ''|*'*'*|*'?'*|*'['*) continue ;; esac
+        if [ ! -f "$path" ]; then
+            echo "Het pad $path voor $target bestaat niet meer in de werkboom" >&2
+            problems=$((problems + 1))
+        fi
+    done <<EOF
+$rules
+EOF
     for name in $(verify_scripts); do
         # Een eigen regel buiten scripts/: de code die het script controleert.
         if ! printf '%s\n' "$rules" | awk -v n="$name" 'NF == 2 && $2 == n && $1 !~ /^scripts\// { found = 1 } END { exit !found }'; then
