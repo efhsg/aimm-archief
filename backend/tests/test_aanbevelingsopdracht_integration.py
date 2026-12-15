@@ -45,7 +45,11 @@ def dekking(  # noqa: PLR0913, PLR0917 — periodegat voor de overlapproef
     zonder: tuple[str, ...] = (),
 ) -> None:
     with runtime.dossier() as dossier:
-        calendar = dossier.evidence.fiscal_years(effect)
+        calendar = dossier.evidence.fiscal_years(
+            use_cases._source_listings(
+                dossier.securities.get_security(effect), datetime.now(UTC), strict=False
+            )
+        )
     periods = tuple(p for p in periods_until(calendar, peil) if p.end <= peil)
     search = ReportSearch(
         uuid4(),

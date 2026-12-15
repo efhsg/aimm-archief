@@ -337,4 +337,12 @@ def test_selectie_zonder_snapshot_blijft_leesbaar_na_vervanging(
         assert evidence.selection(first.company_id, first.id) == first
         assert evidence.selection(first.company_id, second.id) == second
         assert not evidence.snapshots(first.company_id)
+    made = use_cases.freeze_selection(runtime.evidence, first.company_id, first.id)
+    repeated = use_cases.freeze_selection(runtime.evidence, first.company_id, first.id)
+    assert made.created and not repeated.created
+    assert made.snapshot == repeated.snapshot == first.freeze()
+    assert (
+        use_cases.freeze_selection(runtime.evidence, second.company_id, second.id).snapshot
+        == second.freeze()
+    )
     assert calls == []

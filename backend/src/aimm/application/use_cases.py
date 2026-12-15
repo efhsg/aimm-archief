@@ -58,6 +58,7 @@ from aimm.equity_intelligence.contracts import (
     SourceReference,
 )
 from aimm.evidence.api import DocumentStorage
+from aimm.evidence.api import Evidence as StoredEvidence
 from aimm.evidence.contracts import (
     CONTRACT_NOTICE,
     FIGURE_SOURCE_TYPES,
@@ -100,6 +101,7 @@ from aimm.evidence.contracts import (
     InstrumentMatch,
     InvalidDeliveryError,
     InvalidDocumentError,
+    InvalidSnapshotError,
     ManualObservation,
     MarketConversion,
     MarketSummary,
@@ -1273,7 +1275,14 @@ def run_figure_run(  # noqa: PLR0913, PLR0917 — transacties en lezer blijven e
                 )
             with open_evidence() as evidence:
                 return evidence.record_figure_run(
-                    security.company_id, security_id, document_id, run_id, request, reading, clock
+                    security.company_id,
+                    security_id,
+                    document_id,
+                    run_id,
+                    request,
+                    reading,
+                    clock,
+                    listings,
                 )
         except Exception as error:
             failure = FigureReading(
@@ -1281,10 +1290,17 @@ def run_figure_run(  # noqa: PLR0913, PLR0917 — transacties en lezer blijven e
             )
             try:
                 with open_securities() as securities:
-                    company_id = securities.get_security(security_id).company_id
+                    security = securities.get_security(security_id)
                 with open_evidence() as evidence:
                     return evidence.record_figure_run(
-                        company_id, security_id, document_id, run_id, None, failure, clock
+                        security.company_id,
+                        security_id,
+                        document_id,
+                        run_id,
+                        None,
+                        failure,
+                        clock,
+                        SourceListings(None, None),
                     )
             except Exception:
                 recovery.abandon(run_id)
@@ -1483,9 +1499,11 @@ def document_actualiteit(
 ) -> DocumentActualiteit:
     """De actualiteit van de documenten van dit aandeel op de peildatum, zonder netwerk."""
     with open_securities() as securities:
-        securities.get_security(security_id)
+        security = securities.get_security(security_id)
     with open_evidence() as evidence:
-        return evidence.document_actualiteit(security_id, reference_date)
+        return evidence.document_actualiteit(
+            security_id, reference_date, _source_listings(security, datetime.now(UTC), strict=False)
+        )
 
 
 def open_report_periods(
@@ -1931,22 +1949,22 @@ def record_observation(  # noqa: PLR0913 — optionele peildatum voor de slotkoe
 
     Eén transactie, onder een gedeelde lock op het document. Bij een correctie leest
     Evidence in die transactie de actuele ESEF- en EODHD-waarden van de noteringen voor de
-    betwiste waarde; geen leverancier of register. Zonder correctie bepaalt dit geen
-    noteringen. Ongeldig geeft InvalidObservationError en legt niets vast.
+    betwiste waarde; geen leverancier of register.
+    Ongeldig geeft InvalidObservationError en legt niets vast.
     Marktwaarnemingen delen de sessielock met import; verkrijg die vóór de
     schrijftransactie en geef haar pas na commit of rollback vrij.
     """
     with open_securities() as securities:
         security = securities.get_security(security_id)
     market = is_market_concept(observation.concept)
-    listings = (
-        None
-        if observation.corrects is None and not market
-        else market_listings
-        or _source_listings(security, now, strict=not market, reference_date=reference_date)
+    listings = market_listings or _source_listings(
+        security,
+        now,
+        strict=observation.corrects is not None and not market,
+        reference_date=reference_date,
     )
     currency = None
-    if market and listings is not None:
+    if market:
         with open_evidence() as evidence:
             currency = evidence.calculation_currency(listings, now.date()).currency
     scope = market_observation_scope(observation.concept, security.company_id, currency)
@@ -1981,6 +1999,26 @@ def withdraw_observation(
 
 
 # --- Snapshot (F2.9): alleen lokaal -------------------------------------------------------
+
+
+def refresh_snapshot(  # noqa: PLR0913 — expliciete afhankelijkheden van HTTP en CLI
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    lock: ImportLock,
+    provider: EodhdPort | None,
+    sec_fetch: Callable[[ProviderRequest], ProviderResponse],
+    *,
+    security_id: UUID,
+    reference_date: date | None,
+    now: datetime,
+) -> SnapshotMade:
+    import_before_snapshot(
+        open_securities, open_evidence, lock, provider, sec_fetch, security_id=security_id, now=now
+    )
+    # Het vastlegmoment ligt na de afzonderlijke importtransacties.
+    return make_snapshot(
+        open_securities, open_evidence, security_id, reference_date, datetime.now(UTC)
+    )
 
 
 def import_before_snapshot(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
@@ -2069,7 +2107,24 @@ def make_snapshot(
         evidence,
         selection,
     ):
-        return evidence.freeze_selection(selection)
+        return _freeze(evidence, selection.company_id, selection.id)
+
+
+def freeze_selection(
+    open_evidence: Callable[[], AbstractContextManager[StoredEvidence]],
+    company_id: UUID,
+    selection_id: UUID,
+) -> SnapshotMade:
+    """Leg een eerdere selectie zelfstandig vast, zonder Securities of bronadapter."""
+    with open_evidence() as evidence:
+        return _freeze(evidence, company_id, selection_id)
+
+
+def _freeze(evidence: StoredEvidence, company_id: UUID, selection_id: UUID) -> SnapshotMade:
+    stored = evidence.selection(company_id, selection_id)
+    if stored is None:
+        raise InvalidSnapshotError(f"Selectie {selection_id} ontbreekt bij deze onderneming")
+    return evidence.freeze_selection(stored)
 
 
 def snapshots(

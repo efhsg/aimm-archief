@@ -7,7 +7,7 @@ from uuid import UUID
 
 from aimm.application.aanbeveling_validatie import geldigheid
 from aimm.application.analysis_read import dossier_run
-from aimm.application.use_cases import OpenDossier
+from aimm.application.use_cases import OpenDossier, _source_listings
 from aimm.equity_intelligence.api import check_onderbouwing
 from aimm.equity_intelligence.contracts import (
     Aanbeveling,
@@ -56,7 +56,10 @@ def aanbeveling_vastleggen(
             if opdracht is None or opdracht.id != opdracht_id or opdracht.status != "bezig":
                 raise ValueError("Opdracht is ingehaald")
         peildatum = date.fromisoformat(str(run.opgeloste_invoer["snapshot_peildatum"]))
-        actualiteit = dossier.evidence.document_actualiteit(run.effect_id, peildatum)
+        security = dossier.securities.get_security(run.effect_id)
+        actualiteit = dossier.evidence.document_actualiteit(
+            run.effect_id, peildatum, _source_listings(security, datetime.now(UTC), strict=False)
+        )
         # Niet-actuele documenten zijn een melding bij de aanbeveling, geen weigering.
         melding = (
             None
@@ -68,7 +71,7 @@ def aanbeveling_vastleggen(
         vereist = geldigheid(run, advies)
         # De bronregel geldt altijd tegen het snapshot van de run; meegegeven passages (wat de
         # adviesbeurt las) kunnen die alleen verder beperken, nooit verruimen.
-        onderneming = dossier.securities.get_security(run.effect_id).company_id
+        onderneming = security.company_id
         snapshot = dossier.evidence.snapshot(onderneming, run.snapshot_id)
         van_run = {
             (p.passage.document_id, p.passage.position): p

@@ -64,9 +64,12 @@ def googl() -> tuple[Evidence, MagicMock, SourceListings]:
     }[delivery]
     store.delivery_listing.return_value = listing
     store.observed_range.return_value = (None, None)
-    store.latest_close.return_value = (imports["eod"].delivery_id, _PRICES.prices[-1])
+    store.latest_close.return_value = (
+        imports["eod"].delivery_id,
+        _PRICES.prices[-1],
+        NORMALIZATION_VERSION,
+    )
     store.recent_quarter_shares.return_value = ()
-    store.closes_from_delivery.return_value = tuple(reversed(_PRICES.prices))
     store.revisions_with_close.return_value = (_PRICES.prices,)
     store.add_snapshot.side_effect = lambda snapshot: SnapshotMade(snapshot, True)
     return Evidence(store, MagicMock()), store, SourceListings(None, listing, "USD")

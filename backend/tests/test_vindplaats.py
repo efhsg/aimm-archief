@@ -40,7 +40,9 @@ def test_snapshotpassage_volgt_verplaatste_tekst_en_vervalt_bij_verdwenen_tekst(
             "document", "w", "bron.txt passage 2", Decimal(1), None, doc, 2, quote=quote
         )
 
-    snapshot = MagicMock(values=[MagicMock(sources=(bron("Net sales 1,234"), bron("Weg")))])
+    snapshot = MagicMock(
+        passages=None, values=[MagicMock(sources=(bron("Net sales 1,234"), bron("Weg")))]
+    )
     found = Evidence(store, MagicMock()).snapshot_passages(uuid4(), snapshot)
     assert found == (
         SnapshotPassage(DocumentPassage(doc, 3, _PASSAGES[1]), rev, ("Net sales 1,234",)),

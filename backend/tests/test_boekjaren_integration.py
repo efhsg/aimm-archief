@@ -301,7 +301,14 @@ def test_snapshot_gebruikt_eodhd_jaareinde_en_hernormaliseert_opgeslagen_rijvalu
     ]  # fmt: skip
     assert _confirmations(view)["netto_omzet", "2025"].status == "leidend"
     with runtime.evidence() as evidence:
-        assert evidence.fiscal_years(security_id) == view.calendar
+        assert (
+            evidence.fiscal_years(
+                use_cases._source_listings(
+                    use_cases.get_security(runtime.securities, security_id), _NOW, strict=False
+                )
+            )
+            == view.calendar
+        )
         status = evidence.status(old.status.listing_id, "fundamentals", _NOW)
     assert status.last_success is not None
     assert status.last_success.delivery_id == old.record.delivery_id

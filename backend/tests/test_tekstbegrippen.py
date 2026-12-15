@@ -16,6 +16,7 @@ from test_modelvorm import _evidence
 from test_wachtende_begrippen import _document, _pages
 
 from aimm.evidence.contracts import ManualObservation, SourceListings
+from aimm.normalization.api import fiscal_observations
 from aimm.normalization.catalog import CATALOG
 from aimm.normalization.completeness import confirm, document_value, snapshot_values
 from aimm.normalization.figures import check_quote
@@ -101,11 +102,10 @@ def test_bewaarde_citaten_begrenzen_broncontrole_niet_en_volgen_het_brontype() -
     store.documents.return_value = [jaar]
     store.document.return_value = (jaar, None)
     listings = SourceListings(None, uuid4(), "EUR")
-    evidence._source_listings = lambda _: listings
 
     def doel() -> tuple[UUID, ...]:
         return evidence.source_check_target(
-            guidance.company_id, jaar.security_id, "netto_omzet", "2025", None
+            guidance.company_id, jaar.security_id, "netto_omzet", "2025", None, listings
         ).documents
 
     assert doel() == (jaar.id,)
@@ -124,5 +124,7 @@ def test_bewaarde_citaten_begrenzen_broncontrole_niet_en_volgen_het_brontype() -
         return zichtbaar
 
     assert citaten() == {"guidance", "hoofdrisicos"}
-    store.document.return_value = (replace(jaar, source_type="kwartaalbericht"), None)
+    kwartaal = replace(jaar, source_type="kwartaalbericht")
+    assert fiscal_observations([guidance, risico], {jaar.id: kwartaal}) == (guidance,)
+    store.document.return_value = (kwartaal, None)
     assert citaten() == {"guidance"}

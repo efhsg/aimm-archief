@@ -1,10 +1,8 @@
 """Samenstelling: engine en sessies, concrete adapter en de transactiecontext."""
 
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
 from pathlib import Path
-from uuid import UUID
 
 from alembic.config import Config
 from alembic.runtime.migration import MigrationContext
@@ -27,7 +25,7 @@ from aimm.application.config import REPORT_SOURCES, AiSettings, EodhdSettings, S
 from aimm.application.evidence import Evidence
 from aimm.application.herstel import Opstartherstel
 from aimm.application.marktgegevens import MarktBronnen
-from aimm.application.use_cases import Dossier, FigureRunRecovery, _source_listings
+from aimm.application.use_cases import Dossier, FigureRunRecovery
 from aimm.backups.adapters.postgres import PostgresBackupsStore
 from aimm.backups.api import Backups
 from aimm.equity_intelligence.adapters.postgres import PostgresEquityIntelligenceStore
@@ -42,7 +40,6 @@ from aimm.evidence.contracts import (
     FigureProvider,
     ImportBusyError,
     PeriodRequirement,
-    SourceListings,
 )
 from aimm.normalization.api import DocumentReader, FigureReader, concepts
 from aimm.securities.adapters.postgres import PostgresSecuritiesStore, identity_conflict
@@ -121,16 +118,6 @@ def instrument_search(settings: EodhdSettings | None) -> SearchPort | None:
     if settings is None:
         return None
     return EodhdClient(settings.api_key.get_secret_value(), settings.base_url)
-
-
-def _evidence_listings(session: Session) -> Callable[[UUID], SourceListings]:
-    """De bronnoteringen van een effect in dezelfde sessie als Evidence."""
-
-    def find(security_id: UUID) -> SourceListings:
-        security = Securities(PostgresSecuritiesStore(session)).get_security(security_id)
-        return _source_listings(security, datetime.now(UTC), strict=False)
-
-    return find
 
 
 def _verplichting(leesbehoefte: tuple[Leesregel, ...]) -> dict[str, PeriodRequirement]:
@@ -280,7 +267,6 @@ class Runtime:
         return Evidence(
             PostgresEvidenceStore(session),
             self._documents,
-            _evidence_listings(session),
             VERPLICHTING,
             GELEZEN,
             payloads=payloads,

@@ -1,7 +1,7 @@
 """Aannamevorm en invoer van de aannamebeurt; de tekst staat in `prompts/aanname.md`."""
 
 import json
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
 from pydantic import TypeAdapter
 
@@ -176,7 +176,8 @@ def vraag(  # noqa: PLR0913 — horizon is de keuze van de belegger (spec 36)
     ev_ebitda = not ev_posten_ontbreken(snapshotinvoer)
     invoer = json.dumps(
         {
-            "snapshot": asdict(snapshot),
+            # De afzonderlijke passages hieronder zijn beperkt tot het gekozen effect.
+            "snapshot": asdict(replace(snapshot, passages=None)),
             "gereedheid": snapshotinvoer.gereedheid,
             "verouderd": snapshotinvoer.verouderd,
             "gevraagde_invoer": snapshotinvoer.tekorten,

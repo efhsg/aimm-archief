@@ -9,6 +9,7 @@ from functools import partial
 from uuid import UUID, uuid4
 
 from aimm.evidence.api import DeliveryPayloads, DocumentFiles, EvidenceStore
+from aimm.evidence.api import Evidence as StoredEvidence
 from aimm.evidence.contracts import (
     DATASETS,
     EXTRACTION_REASON_MAX_LENGTH,
@@ -97,7 +98,6 @@ from aimm.evidence.contracts import (
     Selection,
     Snapshot,
     SnapshotCurrency,
-    SnapshotMade,
     SnapshotPassage,
     SnapshotSource,
     SnapshotValue,
@@ -112,7 +112,6 @@ from aimm.evidence.contracts import (
 from aimm.lokale_tijd import LOKALE_ZONE
 from aimm.normalization import api as normalization
 from aimm.normalization.api import (
-    ANNUAL_REPORT_ONLY,
     CATALOG_VERSION,
     CONCEPTS,
     MARKET_CONCEPTS,
@@ -121,7 +120,6 @@ from aimm.normalization.api import (
     OPENING_CONCEPTS,
     PRICE_YEARS,
     Q4_MARGE,
-    REPORT_YEARS,
     REREAD_REASON,
     TTM_CONCEPTS,
     UNKNOWN_CURRENCY,
@@ -150,11 +148,13 @@ from aimm.normalization.api import (
     figure_key,
     filing_end_dates,
     find_quote,
+    fiscal_observations,
     in_report,
+    in_report_window,
     is_stock,
     is_text,
     latest_dividend,
-    latest_reports,
+    market_observations,
     market_rows,
     market_source_value,
     market_values,
@@ -176,18 +176,21 @@ from aimm.normalization.api import (
     quote_currency,
     ran_at_text,
     redelivered,
+    report_attempts_in_years,
     report_periods,
-    report_year,
     row_waits,
     same_figure,
+    sec_delivery,
     sec_extract,
     select_esef,
+    selected_reports,
     skipped_urls,
     snapshot_boekjaren,
     snapshot_confirmations,
     snapshot_shares,
     snapshot_values,
     squash,
+    successful_reports,
     supports_dated_market_line,
     supports_market_number,
     text_run,
@@ -206,12 +209,11 @@ EXTRACT_VERSIONS: Mapping[str, int] = {
 _NOT_FOUND = "broncontrole: geen waarde voor deze post en periode in dit document"
 
 
-class Evidence:
-    def __init__(  # noqa: PLR0913 — de ruwe leveringen alleen expliciet, voor de normalisatie
+class Evidence(StoredEvidence):
+    def __init__(
         self,
         store: EvidenceStore,
         files: DocumentFiles,
-        source_listings: Callable[[UUID], SourceListings] | None = None,
         obligations: Mapping[str, PeriodRequirement] | None = None,
         read: frozenset[str] = frozenset(),
         *,
@@ -221,16 +223,15 @@ class Evidence:
         rapport en modelvragen lezen. De
         samenstelling leidt beide af uit de leesbehoefte (spec 41). `payloads`: de ruwe
         leveringen, alleen voor de normalisatiestap."""
-        self._store = store
+        super().__init__(store)
         self._payloads = payloads
         self._files = files
-        self._source_listings = source_listings
         self._obligations: Mapping[str, PeriodRequirement] = obligations or {}
         self._gelezen = read
 
-    def fiscal_years(self, security_id: UUID) -> tuple[FiscalPeriod, ...]:
+    def fiscal_years(self, listings: SourceListings) -> tuple[FiscalPeriod, ...]:
         """De boekjaren uit opgeslagen ESEF-filings en aanvullende EODHD-jaarrijen."""
-        calendar, _ = self._fiscal_sources(self._listings_for(security_id)).fiscal_inputs()
+        calendar, _ = self._fiscal_sources(listings).fiscal_inputs()
         return calendar
 
     def delivery_payload(self, delivery_id: UUID) -> str:
@@ -247,14 +248,11 @@ class Evidence:
         found = self._store.delivery_extract(delivery_id, EXTRACT_VERSIONS[dataset])
         return DeliveryExtract() if found is None else found
 
-    def _listings_for(self, security_id: UUID) -> SourceListings:
-        if self._source_listings is None:
-            raise RuntimeError("Bronnoteringen niet aangesloten")
-        return self._source_listings(security_id)
-
-    def document_actualiteit(self, security_id: UUID, reference_date: date) -> DocumentActualiteit:
+    def document_actualiteit(
+        self, security_id: UUID, reference_date: date, listings: SourceListings
+    ) -> DocumentActualiteit:
         """Lees de actualiteit zonder netwerk."""
-        calendar = self.fiscal_years(security_id)
+        calendar = self.fiscal_years(listings)
         periods = periods_until(calendar, reference_date)
         legacy = periods_until(calendar, reference_date, legacy=True)
         covered = coverage(self._store.report_searches(security_id), self.documents(security_id))
@@ -469,7 +467,7 @@ class Evidence:
         security_id: UUID,
         observation: ObservationInput,
         now: datetime,
-        listings: SourceListings | None,
+        listings: SourceListings,
     ) -> ManualObservation:
         """Leg een handmatige waarneming vast in de transactie van de aanroeper.
 
@@ -484,13 +482,11 @@ class Evidence:
         Bij marktbegrippen houdt de aanroeper de sessielock voor `market_observation_scope`
         al vóór deze transactie vast, tot na commit of rollback.
         """
-        if observation.corrects is not None and listings is None:
-            raise ValueError("Een correctie vraagt de noteringen per bronsoort")
         checked = check_observation(observation)
         if checked.concept in MARKET_KEYS:
             return self._record_market(company_id, security_id, observation, checked, now, listings)
         sources = self._fiscal_sources(
-            listings if listings is not None else self._listings_for(security_id),
+            listings,
             with_values=observation.corrects is not None,
         )
         esef = sources.esef
@@ -623,7 +619,7 @@ class Evidence:
         observation: ObservationInput,
         checked: CheckedValue,
         now: datetime,
-        listings: SourceListings | None,
+        listings: SourceListings,
     ) -> ManualObservation:
         concept = CONCEPTS[checked.concept]
         try:
@@ -639,17 +635,16 @@ class Evidence:
         # Een begrip per valuta geldt in de rekenvaluta van het dossier (besluit valuta, 4).
         currency = None
         if concept.validity == "valuta":
-            currency = None if listings is None else self._market_currency(listings, None)
+            currency = self._market_currency(listings, None)
             if currency is None:
                 raise InvalidObservationError(UNKNOWN_CURRENCY.capitalize())
-        owner = security_id
-        if listings is not None:
-            try:
-                owner = self.document_owner(security_id, observation.document_id, listings)
-            except DocumentNotFoundError:
-                raise InvalidObservationError(
-                    "Document hoort niet bij dit effect of deze valuta"
-                ) from None
+
+        try:
+            owner = self.document_owner(security_id, observation.document_id, listings)
+        except DocumentNotFoundError:
+            raise InvalidObservationError(
+                "Document hoort niet bij dit effect of deze valuta"
+            ) from None
         document = self._store.lock_document(owner, observation.document_id, exclusive=True)
         if document is None or document.withdrawn_at is not None:
             raise InvalidObservationError("Document ontbreekt of is ingetrokken")
@@ -695,18 +690,16 @@ class Evidence:
     def _market_observations(
         self, company_id: UUID, currency: str | None
     ) -> tuple[ManualObservation, ...]:
-        manual = [
-            o
-            for o in self._store.manual_observations(company_id)
-            if o.concept in MARKET_KEYS and o.validity == "onderneming"
-        ]
+        manual = self._store.manual_observations(company_id)
         shared = [] if currency is None else self._store.currency_observations(currency)
-        return tuple(
-            o
-            for o in manual + shared
-            if (found := self._store.document(o.document_security_id, o.document_id)) is not None
-            and found[0].withdrawn_at is None
-        )
+        return market_observations(manual, shared, self._documents_for([*manual, *shared]))
+
+    def _documents_for(self, candidates: Iterable[ManualObservation]) -> dict[UUID, Document]:
+        return {
+            doc_id: found[0]
+            for security_id, doc_id in {(o.document_security_id, o.document_id) for o in candidates}
+            if (found := self._store.document(security_id, doc_id)) is not None
+        }
 
     def _market_values(
         self, company_id: UUID, currency: str | None, day: date, until: date | None = None
@@ -888,10 +881,8 @@ class Evidence:
         day: date,
         snapshot_splits: SplitHistory | None = None,
     ) -> FiscalInputs:
-        manual = tuple(
-            o for o in self._store.manual_observations(company_id) if o.concept not in MARKET_KEYS
-        )
-        manual = self._annual_only(manual)
+        candidates = self._store.manual_observations(company_id)
+        manual = fiscal_observations(candidates, self._documents_for(candidates))
         return sources.read(manual, self._report_ends(manual), day, snapshot_splits)
 
     def _report_ends(self, manual: Iterable[ManualObservation]) -> dict[UUID, date]:
@@ -904,21 +895,6 @@ class Evidence:
             for document_id, periods in self.document_periods(security_id).items()
             if periods
         }
-
-    def _annual_only(self, manual: tuple[ManualObservation, ...]) -> tuple[ManualObservation, ...]:
-        """Zonder de actieve citaten van `ANNUAL_REPORT_ONLY` uit een document dat nu geen
-        jaarverslag meer is (brontype gewijzigd): die tellen niet (documentketen 4a)."""
-        types: dict[UUID, str | None] = {}
-        for o in manual:
-            if o.concept in ANNUAL_REPORT_ONLY and o.withdrawn_at is None:
-                found = self._store.document(o.document_security_id, o.document_id)
-                types[o.document_id] = None if found is None else found[0].source_type
-        return tuple(
-            o
-            for o in manual
-            if types.get(o.document_id, "jaarverslag") == "jaarverslag"
-            or o.concept not in ANNUAL_REPORT_ONLY
-        )
 
     def calculation_currency(self, listings: SourceListings, day: date) -> CalculationCurrency:
         """De rekenvaluta van het dossier op `day` (besluit valuta), uit de bewaarde
@@ -974,14 +950,7 @@ class Evidence:
         if fundamentals is None:
             return None
         latest = self._store.last_import(fundamentals.listing_id, "sec", successful=True)
-        if (
-            latest is None
-            or latest.delivery_id is None
-            or not latest.fact_count
-            or latest.provider_code != self._fundamentals_cik(fundamentals)
-        ):
-            return None
-        return latest.delivery_id
+        return sec_delivery(latest, self._fundamentals_cik(fundamentals))
 
     def prepare_selection(
         self,
@@ -1036,14 +1005,29 @@ class Evidence:
         selection = replace(
             selection, year_end_closes=tuple(self.snapshot_year_end_closes(selection, ends).items())
         )
-        self._store.add_selection(selection)
+        # Vergrendel de geciteerde tekst vóór het zoeken. Een herlezing kan de tekst
+        # en de bijbehorende revisie dan niet tussen twee leesopdrachten vervangen.
+        cited = {
+            s.document_id
+            for v in selection.values
+            for s in v.sources
+            if s.document_id is not None and s.quote is not None
+        }
+        for document_id in sorted(cited):
+            self._store.lock_text_run(document_id)
+        owners = {
+            o.document_security_id for o in (*state.manual, *market) if o.document_id in cited
+        }
+        selection = replace(
+            selection,
+            passages={
+                owner: passages
+                for owner in owners
+                if (passages := self._current_passages(owner, selection))
+            },
+        )
+        self.add_selection(selection)
         return selection
-
-    def freeze_selection(self, selection: Selection) -> SnapshotMade:
-        return self._store.add_snapshot(selection.freeze())
-
-    def selection(self, company_id: UUID, selection_id: UUID) -> Selection | None:
-        return self._store.selection(company_id, selection_id)
 
     def _currency(
         self, listings: SourceListings, calculation: CalculationCurrency, day: date
@@ -1072,24 +1056,9 @@ class Evidence:
                 continue
             yield self._extract(delivery_id, "fundamentals")
 
-    def snapshots(self, company_id: UUID) -> tuple[Snapshot, ...]:
-        """Alle snapshots van de onderneming, oudste eerst."""
-        return tuple(self._store.snapshots(company_id))
-
-    def snapshot(self, company_id: UUID, snapshot_id: UUID) -> Snapshot:
-        """Eén snapshot van deze onderneming; anders InvalidSnapshotError."""
-        found = self._store.snapshot(snapshot_id)
-        if found is None:
-            raise InvalidSnapshotError(f"Snapshot {snapshot_id} bestaat niet")
-        if found.company_id != company_id:
-            raise InvalidSnapshotError(
-                f"Snapshot {snapshot_id} hoort bij een andere onderneming dan dit effect"
-            )
-        return found
-
     def snapshot_close(
         self, listing_id: UUID | None, reference_date: date
-    ) -> tuple[UUID, PriceObservation] | None:
+    ) -> tuple[UUID, PriceObservation, int] | None:
         """De lokale slotkoers voor P, inclusief de zeven voorafgaande dagen."""
         return (
             None
@@ -1132,7 +1101,12 @@ class Evidence:
         anchor = close_anchor(snapshot)
         if anchor is None:
             return {}
-        prices = self._store.closes_from_delivery(UUID(anchor.origin), anchor)
+        delivery_id = UUID(anchor.origin)
+        if anchor.price_version is None:
+            revisions = self._store.revisions_with_close(delivery_id, anchor)
+            prices = revisions[0] if revisions else ()
+        else:
+            prices = tuple(reversed(self._store.facts(delivery_id, anchor.price_version).prices))
         return year_end_closes(anchor, prices, year_ends)
 
     def close_range(
@@ -1145,7 +1119,7 @@ class Evidence:
         """Laagste en hoogste slotkoers na `start` tot en met `end` uit de levering en
         bronrevisie van deze vastgelegde slotkoers, per dag omgerekend met `convert` als die
         er is. None als de koers niet uit precies één EODHD-levering komt, het venster geen
-        koersen heeft, een dag niet om te rekenen is of meer dan één verschillende
+        koersen heeft, een dag niet om te rekenen is of bij een oud snapshot meer dan één
         bronrevisie van de levering deze koers bevat (de gebruikte revisie is dan niet
         eenduidig, ook niet bij gelijke uitersten). Gelijke revisies, zoals na een nieuwe
         normalisatieversie die de koersen niet raakt, tellen als één. Een splitsing in het
@@ -1159,14 +1133,23 @@ class Evidence:
             delivery_id = UUID(anchor.origin)
         except ValueError:
             return None
-        revisions = tuple(dict.fromkeys(self._store.revisions_with_close(delivery_id, anchor)))
-        if len(revisions) != 1:
-            return None
         listing_id = self._store.delivery_listing(delivery_id)
-        splits = self._import_facts(self._split_import(listing_id)).capital_actions
+        if anchor.price_version is None:
+            revisions = tuple(dict.fromkeys(self._store.revisions_with_close(delivery_id, anchor)))
+            if len(revisions) != 1:
+                return None
+            prices = revisions[0]
+            splits = self._import_facts(self._split_import(listing_id)).capital_actions
+        else:
+            prices = self._store.facts(delivery_id, anchor.price_version).prices
+            splits = (
+                ()
+                if anchor.split_revision is None
+                else self._store.facts(*anchor.split_revision).capital_actions
+            )
         if (split := blocking_split(start, end, splits)) is not None:
             raise CloseRangeSplitError(f"Splitsing van {split.ex_date} in het koersvenster.")
-        extremes = close_extremes(revisions[0], start, end, convert)
+        extremes = close_extremes(prices, start, end, convert)
         if extremes is None:
             return None
         low, high = extremes
@@ -1275,13 +1258,14 @@ class Evidence:
             text_run(document),
         )
 
-    def source_check_target(
+    def source_check_target(  # noqa: PLR0913, PLR0917 — expliciete bronnoteringen
         self,
         company_id: UUID,
         security_id: UUID,
         concept: str,
         label: str | None,
         on_date: date | None,
+        listings: SourceListings,
     ) -> SourceCheckTarget:
         """Broncontrole-opdracht (`SourceCheckTarget`) voor de post met snapshotverwijzing
         `concept` en periodelabel `label`, of een standgrootheid op `on_date`. Een document
@@ -1303,7 +1287,7 @@ class Evidence:
             return SourceCheckTarget((), ())
         periods = tuple(
             p
-            for p in self.fiscal_years(security_id)
+            for p in self.fiscal_years(listings)
             if (p.label == label if label is not None else is_stock(concept) and p.end == on_date)
         )
         if not periods:
@@ -1542,6 +1526,7 @@ class Evidence:
         request: FigureRequest | None,
         reading: FigureReading,
         clock: Callable[[], datetime],
+        listings: SourceListings,
     ) -> FigureRun | None:
         """Leg de uitkomst van een run vast in de transactie van de aanroeper; None als
         intussen een nieuwere run startte of het document weg is: die run schrijft niets.
@@ -1595,7 +1580,7 @@ class Evidence:
             reason = (reason or "onbekende fout")[:FIGURE_REASON_MAX_LENGTH]
             return self._store.finish_figure_run(replace(base, reason=reason))
         context = DocumentContext(
-            self.fiscal_years(security_id),
+            self.fiscal_years(listings),
             self.document_periods(security_id).get(document.id, ()),
             self._store.manual_observations(company_id),
             self._gelezen,
@@ -1851,7 +1836,7 @@ class Evidence:
             for o in unique.values()
         }
 
-    def source_locations(self, snapshot: Snapshot) -> dict[Quote, int | None]:
+    def source_locations(self, snapshot: SelectedValues) -> dict[Quote, int | None]:
         """De vindplaats van elke documentbron met tekst in dit snapshot (`locate`); een bron
         zonder tekst heeft er geen, ook bij een PDF. Alleen lezen."""
         return self.locate(
@@ -1863,6 +1848,14 @@ class Evidence:
 
     def snapshot_passages(
         self, security_id: UUID, snapshot: Snapshot
+    ) -> tuple[SnapshotPassage, ...]:
+        """De vastgelegde context, met de actuele vindplaats alleen voor oude snapshots."""
+        if snapshot.passages is not None:
+            return snapshot.passages.get(security_id, ())
+        return self._current_passages(security_id, snapshot)
+
+    def _current_passages(
+        self, security_id: UUID, snapshot: SelectedValues
     ) -> tuple[SnapshotPassage, ...]:
         """De passages waar de citaten van dit snapshot nu staan (`source_locations`), per
         vindplaats één, met haar volledige tekst en uitleesrevisie (documentketen 4b). Een bron
@@ -1934,20 +1927,11 @@ class Evidence:
         year_ends = {
             listing_id: eodhd_end
             or self._esef_year_end(
-                _successful_reports(self._store.report_imports(listing_id, "esef")).values()
+                successful_reports(self._store.report_imports(listing_id, "esef")).values()
             )
             for listing_id in esef_listings
         }
-        selected: list[ImportPoging] = []
-        for attempt in attempts:
-            year_end = year_ends.get(attempt.listing_id) if attempt.dataset == "esef" else None
-            if year_end is None:
-                selected.append(attempt)
-            elif attempt.period_to is not None:
-                year = report_year(attempt.period_to, year_end)
-                if year is not None:
-                    selected.append(replace(attempt, boekjaareinde=year))
-        return tuple(selected)
+        return report_attempts_in_years(attempts, year_ends)
 
     def latest_snapshot_time(self, company_id: UUID) -> datetime | None:
         return self._store.latest_snapshot_time(company_id)
@@ -2228,7 +2212,7 @@ class Evidence:
         if end is not None or listings.esef is None:
             return end
         records = self._store.report_imports(listings.esef, "esef")
-        return self._esef_year_end(_successful_reports(records).values())
+        return self._esef_year_end(successful_reports(records).values())
 
     def _eodhd_year_end(self, listing_id: UUID | None) -> date | None:
         return max(
@@ -2259,15 +2243,12 @@ class Evidence:
         het oude bereik viel weer in de selectie kan komen.
         """
         records = self._store.report_imports(listing_id, dataset)
-        last = _last_success(records, source_id)
+        last = successful_reports(records).get(source_id)
         return (
             last is not None
             and (last.normalization_version or 0) >= REPORT_NORMALIZATION_VERSION
             and now < last.fetched_at + REPORT_MAX_AGE
-            and (
-                not within_selection
-                or records[-1].period_from <= last.report.period_end <= records[-1].period_to
-            )
+            and (not within_selection or in_report_window(last, records[-1]))
         )
 
     def save_report(  # noqa: PLR0913 — de herkomstvelden blijven expliciet
@@ -2399,7 +2380,7 @@ class Evidence:
             delivery_extract(dataset, payload, reference.source_id),
         )
         records = self._store.report_imports(target.listing_id, dataset)
-        current = _last_success(records, reference.source_id)
+        current = successful_reports(records).get(reference.source_id)
         if current is not None and current.delivery_id == delivery_id:
             return "unchanged", None, facts.count
         return "published", None, facts.count
@@ -2419,22 +2400,9 @@ class Evidence:
         self, listing_id: UUID, dataset: ReportDataset, eodhd_year_end: date | None
     ) -> ReportsContent:
         records = self._store.report_imports(listing_id, dataset)
-        if not records:
-            return ReportsContent((), ())
-        latest = records[-1]
-        current = _successful_reports(records)
-        year_end = eodhd_year_end or self._esef_year_end(current.values())
-        chosen = latest_reports(
-            (
-                r.report
-                for r in current.values()
-                if latest.period_from <= r.report.period_end <= latest.period_to
-            ),
-            year_end,
+        imports = selected_reports(
+            records, eodhd_year_end or self._esef_year_end(successful_reports(records).values())
         )
-        if year_end is not None:
-            chosen = chosen[-REPORT_YEARS:]
-        imports = tuple(current[report.source_id] for report in chosen)
         return ReportsContent(imports, self._report_financials(imports))
 
     def renormalize_stored(self) -> tuple[int, int, int]:
@@ -2476,7 +2444,7 @@ class Evidence:
         de aanroeper. Geeft het aantal nieuwe importregels."""
         count = 0
         records = self._store.report_imports(listing_id, dataset)
-        for record in _successful_reports(records).values():
+        for record in successful_reports(records).values():
             if (
                 record.delivery_id is None
                 or (record.normalization_version or 0) >= REPORT_NORMALIZATION_VERSION
@@ -2517,16 +2485,3 @@ class Evidence:
             version = record.normalization_version or REPORT_NORMALIZATION_VERSION
             financials.extend(self._store.facts(record.delivery_id, version).financials)
         return tuple(financials)
-
-
-def _successful_reports(records: Iterable[ReportImport]) -> dict[str, ReportImport]:
-    return {record.report.source_id: record for record in records if record.outcome != "failed"}
-
-
-def _last_success(records: Iterable[ReportImport], source_id: str) -> ReportImport | None:
-    """De laatste geslaagde import van deze rapportage: haar actuele levering."""
-    last: ReportImport | None = None
-    for record in records:
-        if record.report.source_id == source_id and record.outcome != "failed":
-            last = record
-    return last

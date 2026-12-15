@@ -22,6 +22,7 @@ from aimm.evidence.contracts import (
     FIGURE_SOURCE_TYPES,
     FISCAL_YEAR_DAYS,
     MAX_AGE,
+    NORMALIZATION_VERSION,
     PASSAGE_TERM_MAX_LENGTH,
     REPORT_SEARCH_MAX_PERIODS,
     SOURCE_RULE,
@@ -63,6 +64,7 @@ from aimm.evidence.contracts import (
     FilingCheck,
     FinancialObservation,
     FiscalPeriod,
+    ImportPoging,
     ImportRecord,
     InvalidDocumentError,
     InvalidObservationError,
@@ -286,6 +288,82 @@ def report_year(end: date, fiscal_year_end: date | None) -> date | None:
         if abs((end - anchor).days) <= EODHD_KEY_DAYS:
             return anchor
     return None
+
+
+def successful_reports(records: Iterable[ReportImport]) -> dict[str, ReportImport]:
+    return {record.report.source_id: record for record in records if record.outcome != "failed"}
+
+
+def report_attempts_in_years(
+    attempts: Iterable[ImportPoging], year_ends: Mapping[UUID, date | None]
+) -> tuple[ImportPoging, ...]:
+    selected: list[ImportPoging] = []
+    for attempt in attempts:
+        year_end = year_ends.get(attempt.listing_id) if attempt.dataset == "esef" else None
+        if year_end is None:
+            selected.append(attempt)
+        elif attempt.period_to is not None:
+            year = report_year(attempt.period_to, year_end)
+            if year is not None:
+                selected.append(replace(attempt, boekjaareinde=year))
+    return tuple(selected)
+
+
+def in_report_window(record: ReportImport, latest: ReportImport) -> bool:
+    return latest.period_from <= record.report.period_end <= latest.period_to
+
+
+def selected_reports(
+    records: Sequence[ReportImport], year_end: date | None
+) -> tuple[ReportImport, ...]:
+    if not records:
+        return ()
+    latest = records[-1]
+    current = successful_reports(records)
+    chosen = latest_reports(
+        (r.report for r in current.values() if in_report_window(r, latest)),
+        year_end,
+    )
+    if year_end is not None:
+        chosen = chosen[-REPORT_YEARS:]
+    return tuple(current[report.source_id] for report in chosen)
+
+
+def sec_delivery(latest: ImportRecord | None, cik: str | None) -> UUID | None:
+    if latest is None or not latest.fact_count or latest.provider_code != cik:
+        return None
+    return latest.delivery_id
+
+
+def fiscal_observations(
+    candidates: Iterable[ManualObservation], documents: Mapping[UUID, Document]
+) -> tuple[ManualObservation, ...]:
+    """Een actief jaarverslagcitaat telt alleen zolang het document een jaarverslag is."""
+    return tuple(
+        o
+        for o in candidates
+        if o.concept not in MARKET_KEYS
+        and (
+            o.concept not in ANNUAL_REPORT_ONLY
+            or o.withdrawn_at is not None
+            or (
+                o.document_id in documents and documents[o.document_id].source_type == "jaarverslag"
+            )
+        )
+    )
+
+
+def market_observations(
+    manual: Iterable[ManualObservation],
+    shared: Iterable[ManualObservation],
+    documents: Mapping[UUID, Document],
+) -> tuple[ManualObservation, ...]:
+    local = (o for o in manual if o.concept in MARKET_KEYS and o.validity == "onderneming")
+    return tuple(
+        o
+        for o in (*local, *shared)
+        if o.document_id in documents and documents[o.document_id].withdrawn_at is None
+    )
 
 
 def latest_reports(
@@ -1759,7 +1837,7 @@ class SelectionInputs:
     state: FiscalInputs
     snapshot_splits: SplitHistory
     currency: SnapshotCurrency
-    close: tuple[UUID, PriceObservation] | None
+    close: tuple[UUID, PriceObservation, int] | None
     shares: tuple[tuple[UUID, FinancialObservation], ...] | None
     split_record: ImportRecord | None
     market: tuple[ManualObservation, ...]
@@ -1882,6 +1960,11 @@ class SelectionInputs:
                         self.fiscal.fundamentals.delivery_id if self.fiscal.fundamentals else None,
                         self.split_record.delivery_id if self.split_record else None,
                         currency.delivery_id,
+                        *(
+                            delivery
+                            for delivery, _ in self.shares or ()
+                            if "aandelen_uitstaand" not in occupied
+                        ),
                         *(
                             UUID(source.origin)
                             for v in market
@@ -2050,7 +2133,7 @@ class SelectionInputs:
             found = self.close
             close = None if found is None else found[1].close
             if found is not None and close is not None:
-                delivery_id, price = found
+                delivery_id, price, version = found
                 values.append(
                     SnapshotValue(
                         "slotkoers",
@@ -2067,6 +2150,13 @@ class SelectionInputs:
                                 f"{price.trade_date}.close",
                                 close,
                                 price.trade_date,
+                                price_version=version,
+                                split_revision=(
+                                    split_record.delivery_id,
+                                    split_record.normalization_version or NORMALIZATION_VERSION,
+                                )
+                                if split_record and split_record.delivery_id
+                                else None,
                             ),
                         ),
                         document_confirmed=False,
@@ -2561,7 +2651,9 @@ __all__ = [
     "figure_key",
     "filing_end_dates",
     "find_quote",
+    "fiscal_observations",
     "in_report",
+    "in_report_window",
     "is_market_concept",
     "is_prior_ttm",
     "is_stock",
@@ -2569,6 +2661,7 @@ __all__ = [
     "latest_dividend",
     "latest_reports",
     "market_observation_scope",
+    "market_observations",
     "market_rows",
     "market_source_value",
     "market_values",
@@ -2595,15 +2688,18 @@ __all__ = [
     "ran_at_text",
     "read_in_parts",
     "redelivered",
+    "report_attempts_in_years",
     "report_periods",
     "report_refusal",
     "report_window",
     "report_year",
     "row_waits",
     "same_figure",
+    "sec_delivery",
     "sec_extract",
     "select_esef",
     "select_reports",
+    "selected_reports",
     "shares_max_age",
     "skipped_in",
     "skipped_urls",
@@ -2613,6 +2709,7 @@ __all__ = [
     "snapshot_shares",
     "snapshot_values",
     "squash",
+    "successful_reports",
     "supports_dated_market_line",
     "supports_market_number",
     "text_passages",

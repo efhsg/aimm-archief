@@ -25,6 +25,7 @@ from aimm.evidence.contracts import (
     ImportPoging,
     ImportRecord,
     ImportTarget,
+    InvalidSnapshotError,
     ManualObservation,
     NormalizedFacts,
     PassageSearch,
@@ -160,21 +161,15 @@ class EvidenceStore(Protocol):
 
     def latest_close(
         self, listing_id: UUID, start: date, end: date
-    ) -> tuple[UUID, PriceObservation] | None:
+    ) -> tuple[UUID, PriceObservation, int] | None:
         """De laatste slotkoers van `start` tot en met `end` uit een geslaagde koersimport van
-        de notering, met haar levering; bij gelijke handelsdag die van de nieuwste import."""
+        de notering, met levering en versie. Bij gelijke dag telt de nieuwste import."""
         ...
 
     def historical_closes(
         self, listing_id: UUID, currency: str, start: date, before: date
     ) -> tuple[ClosingPrice, ...]:
         """Per handelsdag vanaf start tot vóór before de laatst geleverde slotkoers."""
-        ...
-
-    def closes_from_delivery(
-        self, delivery_id: UUID, anchor: SnapshotSource
-    ) -> tuple[PriceObservation, ...]:
-        """Lees het koersvenster dat de vastgelegde P0 bevat."""
         ...
 
     def revisions_with_close(
@@ -469,6 +464,37 @@ class EvidenceStore(Protocol):
     def update_report_search(self, search: ReportSearch) -> ReportSearch: ...
 
     def latest_report_search(self, security_id: UUID) -> ReportSearch | None: ...
+
+
+class Evidence:
+    """Lokale opslag en ontsluiting. Alle transacties blijven bij de aanroeper."""
+
+    def __init__(self, store: EvidenceStore) -> None:
+        self._store = store
+
+    def add_selection(self, selection: Selection) -> None:
+        self._store.add_selection(selection)
+
+    def freeze_selection(self, selection: Selection) -> SnapshotMade:
+        return self._store.add_snapshot(selection.freeze())
+
+    def selection(self, company_id: UUID, selection_id: UUID) -> Selection | None:
+        return self._store.selection(company_id, selection_id)
+
+    def snapshots(self, company_id: UUID) -> tuple[Snapshot, ...]:
+        """Alle snapshots van de onderneming, oudste eerst."""
+        return tuple(self._store.snapshots(company_id))
+
+    def snapshot(self, company_id: UUID, snapshot_id: UUID) -> Snapshot:
+        """Eén snapshot van deze onderneming; anders InvalidSnapshotError."""
+        found = self._store.snapshot(snapshot_id)
+        if found is None:
+            raise InvalidSnapshotError(f"Snapshot {snapshot_id} bestaat niet")
+        if found.company_id != company_id:
+            raise InvalidSnapshotError(
+                f"Snapshot {snapshot_id} hoort bij een andere onderneming dan dit effect"
+            )
+        return found
 
 
 class DocumentFiles(Protocol):

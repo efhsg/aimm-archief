@@ -2824,22 +2824,15 @@ def _snapshot_router(runtime: Runtime, access: _Access) -> APIRouter:
         met het bestaande snapshot bij dezelfde inhoud."""
         try:
             # Eerst de verouderde bedrijfsdata, elk in een eigen transactie.
-            use_cases.import_before_snapshot(
+            made = use_cases.refresh_snapshot(
                 runtime.securities,
                 runtime.normalization,
                 runtime.import_lock,
                 runtime.importer,
                 runtime.sec_company_facts.fetch,
+                reference_date=body.reference_date,
                 security_id=security_id,
                 now=datetime.now(UTC),
-            )
-            # Vastgelegd na de imports, zodat geen import nieuwer lijkt dan het snapshot.
-            made = use_cases.make_snapshot(
-                runtime.securities,
-                runtime.normalization,
-                security_id,
-                body.reference_date,
-                datetime.now(UTC),
             )
         except SecurityNotFoundError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None

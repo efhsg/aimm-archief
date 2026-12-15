@@ -6,11 +6,11 @@ volgt de bestaande route naar Bevestiging; een nieuwe analyse neemt haar mee.
 """
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from uuid import UUID
 
 from aimm.analytics.run_contracts import Json, Run
-from aimm.application.use_cases import Dossier, OpenDossier
+from aimm.application.use_cases import Dossier, OpenDossier, _source_listings
 from aimm.evidence.contracts import FigureProvider, FigureRun, SourceCheckTarget
 
 
@@ -75,7 +75,12 @@ def _doel(dossier: Dossier, run: Run) -> tuple[BroncontroleOpdracht, SourceCheck
     pad, begrip, label, datum = gevonden
     security = dossier.securities.get_security(run.effect_id)
     doel = dossier.evidence.source_check_target(
-        security.company_id, run.effect_id, begrip, label, datum
+        security.company_id,
+        run.effect_id,
+        begrip,
+        label,
+        datum,
+        _source_listings(security, datetime.now(UTC), strict=False),
     )
     if not doel.questions:
         return None

@@ -722,8 +722,7 @@ type Quote = tuple[UUID, int, str]
 
 @dataclass(frozen=True, slots=True)
 class SnapshotPassage:
-    """De passage waar snapshotcitaten nu staan (documentketen 4b), met de uitleesrevisie van
-    haar tekst en de citaten op volgorde van het snapshot."""
+    """De passage bij de selectie, met uitleesrevisie en citaten in snapshotvolgorde."""
 
     passage: DocumentPassage
     revision: UUID
@@ -1852,6 +1851,9 @@ class SnapshotSource:
     available_on: date | None = None
     # De tekst waarop een documentbron rust (documentketen 2b); None in een ouder snapshot.
     quote: str | None = None
+    # De P0 wijst naar precies één genormaliseerde reeks en bijbehorende splitsingen.
+    price_version: int | None = None
+    split_revision: tuple[UUID, int] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1954,6 +1956,7 @@ class Selection(SelectedValues):
     calendar: tuple[FiscalPeriod, ...] = ()
     delivery_ids: tuple[UUID, ...] = ()
     observation_ids: tuple[UUID, ...] = ()
+    passages: Mapping[UUID, tuple[SnapshotPassage, ...]] | None = None
 
     def freeze(self) -> Snapshot:
         """Bevries de uitkomst zonder een bron opnieuw te raadplegen."""
@@ -1970,12 +1973,17 @@ class Selection(SelectedValues):
             self.p0_shares_reason,
             self.model_scope_reason,
             year_end_closes=self.year_end_closes,
+            calendar=self.calendar,
+            passages=self.passages,
         )
 
 
 @dataclass(frozen=True, slots=True)
 class Snapshot(SelectedValues):
-    """Een vastgelegde selectie. Oudere snapshots missen de jaarultimokoersen."""
+    """Een vastgelegde selectie. None onderscheidt een oud veld van een lege uitkomst."""
+
+    calendar: tuple[FiscalPeriod, ...] | None = None
+    passages: Mapping[UUID, tuple[SnapshotPassage, ...]] | None = None
 
     @property
     def outcome(self) -> CompletenessOutcome:
