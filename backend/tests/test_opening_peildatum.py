@@ -864,7 +864,10 @@ def test_nieuwe_analyse_herkiest_automatische_omzet_en_behoudt_expliciete_omzet(
 @pytest.mark.integration
 @pytest.mark.parametrize("zonder_kas", [False, True])
 def test_ttm_van_eodhd_tot_bewaard_snapshot_en_run(
-    runtime: Runtime, capsys: pytest.CaptureFixture[str], zonder_kas: bool
+    runtime: Runtime,
+    capsys: pytest.CaptureFixture[str],
+    zonder_kas: bool,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     aandeel = replace(AHOLD, listings=(replace(AHOLD.listings[0], currency="USD"),))
     effect = _security(runtime, aandeel, ("eodhd", "VRZN.AS"))
@@ -894,20 +897,39 @@ def test_ttm_van_eodhd_tot_bewaard_snapshot_en_run(
     assert exitstatus == 0, fout
     peil = date(2026, 11, 2)
     nu = datetime(2026, 11, 3, 12, tzinfo=UTC)
-    bron = use_cases.make_snapshot(
+    selectie = use_cases.prepare_selection(
         runtime.securities, runtime.normalization, effect, peil, nu
-    ).snapshot
+    )
+    with runtime.dossier() as dossier:
+        security = dossier.securities.get_security(effect)
+        basis = snapshot_invoer(dossier, selectie.freeze(), security)
+        profiel = dossier.analytics.profiel()
+    verzoeken = fake.urls.copy()
     data = aannames()
     data["p0"] = {"snapshot": "slotkoers", "datum": str(peil)}
     opening = cast(Document, data["opening"])
     opening.pop("omzet")
     opening["aandelen"] = {"snapshot": "aandelen_uitstaand", "datum": str(peil)}
+    nul = Omgeving().dossier.analytics.maak(effect, basis, data, None, profiel=profiel).run
+    monkeypatch.setattr("aimm.normalization.api.CONCEPTS", {})
+    monkeypatch.setattr("aimm.normalization.api.MARKET_KEYS", frozenset())
+    monkeypatch.setattr("aimm.normalization.api.with_meaning", None)
+    bron = use_cases.freeze_selection(runtime.evidence, selectie.company_id, selectie.id).snapshot
     run = use_cases.analyse_run(runtime.dossier, data, effect_id=effect, snapshot_id=bron.id).run
+    assert run.opgeloste_invoer == nul.opgeloste_invoer
+    assert run.uitvoer == nul.uitvoer
+    assert run.geen_oordeel == nul.geen_oordeel
+    assert fake.urls == verzoeken
     with runtime.dossier() as dossier:
         bewaard = dossier.analytics.toon(run.id)
         assert dossier.analytics.herhaal(run.id) == ()
         assert dossier.evidence.snapshot(bron.company_id, bron.id) == bron
+        assert snapshot_invoer(dossier, bron, security) == basis
     assert bron.completeness.latest_quarter == KWARTAAL
+    _controleer_ttm(bewaard, zonder_kas)
+
+
+def _controleer_ttm(bewaard: Run, zonder_kas: bool) -> None:
     herkomst = cast(Document, bewaard.opgeloste_invoer["herkomst"])
     assert "TTM =" in str(cast(Document, herkomst["opening.omzet"])["regel"])
     values = cast(Document, bewaard.opgeloste_invoer["waarden"])
@@ -1093,7 +1115,10 @@ def test_ttm_omzet_een_jaar_eerder_telt_niet_in_de_analyse() -> None:
     huidig = next(v for v in env.snapshot.values if v.concept == "netto_omzet" and v.on_date == P)
     vorig = replace(huidig, on_date=date(2025, 9, 30), value=D(400000000000))
     env.snapshot = replace(env.snapshot, values=(*env.snapshot.values, vorig))
-    assert snapshot_invoer(env.dossier, env.snapshot) == zonder
+    met = snapshot_invoer(env.dossier, env.snapshot)
+    assert zonder.bron and met.bron
+    context = replace(vorig, use="groeivergelijking")
+    assert met == replace(zonder, bron=replace(zonder.bron, values=(*zonder.bron.values, context)))
 
 
 def _jaaromzet(jaar: FiscalPeriod, bedrag: str, valuta: str = "USD") -> SnapshotValue:

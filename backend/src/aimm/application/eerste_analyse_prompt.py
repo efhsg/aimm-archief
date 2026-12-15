@@ -64,7 +64,9 @@ def vraag(  # noqa: PLR0913 — horizon is de keuze van de belegger (spec 36)
     invoer = json.dumps(
         {
             # De afzonderlijke passages hieronder zijn beperkt tot het gekozen effect.
-            "snapshot": asdict(replace(snapshot, passages=None, analysis=None)),
+            "snapshot": asdict(
+                replace(snapshotinvoer.bron or snapshot, passages=None, analysis=None, meaning=None)
+            ),
             "gereedheid": snapshotinvoer.gereedheid,
             "verouderd": snapshotinvoer.verouderd,
             "gevraagde_invoer": snapshotinvoer.tekorten,

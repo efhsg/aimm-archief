@@ -545,6 +545,9 @@ class Observation:
             raise ValueError(f"{self.concept}: een waarneming heeft een periode óf een datum")
 
 
+GapCause = Literal["splitsing", "ttm", "contract"]
+
+
 @dataclass(frozen=True, slots=True)
 class Ruling:
     """Een combinatie zonder opgenomen waarde met een specifieke status en reden."""
@@ -553,6 +556,7 @@ class Ruling:
     target: ReportingPeriod | date
     status: Literal["conflicterend", "ongeldig", "ontbrekend"]
     reason: str
+    cause: GapCause | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -584,6 +588,7 @@ class CombinationResult:
     on_date: date | None
     value: Decimal | str | None
     reasons: tuple[str, ...] = ()
+    cause: GapCause | None = None
 
     def describe(self) -> str:
         if self.period is not None:
@@ -1864,6 +1869,9 @@ class SnapshotSource:
     split_revision: tuple[UUID, int] | None = None
 
 
+ValueUse = Literal["analyse", "groeivergelijking", "uitgesloten"]
+
+
 @dataclass(frozen=True, slots=True)
 class SnapshotValue:
     """Eén opgenomen combinatie: de waarde zelf, met herkomst.
@@ -1888,6 +1896,8 @@ class SnapshotValue:
     choice_reason: str | None = None
     notice: str | None = None
     formula: str | None = None
+    use: ValueUse = "analyse"
+    exclusion: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1936,6 +1946,22 @@ class SnapshotCurrency:
 
 
 @dataclass(frozen=True, slots=True)
+class InputDefinition:
+    unit: Unit
+    sign: Sign
+    definition: str
+    market: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class SelectionMeaning:
+    # Bewaar de volgorde van de tekorten ook bij opslag in JSONB.
+    readiness: tuple[tuple[str, str], ...]
+    stale: str | None
+    definitions: dict[str, InputDefinition]
+
+
+@dataclass(frozen=True, slots=True)
 class SelectedValues:
     """De waarden voor één peildatum met hun bronnen en volledigheidscontrole.
     `currency` ontbreekt bij een snapshot van vóór spec 11: dat rekent in de valuta van zijn
@@ -1955,6 +1981,11 @@ class SelectedValues:
     model_scope_reason: str | None = None
 
     year_end_closes: tuple[tuple[date, SnapshotSource], ...] | None = None
+    meaning: SelectionMeaning | None = field(default=None, kw_only=True)
+
+    @property
+    def analysis_values(self) -> tuple[SnapshotValue, ...]:
+        return tuple(v for v in self.values if v.use == "analyse")
 
 
 def snapshot_boekjaren(snapshot: SelectedValues) -> list[ReportingPeriod]:
@@ -2015,6 +2046,7 @@ class Selection(SelectedValues):
             self.p0_shares_reason,
             self.model_scope_reason,
             year_end_closes=self.year_end_closes,
+            meaning=self.meaning,
             calendar=self.calendar,
             passages=self.passages,
             analysis=self.analysis,

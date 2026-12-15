@@ -74,6 +74,7 @@ from aimm.evidence.contracts import (
     FinancialPeriodKind,
     FiscalPeriod,
     FragmentPart,
+    GapCause,
     ImportOutcome,
     ImportPoging,
     ImportRecord,
@@ -98,6 +99,7 @@ from aimm.evidence.contracts import (
     SecFact,
     SecFilings,
     Selection,
+    SelectionMeaning,
     Snapshot,
     SnapshotCurrency,
     SnapshotInUseError,
@@ -110,6 +112,7 @@ from aimm.evidence.contracts import (
     SourceKind,
     SourceRule,
     StoredDataset,
+    ValueUse,
 )
 
 _IMPORT_COLUMNS = (
@@ -578,6 +581,8 @@ def _period_json(period: ReportingPeriod | None) -> dict[str, str] | None:
 def _value_json(value: SnapshotValue) -> dict[str, object]:
     return {
         "concept": value.concept,
+        **({"use": value.use} if value.use != "analyse" else {}),
+        **({"exclusion": value.exclusion} if value.exclusion else {}),
         "period": _period_json(value.period),
         "on_date": None if value.on_date is None else value.on_date.isoformat(),
         "value": str(value.value),
@@ -709,6 +714,7 @@ def _completeness_json(
                 "on_date": None if c.on_date is None else c.on_date.isoformat(),
                 "value": None if c.value is None else str(c.value),
                 "reasons": list(c.reasons),
+                **({"cause": c.cause} if c.cause else {}),
             }
             for c in result.combinations
         ],
@@ -771,6 +777,8 @@ def _snapshot_value_from(value: Any) -> SnapshotValue:
     origin: SnapshotOrigin = _literal(value["origin"], get_args(SnapshotOrigin), "origin")
     return SnapshotValue(
         concept=value["concept"],
+        use=_literal(value.get("use", "analyse"), get_args(ValueUse), "use"),
+        exclusion=value.get("exclusion"),
         period=_period_from(value["period"]),
         on_date=_date_or_none(value["on_date"]),
         value=Decimal(value["value"]),
@@ -850,6 +858,7 @@ def _to_snapshot(row: Row[*tuple[Any, ...]]) -> Snapshot:
                 _date_or_none(c["on_date"]),
                 None if c["value"] is None else Decimal(c["value"]),
                 tuple(c["reasons"]),
+                _literal(c["cause"], get_args(GapCause), "cause") if c.get("cause") else None,
             )
             for c in completeness["combinations"]
         ),
@@ -871,6 +880,9 @@ def _to_snapshot(row: Row[*tuple[Any, ...]]) -> Snapshot:
         recorded_at=row.recorded_at,
         values=tuple(_snapshot_value_from(v) for v in values),
         completeness=result,
+        meaning=_MEANING.validate_python(completeness["meaning"])
+        if "meaning" in completeness
+        else None,
         rule=_rule_from(completeness.get(_RULE_KEY)),
         currency=_currency_from(completeness.get(_CURRENCY_KEY)),
         p0_shares_reason=completeness.get("p0_shares_reason"),
@@ -1180,6 +1192,7 @@ class PostgresDeliveryPayloads:
 
 
 _SELECTION = TypeAdapter(Selection)
+_MEANING = TypeAdapter(SelectionMeaning)
 _CALENDAR = TypeAdapter(tuple[FiscalPeriod, ...])
 _ANALYSIS = TypeAdapter(AnalysisContext)
 _PASSAGES = TypeAdapter(dict[UUID, tuple[SnapshotPassage, ...]])
@@ -2821,6 +2834,8 @@ class PostgresEvidenceStore:
     def add_snapshot(self, snapshot: Snapshot) -> SnapshotMade:
         values = [_value_json(value) for value in snapshot.values]
         completeness = _completeness_json(snapshot.completeness, snapshot.rule, snapshot.currency)
+        if snapshot.meaning is not None:
+            completeness["meaning"] = _MEANING.dump_python(snapshot.meaning, mode="json")
         if snapshot.p0_shares_reason is not None:
             completeness["p0_shares_reason"] = snapshot.p0_shares_reason
         if snapshot.model_scope_reason is not None:

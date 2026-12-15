@@ -6892,6 +6892,22 @@
             "type": "array",
             "title": "Reasons",
             "default": []
+          },
+          "cause": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "splitsing",
+                  "ttm",
+                  "contract"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause"
           }
         },
         "type": "object",
@@ -13295,6 +13311,27 @@
               "afgeleid"
             ],
             "title": "Origin"
+          },
+          "use": {
+            "type": "string",
+            "enum": [
+              "analyse",
+              "groeivergelijking",
+              "uitgesloten"
+            ],
+            "title": "Use",
+            "default": "analyse"
+          },
+          "exclusion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclusion"
           },
           "sources": {
             "items": {

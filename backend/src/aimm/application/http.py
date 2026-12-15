@@ -168,10 +168,10 @@ from aimm.evidence.contracts import (
     SnapshotSource,
     SourceKind,
     SourceRule,
+    ValueUse,
     WebSourceRefusedError,
     WebSourceUnavailableError,
 )
-from aimm.normalization.api import snapshot_overview
 from aimm.securities.api import Securities
 from aimm.securities.contracts import (
     SECURITY_NAME_MAX_LENGTH,
@@ -187,6 +187,7 @@ from aimm.securities.contracts import (
     Security,
     SecurityNotFoundError,
 )
+from aimm.snapshot import recorded
 from aimm.sources.api import search_exchanges
 
 logger = logging.getLogger("aimm.http")
@@ -1013,6 +1014,8 @@ class SnapshotValueResponse(BaseModel):
     unit: Literal["bedrag", "aantal", "bedrag_per_aandeel", "fractie", "verhouding", "tekst"]
     currency: str | None
     origin: SnapshotOrigin
+    use: ValueUse = "analyse"
+    exclusion: str | None = None
     sources: list[SnapshotSourceResponse]
     document_confirmed: bool
     choice_id: UUID | None
@@ -1053,7 +1056,10 @@ class SnapshotResponse(SnapshotSummaryResponse):
     ) -> SnapshotResponse:
         """Het snapshot met per documentbron met tekst haar vindplaats (documentketen 2b)."""
         summary = SnapshotSummaryResponse.from_contract(snapshot)
-        overzicht = snapshot_overview(snapshot)
+        snapshot = recorded(snapshot)
+        overzicht = snapshot.meaning
+        if overzicht is None:
+            raise ValueError("De betekenis van de selectie ontbreekt")
         currency = snapshot.currency
 
         def source(s: SnapshotSource) -> dict[str, object]:
@@ -1081,7 +1087,7 @@ class SnapshotResponse(SnapshotSummaryResponse):
                 quote_unit=currency.quote_unit,
             ),
             completeness=list(snapshot.completeness.combinations),
-            readiness=overzicht.readiness,
+            readiness=dict(overzicht.readiness),
             stale=overzicht.stale,
             model_scope_reason=snapshot.model_scope_reason,
         )

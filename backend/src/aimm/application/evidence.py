@@ -708,11 +708,6 @@ class Evidence(StoredEvidence):
         _, missing, warnings = self.market_values(company_id, listings, day)
         return tuple(c for c in MARKET_CONCEPTS if c in missing or c.key in warnings)
 
-    def missing_snapshot_market_concepts(self, snapshot: Snapshot) -> tuple[Concept, ...]:
-        """Lees uitsluitend de onveranderlijke marktselectie van dit snapshot."""
-        present = {value.concept for value in snapshot.values}
-        return tuple(concept for concept in MARKET_CONCEPTS if concept.key not in present)
-
     def market_company_context(self, listing_id: UUID) -> dict[str, str | None]:
         """Land en sector uit de lokaal geïmporteerde fundamentals; geen bronophaling."""
         record = self._store.last_import(listing_id, "fundamentals", successful=True)
@@ -1313,7 +1308,7 @@ class Evidence(StoredEvidence):
         record = self._split_import(listings.eodhd)
         splits = self._import_facts(record).capital_actions
         if listings.eodhd is not None:
-            stand, _ = snapshot_shares(
+            stand, _, _ = snapshot_shares(
                 self._quarter_shares(listings.eodhd, day), day, now, record, splits
             )
             if stand is not None:

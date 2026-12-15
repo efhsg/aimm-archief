@@ -36,7 +36,6 @@ from aimm.application.eerste_analyse_contracts import (
     EersteAnalyseStap,
     Kasbrugreden,
 )
-from aimm.application.evidence import Evidence
 from aimm.application.prompts import prompt
 from aimm.application.use_cases import Dossier, snapshot_invoer
 from aimm.evidence.contracts import (
@@ -47,12 +46,15 @@ from aimm.evidence.contracts import (
     DocumentPassage,
     HeadlessReading,
     ReportingPeriod,
+    Selection,
     Snapshot,
     SnapshotDocument,
     SnapshotPassage,
     SnapshotSource,
     SnapshotValue,
 )
+from aimm.normalization.api import CONCEPTS, MARKET_KEYS
+from aimm.normalization.supplements import with_meaning
 from aimm.report import canvas, render
 from aimm.report.cover import Pen
 
@@ -225,9 +227,6 @@ class Omgeving:
         )
         self.dossier.evidence.snapshots.return_value = (self.snapshot,)
         self.dossier.evidence.snapshot.return_value = self.snapshot
-        self.dossier.evidence.missing_snapshot_market_concepts.side_effect = lambda snapshot: (
-            Evidence(MagicMock(), MagicMock()).missing_snapshot_market_concepts(snapshot)
-        )
         self.dossier.evidence.snapshot_year_end_closes.return_value = {}
         tekst = "Proefrapport: stabiele kasstromen. Niet geciteerde rest."
         self.dossier.evidence.snapshot_passages.return_value = (
@@ -1338,12 +1337,14 @@ def celbewijs(  # noqa: PLR0913 — cel, label, kolom, getal en schaal zijn het 
     env.snapshot = replace(
         env.snapshot, values=(replace(eerste, sources=(*eerste.sources, bron)), *rest)
     )
-    env.dossier.evidence.snapshot.return_value = env.snapshot
-    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
-    env.dossier.evidence.snapshot_passages.return_value = (
+    passages = (
         *env.dossier.evidence.snapshot_passages.return_value,
         SnapshotPassage(DocumentPassage(document, positie, tekst), uuid4(), (tekst,)),
     )
+    env.snapshot = replace(env.snapshot, passages={env.effect: passages})
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    env.dossier.evidence.snapshot_passages.return_value = passages
     return {
         "document_id": str(document),
         "position": positie,
@@ -1354,8 +1355,8 @@ def celbewijs(  # noqa: PLR0913 — cel, label, kolom, getal en schaal zijn het 
     }
 
 
-def test_celcontrole_gebruikt_vastgelegde_pagina_en_schaal() -> None:
-    env, _ = rapportproef(alleen_netto=False)
+def test_celcontrole_gebruikt_vastgelegde_pagina_en_schaal(monkeypatch: pytest.MonkeyPatch) -> None:
+    env, data = rapportproef(alleen_netto=False)
     env.snapshot = _balans_met_tekorten(env.snapshot, "minderheidsbelangen")
     bewijs = celbewijs(
         env,
@@ -1366,8 +1367,66 @@ def test_celcontrole_gebruikt_vastgelegde_pagina_en_schaal() -> None:
         scale=1000,
     )
     passages = env.dossier.evidence.snapshot_passages.return_value
-    snapshot = replace(env.snapshot, passages={env.effect: passages})
+    s = env.snapshot
+    rij = CombinationResult(
+        "minderheidsbelangen",
+        "V",
+        "ontbrekend",
+        None,
+        date(2025, 12, 28),
+        None,
+        ("geen waarneming",),
+    )
+    selectie = with_meaning(
+        Selection(
+            s.id,
+            s.company_id,
+            s.reference_date,
+            s.catalog_version,
+            s.recorded_at,
+            s.values,
+            replace(s.completeness, combinations=(rij,)),
+            passages={env.effect: passages},
+        ),
+        CONCEPTS,
+        MARKET_KEYS,
+    )
+    adapter = TypeAdapter(Selection)
+    opgeslagen = adapter.dump_json(selectie)
+    data.pop("ev_posten")
+    data["ontbrekende_invoer"] = {
+        "minderheidsbelangen": {
+            "waarde": 12000,
+            "reden": "Schatting uit de toelichting",
+            "bron": "Verslag p. 10",
+            "bewijs": bewijs,
+        }
+    }
+    env.snapshot = selectie.freeze()
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    env.uitvoer = [data]
+    env.voer_uit()
+    eerste = env.runs[-1]
+    assert eerste.geen_oordeel is None
+    definitie = CONCEPTS["minderheidsbelangen"]
+    monkeypatch.setitem(
+        CONCEPTS, definitie.key, replace(definitie, unit="aantal", definition="gewijzigd")
+    )
+    monkeypatch.setattr("aimm.normalization.api.with_meaning", None)
+    snapshot = adapter.validate_json(opgeslagen).freeze()
     invoer_ = reken.snapshot_invoer(snapshot)
+    assert invoer_.tekorten["minderheidsbelangen"]["definitie"] == definitie.definition
+    herhaald = env.dossier.analytics.maak(
+        env.effect,
+        reken.met_aanvulbewijs(passages, snapshot, invoer_, eerste.aannames),
+        eerste.aannames,
+        None,
+    ).run
+    assert herhaald.opgeloste_invoer == eerste.opgeloste_invoer
+    assert herhaald.uitvoer == eerste.uitvoer
+    assert herhaald.presentatie == eerste.presentatie
+    assert env.dossier.analytics.herhaal(eerste.id) == ()
     for schaal in (1000, 1000000):
         antwoord: Document = {"waarde": 12 * schaal, "bewijs": {**bewijs, "scale": schaal}}
         toets = reken.met_aanvulbewijs(
@@ -1379,6 +1438,15 @@ def test_celcontrole_gebruikt_vastgelegde_pagina_en_schaal() -> None:
             assert cast(Document, resultaat["bewijs"])["revisie"] == str(passages[-1].revision)
         else:
             assert "schaal" in str(resultaat["fout"])
+    andere = replace(passages[-1], revision=uuid4())
+    fout = reken.met_aanvulbewijs(
+        (andere,),
+        snapshot,
+        invoer_,
+        {"ontbrekende_invoer": {"minderheidsbelangen": {"waarde": 12000, "bewijs": bewijs}}},
+    )
+    assert fout.aanvulbewijs["minderheidsbelangen"]["fout"]
+    assert snapshot == selectie.freeze()
 
 
 def _balans_met_tekorten(snapshot: Snapshot, *tekorten: str) -> Snapshot:

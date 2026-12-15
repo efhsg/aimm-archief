@@ -77,7 +77,6 @@ from aimm.evidence.contracts import (
     RowWait,
     RowWaitKind,
     Ruling,
-    Snapshot,
     SnapshotSource,
     SnapshotValue,
     SourceKind,
@@ -86,7 +85,6 @@ from aimm.evidence.contracts import (
 from aimm.normalization.actualiteit import (
     document_periods,
     open_periods,
-    periods_until,
     year_to_date,
 )
 from aimm.normalization.catalog import (
@@ -97,6 +95,7 @@ from aimm.normalization.catalog import (
     MARKET_KEYS,
 )
 from aimm.normalization.mapping import DEBT_PARTS, PRIOR_TTM_CONCEPT, TTM_CONCEPTS
+from aimm.periods import periods_until
 
 # Eén vereiste combinatie: een verslagperiode (ook een reeks) óf een datum.
 type Requirement = ReportingPeriod | date
@@ -268,7 +267,8 @@ def _assess(
             (r for r in rulings if r.concept == concept.key and r.target == requirement), None
         )
         missing: CompletenessStatus = "ontbrekend" if ruling is None else ruling.status
-        return result(missing, reasons=("geen waarneming" if ruling is None else ruling.reason,))
+        reason = "geen waarneming" if ruling is None else ruling.reason
+        return replace(result(missing, reasons=(reason,)), cause=ruling.cause if ruling else None)
     problems = {id(o): _problems(concept, requirement, o, currency) for o in matching}
     valid = [o for o in matching if not problems[id(o)]]
     usable = [o for o in valid if o.chosen]
@@ -1842,7 +1842,7 @@ def ttm_values(  # noqa: PLR0913 — de invoer blijft expliciet
         else:
             reason = next((o for o in options if isinstance(o, str)), quarters)
             missing.append(
-                Ruling(concept, reference_date, "ontbrekend", f"TTM ontbreekt: {reason}.")
+                Ruling(concept, reference_date, "ontbrekend", f"TTM ontbreekt: {reason}.", "ttm")
             )
     return tuple(found), tuple(missing)
 
@@ -2294,7 +2294,7 @@ def _confirmed_value(confirmation: Confirmation) -> SnapshotValue:
 
 def overview(  # noqa: PLR0913 — de invoer blijft expliciet
     calendar: Iterable[FiscalPeriod],
-    result: ConfirmationResult | Snapshot,
+    result: ConfirmationResult,
     manual: Iterable[ManualObservation],
     *,
     reference_date: date,
@@ -2314,59 +2314,6 @@ def overview(  # noqa: PLR0913 — de invoer blijft expliciet
     controles van de
     geselecteerde filings; Evidence deelt de regels zelf in (`usable`, `attention`).
     """
-    if isinstance(result, Snapshot):
-        # Dezelfde controle op het bevroren dossier. De V-regels liggen al vast.
-        required_rows = [c for c in result.completeness.combinations if c.obligation == "V"]
-        origins = {(v.concept, v.period, v.on_date): v.origin for v in result.values}
-        readiness = {
-            c.concept: "ontbrekend"
-            if c.status != "beschikbaar" or (c.concept, c.period, c.on_date) not in origins
-            else "berekening"
-            if origins[c.concept, c.period, c.on_date] == "afgeleid"
-            else "feit"
-            for c in required_rows
-        }
-        for market_key in sorted(MARKET_KEYS):
-            readiness[market_key] = next(
-                (
-                    "berekening" if v.origin == "afgeleid" else "feit"
-                    for v in result.values
-                    if v.concept == market_key
-                ),
-                "ontbrekend",
-            )
-        latest = result.completeness.latest_quarter
-        records: tuple[SnapshotValue | CombinationResult, ...] = (
-            *result.values,
-            *result.completeness.combinations,
-        )
-        end = max(
-            (
-                v.period.end
-                for v in records
-                if v.period and v.period.kind == "boekjaar" and v.period.end <= reference_date
-            ),
-            default=None,
-        )
-        opening = (
-            next(
-                (
-                    v.sources[0].on_date
-                    for v in result.values
-                    if v.concept == OPENING_CONCEPTS[0]
-                    and v.on_date == reference_date
-                    and v.sources
-                ),
-                None,
-            )
-            or end
-        )
-        stale = None
-        if latest and opening and opening + Q4_MARGE < latest <= reference_date:
-            readiness["opening"] = "verouderd"
-            stale = f"opening {opening} verouderd, verslagkwartaal tot {latest} bekend"
-        return ConfirmationOverview((), (), readiness=readiness, stale=stale)
-
     calendar = tuple(calendar)
     manual = tuple(manual)
     found: dict[CombinationKey, Confirmation] = {

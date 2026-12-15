@@ -19,7 +19,7 @@ from aimm.evidence.contracts import (
     Snapshot,
     SnapshotValue,
 )
-from aimm.normalization.api import due_in_window, periods_until
+from aimm.periods import due_in_window, periods_until
 from aimm.run_document import _decimaal, _koersdatum, _lijst, _object
 
 
@@ -53,7 +53,7 @@ def p0_waarde(run: Run, snapshot: Snapshot) -> SnapshotValue | None:
     verwezen = _object(verwijzing, "herkomst.p0.verwijzing")
     periode = verwezen.get("periode")
     label = periode.get("label") if isinstance(periode, dict) else periode
-    for waarde in snapshot.values:
+    for waarde in snapshot.analysis_values:
         if waarde.concept == verwezen.get("snapshot") and (
             str(waarde.on_date) == verwezen.get("datum")
             if "datum" in verwezen

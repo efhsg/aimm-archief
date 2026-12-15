@@ -461,7 +461,7 @@ def _boekjaarwaarden(ctx: _Context, begrip: str) -> list[SnapshotValue]:
     """De boekjaarwaarden van één begrip uit het snapshot van de run, oudste eerst."""
     rijen = [
         w
-        for w in ctx.invoer.snapshot.values
+        for w in ctx.invoer.snapshot.analysis_values
         if w.concept == begrip and w.period is not None and w.period.kind == "boekjaar"
     ]
     rijen.sort(key=lambda w: w.period.end if w.period else date.min)
@@ -494,7 +494,7 @@ def _invoerbronnen(ctx: _Context, invoer: Document, bron: Json) -> list[int]:
     nummers: list[int] = []
     for verwijzing in verwijzingen:
         verwezen = _object(verwijzing, "snapshotwaarden[]")
-        for waarde in ctx.invoer.snapshot.values:
+        for waarde in ctx.invoer.snapshot.analysis_values:
             if waarde.concept == verwezen.get("snapshot") and (
                 str(waarde.on_date) == verwezen.get("datum")
                 if "datum" in verwezen
@@ -519,7 +519,7 @@ def _p0_bronnen(ctx: _Context) -> list[int]:
     if waarde is not None:
         refs = ctx.bronnen.snapshotwaarde(waarde)
         if fx := _p0_omrekening(ctx):
-            for item in ctx.invoer.snapshot.values:
+            for item in ctx.invoer.snapshot.analysis_values:
                 if (
                     item.concept == "wisselkoers"
                     and item.on_date == waarde.on_date
@@ -1996,7 +1996,9 @@ def _pagina4(ctx: _Context) -> Data:
     periode = ctx.invoer.boekjaar
     jaarlabel = periode.label if periode is not None else ontbreekt("boekjaar")
     jaarwaarden = {
-        w.concept: w for w in snapshot.values if periode is not None and w.period == periode
+        w.concept: w
+        for w in snapshot.analysis_values
+        if periode is not None and w.period == periode
     }
     historie_rijen = [(w, w.period.label if w.period else "", n) for w, n in omzet]
     ebit_bronnen = {
@@ -2827,7 +2829,7 @@ def _broncontrolepagina(ctx: _Context) -> Data | None:
 def _herkomstnoten(ctx: _Context, cover: Data) -> None:
     """Koppel het oordeel en de maten aan de volledige noten in de verantwoording."""
     run = ctx.invoer.run
-    for v in ctx.invoer.snapshot.values:
+    for v in ctx.invoer.snapshot.analysis_values:
         if v.origin == "afgeleid" and v.on_date == ctx.invoer.snapshot.reference_date:
             ctx.bronnen.snapshotwaarde(v)
     wk = ctx.herkomst.get("opening.werkkapitaal")

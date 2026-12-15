@@ -41,7 +41,6 @@ from aimm.evidence.contracts import (
     CompletenessInput,
     Concept,
     Confirmation,
-    ConfirmationOverview,
     ConfirmationResult,
     ConfirmationState,
     DatasetStatus,
@@ -98,7 +97,6 @@ from aimm.evidence.contracts import (
     ReportSearch,
     Ruling,
     Selection,
-    Snapshot,
     SnapshotCurrency,
     SnapshotDocument,
     SnapshotPassage,
@@ -113,14 +111,14 @@ from aimm.evidence.contracts import (
     snapshot_boekjaren,
     years_back,
 )
+from aimm.figure_proof import market_source_value, supports_market_number
+from aimm.figure_proof import normalize as squash
 from aimm.lokale_tijd import LOKALE_ZONE
 from aimm.normalization.actualiteit import (
     actualiteit,
     coverage,
     document_periods,
-    due_in_window,
     open_periods,
-    periods_until,
     year_to_date,
 )
 from aimm.normalization.catalog import (
@@ -143,7 +141,6 @@ from aimm.normalization.completeness import (
     confirm,
     eodhd_period_links,
     eodhd_value_links,
-    in_calculation_currency,
     invalid_rulings,
     is_stock,
     is_text,
@@ -170,7 +167,6 @@ from aimm.normalization.figures import (
     shown_number,
     signed_value,
 )
-from aimm.normalization.figures import normalize as squash
 from aimm.normalization.html_text import (
     HTML_EXTRACTOR,
     HTML_EXTRACTOR_VERSION,
@@ -181,7 +177,6 @@ from aimm.normalization.html_text import (
     html_table_rows,
 )
 from aimm.normalization.mapping import (
-    PRIOR_TTM_CONCEPT,
     TTM_CONCEPTS,
     delivery_extract,
     normalize,
@@ -195,14 +190,13 @@ from aimm.normalization.mapping import (
 from aimm.normalization.market import (
     dated_market_table_positions,
     market_day,
-    market_source_value,
     market_warnings,
     select_market,
     supports_dated_market_line,
-    supports_market_number,
 )
 from aimm.normalization.payload import payload_json
-from aimm.normalization.supplements import check_snapshot_figure as check_snapshot_figure  # noqa: PLC0414 — publieke voordeur
+from aimm.normalization.supplements import with_meaning
+from aimm.periods import due_in_window, periods_until
 
 PRICE_YEARS = 5
 # Overzicht: de vijf laatste volledige kalenderjaren met dividend; "vandaag" in Nederland.
@@ -892,38 +886,6 @@ class CheckedValue:
 def is_market_concept(key: str) -> bool:
     """Of een begrip publicatiedatums en automatische marktselectie gebruikt."""
     return key in MARKET_KEYS
-
-
-def is_prior_ttm(value: SnapshotValue, reference_date: date) -> bool:
-    """De TTM-omzet een jaar eerder: geen periode, een datum vóór de peildatum."""
-    return (
-        value.concept == PRIOR_TTM_CONCEPT
-        and value.period is None
-        and value.on_date is not None
-        and value.on_date < reference_date
-    )
-
-
-def snapshot_overview(snapshot: Snapshot) -> ConfirmationOverview:
-    """De opgeslagen verplichtingen, zonder het actuele dossier opnieuw te lezen."""
-    return overview((), snapshot, (), reference_date=snapshot.reference_date, obligations={})
-
-
-def counts_for_analysis(snapshot: Snapshot, value: SnapshotValue) -> bool:
-    """Telt een opgenomen waarde in een analyse (besluit valuta, punt 2): een bedrag of winst
-    per aandeel alleen in de rekenvaluta van het snapshot, zodat geen analyse een koers naast
-    een waarde in een andere valuta zet. Een snapshot van vóór spec 11 houdt al zijn waarden.
-    De TTM-omzet een jaar eerder telt nooit: ze dient alleen de weergave van de groei."""
-    if is_prior_ttm(value, snapshot.reference_date):
-        return False
-    if snapshot.currency is None:
-        return True
-    concept = CONCEPTS.get(value.concept)
-    return (
-        concept is None
-        or not in_calculation_currency(concept)
-        or value.currency == snapshot.currency.calculation.currency
-    )
 
 
 def market_observation_scope(key: str, company_id: UUID, currency: str | None) -> str | None:
@@ -1656,7 +1618,7 @@ class FiscalSources:
         de volledigheidscontrole toont haar alleen zonder getelde waarde."""
         filings = self.sec.sec_filings
         return tuple(
-            Ruling("contractverplichtingen", period.end, "ontbrekend", CONTRACT_NOTICE)
+            Ruling("contractverplichtingen", period.end, "ontbrekend", CONTRACT_NOTICE, "contract")
             for period in state.calendar
             if period.end in state.esef_contracts or sec_contract_signal(filings, period.end)
         )
@@ -1981,7 +1943,7 @@ class SelectionInputs:
     ]
 
     def select(self, selection_id: UUID) -> Selection:
-        selection = self._values(selection_id)
+        selection = with_meaning(self._values(selection_id), CONCEPTS, MARKET_KEYS)
         cited = {
             s.document_id
             for v in selection.values
@@ -2104,7 +2066,9 @@ class SelectionInputs:
                 missing = tuple(r for r in missing if r.concept != stand.concept)
         observations = snapshot_observations(values)
         split_rulings = tuple(
-            Ruling("aandelen_uitstaand", end, "ontbrekend", _shares_split_reason(split))
+            Ruling(
+                "aandelen_uitstaand", end, "ontbrekend", _shares_split_reason(split), "splitsing"
+            )
             for end, split in snapshot_splits.blocked.items()
             if end < reference_date
         )
@@ -2363,11 +2327,12 @@ class SelectionInputs:
                     )
                 )
         if "aandelen_uitstaand" not in occupied:
-            stand, problem = (
+            stand, problem, blocked = (
                 (
                     None,
                     f"Geen kwartaalstand op of binnen {SHARES_MARGIN_DAYS} dagen vóór de "
                     "peildatum; importeer fundamentals.",
+                    False,
                 )
                 if self.shares is None
                 else snapshot_shares(self.shares, reference_date, now, split_record, splits)
@@ -2396,7 +2361,15 @@ class SelectionInputs:
                     )
                 )
             else:
-                missing.append(Ruling("aandelen_uitstaand", reference_date, "ontbrekend", problem))
+                missing.append(
+                    Ruling(
+                        "aandelen_uitstaand",
+                        reference_date,
+                        "ontbrekend",
+                        problem,
+                        "splitsing" if blocked else None,
+                    )
+                )
         return tuple(values), tuple(missing)
 
 
@@ -2406,10 +2379,11 @@ def snapshot_shares(
     now: datetime,
     record: ImportRecord | None,
     splits: tuple[CapitalAction, ...],
-) -> tuple[tuple[UUID, FinancialObservation] | None, str]:
+) -> tuple[tuple[UUID, FinancialObservation] | None, str, bool]:
     """De nieuwste bruikbare EODHD-kwartaalstand op of vóór de peildatum, binnen de ouderdom van
     `shares_max_age` en zonder splitsing tussen standdatum en peildatum; anders None en
-    de reden. De leeftijd telt vanaf de kwartaaldatum die EODHD bij de stand noemt; elke
+    de reden en of een splitsing de stand blokkeerde.
+    De leeftijd telt vanaf de kwartaaldatum die EODHD bij de stand noemt; elke
     geslaagde fundamentalsimport telt, ook als een nieuwere de stand weglaat. Zonder
     splitsingenimport die op of na de peildatum is opgehaald of nog actueel is, geldt
     120 dagen. Alleen lokaal."""
@@ -2432,18 +2406,25 @@ def snapshot_shares(
                 "?" if part is None else f"{part.normalize():f}"
                 for part in (split.numerator, split.denominator)
             )
-            return None, problem or (
-                f"De kwartaalstand van {row.provider_key} ligt vóór de splitsing "
-                f"{ratio} van {split.ex_date}; de volgende EODHD-stand is nodig. {step}"
+            return (
+                None,
+                problem
+                or (
+                    f"De kwartaalstand van {row.provider_key} ligt vóór de splitsing "
+                    f"{ratio} van {split.ex_date}; de volgende EODHD-stand is nodig. {step}"
+                ),
+                problem is None,
             )
         if (reference_date - row.provider_key).days > max_age:
             break
         reason = _opening_value_problem(row, reference_date, None)
         if reason is None:
-            return (delivery, row), ""
+            return (delivery, row), "", False
         problem = problem or reason
-    return None, problem or (
-        f"Geen kwartaalstand op of binnen {max_age} dagen vóór de peildatum; {step}"
+    return (
+        None,
+        problem or (f"Geen kwartaalstand op of binnen {max_age} dagen vóór de peildatum; {step}"),
+        False,
     )
 
 
@@ -2785,13 +2766,11 @@ __all__ = [
     "check_cells",
     "check_observation",
     "check_quote",
-    "check_snapshot_figure",
     "close_anchor",
     "close_extremes",
     "close_start",
     "column_dates",
     "concepts",
-    "counts_for_analysis",
     "coverage",
     "delivery_extract",
     "derive_fiscal_years",
@@ -2812,7 +2791,6 @@ __all__ = [
     "in_report",
     "in_report_window",
     "is_market_concept",
-    "is_prior_ttm",
     "is_stock",
     "is_text",
     "latest_dividend",
@@ -2865,7 +2843,6 @@ __all__ = [
     "skipped_urls",
     "snapshot_boekjaren",
     "snapshot_confirmations",
-    "snapshot_overview",
     "snapshot_shares",
     "snapshot_values",
     "squash",

@@ -1249,8 +1249,8 @@ def _adviesbasis(
             and not info.get("bron")
         ):
             tekorten.append(f"{pad} mist een bron")
-    if snapshot.verouderd:
-        tekorten.insert(0, snapshot.verouderd)
+    if snapshot.gereedheid.get("opening") == "verouderd":
+        tekorten.insert(0, snapshot.verouderd or "opening verouderd")
     aannames: Document = {
         pad: info
         for pad, info in herkomst.items()

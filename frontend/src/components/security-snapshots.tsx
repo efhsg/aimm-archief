@@ -347,6 +347,8 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
                   : <>{amount.text}{unit === null && amount.unit && ` ${amount.unit}`}</>}</td>
               <td>{value.concept === "wisselkoers" ? exchange(value, valuta?.listing_currency ?? null)
                 : provenance(value, rule?.version ?? null)}
+                {value.use === "uitgesloten" && <div><Badge tone="warn">uitgesloten</Badge> {value.exclusion}</div>}
+                {value.use === "groeivergelijking" && <div>Alleen voor de groeivergelijking</div>}
                 {value.notice && <div><Badge tone="neutral">melding</Badge> {value.notice}</div>}
                 {value.sources.filter((source) => source.document_id).map((source) => <div key={`${source.origin}|${source.position ?? ""}`}>
                   <SourceLink source={source} securityId={securityId} snapshotId={snapshot.id} />
