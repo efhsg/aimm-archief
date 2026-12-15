@@ -36,10 +36,10 @@ from aimm.application.eerste_analyse_contracts import (
     EersteAnalyseStap,
     Kasbrugreden,
 )
-from aimm.application.evidence import Evidence
 from aimm.application.prompts import prompt
 from aimm.application.use_cases import Dossier, snapshot_invoer
 from aimm.evidence.contracts import (
+    CONTRACT_NOTICE,
     AnalysisContext,
     CombinationResult,
     CompletenessResult,
@@ -47,12 +47,15 @@ from aimm.evidence.contracts import (
     DocumentPassage,
     HeadlessReading,
     ReportingPeriod,
+    Selection,
     Snapshot,
     SnapshotDocument,
     SnapshotPassage,
     SnapshotSource,
     SnapshotValue,
 )
+from aimm.normalization.api import CONCEPTS, MARKET_KEYS
+from aimm.normalization.supplements import with_meaning
 from aimm.report import canvas, render
 from aimm.report.cover import Pen
 
@@ -225,9 +228,6 @@ class Omgeving:
         )
         self.dossier.evidence.snapshots.return_value = (self.snapshot,)
         self.dossier.evidence.snapshot.return_value = self.snapshot
-        self.dossier.evidence.missing_snapshot_market_concepts.side_effect = lambda snapshot: (
-            Evidence(MagicMock(), MagicMock()).missing_snapshot_market_concepts(snapshot)
-        )
         self.dossier.evidence.snapshot_year_end_closes.return_value = {}
         tekst = "Proefrapport: stabiele kasstromen. Niet geciteerde rest."
         self.dossier.evidence.snapshot_passages.return_value = (
@@ -1338,12 +1338,14 @@ def celbewijs(  # noqa: PLR0913 — cel, label, kolom, getal en schaal zijn het 
     env.snapshot = replace(
         env.snapshot, values=(replace(eerste, sources=(*eerste.sources, bron)), *rest)
     )
-    env.dossier.evidence.snapshot.return_value = env.snapshot
-    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
-    env.dossier.evidence.snapshot_passages.return_value = (
+    passages = (
         *env.dossier.evidence.snapshot_passages.return_value,
         SnapshotPassage(DocumentPassage(document, positie, tekst), uuid4(), (tekst,)),
     )
+    env.snapshot = replace(env.snapshot, passages={env.effect: passages})
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    env.dossier.evidence.snapshot_passages.return_value = passages
     return {
         "document_id": str(document),
         "position": positie,
@@ -1354,8 +1356,103 @@ def celbewijs(  # noqa: PLR0913 — cel, label, kolom, getal en schaal zijn het 
     }
 
 
-def test_celcontrole_gebruikt_vastgelegde_pagina_en_schaal() -> None:
-    env, _ = rapportproef(alleen_netto=False)
+@pytest.mark.parametrize(
+    ("kop", "rij", "getoond", "schaal", "geldig"),
+    [
+        ("2025", "12", "12", 1, False),
+        ("2025  2024", "12  18", "18", 1000, False),
+        ("2025  2024", "12  18", "12", 1000, True),
+        ("2024 | 2025", "18 | 12", "12", 1000, True),
+        ("2025  2024", "18", "18", 1000, False),
+        ("2025  2025-12-28  2026  2026-11-03", "1", "1", 1000, False),
+    ],
+)
+def test_celbewijs_volgt_schaal_en_jaarkolom(
+    kop: str, rij: str, getoond: str, schaal: int, geldig: bool
+) -> None:
+    env, data = rapportproef(alleen_netto=False)
+    env.snapshot = _balans_met_tekorten(env.snapshot, "minderheidsbelangen")
+    bewijs = celbewijs(
+        env,
+        f"{kop} — in duizend EUR\nMinderheidsbelangen  {rij}",
+        label="Minderheidsbelangen",
+        column="2025",
+        shown=getoond,
+        scale=schaal,
+    )
+    data.pop("ev_posten")
+    data["ontbrekende_invoer"] = {
+        "minderheidsbelangen": {
+            "waarde": int(getoond) * schaal,
+            "reden": "Schatting uit de toelichting",
+            "bron": "Verslag p. 10",
+            "bewijs": bewijs,
+        }
+    }
+    env.uitvoer = [data]
+    env.voer_uit()
+    if geldig:
+        assert env.runs[-1].geen_oordeel is None
+        waarden = cast(Document, env.runs[-1].opgeloste_invoer["waarden"])
+        assert cast(Document, waarden["ev_posten"])["minderheidsbelangen"] == 12000
+    else:
+        assert not env.runs and env.opdracht
+        assert ("schaal" if schaal == 1 else "kolom") in str(env.opdracht.reden)
+
+
+def test_oude_verklaringen_blijven_bij_de_historie_en_de_opening() -> None:
+    oud = bron()
+    einde = date(2025, 12, 28)
+    split = "Aandelenstand onbruikbaar door de splitsing van 2026-06-08."
+    ttm = "TTM ontbreekt: geen vier aansluitende kwartalen."
+    rijen = (
+        CombinationResult("aandelen_uitstaand", "O", "ontbrekend", None, einde, None, (split,)),
+        CombinationResult("netto_omzet", "O", "ontbrekend", None, P, None, (ttm,)),
+        CombinationResult(
+            "contractverplichtingen", "O", "ontbrekend", None, einde, None, (CONTRACT_NOTICE,)
+        ),
+    )
+    oud = replace(oud, completeness=replace(oud.completeness, combinations=rijen))
+    gelezen = reken.snapshot_invoer(oud)
+    assert gelezen.historie[-1]["aandelen_reden"] == split
+    assert gelezen.ttm_redenen["netto_omzet"] == ttm
+    assert gelezen.contract_melding == CONTRACT_NOTICE
+    assert all(r.cause is None for r in oud.completeness.combinations)
+
+
+@pytest.mark.parametrize("begrip", ["minderheidsbelangen", "kortlopende_beleggingen"])
+def test_ev_tekort_blokkeert_alleen_een_ev_verkoop(begrip: str) -> None:
+    env, data = rapportproef(alleen_netto=False)
+    s = _balans_met_tekorten(env.snapshot, begrip)
+    rij = CombinationResult(
+        begrip, "V", "ontbrekend", None, date(2025, 12, 28), None, ("geen waarneming",)
+    )
+    env.snapshot = replace(
+        s, completeness=replace(s.completeness, combinations=(rij,), outcome="onvolledig")
+    )
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    data.pop("ev_posten")
+    for scenario in cast(list[Document], data["scenarios"]):
+        verkoop = cast(Document, cast(Document, scenario["waarde"])["verkoopaanname"])
+        verkoop["waarde"] = {"naam": "P/FCFE", "p_fcfe": "zonder herwaardering"}
+    env.uitvoer = [data]
+    env.voer_uit()
+    assert env.runs, env.opdracht
+    run = env.runs[-1]
+    assert run.geen_oordeel is None
+    uitleg = cast(Document, run.opgeloste_invoer["invoerverantwoording"])
+    assert "Oordeel mogelijk" in str(uitleg[begrip])
+    assert reken.snapshot_invoer(env.snapshot).gereedheid[begrip] == "ontbrekend"
+    verkoop["waarde"] = {"naam": "EV/EBITDA", "ev_ebitda": 6}
+    with pytest.raises(ValueError, match=f"het snapshot mist {begrip}"):
+        env.dossier.analytics.maak(
+            env.effect, reken.snapshot_invoer(env.snapshot), reken.aannames(data, str(P)), None
+        )
+
+
+def test_celcontrole_gebruikt_vastgelegde_pagina_en_schaal(monkeypatch: pytest.MonkeyPatch) -> None:
+    env, data = rapportproef(alleen_netto=False)
     env.snapshot = _balans_met_tekorten(env.snapshot, "minderheidsbelangen")
     bewijs = celbewijs(
         env,
@@ -1366,8 +1463,66 @@ def test_celcontrole_gebruikt_vastgelegde_pagina_en_schaal() -> None:
         scale=1000,
     )
     passages = env.dossier.evidence.snapshot_passages.return_value
-    snapshot = replace(env.snapshot, passages={env.effect: passages})
+    s = env.snapshot
+    rij = CombinationResult(
+        "minderheidsbelangen",
+        "V",
+        "ontbrekend",
+        None,
+        date(2025, 12, 28),
+        None,
+        ("geen waarneming",),
+    )
+    selectie = with_meaning(
+        Selection(
+            s.id,
+            s.company_id,
+            s.reference_date,
+            s.catalog_version,
+            s.recorded_at,
+            s.values,
+            replace(s.completeness, combinations=(rij,)),
+            passages={env.effect: passages},
+        ),
+        CONCEPTS,
+        MARKET_KEYS,
+    )
+    adapter = TypeAdapter(Selection)
+    opgeslagen = adapter.dump_json(selectie)
+    data.pop("ev_posten")
+    data["ontbrekende_invoer"] = {
+        "minderheidsbelangen": {
+            "waarde": 12000,
+            "reden": "Schatting uit de toelichting",
+            "bron": "Verslag p. 10",
+            "bewijs": bewijs,
+        }
+    }
+    env.snapshot = selectie.freeze()
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
+    env.uitvoer = [data]
+    env.voer_uit()
+    eerste = env.runs[-1]
+    assert eerste.geen_oordeel is None
+    definitie = CONCEPTS["minderheidsbelangen"]
+    monkeypatch.setitem(
+        CONCEPTS, definitie.key, replace(definitie, unit="aantal", definition="gewijzigd")
+    )
+    monkeypatch.setattr("aimm.normalization.api.with_meaning", None)
+    snapshot = adapter.validate_json(opgeslagen).freeze()
     invoer_ = reken.snapshot_invoer(snapshot)
+    assert invoer_.tekorten["minderheidsbelangen"]["definitie"] == definitie.definition
+    herhaald = env.dossier.analytics.maak(
+        env.effect,
+        reken.met_aanvulbewijs(passages, snapshot, invoer_, eerste.aannames),
+        eerste.aannames,
+        None,
+    ).run
+    assert herhaald.opgeloste_invoer == eerste.opgeloste_invoer
+    assert herhaald.uitvoer == eerste.uitvoer
+    assert herhaald.presentatie == eerste.presentatie
+    assert env.dossier.analytics.herhaal(eerste.id) == ()
     for schaal in (1000, 1000000):
         antwoord: Document = {"waarde": 12 * schaal, "bewijs": {**bewijs, "scale": schaal}}
         toets = reken.met_aanvulbewijs(
@@ -1379,6 +1534,15 @@ def test_celcontrole_gebruikt_vastgelegde_pagina_en_schaal() -> None:
             assert cast(Document, resultaat["bewijs"])["revisie"] == str(passages[-1].revision)
         else:
             assert "schaal" in str(resultaat["fout"])
+    andere = replace(passages[-1], revision=uuid4())
+    fout = reken.met_aanvulbewijs(
+        (andere,),
+        snapshot,
+        invoer_,
+        {"ontbrekende_invoer": {"minderheidsbelangen": {"waarde": 12000, "bewijs": bewijs}}},
+    )
+    assert fout.aanvulbewijs["minderheidsbelangen"]["fout"]
+    assert snapshot == selectie.freeze()
 
 
 def _balans_met_tekorten(snapshot: Snapshot, *tekorten: str) -> Snapshot:

@@ -1187,6 +1187,8 @@ function parseSnapshotValue(value: unknown): SnapshotValueInfo {
     concept: text(item.concept), period: parsePeriod(item.period), on_date: nullableText(item.on_date),
     value: text(item.value), unit: pick(["bedrag", "aantal", "bedrag_per_aandeel", "fractie", "verhouding", "tekst"] as const, item.unit), currency: nullableText(item.currency),
     origin: pick(["bevestigd", "keuze", "afgeleid"] as const, item.origin), sources: list(item.sources, parseSnapshotSource),
+    use: pick(["analyse", "groeivergelijking", "uitgesloten"] as const, item.use),
+    exclusion: nullableText(item.exclusion ?? null),
     document_confirmed: item.document_confirmed, choice_id: nullableText(item.choice_id),
     formula: nullableText(item.formula ?? null),
     choice_reason: nullableText(item.choice_reason), notice: nullableText(item.notice ?? null),

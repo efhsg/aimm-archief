@@ -8,12 +8,14 @@ from typing import cast
 from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
+import pytest
+from pydantic import TypeAdapter
 from rapport_fixture import rapportinvoer
 from test_esef_leidend import rows, value
 from test_esef_leidend import snapshot as snapshot_uit_bronnen
 from test_esef_normalization import END, YEAR, fact, xbrl
 
-from aimm.analytics.analyse import dagkoers, koersbereik
+from aimm.analytics.analyse import dagkoers, koersbereik, snapshot_invoer
 from aimm.analytics.api import koers_in_rekenvaluta
 from aimm.analytics.decision import uitkeringsrendement
 from aimm.application.bootstrap import VERPLICHTING
@@ -33,6 +35,7 @@ from aimm.evidence.contracts import (
     ReportImport,
     ReportingPeriod,
     ReportReference,
+    Selection,
     Snapshot,
     SnapshotCurrency,
     SnapshotSource,
@@ -40,9 +43,10 @@ from aimm.evidence.contracts import (
     SourceListings,
     Unit,
 )
-from aimm.normalization.api import counts_for_analysis
+from aimm.normalization.api import CONCEPTS, MARKET_KEYS
 from aimm.normalization.completeness import check_completeness
 from aimm.normalization.mapping import calculation_currencies, delivery_extract, normalize
+from aimm.normalization.supplements import with_meaning
 
 JAAREINDE = date(2025, 12, 28)  # het inclusieve einde van END
 BOEKJAAR = ReportingPeriod("boekjaar", "2025", date(2024, 12, 30), JAAREINDE)
@@ -106,7 +110,7 @@ def test_rekenvaluta_volgt_balanstotaal_en_jaarresultaat_niet_de_toelichting() -
     assert _omzet("USD", "USD")[0] == "beschikbaar"
 
 
-def test_winst_per_aandeel_telt_alleen_in_de_rekenvaluta() -> None:
+def test_winst_per_aandeel_telt_alleen_in_de_rekenvaluta(monkeypatch: pytest.MonkeyPatch) -> None:
     """2 EUR winst per aandeel bij rekenvaluta USD: afgekeurd in Bevestiging en buiten elke
     analyse; een koers houdt haar noteringsvaluta en een oud snapshot al zijn waarden."""
     wpa = "wpa_verwaterd_underlying"
@@ -121,11 +125,32 @@ def test_winst_per_aandeel_telt_alleen_in_de_rekenvaluta() -> None:
     def waarde(valuta: str) -> SnapshotValue:
         return replace(slotkoers, concept=wpa, currency=valuta, period=BOEKJAAR, on_date=None)
 
-    assert not counts_for_analysis(snapshot, waarde("EUR"))
-    assert counts_for_analysis(snapshot, waarde("USD"))
-    assert counts_for_analysis(snapshot, slotkoers)  # GBP-koers, omgerekend bij P0
-    oud = cast(Snapshot, type("S", (), {"currency": None, "reference_date": HANDELSDAG}))
-    assert counts_for_analysis(oud, waarde("EUR"))
+    basis = rapportinvoer().snapshot
+    selectie = Selection(
+        basis.id,
+        basis.company_id,
+        snapshot.reference_date,
+        basis.catalog_version,
+        basis.recorded_at,
+        (waarde("EUR"), waarde("USD"), slotkoers),
+        basis.completeness,
+        currency=snapshot.currency,
+    )
+    adapter = TypeAdapter(Selection)
+    opgeslagen = adapter.dump_json(with_meaning(selectie, CONCEPTS, MARKET_KEYS))
+    monkeypatch.setattr("aimm.normalization.supplements.in_calculation_currency", lambda _: False)
+    nieuw = with_meaning(selectie, CONCEPTS, MARKET_KEYS)
+    assert nieuw.values[0].use == "analyse"
+    vast = adapter.validate_json(opgeslagen).freeze()
+    assert vast.values[0].exclusion == "valuta EUR, rekenvaluta USD"
+    assert [v.use for v in vast.values] == ["uitgesloten", "analyse", "analyse"]
+    invoer = snapshot_invoer(vast)
+    assert [v.herkomst["valuta"] for v in invoer.zoek(wpa)] == ["USD"]
+    assert invoer.zoek("slotkoers")
+    historie = next(r for r in invoer.historie if r["jaar"] == "2025")
+    assert cast(dict[str, dict[str, str]], historie["herkomst"])[wpa]["valuta"] == "USD"
+    oud = replace(selectie.freeze(), currency=None)
+    assert len(snapshot_invoer(oud).zoek(wpa)) == 2
 
 
 def test_een_geldige_bron_in_de_rekenvaluta_telt_boven_esef_in_een_andere_valuta() -> None:

@@ -8,6 +8,7 @@ from typing import cast
 
 from pydantic import TypeAdapter
 
+from aimm.analytics._run_input import blokkeert_oordeel
 from aimm.analytics.basislijn import JAARVELDEN
 from aimm.analytics.contracts import Invoer
 from aimm.analytics.rapportinvoer import aanvulling, zonder_aanvulling
@@ -568,7 +569,7 @@ def zonder_feit(oud: Json, nieuw: Json) -> bool:
 def uitval(error: Exception, snapshot: SnapshotInvoer | None, basis: Document | None) -> str:
     reden = str(error) if isinstance(error, ValueError) else "Eerste analyse afgebroken"
     if snapshot:
-        ontbrekend = [k for k, v in snapshot.gereedheid.items() if v == "ontbrekend"]
+        ontbrekend = [k for k, v in snapshot.gereedheid.items() if blokkeert_oordeel(k, v)]
         if isinstance(error, ValueError) and (ontbrekend or snapshot.verouderd):
             reden = "Geen oordeel. " + "; ".join(
                 filter(None, [snapshot.verouderd, *ontbrekend, reden])

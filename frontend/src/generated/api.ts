@@ -1839,6 +1839,8 @@ export interface components {
              * @default []
              */
             reasons: string[];
+            /** Cause */
+            cause?: ("splitsing" | "ttm" | "contract") | null;
         };
         /**
          * CompanyDataResponse
@@ -4267,6 +4269,14 @@ export interface components {
              * @enum {string}
              */
             origin: "bevestigd" | "keuze" | "afgeleid";
+            /**
+             * Use
+             * @default analyse
+             * @enum {string}
+             */
+            use: "analyse" | "groeivergelijking" | "uitgesloten";
+            /** Exclusion */
+            exclusion?: string | null;
             /** Sources */
             sources: components["schemas"]["SnapshotSourceResponse"][];
             /** Document Confirmed */

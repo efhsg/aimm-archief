@@ -25,7 +25,7 @@ from aimm.analytics.beeld_contracts import (
 from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.equity_intelligence.contracts import Aanbeveling
 from aimm.evidence.contracts import Snapshot
-from aimm.normalization.api import is_prior_ttm
+from aimm.snapshot import recorded
 
 # Omzet en groei in jaar 5 en de groeilijnen 1-5 lezen de opgeslagen modeljaren, los van H.
 MODELJAAR = 5
@@ -116,10 +116,11 @@ def groeireeks(scenario: Document, jaren: int = MODELJAAR) -> Groeireeks:
 
 def ttm_omzet(snapshot: Snapshot) -> tuple[Decimal | None, Decimal | None]:
     """De TTM-omzet op de peildatum en die een jaar eerder, uit dezelfde EODHD-kwartalen."""
+    snapshot = recorded(snapshot)
     nu = next(
         (
             v.value
-            for v in snapshot.values
+            for v in snapshot.analysis_values
             if v.concept == "netto_omzet"
             and v.period is None
             and v.on_date == snapshot.reference_date
@@ -128,9 +129,7 @@ def ttm_omzet(snapshot: Snapshot) -> tuple[Decimal | None, Decimal | None]:
         ),
         None,
     )
-    eerder = next(
-        (v.value for v in snapshot.values if is_prior_ttm(v, snapshot.reference_date)), None
-    )
+    eerder = next((v.value for v in snapshot.values if v.use == "groeivergelijking"), None)
     return nu, eerder
 
 
@@ -610,7 +609,7 @@ def _overige(bron: _Bron) -> tuple[tuple[OverigeAanname, ...], tuple[str, ...]]:
         and v.period.kind == "boekjaar"
         and v.value > 0
         and any(_BRUTO_INKOOP in s.source_path for s in v.sources)
-        for v in bron.snapshot.values
+        for v in recorded(bron.snapshot).analysis_values
     )
     waarschuwing = (GEEN_INKOOP,) if inkoop_in_boekjaren and not inkoop_in_model else ()
     return tuple(rijen), waarschuwing

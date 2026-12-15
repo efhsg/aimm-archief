@@ -13,6 +13,7 @@ from aimm.analytics._run_input import (
     _EV_POSTEN,
     NORMEN,
     _verwijder_kasbasis,
+    blokkeert_oordeel,
     invoerantwoorden,
     is_verwijzing,
     json_tekst,
@@ -332,7 +333,7 @@ def _invoergevolgen(uitleg: Document, opgelost: Document, uitvoer: Document) -> 
             gevolg += (
                 " Kasstroomprojectie beschikbaar." if projectie else " Geen kasstroomprojectie."
             )
-        if status == "ontbrekend":
+        if blokkeert_oordeel(begrip, status):
             gevolg += " Deze post blokkeert het oordeel."
         elif opgelost.get("geen_oordeel"):
             gevolg += " Geen oordeel om andere redenen."

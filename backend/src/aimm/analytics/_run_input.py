@@ -1217,6 +1217,12 @@ def los_op(
     }
 
 
+def blokkeert_oordeel(begrip: str, status: Json) -> bool:
+    """EV-posten worden al getoetst bij de verkoopaanname van elk scenario.
+    De overige verplichte posten gelden ongeacht de verkoopmethode."""
+    return status == "ontbrekend" and begrip not in _EV_POSTEN
+
+
 def _adviesbasis(
     snapshot: SnapshotInvoer,
     aanvullingen: Document,
@@ -1237,7 +1243,7 @@ def _adviesbasis(
     tekorten = [
         oorzaken.get(k, f"{k} ontbreekt")
         for k, status in snapshot.gereedheid.items()
-        if status == "ontbrekend" and k not in aanvullingen
+        if blokkeert_oordeel(k, status) and k not in aanvullingen
     ]
     for pad, info in herkomst.items():
         if (
@@ -1249,8 +1255,8 @@ def _adviesbasis(
             and not info.get("bron")
         ):
             tekorten.append(f"{pad} mist een bron")
-    if snapshot.verouderd:
-        tekorten.insert(0, snapshot.verouderd)
+    if snapshot.gereedheid.get("opening") == "verouderd":
+        tekorten.insert(0, snapshot.verouderd or "opening verouderd")
     aannames: Document = {
         pad: info
         for pad, info in herkomst.items()

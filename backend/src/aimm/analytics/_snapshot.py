@@ -9,7 +9,8 @@ from uuid import UUID
 
 from pydantic import TypeAdapter
 
-from aimm.analytics._run_input import _los_ev_posten_op
+from aimm.analytics._celbewijs import check_snapshot_figure
+from aimm.analytics._run_input import _los_ev_posten_op, blokkeert_oordeel
 from aimm.analytics.api import Koersomrekening, historische_multiples, koers_in_rekenvaluta
 from aimm.analytics.basislijn import openingsdatum
 from aimm.analytics.contracts import Multiples
@@ -17,7 +18,6 @@ from aimm.analytics.run_contracts import Document as AnalyseDocument
 from aimm.analytics.run_contracts import Json, Run, SnapshotGetal, SnapshotInvoer
 from aimm.analytics.run_output import multipleband, multiples_op_h, multiplewaarde
 from aimm.evidence.contracts import (
-    CONTRACT_NOTICE,
     FigureProposal,
     MarketConversion,
     ReportingPeriod,
@@ -26,15 +26,10 @@ from aimm.evidence.contracts import (
     SnapshotPassage,
     SnapshotSource,
     SnapshotValue,
-)
-from aimm.normalization.api import (
-    check_snapshot_figure,
-    concepts,
-    counts_for_analysis,
     snapshot_boekjaren,
-    snapshot_overview,
 )
 from aimm.run_document import koersformule
+from aimm.snapshot import recorded
 
 
 def _analysewaarde(waarde: SnapshotValue) -> SnapshotGetal:
@@ -161,7 +156,11 @@ def p0_weigering(bron: Snapshot) -> str | None:
     """`WISSELKOERS_ONTBREEKT` als dit snapshot geen P0 in zijn rekenvaluta heeft: geen
     slotkoers op de peildatum, of geen omrekening (besluit valuta, punt 5); anders None."""
     koers = next(
-        (v for v in bron.values if v.concept == "slotkoers" and v.on_date == bron.reference_date),
+        (
+            v
+            for v in bron.values
+            if v.use == "analyse" and v.concept == "slotkoers" and v.on_date == bron.reference_date
+        ),
         None,
     )
     if koers is None:
@@ -224,6 +223,8 @@ def met_aanvulbewijs(
                 if isinstance(gecontroleerde_cel, str):
                     raise ValueError(gecontroleerde_cel)
                 waarde, citaat, revisie = gecontroleerde_cel
+                if "revisie" in bewijs and bewijs["revisie"] != str(revisie):
+                    raise ValueError("de passageversie wijkt af van het snapshot")
                 bronbewijs = {**bewijs, "citaat": citaat, "revisie": str(revisie), "doel": doel}
             if waarde != Decimal(str(item["waarde"])):
                 raise ValueError("het bewijs levert een andere waarde")
@@ -244,8 +245,18 @@ def _celbewijs(
     doel: AnalyseDocument,
     bewijs: AnalyseDocument,
 ) -> tuple[Decimal, str, UUID] | str:
+    bron = recorded(bron)
     periode = doel["periode"]
     datum = periode.get("end") if isinstance(periode, dict) else doel["datum"]
+    for key, expected in (
+        ("concept", begrip),
+        ("period", str(datum)),
+        ("currency", doel["valuta"]),
+        ("unit", doel["eenheid"]),
+        ("definition", doel["definitie"]),
+    ):
+        if key in bewijs and bewijs[key] != expected:
+            return f"{key} wijkt af van het bewijsdoel"
     voorstel = TypeAdapter(FigureProposal).validate_python(
         {
             **bewijs,
@@ -271,10 +282,18 @@ def _celbewijs(
 def snapshot_invoer(bron: Snapshot) -> SnapshotInvoer:
     """Het snapshot als gewone waarden voor de runopslag, met de boekjaarhistorie. Koersen
     staan in de rekenvaluta van het snapshot (besluit valuta, punten 3 en 5)."""
+    bron = recorded(bron)
+    meaning = bron.meaning
+    if meaning is None:
+        raise ValueError("De betekenis van de selectie ontbreekt")
     boekjaren = snapshot_boekjaren(bron)
     koersen = dict(bron.year_end_closes or ())
     p0 = next(
-        (v for v in bron.values if v.concept == "slotkoers" and v.on_date == bron.reference_date),
+        (
+            v
+            for v in bron.values
+            if v.use == "analyse" and v.concept == "slotkoers" and v.on_date == bron.reference_date
+        ),
         None,
     )
     koersvaluta = None if p0 is None else p0.currency
@@ -283,7 +302,7 @@ def snapshot_invoer(bron: Snapshot) -> SnapshotInvoer:
         for rij in bron.completeness.combinations
         if rij.concept == "aandelen_uitstaand" and rij.status == "ontbrekend"
         for reden in rij.reasons
-        if "splitsing" in reden.split()  # "importeer splitsingen" bewijst geen splitsing
+        if rij.cause == "splitsing" or rij.on_date == bron.reference_date
     }
     historie: list[AnalyseDocument] = [
         {
@@ -297,7 +316,7 @@ def snapshot_invoer(bron: Snapshot) -> SnapshotInvoer:
             },
             "herkomst": {
                 waarde.concept: _analysewaarde(waarde).herkomst
-                for waarde in bron.values
+                for waarde in bron.analysis_values
                 if waarde.period == periode
             },
             **(
@@ -322,10 +341,7 @@ def snapshot_invoer(bron: Snapshot) -> SnapshotInvoer:
         ),
         None,
     )
-    getallen = (
-        _analysewaarde(waarde) for waarde in bron.values if counts_for_analysis(bron, waarde)
-    )
-    overzicht = snapshot_overview(bron)
+    getallen = (_analysewaarde(waarde) for waarde in bron.analysis_values)
     invoer = SnapshotInvoer(
         bron.id,
         bron.reference_date,
@@ -338,15 +354,15 @@ def snapshot_invoer(bron: Snapshot) -> SnapshotInvoer:
         boekjaren[-1].end if boekjaren else None,
         tuple(historie),
         opening_reden,
-        gereedheid=overzicht.readiness,
-        verouderd=overzicht.stale,
+        gereedheid=dict(meaning.readiness),
+        verouderd=meaning.stale,
         peildatum_aandelen_reden=aandelen_redenen.get(bron.reference_date),
         ttm_redenen={
             row.concept: reason
             for row in bron.completeness.combinations
             if row.on_date == bron.reference_date
             for reason in row.reasons
-            if reason.startswith("TTM ontbreekt:")
+            if row.cause == "ttm"
         },
         contract_melding=next(
             (
@@ -357,17 +373,17 @@ def snapshot_invoer(bron: Snapshot) -> SnapshotInvoer:
                 and row.on_date == boekjaren[-1].end
                 and row.status != "beschikbaar"
                 for reason in row.reasons
-                if reason == CONTRACT_NOTICE
+                if row.cause == "contract"
             ),
             None,
         ),
     )
-    catalogus = {c.key: c for c in concepts()}
     tekorten: dict[str, AnalyseDocument] = {}
     # EV-posten zijn alleen nodig voor een EV/EBITDA-verkoop.
     ev = ev_posten_ontbreken(invoer)
-    for begrip, status in (overzicht.readiness | dict.fromkeys(ev, "ontbrekend")).items():
-        if status != "ontbrekend" or begrip not in catalogus or begrip == "slotkoers":
+    basis = [k for k, status in invoer.gereedheid.items() if blokkeert_oordeel(k, status)]
+    for begrip in (*basis, *ev):
+        if begrip not in meaning.definitions or begrip == "slotkoers":
             continue
         rij = next(
             (
@@ -382,12 +398,13 @@ def snapshot_invoer(bron: Snapshot) -> SnapshotInvoer:
         periode = rij.period if rij else None
         if begrip in ev and boekjaren:
             periode = boekjaren[-1]
-        concept = catalogus[begrip]
+        concept = meaning.definitions[begrip]
         tekorten[begrip] = {
+            "definitie": concept.definition,
             "eenheid": concept.unit,
             "teken": concept.sign,
             "valuta": (bron.currency.calculation.currency if bron.currency else koersvaluta)
-            if concept.unit == "bedrag"
+            if concept.unit in {"bedrag", "bedrag_per_aandeel"}
             else None,
             "periode": {
                 "kind": periode.kind,
@@ -415,9 +432,7 @@ def bronkoers(bron: SnapshotSource | None) -> AnalyseDocument | None:
 
 
 def _boekjaarwaarden(snapshot: Snapshot, periode: ReportingPeriod) -> dict[str, Decimal]:
-    """De jaarwaarden van `periode` die in een analyse tellen: een bedrag of winst per aandeel
-    alleen in de rekenvaluta (`counts_for_analysis`)."""
-    telt = [item for item in snapshot.values if counts_for_analysis(snapshot, item)]
+    telt = snapshot.analysis_values
     waarden = {item.concept: item.value for item in telt if item.period == periode}
     # Balansposten in het snapshot hebben een standdatum in plaats van een periode.
     for item in telt:
@@ -456,6 +471,7 @@ class Multiplevergelijking:
 def analyse_multiples(snapshot: Snapshot, run: Run) -> Multiplevergelijking:
     """Reken de kruistoets bij het tonen met de onveranderlijke snapshotbronnen, met de K/W
     zoals de run haar rekende (`wpa`): alleen voor een run zonder opgeslagen historie."""
+    snapshot = recorded(snapshot)
     perioden = snapshot_boekjaren(snapshot)
     koersen = dict(snapshot.year_end_closes or ())
     historie = []

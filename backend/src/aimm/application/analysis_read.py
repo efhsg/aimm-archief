@@ -38,6 +38,7 @@ from aimm.evidence.contracts import Citation, Snapshot, SnapshotDocument, snapsh
 from aimm.evidence.contracts import Document as EvidenceDocument
 from aimm.report import Rapportanalyse, Rapportinvoer, volgmoment
 from aimm.securities.contracts import Security
+from aimm.snapshot import recorded
 
 RAPPORT_REKENVERSIE = 5
 
@@ -513,7 +514,7 @@ class Rapportbron:
 
     def invoer(self) -> Rapportinvoer:
         run = zonder_oude_voorbehouden(self.run)
-        snapshot = self.snapshot
+        snapshot = recorded(self.snapshot)
         beeld = run.presentatie
         if beeld is None:
             # Alleen oudere analyses missen de vastgelegde volggegevens.
