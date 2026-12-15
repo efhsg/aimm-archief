@@ -271,25 +271,31 @@ def test_verplichte_aandelenstand_zonder_kwartaalopening() -> None:
     kwartaal = ReportPeriod("kwartaal", "2026-Q3", date(2026, 7, 1), date(2026, 9, 30))
     store.document.return_value = (document, None)
     store.documents.return_value = [document]
-    store.report_searches.return_value = [_found(document, kwartaal)]
     store.report_search_periods.return_value = {}
     store.start_report_search.side_effect = lambda search: search
     store.passages.return_value = ("Shares outstanding",)
     begrip = "aandelen_uitstaand"
 
-    def gevraagd() -> bool:
-        search = evidence.start_report_search(effect, bedrijf, listings, "codex", _NOW, _NOW.date())
+    def gevraagd(now: datetime = _NOW, periode: ReportPeriod = kwartaal) -> bool:
+        store.report_searches.return_value = [_found(document, periode)]
+        search = evidence.start_report_search(effect, bedrijf, listings, "codex", now, now.date())
         request = evidence.figure_request(
-            bedrijf, effect, document.id, uuid4(), listings, _NOW, "Proef"
+            bedrijf, effect, document.id, uuid4(), listings, now, "Proef"
         )
         assert isinstance(request, FigureRequest)
         assert not request.texts
         assert [(q.concept, q.period, q.end) for q in request.questions] == (
-            [(begrip, kwartaal.label, kwartaal.end)] if kwartaal in search.periods else []
+            [(begrip, periode.label, periode.end)] if periode in search.periods else []
         )
-        return kwartaal in search.periods
+        return periode in search.periods
 
-    assert gevraagd()
+    # Q3 is afgesloten, maar Q2 kan de stand nog leveren zolang Q3 niet is gepubliceerd.
+    q2 = ReportPeriod("kwartaal", "2026-Q2", date(2026, 4, 1), date(2026, 6, 30))
+    oktober = datetime(2026, 10, 10, tzinfo=UTC)
+    assert gevraagd(oktober, q2)
+    assert gevraagd(oktober, kwartaal)
+    assert gevraagd(oktober.replace(day=28), q2)
+    assert not gevraagd(oktober.replace(day=29), q2)
     stand = FinancialObservation(
         begrip, "kwartaal", date(2026, 6, 30), Decimal(100), "aantal", None, "shares"
     )
@@ -312,6 +318,7 @@ def test_verplichte_aandelenstand_zonder_kwartaalopening() -> None:
     ]
     assert not gevraagd()
     store.facts.return_value = replace(feiten, capital_actions=(_split(date(2026, 7, 1)),))
+    assert not gevraagd(oktober, q2)
     assert gevraagd()
     store.facts.return_value = feiten
     opgeslagen = replace(
@@ -324,8 +331,19 @@ def test_verplichte_aandelenstand_zonder_kwartaalopening() -> None:
     store.manual_observations.return_value = [replace(opgeslagen, withdrawn_at=_NOW)]
     assert gevraagd()
     store.manual_observations.return_value = [opgeslagen]
-    store.manual_observation.return_value = opgeslagen
     assert not gevraagd()
+
+
+def test_losse_aandelenstand_blijft_leidend_na_import_voor_hetzelfde_kwartaal() -> None:
+    evidence = _evidence(None)
+    store = evidence._store
+    assert isinstance(store, Mock)
+    begrip = "aandelen_uitstaand"
+    opgeslagen = _bericht(begrip, Decimal(104))
+    store.manual_observations.return_value = [opgeslagen]
+    store.manual_observation.return_value = opgeslagen
+    bedrijf = opgeslagen.company_id
+    listings = SourceListings(None, uuid4(), "EUR")
     snapshot = evidence.make_snapshot(bedrijf, _NOW.date(), _NOW, listings).snapshot
     (waarde,) = [v for v in snapshot.values if v.concept == begrip and v.on_date == _NOW.date()]
     assert (waarde.value, waarde.sources[0].origin) == (opgeslagen.value, str(opgeslagen.id))
@@ -333,3 +351,26 @@ def test_verplichte_aandelenstand_zonder_kwartaalopening() -> None:
         c.concept == begrip and c.on_date == _NOW.date() and c.status == "beschikbaar"
         for c in snapshot.completeness.combinations
     )
+
+    # Later geïmporteerde EODHD-standen voor hetzelfde kwartaal blijven de lagere bron.
+    for einde, aantal, melding in (
+        (opgeslagen.period_end, "100", True),
+        (date(2026, 9, 30), "103.48", False),
+    ):
+        leverancier = FinancialObservation(
+            begrip, "kwartaal", einde, Decimal(aantal), "aantal", None, "shares"
+        )
+        store.recent_quarter_shares.return_value = ((uuid4(), leverancier),)
+        nieuw = evidence.make_snapshot(bedrijf, _NOW.date(), _NOW, listings).snapshot
+        (gekozen,) = [v for v in nieuw.values if v.concept == begrip and v.on_date == _NOW.date()]
+        assert (gekozen.value, gekozen.sources[0].origin) == (opgeslagen.value, str(opgeslagen.id))
+        assert (f"EODHD {aantal} (shares)" in str(gekozen.notice)) is melding
+
+    # De bronvolgorde vergelijkt geen twee verschillende kwartalen.
+    oktober = datetime(2026, 10, 10, tzinfo=UTC)
+    q2 = replace(opgeslagen, period_label="2026-Q2", period_end=date(2026, 6, 30))
+    store.manual_observations.return_value = [q2]
+    store.manual_observation.return_value = q2
+    laatste = evidence.make_snapshot(bedrijf, oktober.date(), oktober, listings).snapshot
+    (actueel,) = [v for v in laatste.values if v.concept == begrip and v.on_date == oktober.date()]
+    assert actueel.sources[0].source == "eodhd" and actueel.notice is None

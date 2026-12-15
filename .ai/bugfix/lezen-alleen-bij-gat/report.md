@@ -128,3 +128,20 @@ de opslagdubbel aan. Een citaat uit 2024 laat broncontrole over 2025 toe. Een ci
 uit 2024 begrenst die controle wel. Na correctie van jaarverslag naar kwartaalbericht
 vervallen de hoofdrisico's in Bevestiging en een nieuw snapshot, terwijl guidance
 blijft meetellen. Hiervoor is geen modelbeurt nodig.
+
+### Kwartaalkeuze en latere EODHD-import
+
+**R2-F1.** `_quarter_shares` beperkte de vraag tot het nieuwste kwartaal, terwijl het
+snapshot ook een eerdere stand kon gebruiken. Bij een ontbrekende peildatumstand geven
+zoeken en lezen nu elk afgesloten kwartaal door dat aan dezelfde ouderdoms- en
+splitsingsregel voldoet. De bekende perioden van het document begrenzen de leesvraag.
+In `test_verplichte_aandelenstand_zonder_kwartaalopening` komen op 10 oktober zowel Q2
+als Q3 in aanmerking. Q2 telt nog op dag 120 en valt af op dag 121 of na een splitsing.
+
+**R2-F2.** Een EODHD-stand sloot de bronvergelijking voor losse kwartaalstanden uit.
+Het snapshot vergelijkt nu ook bij een latere import de beschikbare standen van hetzelfde
+kwartaal via `_by_source_order`. Een nieuwere kwartaalstand blijft apart van een oudere.
+`test_losse_aandelenstand_blijft_leidend_na_import_voor_hetzelfde_kwartaal` toont dat
+de documentwaarde 104 met haar bron behouden blijft. Bij EODHD 100 verschijnt een
+afwijkingsmelding, bij 103,48 (precies 0,5%) niet. Een EODHD-stand uit Q3 blijft
+leidend als het document alleen Q2 dekt.

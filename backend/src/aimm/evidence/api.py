@@ -1476,19 +1476,18 @@ def _quarter_shares(
     quarterly: tuple[SourceValue, ...],
     day: date,
     splits: tuple[CapitalAction, ...],
-) -> tuple[ReportPeriod | None, SnapshotValue | None]:
-    """Het laatste afgesloten kwartaal en de bruikbare stand zonder volledige opening.
-    Eén stand mag hooguit 120 dagen oud zijn en geen splitsing passeren."""
+    market: tuple[SnapshotValue, ...] = (),
+) -> tuple[tuple[ReportPeriod, ...], SnapshotValue | None]:
+    """Alle kwartalen die de peildatumstand kunnen leveren en de nieuwste bruikbare
+    stand uit SEC of een document. Vergelijk alleen bronnen van hetzelfde kwartaal."""
 
     def current(end: date) -> bool:
         return (
             0 <= (day - end).days <= SHARES_MARGIN_DAYS and blocking_split(end, day, splits) is None
         )
 
-    quarter = max(
-        (p for p in periods_until(state.calendar, day) if p.kind == "kwartaal" and current(p.end)),
-        key=lambda p: p.end,
-        default=None,
+    quarters = tuple(
+        p for p in periods_until(state.calendar, day) if p.kind == "kwartaal" and current(p.end)
     )
     concept = "aandelen_uitstaand"
     sec = [
@@ -1505,14 +1504,24 @@ def _quarter_shares(
         and current(o.period_end)
     ]
     ends = {v.observation.provider_key for v in sec} | {o.period_end for o in documents}
+    supplier = next((v for v in market if v.concept == concept), None)
+    supplied = supplier.sources[0].on_date if supplier else None
     for end in sorted(ends, reverse=True):
-        highest = _opening_sec(sec, concept, end, day, None)
-        document = _opening_document(documents, concept, end, day, None, own_date=True)
-        if highest and document:
-            return quarter, _by_source_order(highest, document)
-        if highest or document:
-            return quarter, highest or document
-    return quarter, None
+        if supplied is not None and supplied > end + Q4_MARGE:
+            break
+        ranked = [
+            v
+            for v in (
+                _opening_sec(sec, concept, end, day, None),
+                _opening_document(documents, concept, end, day, None, own_date=True),
+            )
+            if v is not None
+        ]
+        if ranked:
+            if supplier and supplied and abs(supplied - end) <= Q4_MARGE:
+                ranked.append(supplier)
+            return quarters, _by_source_order(*ranked)
+    return quarters, None
 
 
 def _shares_split_reason(split: CapitalAction) -> str:
@@ -3597,10 +3606,14 @@ class Evidence:
             values += opening + ttm
             missing += opening_missing + ttm_missing
         # De aandelenstand is ook verplicht als de optionele kwartaalbalans niet opent.
-        if any(r.concept == "aandelen_uitstaand" for r in missing):
-            _, stand = _quarter_shares(state, quarterly, reference_date, splits)
+        if any(r.concept == "aandelen_uitstaand" for r in missing) or any(
+            v.concept == "aandelen_uitstaand" and v in market for v in values
+        ):
+            _, stand = _quarter_shares(state, quarterly, reference_date, splits, market)
             if stand is not None:
-                values += self._with_availability((stand,), listings)
+                values = tuple(
+                    v for v in values if v.concept != stand.concept or v not in market
+                ) + self._with_availability((stand,), listings)
                 missing = tuple(r for r in missing if r.concept != stand.concept)
         observations = snapshot_observations(values)
         split_rulings = tuple(
@@ -4331,8 +4344,8 @@ class Evidence:
             if stand is not None:
                 return
         quarterly, _ = self._sec_quarter_values(self._fundamentals_import(listings), day)
-        quarter, value = _quarter_shares(inputs, quarterly, day, splits)
-        if quarter is None or value is not None:
+        quarters, value = _quarter_shares(inputs, quarterly, day, splits)
+        if not quarters or value is not None:
             return
         # Ook een oudere volledige opening kan de peildatumstand al leveren.
         if not occupied.intersection(OPENING_CONCEPTS):
@@ -4352,7 +4365,8 @@ class Evidence:
             )
             if any(v.concept == shares for v in opening):
                 return
-        yield shares, quarter
+        for quarter in quarters:
+            yield shares, quarter
 
     def figure_request(  # noqa: PLR0913, PLR0917 — invoer expliciet, reden per weigering
         self,
