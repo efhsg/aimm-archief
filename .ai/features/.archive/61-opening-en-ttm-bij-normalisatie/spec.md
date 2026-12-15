@@ -6,10 +6,10 @@
 bruikbare twaalfmaandsgegevens (TTM), ook na vervanging van de normalisator. Een andere
 selectieregel voor nieuwe snapshots vraagt geen wijziging in analyse.
 
-**Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md),
-[testen](../../../.claude/rules/testing.md) en [zelfstandig snapshot](../.archive/60-zelfstandig-snapshot/spec.md).
-Behoud de [bestaande rekenmethode](../../../project/price_quality_analysis/skill/rekenprotocol.md),
-inclusief de [terugval per werkkapitaalpost](../.archive/werkkapitaalpost-uit-jaarbalans/spec.md).
+**Vereiste kwaliteit** — [Architectuur en principes](../../../../CLAUDE.md),
+[testen](../../../../.claude/rules/testing.md) en [zelfstandig snapshot](../60-zelfstandig-snapshot/spec.md).
+Behoud de [bestaande rekenmethode](../../../../project/price_quality_analysis/skill/rekenprotocol.md),
+inclusief de [terugval per werkkapitaalpost](../werkkapitaalpost-uit-jaarbalans/spec.md).
 
 ## Resultaat
 
@@ -28,8 +28,8 @@ inclusief de [terugval per werkkapitaalpost](../.archive/werkkapitaalpost-uit-ja
 ## Meetbare acceptatie
 
 - Draai `sh scripts/check.sh main` en de door `sh scripts/verify-select.sh main` geselecteerde tests.
-- Vergelijk met de nulmeting uit de [openingsproeven](../../../backend/tests/test_opening_peildatum.py)
-  en [kwartaalberichten](../../../backend/tests/test_kwartaalopening_document.py). Toets een
+- Vergelijk met de nulmeting uit de [openingsproeven](../../../../backend/tests/test_opening_peildatum.py)
+  en [kwartaalberichten](../../../../backend/tests/test_kwartaalopening_document.py). Toets een
   afwijkend boekjaareinde, één jaarpost in een kwartaalopening en een ontbrekende TTM-stroom.
   Vergelijk bij gelijke aannames exact de gekozen feiten, perioden, herkomst, tekorten,
   rekenuitvoer en oordelen.
