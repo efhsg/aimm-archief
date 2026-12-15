@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
+from unittest.mock import patch
 from uuid import UUID
 
 import pytest
@@ -578,4 +579,44 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # no
     assert opnieuw.id == later
     assert opnieuw.currency is not None and opnieuw.currency.pair == "EURUSD"
     assert ExchangeRate(date(2026, 11, 20), Decimal("1.20")) in opnieuw.currency.rates
+    assert calls == []
+
+    # Dezelfde peildatum, eerst een correctie en daarna een reeks zonder de handelsdag.
+    dag = date(2026, 11, 21)
+    fetched = datetime.now(UTC)
+    for koers in ("1.25", None):
+        reeks = {"2026-11-19": "1.18"}
+        if koers:
+            reeks["2026-11-20"] = koers
+        fake.answers["eod"] = (200, _levering(reeks))
+        with patch("aimm.sources.adapters.eodhd.datetime") as clock:
+            clock.now.return_value = fetched
+            fx_import = use_cases.import_exchange_rate(
+                runtime.securities, runtime.normalization, runtime.import_lock,
+                EodhdClient("synthetisch", "http://eodhd.test/api", fake),
+                security_id=effect, now=_IMPORT,
+            )  # fmt: skip
+        assert fx_import and fx_import.outcome == "published" and fx_import.delivery_id
+        snapshot = use_cases.make_snapshot(
+            runtime.securities, runtime.normalization, effect, dag, _IMPORT
+        ).snapshot
+        assert snapshot.currency and snapshot.currency.delivery_id == fx_import.delivery_id
+        assert snapshot.currency.pair == "EURUSD"
+        rates = [v for v in snapshot.values if v.concept == "wisselkoers"]
+        if koers:
+            assert use_cases.p0_weigering(snapshot) is None
+            (rate,) = rates
+            (source,) = rate.sources
+            assert source.source_path == "EURUSD.FOREX 2026-11-20.close"
+            assert (rate.value, rate.currency, source.on_date, source.origin) == (
+                Decimal(koers),
+                "USD",
+                date(2026, 11, 20),
+                str(fx_import.delivery_id),
+            )
+        else:
+            assert not rates
+            assert use_cases.p0_weigering(snapshot) == use_cases.WISSELKOERS_ONTBREEKT
+            assert snapshot.currency.rates == (ExchangeRate(date(2026, 11, 19), Decimal("1.18")),)
+        assert use_cases.snapshot(runtime.securities, runtime.evidence, effect, later) == opnieuw
     assert calls == []

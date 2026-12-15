@@ -46,6 +46,7 @@ from aimm.evidence.contracts import (
     ConfirmationState,
     DatasetStatus,
     DeliveryExtract,
+    DeliveryRevision,
     DisputableSource,
     DisputedValue,
     DividendYear,
@@ -611,6 +612,28 @@ def _with_current_fiscal_dates(
 
 
 SHARES_MARGIN_DAYS = 120
+SHARES_QUARTERS = 3
+
+
+def _revision_time(revision: DeliveryRevision) -> tuple[datetime, datetime]:
+    return revision.fetched_at, revision.recorded_at
+
+
+def select_quarter_shares(
+    candidates: Iterable[tuple[DeliveryRevision, FinancialObservation]], day: date
+) -> tuple[tuple[UUID, FinancialObservation], ...]:
+    """Nieuwste stand per kwartaal. Een ontbrekende stand levert geen feit, nul wel."""
+    latest: dict[date, tuple[DeliveryRevision, FinancialObservation]] = {}
+    for revision, row in candidates:
+        end = row.provider_key
+        if end <= day and (
+            end not in latest or _revision_time(revision) > _revision_time(latest[end][0])
+        ):
+            latest[end] = revision, row
+    return tuple(
+        (latest[end][0].delivery_id, latest[end][1])
+        for end in sorted(latest, reverse=True)[:SHARES_QUARTERS]
+    )
 
 
 def shares_max_age(dates: tuple[date, ...]) -> int:
@@ -618,7 +641,7 @@ def shares_max_age(dates: tuple[date, ...]) -> int:
     rapportagecyclus plus 120 dagen. `dates` zijn de kwartaaldatums van de nieuwste standen
     op of vóór de peildatum, nieuwste eerst; de cyclus is de grootste afstand tussen de
     drie nieuwste, hooguit een jaar, en nul met minder dan twee standen."""
-    newest = sorted(dates, reverse=True)[:3]
+    newest = sorted(dates, reverse=True)[:SHARES_QUARTERS]
     gaps = [(later - earlier).days for later, earlier in pairwise(newest)]
     return min(max(gaps, default=0), 365) + SHARES_MARGIN_DAYS
 
@@ -2708,17 +2731,27 @@ def quote_currency(listings: SourceListings, calculation: CalculationCurrency) -
 
 
 def exchange_rates(
-    currency: SnapshotCurrency,
-    delivery_id: UUID,
-    prices: tuple[PriceObservation, ...],
+    listings: SourceListings,
+    calculation: CalculationCurrency,
     reference_date: date,
+    candidates: Callable[[UUID, str], Iterable[DeliveryRevision]],
+    facts: Callable[[UUID, int], NormalizedFacts],
 ) -> SnapshotCurrency:
+    """Kies één reeks vóór het lezen van de koersen, ook als een handelsdag ontbreekt."""
+    currency = quote_currency(listings, calculation)
+    if currency.pair is None or listings.eodhd is None:
+        return currency
+    revisions = candidates(listings.eodhd, fx_code(currency.pair))
+    latest = max(revisions, key=_revision_time, default=None)
+    if latest is None:
+        return currency
+    prices = facts(latest.delivery_id, latest.normalization_version).prices
     rates = tuple(
         ExchangeRate(price.trade_date, price.close)
         for price in prices
         if price.close is not None and price.trade_date <= reference_date
     )
-    return replace(currency, delivery_id=delivery_id, rates=rates)
+    return replace(currency, delivery_id=latest.delivery_id, rates=rates)
 
 
 __all__ = [
@@ -2824,6 +2857,7 @@ __all__ = [
     "sec_extract",
     "select_close",
     "select_esef",
+    "select_quarter_shares",
     "select_reports",
     "selected_reports",
     "shares_max_age",

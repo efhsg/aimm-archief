@@ -17,6 +17,7 @@ from aimm.evidence.contracts import (
     CloseRangeSplitError,
     ClosingPrice,
     DeliveryExtract,
+    DeliveryRevision,
     Document,
     DocumentExtraction,
     DocumentNotFoundError,
@@ -195,12 +196,14 @@ class EvidenceStore(Protocol):
         vastgelegde slotkoers bevat, één tuple per revisie."""
         ...
 
-    def recent_quarter_shares(
+    def share_candidates(
         self, listing_id: UUID, end: date
-    ) -> tuple[tuple[UUID, FinancialObservation], ...]:
-        """De drie nieuwste EODHD-kwartaalstanden `aandelen_uitstaand` met kwartaaldatum op of
-        vóór `end` uit geslaagde fundamentalsimports van de notering, nieuwste eerst, elk met
-        haar levering; per kwartaaldatum die van de nieuwste import."""
+    ) -> tuple[tuple[DeliveryRevision, FinancialObservation], ...]:
+        """EODHD-kwartaalstanden tot en met end uit geslaagde fundamentalsrevisies."""
+        ...
+
+    def fx_candidates(self, listing_id: UUID, code: str) -> tuple[DeliveryRevision, ...]:
+        """Geslaagde wisselkoersimports van de notering en leverancierscode."""
         ...
 
     def delivery_listing(self, delivery_id: UUID) -> UUID | None:

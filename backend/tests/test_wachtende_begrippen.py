@@ -22,6 +22,7 @@ from aimm.application.evidence import Evidence
 from aimm.evidence.contracts import (
     CalculationCurrency,
     ConfirmationResult,
+    DeliveryRevision,
     Document,
     DocumentExtraction,
     FigureRejection,
@@ -338,7 +339,7 @@ def test_verplichte_aandelenstand_zonder_kwartaalopening() -> None:
         (kwartaal.end, 0, True),
     ):
         rij = replace(stand, provider_key=einde, value=Decimal(aantal))
-        store.recent_quarter_shares.return_value = ((uuid4(), rij),)
+        store.share_candidates.return_value = ((DeliveryRevision(uuid4(), 1, _NOW, _NOW), rij),)
         assert gevraagd() is verwacht
     sec = SourceValue("sec", str(uuid4()), replace(stand, provider_key=kwartaal.end))
     with patch.object(evidence, "_sec_quarter_values", return_value=((sec,), {})):
@@ -380,7 +381,14 @@ def test_ongeldige_eodhd_stand_verdringt_geen_bruikbaar_kwartaal() -> None:
     store.report_searches.return_value = [_found(document, q2)]
     stand = FinancialObservation(begrip, "kwartaal", q2.end, Decimal(100), "aantal", None, "shares")
     nul = replace(stand, provider_key=date(2026, 9, 30), value=Decimal(0))
-    store.recent_quarter_shares.return_value = ((uuid4(), nul), (levering, stand))
+    store.share_candidates.return_value = (
+        (DeliveryRevision(levering, 1, _NOW, _NOW), stand),
+        (DeliveryRevision(uuid4(), 1, _NOW, _NOW), nul),
+        (
+            DeliveryRevision(uuid4(), 1, _NOW - timedelta(days=1), _NOW),
+            replace(nul, value=Decimal(99)),
+        ),
+    )
     oktober = datetime(2026, 10, 10, tzinfo=UTC)
 
     def gezocht(now: datetime) -> bool:
@@ -429,7 +437,9 @@ def test_losse_aandelenstand_blijft_leidend_na_import_voor_hetzelfde_kwartaal() 
         leverancier = FinancialObservation(
             begrip, "kwartaal", einde, Decimal(aantal), "aantal", None, "shares"
         )
-        store.recent_quarter_shares.return_value = ((uuid4(), leverancier),)
+        store.share_candidates.return_value = (
+            (DeliveryRevision(uuid4(), 1, _NOW, _NOW), leverancier),
+        )
         nieuw = evidence.prepare_selection(bedrijf, _NOW.date(), _NOW, listings).freeze()
         (gekozen,) = [v for v in nieuw.values if v.concept == begrip and v.on_date == _NOW.date()]
         assert (gekozen.value, gekozen.sources[0].origin) == (opgeslagen.value, str(opgeslagen.id))
@@ -445,7 +455,9 @@ def test_losse_aandelenstand_blijft_leidend_na_import_voor_hetzelfde_kwartaal() 
     assert actueel.sources[0].source == "eodhd" and actueel.notice is None
 
     # Een onbevestigde nul in Q3 verdringt de nog bruikbare stand uit Q2 niet.
-    store.recent_quarter_shares.return_value = ((uuid4(), replace(leverancier, value=Decimal(0))),)
+    store.share_candidates.return_value = (
+        (DeliveryRevision(uuid4(), 1, _NOW, _NOW), replace(leverancier, value=Decimal(0))),
+    )
     zonder = evidence.prepare_selection(bedrijf, oktober.date(), oktober, listings).freeze()
     (terugval,) = [v for v in zonder.values if v.concept == begrip and v.on_date == oktober.date()]
     assert terugval.sources[0].origin == str(q2.id)
@@ -539,7 +551,7 @@ def test_documentstand_op_jaareinde_dekt_q4_en_gaat_voor_eodhd(aantal: int, dag:
     rij = FinancialObservation(
         begrip, "kwartaal", jaar.period_end, Decimal(100), "aantal", None, "shares"
     )
-    store.recent_quarter_shares.return_value = ((uuid4(), rij),)
+    store.share_candidates.return_value = ((DeliveryRevision(uuid4(), 1, _NOW, _NOW), rij),)
     snapshot = evidence.prepare_selection(bedrijf, now.date(), now, listings).freeze()
     (stand,) = [v for v in snapshot.values if v.concept == begrip and v.on_date == now.date()]
     if aantal > 0:

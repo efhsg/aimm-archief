@@ -14,7 +14,6 @@ from aimm.evidence.contracts import (
     EXTRACTION_REASON_MAX_LENGTH,
     FIGURE_REASON_MAX_LENGTH,
     FIGURE_SOURCE_TYPES,
-    FX_DATASET,
     MAX_AGE,
     NORMALIZATION_VERSION,
     PASSAGE_HIT_LIMIT,
@@ -91,14 +90,12 @@ from aimm.evidence.contracts import (
     Ruling,
     Selection,
     Snapshot,
-    SnapshotCurrency,
     SnapshotValue,
     SourceCheckTarget,
     SourceListings,
     SourceValue,
     SplitDelivery,
     StoredDataset,
-    fx_code,
     years_back,
 )
 from aimm.lokale_tijd import LOKALE_ZONE
@@ -164,7 +161,6 @@ from aimm.normalization.api import (
     quarter_shares,
     quarter_values,
     question_definition,
-    quote_currency,
     ran_at_text,
     redelivered,
     report_attempts_in_years,
@@ -175,6 +171,7 @@ from aimm.normalization.api import (
     sec_extract,
     select_close,
     select_esef,
+    select_quarter_shares,
     selected_reports,
     skipped_urls,
     snapshot_confirmations,
@@ -973,11 +970,15 @@ class Evidence(StoredEvidence):
             company_id=company_id,
             now=now,
             basis=basis,
-            currency=self._currency(listings, basis.state.calculation, reference_date),
+            currency=exchange_rates(
+                listings,
+                basis.state.calculation,
+                reference_date,
+                self._store.fx_candidates,
+                self._store.facts,
+            ),
             closes=self._close_candidates(listing, reference_date),
-            shares=None
-            if listing is None
-            else self._store.recent_quarter_shares(listing, reference_date),
+            shares=None if listing is None else self._quarter_shares(listing, reference_date),
             market=market,
             fiscal=fiscal,
             document_dates=dates,
@@ -1027,18 +1028,10 @@ class Evidence(StoredEvidence):
             )
         return context
 
-    def _currency(
-        self, listings: SourceListings, calculation: CalculationCurrency, day: date
-    ) -> SnapshotCurrency:
-        currency = quote_currency(listings, calculation)
-        if currency.pair is None or listings.eodhd is None:
-            return currency
-        record = self._store.last_import(
-            listings.eodhd, FX_DATASET, successful=True, provider_code=fx_code(currency.pair)
-        )
-        if record is None or record.delivery_id is None:
-            return currency
-        return exchange_rates(currency, record.delivery_id, self._import_facts(record).prices, day)
+    def _quarter_shares(
+        self, listing_id: UUID, day: date
+    ) -> tuple[tuple[UUID, FinancialObservation], ...]:
+        return select_quarter_shares(self._store.share_candidates(listing_id, day), day)
 
     def _balance_keys(self, values: Iterable[SourceValue]) -> tuple[date, ...]:
         """De kwartaalsleutels van de balans in de EODHD-levering van de bronwaarden (spec 33),
@@ -1321,7 +1314,7 @@ class Evidence(StoredEvidence):
         splits = self._import_facts(record).capital_actions
         if listings.eodhd is not None:
             stand, _ = snapshot_shares(
-                self._store.recent_quarter_shares(listings.eodhd, day), day, now, record, splits
+                self._quarter_shares(listings.eodhd, day), day, now, record, splits
             )
             if stand is not None:
                 return

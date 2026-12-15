@@ -139,6 +139,14 @@ class ImportRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class DeliveryRevision:
+    delivery_id: UUID
+    normalization_version: int
+    fetched_at: datetime
+    recorded_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
 class ImportPoging:
     listing_id: UUID
     dataset: StoredDataset | ReportDataset
