@@ -11,9 +11,12 @@ en de bestaande rekenmethoden.
 
 ## Resultaat
 
-- Eerste analyse, herziening en advies gebruiken dezelfde snapshotrevisie voor jaarultimo’s,
+- Eerste analyse, herziening en advies gebruiken één snapshotrevisie voor jaarultimo’s,
   marktgegevens, tekstbegrippen met citaat en paginacontext voor celcontrole zonder hernormalisatie.
   Haal geen actuele passages of documentenlijst op. Broncontrole blijft een aparte gebruikersactie.
+  Advies meldt de vastgelegde documentactualiteit op de snapshotpeildatum bij veroudering
+  of ontbrekende dekking (onbekend) en gaat door.
+- Voorbereiding, invoerherstel en berekening delen de gekozen normen, bij herziening geërfd van de ouderrun.
 - Laat `analytics` via één publieke API het rekenwerk van `snapshot_invoer`, `analyse_multiples`,
   `analysis_read` en de financiële afleidingen voor het rapport uitvoeren. Neem koersbereik met
   valutaomrekening, koopstatus, volgprijzen en volgmoment mee. Gebruik bestaande uitkomsten eerst.
@@ -30,9 +33,11 @@ en de bestaande rekenmethoden.
 - Herbereken de [vaste reeks](../../../project/evaluaties/vijf-stappen.md#vergelijking-voor-en-na)
   met dezelfde aannames, zonder leveranciers, normalisatie of nieuwe agentbeurt. Vergelijk alle
   bestaande rekenvelden en oordelen exact, inclusief dossiers zonder oordeel.
-- Wijzig in de testkopie de actuele kalender en herindexeer de tekst. Snapshotinvoer en uitkomst
-  blijven gelijk. Accepteer dezelfde cel en weiger een afwijkende schaal. Vergelijk de verplaatste
+- Wijzig in de testkopie de kalender, voeg het ontbrekende rapport toe en herindexeer de tekst.
+  Snapshotinvoer, uitkomst en advieswaarschuwing blijven gelijk.
+  Accepteer dezelfde cel en weiger een afwijkende schaal. Vergelijk de verplaatste
   afleidingen met het oude rapport.
+- Wijzig het beslisprofiel tijdens de agentbeurt. Normen en oordeel blijven gelijk.
 
 ## Beoordeelbare acceptatie
 
