@@ -310,6 +310,11 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
   const valuta = snapshot.calculation_currency;
   const rekenvaluta = valuta && [`Rekenvaluta ${valuta.currency ?? "onbekend"}`,
     ...(valuta.year ? [`boekjaar ${valuta.year}`] : []), valuta.source].join(" · ");
+  const tradeDay = snapshot.values.find((value) =>
+    value.concept === "slotkoers" && value.on_date === snapshot.reference_date)?.sources[0]?.on_date;
+  const missingRate = tradeDay && valuta?.listing_currency && valuta.currency &&
+    valuta.listing_currency !== valuta.currency && !snapshot.values.some((value) =>
+      value.concept === "wisselkoers" && value.sources[0]?.on_date === tradeDay);
   return (
     <article aria-label={title} className="card">
       <div className="card-h"><h3>{title}</h3>
@@ -319,6 +324,9 @@ function SnapshotDetail({ securityId, snapshotId, reread, onClose, onLocked, onD
           ...(unit && snapshot.values.length > 0 ? [unit] : []), ...counts].join(" · ")}
       </p>
       {rekenvaluta && <p className="card-note">{rekenvaluta}</p>}
+      {missingRate && <p className="card-note">
+        {name("wisselkoers")} {valuta.listing_currency} → {valuta.currency} ontbreekt voor handelsdag {formatDate(tradeDay)}.
+      </p>}
       {snapshot.stale && <p><Badge tone="warn">verouderd</Badge> {snapshot.stale}</p>}
       <details open={Object.values(snapshot.readiness).includes("ontbrekend")}>
         <summary>Gereedheid voor analyse</summary>
