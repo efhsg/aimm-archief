@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from uuid import UUID, uuid4
 
-from aimm.evidence.api import DeliveryPayloads, DocumentFiles, EvidenceStore
+from aimm.evidence.api import DeliveryPayloads, DocumentFiles, EvidenceStore, close_anchor
 from aimm.evidence.api import Evidence as StoredEvidence
 from aimm.evidence.contracts import (
     DATASETS,
@@ -25,6 +25,7 @@ from aimm.evidence.contracts import (
     REPORT_SEARCH_REASON_MAX_LENGTH,
     SEC_NORMALIZATION_VERSION,
     AiTurn,
+    AnalysisContext,
     CalculationCurrency,
     CompanyDataset,
     Concept,
@@ -91,6 +92,7 @@ from aimm.evidence.contracts import (
     Selection,
     Snapshot,
     SnapshotCurrency,
+    SnapshotDocument,
     SnapshotValue,
     SourceCheckTarget,
     SourceListings,
@@ -945,6 +947,8 @@ class Evidence(StoredEvidence):
         reference_date: date,
         now: datetime,
         listings: SourceListings,
+        *,
+        security_id: UUID | None = None,
     ) -> Selection:
         """Normaliseer uit opslag zonder leverancier of snapshot."""
         if reference_date > now.date():
@@ -1013,6 +1017,34 @@ class Evidence(StoredEvidence):
                 if (passages := self.snapshot_passages(owner, selection))
             },
         )
+        if security_id is not None:
+            documents = self.documents(security_id)
+            covered = coverage(self._store.report_searches(security_id), documents)
+            freshness = actualiteit(
+                periods_until(selection.calendar, reference_date),
+                covered,
+                reference_date,
+                periods_until(selection.calendar, reference_date, legacy=True),
+            )
+            context = AnalysisContext(
+                security_id,
+                freshness,
+                {d.id: SnapshotDocument(d.filename, d.origins) for d in documents if d.id in cited},
+            )
+            anchor = close_anchor(selection)
+            if anchor and anchor.price_version is not None and anchor.on_date:
+                delivery = UUID(anchor.origin)
+                prices = self._store.facts(delivery, anchor.price_version).prices
+                start = years_back(anchor.on_date, 1)
+                context = replace(
+                    context,
+                    listing_id=self._store.delivery_listing(delivery),
+                    prices=tuple(p for p in prices if start < p.trade_date <= anchor.on_date),
+                    splits=()
+                    if anchor.split_revision is None
+                    else self._store.facts(*anchor.split_revision).capital_actions,
+                )
+            selection = replace(selection, analysis=context)
         self.add_selection(selection)
         return selection
 

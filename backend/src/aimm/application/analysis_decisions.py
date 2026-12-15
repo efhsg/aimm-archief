@@ -2,12 +2,12 @@
 
 from collections.abc import Mapping
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from aimm.application.aanbeveling_validatie import geldigheid
 from aimm.application.analysis_read import dossier_run
-from aimm.application.use_cases import OpenDossier, _source_listings
+from aimm.application.use_cases import OpenDossier
 from aimm.equity_intelligence.api import check_onderbouwing
 from aimm.equity_intelligence.contracts import (
     Aanbeveling,
@@ -24,8 +24,26 @@ from aimm.evidence.contracts import (
     Citation,
     DocumentNotFoundError,
     PassageNotFoundError,
+    Snapshot,
     SnapshotPassage,
 )
+
+
+def documentmelding(snapshot: Snapshot, effect_id: UUID) -> str | None:
+    context = snapshot.analysis
+    melding: str | None = "Documenten niet actueel: onbekend (geen vastgelegde dekking)"
+    if context and context.security_id == effect_id:
+        actualiteit = context.freshness
+        if actualiteit.status == "actueel":
+            melding = None
+        else:
+            reden = actualiteit.reason or ", ".join(actualiteit.missing)
+            melding = (
+                "Documenten niet actueel: "
+                + ("onbekend · " if actualiteit.status == "onbekend" else "")
+                + reden
+            )
+    return melding
 
 
 def aanbeveling_vastleggen(
@@ -55,24 +73,12 @@ def aanbeveling_vastleggen(
             opdracht = dossier.opdrachten.laatste(run_id, lock=True)
             if opdracht is None or opdracht.id != opdracht_id or opdracht.status != "bezig":
                 raise ValueError("Opdracht is ingehaald")
-        peildatum = date.fromisoformat(str(run.opgeloste_invoer["snapshot_peildatum"]))
         security = dossier.securities.get_security(run.effect_id)
-        actualiteit = dossier.evidence.document_actualiteit(
-            run.effect_id, peildatum, _source_listings(security, datetime.now(UTC), strict=False)
-        )
-        # Niet-actuele documenten zijn een melding bij de aanbeveling, geen weigering.
-        melding = (
-            None
-            if actualiteit.status == "actueel"
-            else (
-                "Documenten niet actueel: " + (actualiteit.reason or ", ".join(actualiteit.missing))
-            )
-        )
+        snapshot = dossier.evidence.snapshot(security.company_id, run.snapshot_id)
+        melding = documentmelding(snapshot, run.effect_id)
         vereist = geldigheid(run, advies)
         # De bronregel geldt altijd tegen het snapshot van de run; meegegeven passages (wat de
         # adviesbeurt las) kunnen die alleen verder beperken, nooit verruimen.
-        onderneming = security.company_id
-        snapshot = dossier.evidence.snapshot(onderneming, run.snapshot_id)
         van_run = {
             (p.passage.document_id, p.passage.position): p
             for p in dossier.evidence.snapshot_passages(run.effect_id, snapshot)

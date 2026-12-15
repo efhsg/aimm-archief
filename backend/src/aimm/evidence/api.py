@@ -763,12 +763,14 @@ class Evidence:
         self, security_id: UUID, snapshot: Selection | Snapshot
     ) -> tuple[SnapshotPassage, ...]:
         """Lees de vastgelegde context van dit effect, ook als die leeg is.
-        Alleen bij de voorbereiding en voor oude snapshots zonder bewaarde context
-        zoeken we de citaten in de huidige, actieve documenten van dit effect.
+        Alleen bij de voorbereiding zoeken we citaten in actieve documenten.
+        Een oud snapshot zonder bewaarde context levert geen passages.
         """
         if snapshot.passages is not None:
             return snapshot.passages.get(security_id, ())
 
+        if isinstance(snapshot, Snapshot):
+            return ()
         found = self.source_locations(snapshot)
         places: dict[tuple[UUID, int], list[str]] = {}
         for value in snapshot.values:

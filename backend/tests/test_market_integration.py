@@ -37,6 +37,7 @@ from test_waarneming_integration import (
 
 from aimm.analytics.runs import json_tekst
 from aimm.application import eerste_analyse, use_cases
+from aimm.application import rapport as rapport_usecase
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.application.rapport_schema import schema8
@@ -502,6 +503,11 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # no
     company_id = use_cases.get_security(runtime.securities, effect).company_id
     with runtime.dossier() as dossier:
         bron = dossier.evidence.snapshot(company_id, eerste)
+        oud, reden = rapport_usecase._koersbereik(
+            dossier, dossier.securities.get_security(effect), ouder, bron
+        )
+        assert ouder.presentatie and ouder.presentatie.bereik == oud and reden is None
+        assert oud and (oud.low.close, oud.high.close) == (Decimal("11.44"), Decimal("13.574"))
     rapport = schema8(replace(rapportinvoer(), run=ouder, snapshot=bron, aanbeveling=None))
     tegel = rapport["business_page"]["price_quality_data"]["tiles"][0]
     assert tegel["label"] == "KOERS P0 · M"

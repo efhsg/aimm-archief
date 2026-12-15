@@ -13,11 +13,12 @@ from legacy_run_fixture import versie9
 from rapport_fixture import rapportinvoer, run_document
 from test_eerste_analyse import basislijnproef
 
+from aimm.analytics import _aannames_beeld as beeld
+from aimm.analytics.analyse import aannames_in_beeld
 from aimm.analytics.api import CALCULATION_VERSION
+from aimm.analytics.beeld_contracts import Bandbreedte, Omslag
 from aimm.analytics.run_contracts import Document, Json, Run
-from aimm.application import aannames_beeld as beeld
 from aimm.application import analysis_read as read
-from aimm.application.aannames_beeld import aannames_in_beeld
 from aimm.application.analysis_read import analyse_in_dossier
 from aimm.equity_intelligence.contracts import Aanbeveling, DragendeAanname
 from aimm.evidence.contracts import ReportingPeriod, Snapshot, SnapshotSource, SnapshotValue
@@ -178,7 +179,7 @@ def test_afstand_tot_kopen_per_strook_met_omslag_bepaalt_de_volgorde() -> None:
     assert afstand is not None and abs(afstand - (D("16.13333") / 6 - 1)) < D("0.00001")
     assert stroken["ebitmarge"].omslag.afstand == D(".005")
     assert (stroken["kans"].omslag.waarde, stroken["kans"].omslag.afstand) == (D(".35"), D(".4"))
-    assert stroken["k_e"].omslag == beeld.Omslag(D(".08"), D("-.2"), beeld.ECONOMISCH, None)
+    assert stroken["k_e"].omslag == Omslag(D(".08"), D("-.2"), beeld.ECONOMISCH, None)
     assert stroken["omzet"].omslag.reden == beeld.NOG_NIET
     # Gewogen rendement -66% tegen eis 10%: 76 pp onder de eis.
     assert abs(cast(Decimal, beeldrun.verschil_met_eis) + D(".76")) < D("1e-30")
@@ -188,8 +189,8 @@ def test_afstand_tot_kopen_zonder_omslag() -> None:
     """Zonder omslag in het raster en zonder kₑ-zoekinterval: geen afstand, wel de reden."""
     beeldrun = aannames_in_beeld(_run(verkoopmaatstaf="ev_ebitda"), SNAPSHOT, set())
     stroken = {s.sleutel: s for s in beeldrun.stroken}
-    assert stroken["ebitmarge"].omslag == beeld.Omslag(None, None, None, beeld.GEEN_IN_RASTER)
-    assert stroken["k_e"].omslag == beeld.Omslag(None, None, None, beeld.NOG_NIET)
+    assert stroken["ebitmarge"].omslag == Omslag(None, None, None, beeld.GEEN_IN_RASTER)
+    assert stroken["k_e"].omslag == Omslag(None, None, None, beeld.NOG_NIET)
     assert [s.sleutel for s in beeldrun.stroken][:2] == ["verkoopmultiple", "ebitmarge"]
     assert beeldrun.stroken[-1].omslag.afstand is None
 
@@ -320,8 +321,8 @@ def test_omzet_en_investeringen_tonen_eigen_historie_uit_de_boekjaren() -> None:
         stroken = {s.sleutel: s for s in beeldrun.stroken}
         omzet, capex = stroken["omzet"], stroken["investeringen"]
         if verwacht:
-            assert omzet.historie == beeld.Bandbreedte(D(900), D(1000), "2024", "2025")
-            assert capex.historie == beeld.Bandbreedte(D(".1"), D(".12"), "2024", "2025")
+            assert omzet.historie == Bandbreedte(D(900), D(1000), "2024", "2025")
+            assert capex.historie == Bandbreedte(D(".1"), D(".12"), "2024", "2025")
         else:
             assert omzet.historie is None and capex.historie is None
             assert "ontbreekt" in str(omzet.historie_reden) and "ontbreekt" in str(

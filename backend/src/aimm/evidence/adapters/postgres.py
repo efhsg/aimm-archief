@@ -37,6 +37,7 @@ from aimm.evidence.contracts import (
     PRIMARY_LISTING_OF,
     AiTurn,
     AiUsage,
+    AnalysisContext,
     CalculationCurrency,
     CapitalAction,
     CapitalActionKind,
@@ -868,6 +869,9 @@ def _to_snapshot(row: Row[*tuple[Any, ...]]) -> Snapshot:
         calendar=_CALENDAR.validate_python(completeness["calendar"])
         if "calendar" in completeness
         else None,
+        analysis=_ANALYSIS.validate_python(completeness["analysis"])
+        if "analysis" in completeness
+        else None,
         passages=_PASSAGES.validate_python(completeness["passages"])
         if "passages" in completeness
         else None,
@@ -1162,6 +1166,7 @@ class PostgresDeliveryPayloads:
 
 _SELECTION = TypeAdapter(Selection)
 _CALENDAR = TypeAdapter(tuple[FiscalPeriod, ...])
+_ANALYSIS = TypeAdapter(AnalysisContext)
 _PASSAGES = TypeAdapter(dict[UUID, tuple[SnapshotPassage, ...]])
 _CLOSES = TypeAdapter(tuple[tuple[date, SnapshotSource], ...])
 _PENDING = TypeAdapter(PendingDelivery)
@@ -2790,6 +2795,8 @@ class PostgresEvidenceStore:
             )
         if snapshot.calendar is not None:
             completeness["calendar"] = _CALENDAR.dump_python(snapshot.calendar, mode="json")
+        if snapshot.analysis is not None:
+            completeness["analysis"] = _ANALYSIS.dump_python(snapshot.analysis, mode="json")
         if snapshot.passages is not None:
             completeness["passages"] = _PASSAGES.dump_python(dict(snapshot.passages), mode="json")
         # Een lege lijst kreeg vanaf 0054 een eigen hash. Herken die ook na de

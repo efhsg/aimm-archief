@@ -4,6 +4,7 @@ import copy
 import io
 import json
 import sys
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -20,9 +21,11 @@ from test_runopslag_integration import Analyse, _aannames, _nieuwe_run, _snapsho
 from test_security_identity import ASML
 from test_waarneming_integration import _HEADERS, _calendar, _security, _upload
 
-from aimm.application import cli, use_cases
-from aimm.application.analysis_decisions import aanbeveling_vastleggen
+from aimm.analytics import analyse as reken
+from aimm.application import cli, rapport, use_cases
+from aimm.application.analysis_decisions import aanbeveling_vastleggen, documentmelding
 from aimm.application.bootstrap import Runtime
+from aimm.application.evidence import Evidence
 from aimm.equity_intelligence.contracts import AanbevelingInput
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.contracts import (
@@ -160,7 +163,10 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
     with runtime.dossier() as dossier:
         analyserun = dossier.analytics.toon(run)
         assert not analyserun.geen_oordeel, analyserun.opgeloste_invoer.get("invoerverantwoording")
-    dekking(runtime, test_database_url, effect, document, date(2026, 11, 3))
+    melding = documentmelding(snapshot, effect)
+    assert melding and "onbekend" in melding
+    later = UUID(_upload(client, effect, b"Later rapport met volledige dekking."))
+    dekking(runtime, test_database_url, effect, later, date(2026, 11, 3))
     with runtime.evidence() as evidence:
         zoekrun = evidence.report_search(effect)
     # De adviesbeurt moet de oorspronkelijke passage en revisie blijven citeren.
@@ -170,6 +176,16 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
         runtime, effect, str(document), ExtractedText("vast", "2", ("Titel", original.passage.text))
     )
     assert reread and reread.text_run_id and reread.text_run_id != original.revision
+    assert snapshot.calendar
+    monkeypatch.setattr(Evidence, "fiscal_years", lambda *_: ())
+    with runtime.dossier() as dossier:
+        teruggelezen = dossier.evidence.snapshot(snapshot.company_id, snapshot.id)
+        assert reken.snapshot_invoer(teruggelezen) == reken.snapshot_invoer(snapshot)
+        assert documentmelding(teruggelezen, effect) == melding
+        assert dossier.analytics.herhaal(run) == ()
+        assert analyserun.presentatie == reken.presentatie(
+            replace(analyserun, presentatie=None), teruggelezen
+        )
     schrijver = TestSchrijver()
     runtime.adviesschrijver = schrijver
     basis = f"/api/v1/securities/{effect}/analyses/{run}"
@@ -185,6 +201,7 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
     assert gestart.status_code == 202 and gestart.json()["status"] == "bezig", gestart.text
     detail = client.get(basis, headers=_HEADERS).json()
     assert detail["aanbevelingsopdracht"]["status"] == "gereed", detail["aanbevelingsopdracht"]
+    assert detail["aanbevelingsopdracht"]["reden"] == melding
     advies = detail["aanbevelingen"][0]
     assert advies["auteur"].startswith("AIMM · codex testmodel · ")
     assert all(r["veld"] != "volgmoment" for r in advies["onderbouwing"])
@@ -228,6 +245,7 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
     _extract(runtime, effect, str(document), ExtractedText("vast", "3", ("Andere tekst",)))
     # Ook het CLI-transport schrijft via dezelfde contractcontrole.
     geldig = copy.deepcopy(schrijver.raw)
+    geldig["onderbouwing"]["kans"]["tekst"] = "Herzien: tweede versie van de kans."
     geldig["onderbouwing"]["volgmoment"] = {
         **copy.deepcopy(geldig["onderbouwing"]["kans"]),
         "datum": "2027-03-01",
@@ -247,6 +265,11 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
         bron = opgeslagen.onderbouwing[0].bronnen[0]
         bewaard = dossier.evidence.citations((bron.citaat_id,))[bron.citaat_id]
         assert (bewaard.text, bewaard.extraction_run) == (original.passage.text, original.revision)
+    assert (
+        rapport.rapport_pdf(runtime.dossier, effect, run, aanbeveling_id=UUID(advies["id"]))
+        == pdf.content
+    )
+    assert rapport.rapport_pdf(runtime.dossier, effect, run) != pdf.content
     volg = next(r for r in opgeslagen.onderbouwing if r.veld == "volgmoment")
     assert volg.datum == "2027-03-01"
     assert volg.drempel == {"begrip": "slotkoers EUR", "periode": "2027-Q1", "waarde": "2.5"}
