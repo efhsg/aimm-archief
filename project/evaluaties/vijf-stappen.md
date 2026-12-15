@@ -41,7 +41,7 @@ Controleer de actuele code vóór de start. De nummers zijn bestaande spec-ID's.
 | Volgorde | Opdracht | Grens die daarna zelfstandig werkt |
 |---|---|---|
 | 1 | [08 Bronnen](../../.ai/features/.archive/08-bronnen-module/spec.md) | Ophalen en stoppen na ruwe opslag |
-| 2 | [09 Normalisatie](../../.ai/features/09-normalisatie-module/spec.md) | Dezelfde levering offline verwerken, inclusief de selectie per peildatum |
+| 2 | [09 Normalisatie](../../.ai/features/.archive/09-normalisatie-module/spec.md) | Dezelfde levering offline verwerken, inclusief de selectie per peildatum |
 | 3 | [07 Opslag](../../.ai/features/07-evidence-opslag-interfaces/spec.md) | Een snapshot vastleggen zonder normalisatie of bron |
 | 4 | [10 Analyse](../../.ai/features/10-analyse-uit-evidence/spec.md) | Rekenen op een vast snapshot en de uitkomsten bewaren |
 | 5 | [14 Rapport](../../.ai/features/14-application-dun/spec.md) | Presenteren zonder aanvullende gegevens of berekening |

@@ -244,6 +244,6 @@ of strijdig bedrag later in het document missen.
 - **ASML 20-F 2023** op sec.gov: toelichtingen langlopende schuld (R27), leases (R25), afstotingen (R21) en het
   kasstroomoverzicht (R10).
 - **Splitsingsplan:** [07](../../.ai/features/07-evidence-opslag-interfaces/spec.md),
-  [08](../../.ai/features/.archive/08-bronnen-module/spec.md), [09](../../.ai/features/09-normalisatie-module/spec.md),
+  [08](../../.ai/features/.archive/08-bronnen-module/spec.md), [09](../../.ai/features/.archive/09-normalisatie-module/spec.md),
   [10](../../.ai/features/10-analyse-uit-evidence/spec.md), [11](../../.ai/features/.archive/11-evidence-facades/spec.md).
 - **Meting:** prototype en uitkomsten in de scratchpad van de sessie, niet bewaard; de getallen staan hierboven.

@@ -3,7 +3,7 @@
 **Doel** — Een snapshot zelfstandig vastleggen uit de opgeslagen selectie voor de peildatum.
 
 **Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md), [testen](../../../.claude/rules/testing.md).
-Derde lus, na [09](../09-normalisatie-module/spec.md).
+Derde lus, na [09](../.archive/09-normalisatie-module/spec.md).
 
 ## Resultaat
 

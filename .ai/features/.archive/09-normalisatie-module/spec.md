@@ -5,8 +5,8 @@
 **Doel** — Verwerk opgeslagen leveringen en waarnemingen tot herleidbare waarden per peildatum,
 zonder bronverzoek of snapshotvorming.
 
-**Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md), [testen](../../../.claude/rules/testing.md).
-Na [08](../.archive/08-bronnen-module/spec.md). Behoud de [bestaande definities](../../../project/aimm_canonical_validatie.md).
+**Vereiste kwaliteit** — [Architectuur en principes](../../../../CLAUDE.md), [testen](../../../../.claude/rules/testing.md).
+Na [08](../08-bronnen-module/spec.md). Behoud de [bestaande definities](../../../../project/aimm_canonical_validatie.md).
 
 ## Resultaat
 
@@ -28,7 +28,7 @@ Na [08](../.archive/08-bronnen-module/spec.md). Behoud de [bestaande definities]
 - Draai `sh scripts/check.sh main` en de door `sh scripts/verify-select.sh main` geselecteerde tests.
 - Verwerk dezelfde lokale ESEF-, SEC- en EODHD-invoer opnieuw zonder leveranciers of snapshot.
   Vergelijk bedragen, perioden, valuta, bronkeuze, leases, ontbrekende waarden en meldingen exact
-  met de [nulmeting](../../../project/evaluaties/vijf-stappen.md#vergelijking-voor-en-na).
+  met de [nulmeting](../../../../project/evaluaties/vijf-stappen.md#vergelijking-voor-en-na).
 - Toon dat na een mislukte verwerking de vorige geldige versie leesbaar blijft.
 
 ## Beoordeelbare acceptatie
