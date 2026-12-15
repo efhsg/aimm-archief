@@ -9,18 +9,18 @@ from decimal import Decimal
 from test_evidence_volledigheid import CALENDAR, COMPANY, PEILDATUM, _observations
 
 from aimm.application.bootstrap import VERPLICHTING
-from aimm.evidence.catalog import CATALOG
-from aimm.evidence.completeness import (
-    check_completeness,
-    snapshot_observations,
-    snapshot_values,
-)
 from aimm.evidence.contracts import (
     CompletenessInput,
     Confirmation,
     FinancialObservation,
     SourceKind,
     SourceValue,
+)
+from aimm.normalization.catalog import CATALOG
+from aimm.normalization.completeness import (
+    check_completeness,
+    snapshot_observations,
+    snapshot_values,
 )
 
 _NOW = datetime(2026, 11, 10, tzinfo=UTC)

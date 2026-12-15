@@ -311,3 +311,30 @@ def _insert_old_snapshot(url: str, source: UUID, rule: str | None = None) -> UUI
     has_rule = f"SELECT completeness ? 'source_rule' FROM evidence.snapshots WHERE id = '{new_id}'"  # noqa: S608 — vaste tekst, UUID
     assert _scalar(url, has_rule) is (rule is not None)
     return new_id
+
+
+def test_selectie_zonder_snapshot_blijft_leesbaar_na_vervanging(
+    runtime: Runtime, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    security_id, register = _setup(runtime)
+    day = date(2026, 3, 31)
+    calls = _block_network(monkeypatch)
+    first = use_cases.prepare_selection(
+        runtime.securities, runtime.normalization, security_id, day, _NOW
+    )
+    assert first.reference_date == day and len(first.delivery_ids) == 2
+    assert first.calendar and first.currency and first.currency.calculation.currency == "EUR"
+    (revenue,) = [v for v in first.values if _is_revenue_2025(v)]
+    assert (revenue.value, revenue.sources[0].source) == (Decimal(100), "esef")
+
+    register.add(register_filing("25", "2025-12-28"), _filing("70000000"))
+    _import_esef(runtime, register, security_id)
+    second = use_cases.prepare_selection(
+        runtime.securities, runtime.normalization, security_id, day, _NOW
+    )
+    assert second.delivery_ids != first.delivery_ids and second.rule != first.rule
+    with runtime.evidence() as evidence:
+        assert evidence.selection(first.company_id, first.id) == first
+        assert evidence.selection(first.company_id, second.id) == second
+        assert not evidence.snapshots(first.company_id)
+    assert calls == []

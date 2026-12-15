@@ -3,8 +3,8 @@
 from datetime import date
 from decimal import Decimal
 
-from aimm.evidence.api import blocking_split, shares_max_age
 from aimm.evidence.contracts import CapitalAction
+from aimm.normalization.api import blocking_split, shares_max_age
 
 _HALFJAAR = (date(2026, 6, 30), date(2025, 12, 31), date(2025, 6, 30))
 _PEILDATUM = date(2026, 12, 7)

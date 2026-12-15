@@ -15,10 +15,10 @@ from uuid import UUID, uuid4
 from test_modelvorm import _evidence
 from test_wachtende_begrippen import _document, _pages
 
-from aimm.evidence.catalog import CATALOG
-from aimm.evidence.completeness import confirm, document_value, snapshot_values
 from aimm.evidence.contracts import ManualObservation, SourceListings
-from aimm.evidence.figures import check_quote
+from aimm.normalization.catalog import CATALOG
+from aimm.normalization.completeness import confirm, document_value, snapshot_values
+from aimm.normalization.figures import check_quote
 
 PEILDATUM = date(2026, 12, 1)
 
@@ -117,7 +117,9 @@ def test_bewaarde_citaten_begrenzen_broncontrole_niet_en_volgen_het_brontype() -
         now = datetime(2026, 12, 1, tzinfo=UTC)
         view = evidence.confirmation(guidance.company_id, listings, now)
         zichtbaar = {r.concept for r in view.overview.rows if r.unit == "tekst" and r.usable}
-        snapshot = evidence.make_snapshot(guidance.company_id, PEILDATUM, now, listings).snapshot
+        snapshot = evidence.prepare_selection(
+            guidance.company_id, PEILDATUM, now, listings
+        ).freeze()
         assert {v.concept for v in snapshot.values if v.unit == "tekst"} == zichtbaar
         return zichtbaar
 

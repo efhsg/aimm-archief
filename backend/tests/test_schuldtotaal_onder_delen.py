@@ -13,7 +13,7 @@ from test_esef_normalization import fact, xbrl
 from test_evidence_normalization import fundamentals_payload
 
 from aimm.application.bootstrap import VERPLICHTING
-from aimm.evidence.api import Evidence
+from aimm.application.evidence import Evidence
 from aimm.evidence.contracts import (
     NormalizedFacts,
     ReportImport,
@@ -21,7 +21,7 @@ from aimm.evidence.contracts import (
     SnapshotMade,
     SourceListings,
 )
-from aimm.evidence.normalization import delivery_extract, esef_debt_parts, normalize
+from aimm.normalization.mapping import delivery_extract, esef_debt_parts, normalize
 
 _TOTAL = "bruto_schuld_totaal"
 _NOW = datetime(2026, 3, 31, tzinfo=UTC)
@@ -169,7 +169,7 @@ def test_schuldtotaal_in_bevestiging_en_snapshot(supported_comparative_debt: boo
         "EODHD-totaal 1725400000 EUR; EODHD telt"
     )
 
-    snapshot = evidence.make_snapshot(company, _NOW.date(), _NOW, listings).snapshot
+    snapshot = evidence.prepare_selection(company, _NOW.date(), _NOW, listings).freeze()
     combinations = {
         c.on_date: (c.status, c.value)
         for c in snapshot.completeness.combinations

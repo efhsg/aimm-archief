@@ -39,14 +39,6 @@ from decimal import Context, Decimal, localcontext
 from itertools import pairwise
 from uuid import UUID
 
-from aimm.evidence.actualiteit import document_periods, open_periods, periods_until, year_to_date
-from aimm.evidence.catalog import (
-    ANNUAL_REPORT_ONLY,
-    CATALOG,
-    CATALOG_VERSION,
-    LISTING_PRICES,
-    MARKET_KEYS,
-)
 from aimm.evidence.contracts import (
     CHECKED_CONCEPTS,
     SOURCE_NAMES,
@@ -91,7 +83,20 @@ from aimm.evidence.contracts import (
     SourceKind,
     SourceValue,
 )
-from aimm.evidence.normalization import DEBT_PARTS, PRIOR_TTM_CONCEPT, TTM_CONCEPTS
+from aimm.normalization.actualiteit import (
+    document_periods,
+    open_periods,
+    periods_until,
+    year_to_date,
+)
+from aimm.normalization.catalog import (
+    ANNUAL_REPORT_ONLY,
+    CATALOG,
+    CATALOG_VERSION,
+    LISTING_PRICES,
+    MARKET_KEYS,
+)
+from aimm.normalization.mapping import DEBT_PARTS, PRIOR_TTM_CONCEPT, TTM_CONCEPTS
 
 # Eén vereiste combinatie: een verslagperiode (ook een reeks) óf een datum.
 type Requirement = ReportingPeriod | date

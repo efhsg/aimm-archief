@@ -37,7 +37,7 @@ from aimm.evidence.contracts import (
     ObservationInput,
     SnapshotValue,
 )
-from aimm.evidence.normalization import normalize
+from aimm.normalization.mapping import normalize
 from aimm.securities.contracts import CreateSecurity, ListingInput, ProviderIdentifierInput
 from aimm.sources.adapters.eodhd import EodhdClient
 from aimm.sources.adapters.esef import EsefSource
@@ -267,8 +267,8 @@ def test_snapshot_gebruikt_eodhd_jaareinde_en_hernormaliseert_opgeslagen_rijvalu
         _report_2024(register)
         _import_esef(runtime, register, security_id)
     with monkeypatch.context() as legacy:
-        legacy.setattr("aimm.evidence.api.NORMALIZATION_VERSION", NORMALIZATION_VERSION - 1)
-        legacy.setattr("aimm.evidence.api.normalize", _normalize_v5)
+        legacy.setattr("aimm.application.evidence.NORMALIZATION_VERSION", NORMALIZATION_VERSION - 1)
+        legacy.setattr("aimm.application.evidence.normalize", _normalize_v5)
         old = _import_fundamentals(runtime, eodhd, security_id)
     assert old.record is not None and old.record.normalization_version == NORMALIZATION_VERSION - 1
 
@@ -396,8 +396,8 @@ def test_bevestiging_leest_diageo_2022_in_gbp_zonder_opslag(
         row["totalAssets"] = "1000"
     eodhd.answers["fundamentals"] = (200, json.dumps(payload).encode())
     with monkeypatch.context() as legacy:
-        legacy.setattr("aimm.evidence.api.NORMALIZATION_VERSION", NORMALIZATION_VERSION - 1)
-        legacy.setattr("aimm.evidence.api.normalize", _normalize_v5)
+        legacy.setattr("aimm.application.evidence.NORMALIZATION_VERSION", NORMALIZATION_VERSION - 1)
+        legacy.setattr("aimm.application.evidence.normalize", _normalize_v5)
         old = _import_fundamentals(runtime, eodhd, security_id)
     # De release normaliseert de oudere versie opnieuw vóór de API start, zonder request.
     use_cases.renormalize_stored(runtime.normalization, runtime.import_lock)

@@ -5,7 +5,6 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
-from aimm.evidence.catalog import CATALOG, MARKET_KEYS
 from aimm.evidence.contracts import (
     DocumentPassage,
     FigureProposal,
@@ -15,8 +14,9 @@ from aimm.evidence.contracts import (
     Snapshot,
     SnapshotPassage,
 )
-from aimm.evidence.figures import check_figure, column_dates, normalize
-from aimm.evidence.market import market_source_value, supports_market_number
+from aimm.normalization.catalog import CATALOG, MARKET_KEYS
+from aimm.normalization.figures import check_figure, column_dates, normalize
+from aimm.normalization.market import market_source_value, supports_market_number
 
 
 def check_snapshot_figure(  # noqa: PLR0911, PLR0913 — elke broncontrole heeft haar eigen reden

@@ -5,8 +5,9 @@ from decimal import Decimal
 from unittest.mock import MagicMock
 from uuid import uuid4
 
-from aimm.evidence.api import Evidence, find_quote
+from aimm.application.evidence import Evidence
 from aimm.evidence.contracts import DocumentPassage, SnapshotPassage, SnapshotSource
+from aimm.normalization.api import find_quote
 
 _PASSAGES = ("Extra vooraan", "€ million  2025\nNet sales   1,234", "Toelichting")
 

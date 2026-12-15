@@ -27,9 +27,9 @@ from test_security_identity import AHOLD
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
+from aimm.application.evidence import EXTRACT_VERSIONS
 from aimm.application.overzicht import overzicht
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
-from aimm.evidence.api import EXTRACT_VERSIONS
 from aimm.evidence.contracts import (
     NORMALIZATION_VERSION,
     Dataset,
@@ -42,7 +42,7 @@ from aimm.evidence.contracts import (
     ProviderResponse,
     ReportImport,
 )
-from aimm.evidence.normalization import delivery_extract, normalize
+from aimm.normalization.mapping import delivery_extract, normalize
 from aimm.securities.contracts import ListingInput, ProviderIdentifierInput
 from aimm.sources.adapters.eodhd import EodhdClient
 from aimm.sources.api import provider_request
@@ -242,7 +242,7 @@ def test_koerslevering_hervatten_zonder_leverancier(
     client = EodhdClient("synthetisch", "http://eodhd.test/api", fake)
     request = provider_request("eod", target.code, _NOW.date())
     with runtime.import_lock(), monkeypatch.context() as offline:
-        offline.delattr("aimm.evidence.api.normalize")
+        offline.delattr("aimm.application.evidence.normalize")
         (saved,) = use_cases.collect_dataset(runtime.evidence, client, target, request)
     assert isinstance(saved, PendingDelivery)
     delivery_id = saved.record.delivery_id
@@ -445,8 +445,8 @@ def test_versieovergang_zonder_force_normaliseert_zonder_request(
     fake = FakeEodhd()
     fake.answers["fundamentals"] = (200, _FUNDAMENTALS)
     security_id = _security(runtime)
-    monkeypatch.setattr("aimm.evidence.api.NORMALIZATION_VERSION", 1)
-    monkeypatch.setattr("aimm.evidence.api.normalize", lambda *_: NormalizedFacts())
+    monkeypatch.setattr("aimm.application.evidence.NORMALIZATION_VERSION", 1)
+    monkeypatch.setattr("aimm.application.evidence.normalize", lambda *_: NormalizedFacts())
     old = _import(runtime, fake, security_id, "fundamentals")
     monkeypatch.undo()
 
@@ -556,9 +556,9 @@ def test_versie_5_hernormaliseert_pencedividend_en_behoudt_het_koersbereik(
     fake = FakeEodhd()
     fake.answers["div"] = (200, b'[{"date":"2026-08-14","unadjustedValue":"27.03"}]')
     # Versie 4 kende de koerseenheid bij een dividend zonder valuta niet.
-    monkeypatch.setattr("aimm.evidence.api.NORMALIZATION_VERSION", 4)
+    monkeypatch.setattr("aimm.application.evidence.NORMALIZATION_VERSION", 4)
     monkeypatch.setattr(
-        "aimm.evidence.api.normalize",
+        "aimm.application.evidence.normalize",
         lambda dataset, payload, currency, _unit=Decimal(1): normalize(
             dataset, payload, currency, Decimal(1)
         ),

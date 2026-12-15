@@ -13,9 +13,9 @@ import pytest
 from test_evidence_normalization import fundamentals_payload
 
 from aimm.application.bootstrap import GELEZEN, VERPLICHTING
-from aimm.evidence.api import Evidence
+from aimm.application.evidence import Evidence
 from aimm.evidence.contracts import SnapshotMade, SourceListings
-from aimm.evidence.normalization import delivery_extract, model_scope_reason, normalize
+from aimm.normalization.mapping import delivery_extract, model_scope_reason, normalize
 
 _NOW = datetime(2026, 3, 31, tzinfo=UTC)
 _END = date(2025, 12, 31)
@@ -93,7 +93,7 @@ def test_buiten_de_modelvorm_is_een_ontbrekende_waarde_geen_open_punt(
     waits = evidence.row_waits(uuid4(), state.overview)
     assert (("voorraden", "2025") in waits) is (group is None)
 
-    snapshot = evidence.make_snapshot(uuid4(), _NOW.date(), _NOW, listings).snapshot
+    snapshot = evidence.prepare_selection(uuid4(), _NOW.date(), _NOW, listings).freeze()
     assert snapshot.model_scope_reason == state.overview.model_scope_reason
     tekort = {
         c.concept

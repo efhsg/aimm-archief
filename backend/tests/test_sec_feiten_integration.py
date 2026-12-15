@@ -25,8 +25,8 @@ from test_sec_feiten import (
 
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
-from aimm.application.use_cases import create_security, snapshot_invoer
-from aimm.evidence.api import Evidence
+from aimm.application.evidence import Evidence
+from aimm.application.use_cases import create_security, prepare_selection, snapshot_invoer
 from aimm.evidence.contracts import ProviderRequest, ProviderResponse
 from aimm.securities.contracts import CreateSecurity, ListingInput, ProviderIdentifierInput
 from aimm.sources.adapters.eodhd import EodhdClient
@@ -202,6 +202,22 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
     # Besluit D2: SEC gaat voor EODHD, ook als EODHD het jaar al levert.
     assert [value["source"] for value in row_2024["values"]] == ["sec", "eodhd"]
 
+    day = date.fromisoformat(_DATE)
+    selected = prepare_selection(
+        runtime.securities, runtime.normalization, security_id, day, datetime.now(UTC)
+    )
+    with runtime.evidence() as evidence:
+        assert len(evidence.snapshots(selected.company_id)) == 1
+        assert evidence.selection(selected.company_id, selected.id) == selected
+    assert selected.completeness.outcome == "volledig"
+    assert selected.year_end_closes is not None
+    assert {
+        v.concept: v.value
+        for v in selected.values
+        if v.period
+        and v.period.label == "2025"
+        and v.concept in ("leasebetalingen", "leaseaflossingen")
+    } == {"leasebetalingen": Decimal(345_000_000), "leaseaflossingen": Decimal(345_000_000)}
     after = snapshot()  # SEC is actueel: geen nieuwe request
     assert after["outcome"] == "volledig"
     assert all(

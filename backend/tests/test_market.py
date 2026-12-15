@@ -12,8 +12,8 @@ from uuid import uuid4
 import pytest
 
 from aimm.application import use_cases
+from aimm.application.evidence import Evidence
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
-from aimm.evidence.api import Evidence
 from aimm.evidence.contracts import (
     CalculationCurrency,
     InvalidObservationError,
@@ -22,8 +22,8 @@ from aimm.evidence.contracts import (
     ObservationInput,
     SourceListings,
 )
-from aimm.evidence.html_text import html_table_rows
-from aimm.evidence.market import dated_market_table_positions, select_market
+from aimm.normalization.html_text import html_table_rows
+from aimm.normalization.market import dated_market_table_positions, select_market
 from aimm.securities.contracts import ProviderIdentifier
 
 P = date(2026, 11, 28)
@@ -67,7 +67,8 @@ def test_snapshot_gebruikt_slotkoersnotering_op_peildatum(
     use_cases.make_snapshot(
         lambda: nullcontext(securities), lambda: nullcontext(evidence), uuid4(), day, NOW
     )
-    evidence.make_snapshot.assert_called_once_with(
+    evidence.freeze_selection.assert_called_once_with(evidence.prepare_selection.return_value)
+    evidence.prepare_selection.assert_called_once_with(
         security.company_id,
         day or NOW.date(),
         NOW,

@@ -34,10 +34,10 @@ from aimm.application.eerste_analyse_contracts import (
     EersteAnalyseStap,
     Kasbrugreden,
 )
+from aimm.application.evidence import Evidence
 from aimm.application.prompts import prompt
 from aimm.application.rapport_schema import schema8
 from aimm.application.use_cases import Dossier, snapshot_invoer
-from aimm.evidence.api import Evidence
 from aimm.evidence.contracts import (
     CombinationResult,
     CompletenessResult,

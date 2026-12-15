@@ -43,6 +43,7 @@ from aimm.analytics.run_output import multipleband, multiples_op_h, multiplewaar
 from aimm.analytics.runs import Runs, ev_posten_ontbreken
 from aimm.application.aanbeveling_contracts import Opdrachten
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdrachten
+from aimm.application.evidence import Evidence
 from aimm.application.marktimport_contracts import MarktImportTaken
 from aimm.backups.api import Backups
 from aimm.backups.contracts import BackupJob, BackupOverview
@@ -56,26 +57,7 @@ from aimm.equity_intelligence.contracts import (
     SearchRebuild,
     SourceReference,
 )
-from aimm.evidence.api import (
-    DocumentReader,
-    DocumentStorage,
-    Evidence,
-    FigureReader,
-    check_snapshot_figure,
-    concepts,
-    counts_for_analysis,
-    document_source,
-    is_market_concept,
-    market_observation_scope,
-    prepare_document,
-    prepare_web_document,
-    read_in_parts,
-    report_refusal,
-    report_window,
-    select_reports,
-    skipped_in,
-    snapshot_overview,
-)
+from aimm.evidence.api import DocumentStorage
 from aimm.evidence.contracts import (
     CONTRACT_NOTICE,
     FIGURE_SOURCE_TYPES,
@@ -88,7 +70,6 @@ from aimm.evidence.contracts import (
     AiTurn,
     AiTurnKind,
     AiUsage,
-    CombinationResult,
     ConfirmationOverview,
     ConfirmationResult,
     Dataset,
@@ -151,6 +132,7 @@ from aimm.evidence.contracts import (
     ReportsStatus,
     RowWait,
     SearchUnavailableError,
+    Selection,
     Snapshot,
     SnapshotCurrency,
     SnapshotMade,
@@ -162,6 +144,25 @@ from aimm.evidence.contracts import (
     WebSourceUnavailableError,
 )
 from aimm.lokale_tijd import LOKALE_ZONE
+from aimm.normalization.api import (
+    DocumentReader,
+    FigureReader,
+    check_snapshot_figure,
+    concepts,
+    counts_for_analysis,
+    document_source,
+    is_market_concept,
+    market_observation_scope,
+    prepare_document,
+    prepare_web_document,
+    read_in_parts,
+    report_refusal,
+    report_window,
+    select_reports,
+    skipped_in,
+    snapshot_boekjaren,
+    snapshot_overview,
+)
 from aimm.securities.api import Securities
 from aimm.securities.contracts import (
     CreateSecurity,
@@ -2020,39 +2021,56 @@ def import_before_snapshot(  # noqa: PLR0913 — de afhankelijkheden blijven exp
         )
 
 
-def make_snapshot(  # noqa: PLR0913 — optionele notering uit de startsnapshotbron
+@contextmanager
+def _selection(
     open_securities: OpenSecurities,
     open_evidence: OpenEvidence,
     security_id: UUID,
     reference_date: date | None,
     now: datetime,
-    *,
-    market_listings: SourceListings | None = None,
-) -> SnapshotMade:
-    """Maak een snapshot voor de onderneming van het effect; zonder peildatum vandaag.
-
-    Eén transactie voor eventuele hernormalisatie van de opgeslagen fundamentals en het
-    snapshot uit de bevestiging. Dezelfde inhoud geeft het bestaande snapshot.
-    """
+) -> Iterator[tuple[Evidence, Selection]]:
+    """Laad de bronnoteringen en publiceer de selectie in de transactie van de aanroeper."""
     with open_securities() as securities:
         security = securities.get_security(security_id)
     listings = _source_listings(security, now, strict=False)
-    if market_listings is not None:
-        # Een aanvulling blijft bij de notering die de slotkoersbron aanwees; de gewone
-        # snapshotroute leest haar actuele bedrijfswaarden opnieuw.
-        listings = SourceListings(
-            listings.esef,
-            market_listings.eodhd,
-            market_listings.currency,
-            market_listings.quote_unit,
-        )
-    market_listings = market_listings or _source_listings(
-        security, now, strict=False, reference_date=reference_date
-    )
+    market_listings = _source_listings(security, now, strict=False, reference_date=reference_date)
     with open_evidence() as evidence:
-        return evidence.make_snapshot(
-            security.company_id, reference_date or now.date(), now, listings, market_listings
+        yield (
+            evidence,
+            evidence.prepare_selection(
+                security.company_id, reference_date or now.date(), now, listings, market_listings
+            ),
         )
+
+
+def prepare_selection(
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    reference_date: date | None,
+    now: datetime,
+) -> Selection:
+    """Normaliseer alleen de opgeslagen invoer, zonder snapshot of leveranciersverzoek."""
+    with _selection(open_securities, open_evidence, security_id, reference_date, now) as (
+        _,
+        selection,
+    ):
+        return selection
+
+
+def make_snapshot(
+    open_securities: OpenSecurities,
+    open_evidence: OpenEvidence,
+    security_id: UUID,
+    reference_date: date | None,
+    now: datetime,
+) -> SnapshotMade:
+    """Bewaar selectie en snapshot samen. Bij gelijke inhoud blijft het snapshot gelijk."""
+    with _selection(open_securities, open_evidence, security_id, reference_date, now) as (
+        evidence,
+        selection,
+    ):
+        return evidence.freeze_selection(selection)
 
 
 def snapshots(
@@ -2601,23 +2619,6 @@ class Multiplevergelijking:
     laatste_jaar: str | None
     bij_p0: Multiples
     op_h: Multiples
-
-
-def snapshot_boekjaren(snapshot: Snapshot) -> list[ReportingPeriod]:
-    rijen: tuple[CombinationResult | SnapshotValue, ...] = (
-        *snapshot.completeness.combinations,
-        *snapshot.values,
-    )
-    return sorted(
-        {
-            item.period
-            for item in rijen
-            if item.period is not None
-            and item.period.kind == "boekjaar"
-            and item.period.end <= snapshot.reference_date
-        },
-        key=lambda periode: periode.end,
-    )
 
 
 def analyse_multiples(dossier: Dossier, run: Run) -> Multiplevergelijking:

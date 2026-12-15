@@ -2,8 +2,8 @@
 
 import pytest
 
-from aimm.evidence.api import document_filename, document_media_type
 from aimm.evidence.contracts import DocumentUpload, InvalidDocumentError
+from aimm.normalization.api import document_filename, document_media_type
 
 
 @pytest.mark.parametrize(

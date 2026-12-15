@@ -17,10 +17,9 @@ from aimm.analytics.api import koers_in_rekenvaluta
 from aimm.analytics.decision import uitkeringsrendement
 from aimm.application import rapport
 from aimm.application.bootstrap import VERPLICHTING
+from aimm.application.evidence import Evidence
 from aimm.application.use_cases import WISSELKOERS_ONTBREEKT, koers_omgerekend, p0_weigering
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
-from aimm.evidence.api import Evidence, counts_for_analysis
-from aimm.evidence.completeness import check_completeness
 from aimm.evidence.contracts import (
     CalculationCurrency,
     CompletenessInput,
@@ -39,7 +38,9 @@ from aimm.evidence.contracts import (
     SourceListings,
     Unit,
 )
-from aimm.evidence.normalization import calculation_currencies, delivery_extract, normalize
+from aimm.normalization.api import counts_for_analysis
+from aimm.normalization.completeness import check_completeness
+from aimm.normalization.mapping import calculation_currencies, delivery_extract, normalize
 
 JAAREINDE = date(2025, 12, 28)  # het inclusieve einde van END
 BOEKJAAR = ReportingPeriod("boekjaar", "2025", date(2024, 12, 30), JAAREINDE)

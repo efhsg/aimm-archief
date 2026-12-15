@@ -27,18 +27,10 @@ from codex_samples import bundled
 
 from aimm.ai.codex import codex_usage
 from aimm.application import use_cases
+from aimm.application.evidence import Evidence
 from aimm.evidence.adapters.claude import ClaudeFigureReader
 from aimm.evidence.adapters.codex import CodexFigureReader, reading
 from aimm.evidence.adapters.figure_prompt import SCHEMA, prompt
-from aimm.evidence.api import (
-    REREAD_REASON,
-    Evidence,
-    _cell_value,
-    _ran_at_text,
-    outdated_figure_documents,
-    read_in_parts,
-)
-from aimm.evidence.catalog import CATALOG, CATALOG_VERSION
 from aimm.evidence.contracts import (
     AiTurn,
     AiUsage,
@@ -53,7 +45,15 @@ from aimm.evidence.contracts import (
     FigureRun,
     FigureRunStatus,
 )
-from aimm.evidence.figures import (
+from aimm.normalization.api import (
+    REREAD_REASON,
+    _cell_value,
+    outdated_figure_documents,
+    ran_at_text,
+    read_in_parts,
+)
+from aimm.normalization.catalog import CATALOG, CATALOG_VERSION
+from aimm.normalization.figures import (
     FIGURE_READ_VERSION,
     check_cells,
     check_figure,
@@ -250,7 +250,7 @@ def test_automatische_start_volgt_de_uitkomst_van_de_rondecontrole() -> None:
             t.replace(minute=minute),
             reason,
         )
-        return _ran_at_text(replace(document, extraction=text, figures=run))
+        return ran_at_text(replace(document, extraction=text, figures=run))
 
     # Faalgeval: de rondecontrole na de nieuwe tekst liet de run mislukken.
     assert after("mislukt", REREAD_REASON, 6)
@@ -550,7 +550,7 @@ def _claude_usage(input_tokens: int, cost: str) -> AiUsage:
 def test_claude_legt_per_beurt_in_een_cijferrun_het_verbruik_vast_ook_zonder_usage(
     monkeypatch: pytest.MonkeyPatch, stdouts: list[str], expected: list[AiUsage]
 ) -> None:
-    monkeypatch.setattr("aimm.evidence.figures.FIGURE_TEXT_MAX_CHARS", 2)
+    monkeypatch.setattr("aimm.normalization.figures.FIGURE_TEXT_MAX_CHARS", 2)
     _claude_cli(monkeypatch, stdouts)
     turns, open_evidence = _recorded()
     security_id = uuid4()

@@ -13,9 +13,9 @@ from test_sec_feiten import fact
 
 from aimm.analytics.run_contracts import Document
 from aimm.analytics.run_output import _historie
+from aimm.application.evidence import Evidence
 from aimm.application.use_cases import Dossier, snapshot_invoer
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
-from aimm.evidence.api import Evidence, dividend_years
 from aimm.evidence.contracts import (
     NORMALIZATION_VERSION,
     CapitalAction,
@@ -24,7 +24,8 @@ from aimm.evidence.contracts import (
     SnapshotMade,
     SourceListings,
 )
-from aimm.evidence.normalization import delivery_extract, normalize
+from aimm.normalization.api import dividend_years
+from aimm.normalization.mapping import delivery_extract, normalize
 
 _END = date(2021, 12, 31)
 _SPLIT = date(2022, 7, 18)
@@ -149,7 +150,7 @@ def test_googl_jaarstand_en_multiples(
         _NOW,
     )
     store.manual_observations.return_value = (doc,)
-    snapshot = evidence.make_snapshot(company, _DAY, _NOW, listings).snapshot
+    snapshot = evidence.prepare_selection(company, _DAY, _NOW, listings).freeze()
     shares = tuple(v for v in snapshot.values if v.concept == doc.concept and v.on_date == _END)
     store.last_import.side_effect = AssertionError("Analyse leest de vastgelegde P0-levering")
     analysis = snapshot_invoer(Dossier(MagicMock(), evidence, MagicMock(), MagicMock()), snapshot)
@@ -217,7 +218,7 @@ def test_koersbereik_over_splitsing_is_onbeschikbaar(
     googl: tuple[Evidence, MagicMock, SourceListings],
 ) -> None:
     evidence, _, listings = googl
-    snapshot = evidence.make_snapshot(uuid4(), _DAY, _NOW, listings).snapshot
+    snapshot = evidence.prepare_selection(uuid4(), _DAY, _NOW, listings).freeze()
     close = next(v for v in snapshot.values if v.concept == "slotkoers")
     with pytest.raises(CloseRangeSplitError, match=str(_SPLIT)):
         evidence.close_range(close, date(2022, 7, 13), _DAY)

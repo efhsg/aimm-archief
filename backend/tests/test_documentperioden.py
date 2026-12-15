@@ -7,7 +7,6 @@ periode zonder document verdwijnt uit beeld.
 from datetime import UTC, date, datetime
 from uuid import uuid4
 
-from aimm.evidence.actualiteit import document_periods, open_periods
 from aimm.evidence.contracts import (
     Document,
     OpenPeriod,
@@ -15,6 +14,7 @@ from aimm.evidence.contracts import (
     ReportPeriod,
     ReportSearch,
 )
+from aimm.normalization.api import document_periods, open_periods
 
 _NOW = datetime(2026, 12, 4, tzinfo=UTC)
 _YEAR = ReportPeriod("boekjaar", "2024", date(2024, 1, 1), date(2024, 12, 31))

@@ -104,7 +104,6 @@ from aimm.equity_intelligence.contracts import (
     NoteNotFoundError,
     NoteRevisionConflictError,
 )
-from aimm.evidence.api import snapshot_overview
 from aimm.evidence.contracts import (
     DOCUMENT_MAX_BYTES,
     DOCUMENT_MEDIA_TYPES,
@@ -172,6 +171,7 @@ from aimm.evidence.contracts import (
     WebSourceRefusedError,
     WebSourceUnavailableError,
 )
+from aimm.normalization.api import snapshot_overview
 from aimm.securities.api import Securities
 from aimm.securities.contracts import (
     SECURITY_NAME_MAX_LENGTH,

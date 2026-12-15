@@ -17,10 +17,10 @@ from test_marktinvoer import P
 from test_opening_peildatum import AHOLD_Q3, KWARTAAL, VORIG_KWARTAAL, Y2025, _kwartaalrij
 from test_opening_peildatum import _ttm_levering as ttm_levering
 
-from aimm.evidence.api import _document_shares
-from aimm.evidence.completeness import opening_values, ttm_values
 from aimm.evidence.contracts import SnapshotSource, SnapshotValue, SourceValue
-from aimm.evidence.normalization import (
+from aimm.normalization.api import _document_shares
+from aimm.normalization.completeness import opening_values, ttm_values
+from aimm.normalization.mapping import (
     normalize,
     quarter_balance_keys,
     sec_filings,

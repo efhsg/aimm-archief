@@ -23,7 +23,6 @@ from aimm.application.config import AuthSettings, Settings
 from aimm.application.http import build_app
 from aimm.evidence.adapters.claude import ClaudeFigureReader
 from aimm.evidence.adapters.codex import CodexFigureReader
-from aimm.evidence.api import skipped_urls
 from aimm.evidence.contracts import (
     FigureProvider,
     ReportCandidateResult,
@@ -33,6 +32,7 @@ from aimm.evidence.contracts import (
     ReportSearchRequest,
     WebPage,
 )
+from aimm.normalization.api import skipped_urls
 from aimm.sources.adapters.claude import ClaudeReportFinder
 from aimm.sources.adapters.codex import CodexReportFinder
 from aimm.sources.adapters.report_prompt import REPORT_SCHEMA

@@ -9,10 +9,10 @@ from decimal import Decimal
 
 import pytest
 
-from aimm.evidence.catalog import CATALOG
 from aimm.evidence.contracts import FigureProposal
-from aimm.evidence.figures import check_cells
-from aimm.evidence.html_text import PASSAGE_MAX_CHARS, html_passages
+from aimm.normalization.catalog import CATALOG
+from aimm.normalization.figures import check_cells
+from aimm.normalization.html_text import PASSAGE_MAX_CHARS, html_passages
 
 _PAGE = b"""<!doctype html><html><head><title> Jaarverslag &amp; cijfers </title>
 <style>p { color: red }</style><script>var tekst = "<p>geheim</p>";</script></head>

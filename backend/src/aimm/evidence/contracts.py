@@ -1926,8 +1926,8 @@ class SnapshotCurrency:
 
 
 @dataclass(frozen=True, slots=True)
-class Snapshot:
-    """Een onveranderlijk snapshot met de opgenomen waarden en de volledigheidscontrole.
+class SelectedValues:
+    """De waarden voor één peildatum met hun bronnen en volledigheidscontrole.
     `currency` ontbreekt bij een snapshot van vóór spec 11: dat rekent in de valuta van zijn
     slotkoers, met koerseenheid 1."""
 
@@ -1943,6 +1943,39 @@ class Snapshot:
     p0_shares_reason: str | None = None
     # Waarom het aandeel bij het maken buiten de modelvorm viel; None daarbinnen.
     model_scope_reason: str | None = None
+
+    year_end_closes: tuple[tuple[date, SnapshotSource], ...] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Selection(SelectedValues):
+    """De lokale invoer waarmee de waarden zijn bepaald."""
+
+    calendar: tuple[FiscalPeriod, ...] = ()
+    delivery_ids: tuple[UUID, ...] = ()
+    observation_ids: tuple[UUID, ...] = ()
+
+    def freeze(self) -> Snapshot:
+        """Bevries de uitkomst zonder een bron opnieuw te raadplegen."""
+        return Snapshot(
+            self.id,
+            self.company_id,
+            self.reference_date,
+            self.catalog_version,
+            self.recorded_at,
+            self.values,
+            self.completeness,
+            self.rule,
+            self.currency,
+            self.p0_shares_reason,
+            self.model_scope_reason,
+            year_end_closes=self.year_end_closes,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Snapshot(SelectedValues):
+    """Een vastgelegde selectie. Oudere snapshots missen de jaarultimokoersen."""
 
     @property
     def outcome(self) -> CompletenessOutcome:
