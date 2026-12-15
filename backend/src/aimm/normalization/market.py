@@ -6,7 +6,6 @@ from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
-from aimm.evidence.catalog import MARKET_CONCEPTS, MarketAge
 from aimm.evidence.contracts import (
     InvalidObservationError,
     ManualObservation,
@@ -14,6 +13,7 @@ from aimm.evidence.contracts import (
     SnapshotSource,
     SnapshotValue,
 )
+from aimm.normalization.catalog import MARKET_CONCEPTS, MarketAge
 
 
 def market_source_value(proof: MarketProof) -> Decimal:

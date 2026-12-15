@@ -36,7 +36,7 @@ from aimm.evidence.contracts import (
     ReportingIdentifier,
     ReportOutcome,
 )
-from aimm.evidence.normalization import normalize
+from aimm.normalization.mapping import normalize
 from aimm.securities.contracts import ListingInput, ProviderIdentifierInput
 from aimm.sources.adapters.esef import EsefSource
 from aimm.sources.api import find_reports
@@ -230,7 +230,7 @@ def test_herimport_publiceert_dezelfde_levering_met_de_nieuwe_normalisatieversie
     ids = _security(runtime)
 
     with monkeypatch.context() as old:
-        old.setattr("aimm.evidence.api.REPORT_NORMALIZATION_VERSION", 9)
+        old.setattr("aimm.application.evidence.REPORT_NORMALIZATION_VERSION", 9)
         _import(runtime, fake, ids[0])
     reimported = _import(runtime, fake, ids[0])
 
@@ -260,7 +260,7 @@ def _oudere_asml_levering(
     fake.add(register_filing("25", "2025-12-28"), json.dumps(body).encode())
     ids = _security(runtime)
     with monkeypatch.context() as old:
-        old.setattr("aimm.evidence.api.REPORT_NORMALIZATION_VERSION", 10)
+        old.setattr("aimm.application.evidence.REPORT_NORMALIZATION_VERSION", 10)
         _import(runtime, fake, ids[0])
     return fake, ids
 
@@ -293,7 +293,7 @@ def test_gelijktijdige_snapshots_publiceren_de_nieuwe_versie_een_keer(
             samen.wait(timeout=2)
         return normalize(*args, **kwargs)
 
-    monkeypatch.setattr("aimm.evidence.api.normalize", tegelijk)
+    monkeypatch.setattr("aimm.application.evidence.normalize", tegelijk)
 
     def maak() -> UUID:
         return use_cases.make_snapshot(
@@ -381,8 +381,8 @@ def test_hervat_esef_uit_opslag_en_weiger_andere_onderneming(
         use_cases.get_security(runtime.securities, ids[0]), _NOW, "esef"
     )
     with runtime.import_lock(), monkeypatch.context() as offline:
-        offline.delattr("aimm.evidence.api.normalize")
-        offline.delattr("aimm.evidence.api.select_esef")
+        offline.delattr("aimm.application.evidence.normalize")
+        offline.delattr("aimm.application.evidence.select_esef")
         (reference,) = find_reports(
             source, ReportingIdentifier("esef", LEI), date(2025, 1, 1), _NOW.date()
         )

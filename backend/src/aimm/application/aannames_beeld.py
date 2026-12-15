@@ -16,8 +16,8 @@ from typing import Literal
 
 from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.equity_intelligence.contracts import Aanbeveling
-from aimm.evidence.api import is_prior_ttm
 from aimm.evidence.contracts import Snapshot
+from aimm.normalization.api import is_prior_ttm
 
 # Omzet en groei in jaar 5 en de groeilijnen 1-5 lezen de opgeslagen modeljaren, los van H.
 MODELJAAR = 5

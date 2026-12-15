@@ -16,14 +16,6 @@ from uuid import uuid4
 import pytest
 
 from aimm.application.bootstrap import VERPLICHTING
-from aimm.evidence.completeness import (
-    check_completeness,
-    confirm,
-    invalid_rulings,
-    overview,
-    snapshot_observations,
-    snapshot_values,
-)
 from aimm.evidence.contracts import (
     CheckOutcome,
     CombinationResult,
@@ -38,7 +30,15 @@ from aimm.evidence.contracts import (
     SourceKind,
     SourceValue,
 )
-from aimm.evidence.normalization import gross_profit_checks
+from aimm.normalization.completeness import (
+    check_completeness,
+    confirm,
+    invalid_rulings,
+    overview,
+    snapshot_observations,
+    snapshot_values,
+)
+from aimm.normalization.mapping import gross_profit_checks
 
 _COMPANY = uuid4()
 _NOW = datetime(2026, 11, 11, tzinfo=UTC)

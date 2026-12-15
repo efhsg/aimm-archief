@@ -18,8 +18,7 @@ from test_kwartaalopening_document import _bericht, _berichtbalans
 from test_modelvorm import _evidence
 
 from aimm.application.bootstrap import VERPLICHTING
-from aimm.evidence.api import Evidence, _Inputs
-from aimm.evidence.completeness import confirm, open_requirements, overview, row_waits
+from aimm.application.evidence import Evidence
 from aimm.evidence.contracts import (
     CalculationCurrency,
     ConfirmationResult,
@@ -41,6 +40,8 @@ from aimm.evidence.contracts import (
     SourceListings,
     SourceValue,
 )
+from aimm.normalization.api import FiscalInputs
+from aimm.normalization.completeness import confirm, open_requirements, overview, row_waits
 
 _NOW = datetime(2026, 12, 4, tzinfo=UTC)
 _CALENDAR = tuple(
@@ -235,7 +236,7 @@ def test_zoeken_en_lezen_volgen_hetzelfde_gat_ook_met_peildatum() -> None:
         assert not request.texts
         return request
 
-    inputs = _Inputs(
+    inputs = FiscalInputs(
         _CALENDAR,
         (),
         (),
@@ -391,7 +392,7 @@ def test_ongeldige_eodhd_stand_verdringt_geen_bruikbaar_kwartaal() -> None:
         bedrijf, effect, document.id, uuid4(), listings, oktober, "Proef"
     )
     assert isinstance(request, FigureRequest) and not request.questions
-    snapshot = evidence.make_snapshot(bedrijf, oktober.date(), oktober, listings).snapshot
+    snapshot = evidence.prepare_selection(bedrijf, oktober.date(), oktober, listings).freeze()
     (waarde,) = [v for v in snapshot.values if v.concept == begrip and v.on_date == oktober.date()]
     assert (waarde.value, waarde.sources[0].origin) == (stand.value, str(levering))
 
@@ -412,7 +413,7 @@ def test_losse_aandelenstand_blijft_leidend_na_import_voor_hetzelfde_kwartaal() 
     store.manual_observation.return_value = opgeslagen
     bedrijf = opgeslagen.company_id
     listings = SourceListings(None, uuid4(), "EUR")
-    snapshot = evidence.make_snapshot(bedrijf, _NOW.date(), _NOW, listings).snapshot
+    snapshot = evidence.prepare_selection(bedrijf, _NOW.date(), _NOW, listings).freeze()
     (waarde,) = [v for v in snapshot.values if v.concept == begrip and v.on_date == _NOW.date()]
     assert (waarde.value, waarde.sources[0].origin) == (opgeslagen.value, str(opgeslagen.id))
     assert any(
@@ -429,7 +430,7 @@ def test_losse_aandelenstand_blijft_leidend_na_import_voor_hetzelfde_kwartaal() 
             begrip, "kwartaal", einde, Decimal(aantal), "aantal", None, "shares"
         )
         store.recent_quarter_shares.return_value = ((uuid4(), leverancier),)
-        nieuw = evidence.make_snapshot(bedrijf, _NOW.date(), _NOW, listings).snapshot
+        nieuw = evidence.prepare_selection(bedrijf, _NOW.date(), _NOW, listings).freeze()
         (gekozen,) = [v for v in nieuw.values if v.concept == begrip and v.on_date == _NOW.date()]
         assert (gekozen.value, gekozen.sources[0].origin) == (opgeslagen.value, str(opgeslagen.id))
         assert (f"EODHD {aantal} (shares)" in str(gekozen.notice)) is melding
@@ -439,13 +440,13 @@ def test_losse_aandelenstand_blijft_leidend_na_import_voor_hetzelfde_kwartaal() 
     q2 = replace(opgeslagen, period_label="2026-Q2", period_end=date(2026, 6, 30))
     store.manual_observations.return_value = [q2]
     store.manual_observation.return_value = q2
-    laatste = evidence.make_snapshot(bedrijf, oktober.date(), oktober, listings).snapshot
+    laatste = evidence.prepare_selection(bedrijf, oktober.date(), oktober, listings).freeze()
     (actueel,) = [v for v in laatste.values if v.concept == begrip and v.on_date == oktober.date()]
     assert actueel.sources[0].source == "eodhd" and actueel.notice is None
 
     # Een onbevestigde nul in Q3 verdringt de nog bruikbare stand uit Q2 niet.
     store.recent_quarter_shares.return_value = ((uuid4(), replace(leverancier, value=Decimal(0))),)
-    zonder = evidence.make_snapshot(bedrijf, oktober.date(), oktober, listings).snapshot
+    zonder = evidence.prepare_selection(bedrijf, oktober.date(), oktober, listings).freeze()
     (terugval,) = [v for v in zonder.values if v.concept == begrip and v.on_date == oktober.date()]
     assert terugval.sources[0].origin == str(q2.id)
 
@@ -484,7 +485,7 @@ def test_sec_jaarstand_vult_q4_en_gaat_voor_een_bewaard_kwartaalbericht() -> Non
         )
         store.manual_observations.return_value = [opgeslagen]
         store.manual_observation.return_value = opgeslagen
-        snapshot = evidence.make_snapshot(bedrijf, now.date(), now, listings).snapshot
+        snapshot = evidence.prepare_selection(bedrijf, now.date(), now, listings).freeze()
         (waarde,) = [v for v in snapshot.values if v.concept == begrip and v.on_date == now.date()]
         bron = waarde.sources[0]
         assert (waarde.value, bron.source, bron.on_date, bron.available_on) == (
@@ -539,7 +540,7 @@ def test_documentstand_op_jaareinde_dekt_q4_en_gaat_voor_eodhd(aantal: int, dag:
         begrip, "kwartaal", jaar.period_end, Decimal(100), "aantal", None, "shares"
     )
     store.recent_quarter_shares.return_value = ((uuid4(), rij),)
-    snapshot = evidence.make_snapshot(bedrijf, now.date(), now, listings).snapshot
+    snapshot = evidence.prepare_selection(bedrijf, now.date(), now, listings).freeze()
     (stand,) = [v for v in snapshot.values if v.concept == begrip and v.on_date == now.date()]
     if aantal > 0:
         assert (stand.value, stand.sources[0].origin) == (jaar.value, str(jaar.id))

@@ -23,7 +23,6 @@ from aimm.application import cli, use_cases
 from aimm.application.analysis_decisions import aanbeveling_vastleggen
 from aimm.application.bootstrap import Runtime
 from aimm.equity_intelligence.contracts import AanbevelingInput
-from aimm.evidence.actualiteit import periods_until
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.contracts import (
     HeadlessReading,
@@ -31,6 +30,7 @@ from aimm.evidence.contracts import (
     ReportCandidateResult,
     ReportSearch,
 )
+from aimm.normalization.api import periods_until
 
 __all__ = ("analyse", "client", "runtime")
 pytestmark = pytest.mark.integration

@@ -44,8 +44,8 @@ from aimm.analytics.runs import Runs
 from aimm.application import broncontrole_opdracht, cli, use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
+from aimm.application.evidence import Evidence
 from aimm.application.use_cases import FigureRunRecovery
-from aimm.evidence.api import DocumentReader, Evidence
 from aimm.evidence.contracts import (
     AiTurnKind,
     AiUsage,
@@ -62,7 +62,8 @@ from aimm.evidence.contracts import (
     ManualObservation,
     ObservationInput,
 )
-from aimm.evidence.figures import FIGURE_READ_VERSION
+from aimm.normalization.api import DocumentReader
+from aimm.normalization.figures import FIGURE_READ_VERSION
 from aimm.securities.contracts import ProviderIdentifierInput
 
 pytestmark = pytest.mark.integration
@@ -175,7 +176,7 @@ def test_ma5_herlezen_behoudt_eigen_waarden_en_een_ingehaalde_run_schrijft_niet(
     assert {q.period for q in reader.requests[0].questions} >= {"2025"}
 
     # Ook na een versiewijziging blijft de bruikbare eigen waarde buiten de vraag.
-    monkeypatch.setattr("aimm.evidence.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
+    monkeypatch.setattr("aimm.normalization.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
     reader.script.append(_values())
     _reread(client, security_id, document_id)
     assert [(o.id, o.withdrawn_at) for o in _automatic(runtime, security_id)] == [(first.id, None)]
@@ -348,7 +349,7 @@ def test_cijfers_bijwerken_zet_alleen_het_document_dat_gelezen_wordt_op_bezig(
     documents = (_upload(client, security_id, _TEXT), _upload(client, security_id, _LEASE_TEXT))
     assert [_figures(client, security_id, d)["status"] for d in documents] == ["gereed"] * 2
 
-    monkeypatch.setattr("aimm.evidence.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
+    monkeypatch.setattr("aimm.normalization.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
     monkeypatch.setenv("AIMM_AI_PROVIDER", reader.provider)
     seen: list[list[object]] = []
     reader.on_read = lambda: seen.append(
@@ -371,7 +372,7 @@ def test_cijfers_bijwerken_sluit_een_afgebroken_run_af_voor_het_volgende_documen
     _upload(client, security_id, _TEXT)
     _upload(client, security_id, _LEASE_TEXT)
 
-    monkeypatch.setattr("aimm.evidence.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
+    monkeypatch.setattr("aimm.normalization.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
     monkeypatch.setenv("AIMM_AI_PROVIDER", reader.provider)
     monkeypatch.setattr(cli, "_RECOVERY_PAUSE_SECONDS", 0.0)
     record = Evidence.record_figure_run
@@ -417,7 +418,7 @@ def test_cijfers_bijwerken_leest_zonder_ai_provider_met_de_standaard(
     reader.script.append(_values())
     document = _upload(client, security_id, _TEXT)
 
-    monkeypatch.setattr("aimm.evidence.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
+    monkeypatch.setattr("aimm.normalization.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
     monkeypatch.delenv("AIMM_AI_PROVIDER", raising=False)
     reader.script.append(_values())
     assert cli.update_figures(runtime) == 0
@@ -445,7 +446,7 @@ def test_cijfers_bijwerken_met_een_ongeldige_ai_provider_start_niets(
     )
     before = _scalar(test_database_url, runs)
     assert before == ["gereed"]
-    monkeypatch.setattr("aimm.evidence.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
+    monkeypatch.setattr("aimm.normalization.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
     monkeypatch.setenv("DATABASE_URL", test_database_url)
     monkeypatch.setenv("AIMM_AI_PROVIDER", "onbekend")
     capsys.readouterr()
@@ -520,7 +521,7 @@ def test_documentketen_2a_verschoven_regel_houdt_waarneming_en_een_documentbron(
     passages = tuple(_SUM_TEXT.decode().split("\n\n"))
     _extract(runtime, security_id, document_id, ExtractedText("vast", "1", ("Extra", *passages)))
     # De expliciete broncontrole vraagt de waarde opnieuw onder een nieuwe leesversie.
-    monkeypatch.setattr("aimm.evidence.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
+    monkeypatch.setattr("aimm.normalization.api.FIGURE_READ_VERSION", FIGURE_READ_VERSION + 1)
     reader.script.append(_values(_sum(3)))
     run = use_cases.start_figure_run(
         runtime.evidence, security_id, UUID(document_id), reader.provider, datetime.now(UTC)
@@ -939,7 +940,7 @@ def test_documentketen_3_cijfers_bijwerken_herleest_html_eenmaal_en_laat_pdf_sta
     assert len(reader.requests) == 1
 
     # Alleen een hogere extractorversie: de catalogus- en leesversie blijven gelijk.
-    monkeypatch.setattr("aimm.evidence.api.HTML_EXTRACTOR_VERSION", "99")
+    monkeypatch.setattr("aimm.normalization.api.HTML_EXTRACTOR_VERSION", "99")
     monkeypatch.setenv("AIMM_AI_PROVIDER", reader.provider)
     reader.script.append(_values())
     assert cli.update_figures(runtime) == 0

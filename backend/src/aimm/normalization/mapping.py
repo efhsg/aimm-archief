@@ -36,7 +36,7 @@ from aimm.evidence.contracts import (
     SnapshotSource,
     quote_subunit,
 )
-from aimm.evidence.payload import parse_esef_payload, parse_payload
+from aimm.normalization.payload import parse_esef_payload, parse_payload
 
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _CURRENCY = re.compile(r"[A-Z]{3}")
@@ -445,6 +445,13 @@ def quarter_filing_dates(payload_text: str) -> dict[date, date]:
     return found
 
 
+def sec_extract(payload_text: str) -> DeliveryExtract:
+    """Lees de jaar- en kwartaalfeiten uit dezelfde SEC-levering."""
+    return DeliveryExtract(
+        sec_filings=sec_filings(payload_text), sec_quarters=sec_filings(payload_text, "10-Q")
+    )
+
+
 def delivery_extract(dataset: str, payload_text: str, report_id: str | None) -> DeliveryExtract:
     """Wat leesroutes uit een levering van fundamentals, ESEF of SEC nodig hebben
     (`DeliveryExtract`); een andere dataset of een onleesbare levering geeft (deels) leeg,
@@ -479,10 +486,7 @@ def delivery_extract(dataset: str, payload_text: str, report_id: str | None) -> 
         )
     if dataset == "sec":
         try:
-            return DeliveryExtract(
-                sec_filings=sec_filings(payload_text),
-                sec_quarters=sec_filings(payload_text, "10-Q"),
-            )
+            return sec_extract(payload_text)
         except InvalidDeliveryError:
             return DeliveryExtract()
     return DeliveryExtract()

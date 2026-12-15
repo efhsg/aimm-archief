@@ -15,14 +15,6 @@ from uuid import UUID, uuid4
 from test_evidence_volledigheid import CALENDAR, COMPANY, PEILDATUM
 
 from aimm.application.bootstrap import VERPLICHTING
-from aimm.evidence.api import _disputed
-from aimm.evidence.completeness import (
-    check_completeness,
-    confirm,
-    invalid_rulings,
-    snapshot_observations,
-    snapshot_values,
-)
 from aimm.evidence.contracts import (
     CompletenessInput,
     Confirmation,
@@ -34,6 +26,14 @@ from aimm.evidence.contracts import (
     ManualObservation,
     SourceKind,
     SourceValue,
+)
+from aimm.normalization.api import disputed_value
+from aimm.normalization.completeness import (
+    check_completeness,
+    confirm,
+    invalid_rulings,
+    snapshot_observations,
+    snapshot_values,
 )
 
 _NOW = datetime(2026, 11, 10, tzinfo=UTC)
@@ -176,7 +176,7 @@ def test_de_eerste_geldige_bron_telt_en_elk_verschil_is_een_melding() -> None:  
     # eerdere keuze.
     ends = {"F1": _YEAR.end, "F2": date(2025, 12, 28)}
     both = (_source("esef", "100"), restated)
-    disputed = _disputed(_FISCAL, both, "netto_omzet", _FISCAL[0], "esef", ends)
+    disputed = disputed_value(_FISCAL, both, "netto_omzet", _FISCAL[0], "esef", ends)
     assert (disputed.origin, disputed.value) == ("F2", Decimal(105))
 
     # Binnen de documenten telt het document over de laatste verslagperiode.

@@ -17,15 +17,6 @@ from uuid import uuid4
 import pytest
 
 from aimm.application.bootstrap import VERPLICHTING
-from aimm.evidence.completeness import (
-    check_completeness,
-    confirm,
-    overview,
-    snapshot_observations,
-    snapshot_values,
-    with_gross_debt,
-    with_notices,
-)
 from aimm.evidence.contracts import (
     CompletenessInput,
     FinancialObservation,
@@ -35,7 +26,16 @@ from aimm.evidence.contracts import (
     SnapshotValue,
     SourceValue,
 )
-from aimm.evidence.normalization import sec_debt_notice, sec_filings, sec_financials
+from aimm.normalization.completeness import (
+    check_completeness,
+    confirm,
+    overview,
+    snapshot_observations,
+    snapshot_values,
+    with_gross_debt,
+    with_notices,
+)
+from aimm.normalization.mapping import sec_debt_notice, sec_filings, sec_financials
 
 _COMPANY = uuid4()
 _NOW = datetime(2026, 11, 15, tzinfo=UTC)

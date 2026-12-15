@@ -26,9 +26,8 @@ from aimm.application.analysis_read import (
     voorbehouden,
     zonder_oude_voorbehouden,
 )
-from aimm.application.use_cases import koersformule, snapshot_boekjaren
+from aimm.application.use_cases import koersformule
 from aimm.equity_intelligence.contracts import Aanbeveling, Onderbouwingsregel
-from aimm.evidence.actualiteit import due_in_window, periods_until
 from aimm.evidence.contracts import (
     SOURCE_NAMES,
     Citation,
@@ -41,6 +40,7 @@ from aimm.evidence.contracts import (
 )
 from aimm.evidence.contracts import Document as EvidenceDocument
 from aimm.lokale_tijd import LOKALE_ZONE
+from aimm.normalization.api import due_in_window, periods_until, snapshot_boekjaren
 from aimm.securities.contracts import Security
 
 type Data = dict[str, Any]

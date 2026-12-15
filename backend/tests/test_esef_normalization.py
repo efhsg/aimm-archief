@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from aimm.evidence.contracts import InvalidDeliveryError
-from aimm.evidence.normalization import esef_contract_signals, normalize
+from aimm.normalization.mapping import esef_contract_signals, normalize
 
 IFRS = "https://xbrl.ifrs.org/taxonomy/2024-03-27/ifrs-full"
 NAMESPACES = {

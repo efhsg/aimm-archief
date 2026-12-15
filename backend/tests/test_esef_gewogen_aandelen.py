@@ -15,7 +15,7 @@ import pytest
 from test_esef_normalization import LEI, YEAR, fact, xbrl
 
 from aimm.evidence.contracts import ReportReference
-from aimm.evidence.normalization import normalize, select_esef
+from aimm.normalization.mapping import normalize, select_esef
 from aimm.sources.adapters.esef import EsefSource
 
 PRIOR = "2024-01-01T00:00:00/2024-12-30T00:00:00"

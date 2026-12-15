@@ -12,13 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from aimm.application import use_cases
 from aimm.application.marktimport_contracts import MarktImportStand, MarktImportTaak
-from aimm.evidence.api import (
-    DocumentReader,
-    DocumentStorage,
-    concepts,
-    is_market_concept,
-    market_observation_scope,
-)
+from aimm.evidence.api import DocumentStorage
 from aimm.evidence.contracts import (
     Concept,
     MarketConversion,
@@ -27,6 +21,12 @@ from aimm.evidence.contracts import (
     ObservationInput,
     SourceListings,
     WebSourceUnavailableError,
+)
+from aimm.normalization.api import (
+    DocumentReader,
+    concepts,
+    is_market_concept,
+    market_observation_scope,
 )
 from aimm.securities.contracts import Security
 from aimm.sources.api import EodhdPort, MarketSearch, WebSource, search_market

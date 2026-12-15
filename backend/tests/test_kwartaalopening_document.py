@@ -18,8 +18,6 @@ from test_opening_peildatum import (
     _kwartaalrij,
 )
 
-from aimm.evidence.api import _period_mismatch
-from aimm.evidence.completeness import _CONCEPTS, opening_values, ttm_values
 from aimm.evidence.contracts import (
     FigureProposal,
     FigureQuestion,
@@ -29,8 +27,10 @@ from aimm.evidence.contracts import (
     SnapshotValue,
     SourceValue,
 )
-from aimm.evidence.figures import check_cells, column_dates
-from aimm.evidence.normalization import quarter_filing_dates
+from aimm.normalization.api import _period_mismatch
+from aimm.normalization.completeness import _CONCEPTS, opening_values, ttm_values
+from aimm.normalization.figures import check_cells, column_dates
+from aimm.normalization.mapping import quarter_filing_dates
 
 D = Decimal
 ONTBREKEND = ("liquide_middelen", "schulden_aan_leveranciers")

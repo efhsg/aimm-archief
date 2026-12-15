@@ -67,6 +67,7 @@ _OF_DOSSIER = {
         "observation_id IN (SELECT id FROM evidence.manual_observations WHERE company_id = :c)"
     ),
     "evidence.snapshots": "company_id = :c",
+    "evidence.selections": "company_id = :c",
     "analytics.runs": "security_id = :s",
     "equity_intelligence.recommendations": f"run_id IN ({_RUNS})",
     "equity_intelligence.decisions": f"run_id IN ({_RUNS})",
@@ -184,6 +185,8 @@ def _fill(client: TestClient, url: str, security: Security, unique: bytes) -> No
         WHERE f.document_id = :shared;
         INSERT INTO evidence.observation_withdrawals (observation_id, reason)
         VALUES (:withdrawn_observation, 'tikfout');
+        INSERT INTO evidence.selections (id, company_id, reference_date, content)
+        VALUES (gen_random_uuid(), :company, '2026-11-15', '{}');
         INSERT INTO evidence.snapshots
             (id, company_id, reference_date, catalog_version, outcome, fingerprint,
              snapshot_values, completeness, recorded_at)

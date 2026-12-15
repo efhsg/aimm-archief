@@ -26,8 +26,8 @@ from aimm.analytics.basislijn import ALLEEN_PER_BOEKJAAR, CONTRACTREGEL, RATIO_O
 from aimm.analytics.contracts import Stand
 from aimm.analytics.run_contracts import Document, SnapshotGetal
 from aimm.analytics.runs import los_op
-from aimm.evidence.completeness import opening_values
 from aimm.evidence.contracts import SnapshotSource, SnapshotValue, SourceValue
+from aimm.normalization.completeness import opening_values
 
 D = Decimal
 JAAR_LEVERANCIERS = D(9009000000)

@@ -9,7 +9,6 @@ from uuid import UUID
 
 from aimm.application.marktimport_contracts import MarktImportStatus
 from aimm.application.use_cases import Dossier, OpenDossier, _source_listings
-from aimm.evidence.api import concepts
 from aimm.evidence.contracts import (
     Document,
     DocumentExtraction,
@@ -20,6 +19,7 @@ from aimm.evidence.contracts import (
     StoredDataset,
 )
 from aimm.lokale_tijd import LOKALE_ZONE
+from aimm.normalization.api import concepts
 from aimm.securities.contracts import Security
 
 Soort = Literal[

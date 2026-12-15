@@ -24,6 +24,7 @@ from aimm.application.adapters.aanbevelingen import PostgresOpdrachten
 from aimm.application.adapters.eerste_analyses import PostgresEersteAnalyses
 from aimm.application.adapters.marktimports import PostgresMarktImports
 from aimm.application.config import REPORT_SOURCES, AiSettings, EodhdSettings, Settings
+from aimm.application.evidence import Evidence
 from aimm.application.herstel import Opstartherstel
 from aimm.application.marktgegevens import MarktBronnen
 from aimm.application.use_cases import Dossier, FigureRunRecovery, _source_listings
@@ -36,13 +37,14 @@ from aimm.evidence.adapters.codex import CodexFigureReader
 from aimm.evidence.adapters.files import LocalDocumentFiles
 from aimm.evidence.adapters.pdf_text import PdfText
 from aimm.evidence.adapters.postgres import PostgresDeliveryPayloads, PostgresEvidenceStore
-from aimm.evidence.api import DocumentReader, DocumentStorage, Evidence, FigureReader, concepts
+from aimm.evidence.api import DocumentStorage
 from aimm.evidence.contracts import (
     FigureProvider,
     ImportBusyError,
     PeriodRequirement,
     SourceListings,
 )
+from aimm.normalization.api import DocumentReader, FigureReader, concepts
 from aimm.securities.adapters.postgres import PostgresSecuritiesStore, identity_conflict
 from aimm.securities.api import Securities
 from aimm.sources.adapters.claude import ClaudeReportFinder, ClaudeSearchJsonReader

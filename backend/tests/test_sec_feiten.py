@@ -6,9 +6,9 @@ from decimal import Decimal
 
 import pytest
 
-from aimm.evidence.completeness import confirm
 from aimm.evidence.contracts import FinancialObservation, FiscalPeriod, SourceValue
-from aimm.evidence.normalization import sec_contract_signal, sec_filings, sec_financials
+from aimm.normalization.completeness import confirm
+from aimm.normalization.mapping import sec_contract_signal, sec_filings, sec_financials
 
 PRETAX = (
     "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterest"

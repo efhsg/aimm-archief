@@ -43,12 +43,6 @@ from aimm.application.bootstrap import VERPLICHTING, Runtime
 from aimm.application.eerste_analyse_prompt import vraag as analyse_prompt
 from aimm.application.rapport_schema import Bronnen
 from aimm.application.use_cases import snapshot_invoer
-from aimm.evidence.completeness import (
-    check_completeness,
-    opening_values,
-    snapshot_observations,
-    ttm_values,
-)
 from aimm.evidence.contracts import (
     CompletenessInput,
     FinancialObservation,
@@ -58,7 +52,13 @@ from aimm.evidence.contracts import (
     SnapshotValue,
     SourceValue,
 )
-from aimm.evidence.normalization import normalize, quarter_balance_keys
+from aimm.normalization.completeness import (
+    check_completeness,
+    opening_values,
+    snapshot_observations,
+    ttm_values,
+)
+from aimm.normalization.mapping import normalize, quarter_balance_keys
 
 __all__ = ("runtime",)
 

@@ -13,11 +13,6 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from aimm.evidence.completeness import (
-    confirm,
-    overview,
-    snapshot_values,
-)
 from aimm.evidence.contracts import (
     FinancialObservation,
     FinancialPeriodKind,
@@ -25,6 +20,11 @@ from aimm.evidence.contracts import (
     ManualObservation,
     PeriodRequirement,
     SourceValue,
+)
+from aimm.normalization.completeness import (
+    confirm,
+    overview,
+    snapshot_values,
 )
 
 _COMPANY = uuid4()

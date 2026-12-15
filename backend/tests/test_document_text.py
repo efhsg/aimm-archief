@@ -11,7 +11,6 @@ from typing import BinaryIO
 from uuid import uuid4
 
 from aimm.evidence.adapters.pdf_text import split_pages
-from aimm.evidence.api import DocumentReader
 from aimm.evidence.contracts import (
     Document,
     DocumentFileUnavailableError,
@@ -19,6 +18,7 @@ from aimm.evidence.contracts import (
     ExtractedText,
     TextExtractionError,
 )
+from aimm.normalization.api import DocumentReader
 
 
 def test_pages_follow_the_form_feeds_including_empty_pages_in_the_middle_and_at_the_end() -> None:

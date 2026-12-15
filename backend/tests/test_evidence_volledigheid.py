@@ -16,13 +16,6 @@ from uuid import UUID
 import pytest
 
 from aimm.application.bootstrap import VERPLICHTING
-from aimm.evidence.catalog import CATALOG, CATALOG_VERSION
-from aimm.evidence.completeness import (
-    check_completeness,
-    confirm,
-    couple_financials,
-    snapshot_values,
-)
 from aimm.evidence.contracts import (
     CombinationResult,
     CompletenessInput,
@@ -37,6 +30,13 @@ from aimm.evidence.contracts import (
     PeriodRequirement,
     ReportingPeriod,
     SourceValue,
+)
+from aimm.normalization.catalog import CATALOG, CATALOG_VERSION
+from aimm.normalization.completeness import (
+    check_completeness,
+    confirm,
+    couple_financials,
+    snapshot_values,
 )
 
 COMPANY = UUID("00000000-0000-4000-8000-0000000000a1")

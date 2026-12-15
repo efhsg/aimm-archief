@@ -40,7 +40,6 @@ from aimm.application.config import Settings
 from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht
 from aimm.application.prompts import prompt
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
-from aimm.evidence.api import is_market_concept
 from aimm.evidence.contracts import (
     HeadlessReading,
     ImportTarget,
@@ -49,6 +48,7 @@ from aimm.evidence.contracts import (
     SnapshotSource,
     SourceListings,
 )
+from aimm.normalization.api import is_market_concept
 from aimm.securities.contracts import CreateSecurity, ProviderIdentifierInput
 
 __all__ = ("app_runtime",)

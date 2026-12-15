@@ -21,10 +21,11 @@ from test_security_identity import AHOLD, ASML
 from aimm.application import use_cases, verwijderen
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import AuthSettings, Settings
+from aimm.application.evidence import Evidence
 from aimm.application.http import build_app
 from aimm.application.use_cases import Dossier
 from aimm.evidence.adapters.files import LocalDocumentFiles
-from aimm.evidence.api import DocumentStorage, Evidence
+from aimm.evidence.api import DocumentStorage
 
 pytestmark = pytest.mark.integration
 

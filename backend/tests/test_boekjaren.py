@@ -14,7 +14,7 @@ from uuid import uuid4
 
 import pytest
 
-from aimm.evidence.api import Evidence, derive_fiscal_years, select_reports
+from aimm.application.evidence import Evidence
 from aimm.evidence.contracts import (
     CalculationCurrency,
     FinancialObservation,
@@ -23,7 +23,8 @@ from aimm.evidence.contracts import (
     ReportReference,
     SourceListings,
 )
-from aimm.evidence.normalization import delivery_extract, eodhd_year_currencies
+from aimm.normalization.api import derive_fiscal_years, select_reports
+from aimm.normalization.mapping import delivery_extract, eodhd_year_currencies
 
 
 def _flow(start: date, end: date, filing: str) -> FinancialObservation:

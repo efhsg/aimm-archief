@@ -93,6 +93,7 @@ from aimm.evidence.contracts import (
     ReportSearchStatus,
     SecFact,
     SecFilings,
+    Selection,
     Snapshot,
     SnapshotCurrency,
     SnapshotInUseError,
@@ -847,6 +848,9 @@ def _to_snapshot(row: Row[*tuple[Any, ...]]) -> Snapshot:
         currency=_currency_from(completeness.get(_CURRENCY_KEY)),
         p0_shares_reason=completeness.get("p0_shares_reason"),
         model_scope_reason=completeness.get("model_scope_reason"),
+        year_end_closes=_CLOSES.validate_python(completeness["year_end_closes"])
+        if "year_end_closes" in completeness
+        else None,
     )
 
 
@@ -1133,6 +1137,8 @@ class PostgresDeliveryPayloads:
         return tuple((row.id, row.dataset, row.report_id) for row in rows)
 
 
+_SELECTION = TypeAdapter(Selection)
+_CLOSES = TypeAdapter(tuple[tuple[date, SnapshotSource], ...])
 _PENDING = TypeAdapter(PendingDelivery)
 
 
@@ -2775,6 +2781,29 @@ class PostgresEvidenceStore:
         ).one_or_none()
         return row is not None
 
+    def add_selection(self, selection: Selection) -> None:
+        self._session.execute(
+            text("""
+            INSERT INTO evidence.selections(id, company_id, reference_date, content)
+            VALUES (:id,:company,:day,CAST(:content AS jsonb))
+        """),
+            {
+                "id": selection.id,
+                "company": selection.company_id,
+                "day": selection.reference_date,
+                "content": _SELECTION.dump_json(selection).decode(),
+            },
+        )
+
+    def selection(self, company_id: UUID, selection_id: UUID) -> Selection | None:
+        content = self._session.scalar(
+            text("""
+            SELECT content::text FROM evidence.selections WHERE company_id=:company AND id=:id
+        """),
+            {"company": company_id, "id": selection_id},
+        )
+        return None if content is None else _SELECTION.validate_json(content)
+
     def add_snapshot(self, snapshot: Snapshot) -> SnapshotMade:
         values = [_value_json(value) for value in snapshot.values]
         completeness = _completeness_json(snapshot.completeness, snapshot.rule, snapshot.currency)
@@ -2782,6 +2811,10 @@ class PostgresEvidenceStore:
             completeness["p0_shares_reason"] = snapshot.p0_shares_reason
         if snapshot.model_scope_reason is not None:
             completeness["model_scope_reason"] = snapshot.model_scope_reason
+        if snapshot.year_end_closes is not None:
+            completeness["year_end_closes"] = _CLOSES.dump_python(
+                snapshot.year_end_closes, mode="json"
+            )
         fingerprint = _fingerprint(snapshot, values, completeness)
         # De unieke sleutel op (onderneming, vingerafdruk) maakt ook gelijktijdig één snapshot.
         with _document_source(InvalidSnapshotError):

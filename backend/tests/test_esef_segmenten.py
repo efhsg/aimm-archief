@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from aimm.evidence.normalization import normalize
+from aimm.normalization.mapping import normalize
 
 FIXTURE = Path(__file__).with_name("fixtures") / "ahold-esef-4415-segmenten.json"
 SEGMENT_BLOCK = "ifrs-full:DisclosureOfEntitysReportableSegmentsExplanatory"

@@ -48,7 +48,6 @@ from aimm.equity_intelligence.contracts import (
     AanbevelingInput,
     InvalidNoteError,
 )
-from aimm.evidence.api import concepts
 from aimm.evidence.contracts import (
     DATASETS,
     SOURCE_NAMES,
@@ -77,6 +76,7 @@ from aimm.evidence.contracts import (
     SourceKind,
     SourceValue,
 )
+from aimm.normalization.api import concepts
 from aimm.securities.contracts import SecurityNotFoundError
 from aimm.sources.api import EodhdPort, ReportingSource, find_reporting_identity
 

@@ -13,7 +13,7 @@ import pytest
 from test_esef_normalization import END, NAMESPACES, YEAR, fact, xbrl
 
 from aimm.evidence.contracts import InvalidDeliveryError
-from aimm.evidence.normalization import normalize
+from aimm.normalization.mapping import normalize
 
 PRIOR_END = "2024-12-30T00:00:00"
 DA = "afschrijvingen_amortisatie"
