@@ -5,8 +5,8 @@
 **Doel** — Maak het rapport zelfstandig uit de opgeslagen analyse met de gekozen adviesversie,
 inclusief de situatie zonder advies.
 
-**Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md), [testen](../../../.claude/rules/testing.md).
-Na [10](../.archive/10-analyse-uit-evidence/spec.md).
+**Vereiste kwaliteit** — [Architectuur en principes](../../../../CLAUDE.md), [testen](../../../../.claude/rules/testing.md).
+Na [10](../10-analyse-uit-evidence/spec.md).
 
 ## Resultaat
 
@@ -28,7 +28,7 @@ Na [10](../.archive/10-analyse-uit-evidence/spec.md).
 - Render met de bestaande rapportproef uit alleen de opgeslagen invoer, zonder dossier,
   bronadapter, normalisator of rekenkern. Herhaal met en zonder onderbouwd advies. Vergelijk
   schemawaarden, bronverwijzingen, zichtbare schattingen en meldingen met de uitgangssituatie.
-- [Vergelijk](../../../project/evaluaties/vijf-stappen.md#vergelijking-voor-en-na) alle runs met
+- [Vergelijk](../../../../project/evaluaties/vijf-stappen.md#vergelijking-voor-en-na) alle runs met
   invoer en nulmeting, ook oudere. Meld per reeks wat onbewezen is.
 
 ## Beoordeelbare acceptatie

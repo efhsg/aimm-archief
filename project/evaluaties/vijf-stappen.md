@@ -44,7 +44,7 @@ Controleer de actuele code vóór de start. De nummers zijn bestaande spec-ID's.
 | 2 | [09 Normalisatie](../../.ai/features/.archive/09-normalisatie-module/spec.md) | Dezelfde levering offline verwerken, inclusief de selectie per peildatum |
 | 3 | [07 Opslag](../../.ai/features/.archive/07-evidence-opslag-interfaces/spec.md) | Een snapshot vastleggen zonder normalisatie of bron |
 | 4 | [10 Analyse](../../.ai/features/.archive/10-analyse-uit-evidence/spec.md) | Rekenen op een vast snapshot en de uitkomsten bewaren |
-| 5 | [14 Rapport](../../.ai/features/14-application-dun/spec.md) | Presenteren zonder aanvullende gegevens of berekening |
+| 5 | [14 Rapport](../../.ai/features/.archive/14-application-dun/spec.md) | Presenteren zonder aanvullende gegevens of berekening |
 
 Spec 11 vervalt. Vier facades, lege verzamelinterfaces, methodetellingen en nieuwe lintregels
 lossen geen van de aangetroffen aanroepen op. Neem de noodzakelijke interfaceverkleining mee in 07.
