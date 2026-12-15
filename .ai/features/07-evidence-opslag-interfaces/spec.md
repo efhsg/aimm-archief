@@ -1,48 +1,43 @@
-# Evidence: smalle opslag-interfaces
+# Evidence bewaart de voorbereide gegevens
 
-**Doel** — Evidence hangt af van smalle opslag-interfaces, zonder dode parameters en zonder callback naar Securities.
-Gedrag blijft gelijk. Stap 1–3 van het [opsplitsen van `evidence`](#volgorde).
+**Doel** — Een snapshot zelfstandig vastleggen uit de opgeslagen selectie voor de peildatum.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
-Alleen structuur; geen gedragswijziging en geen nieuwe test.
-
-**Aanleiding.** `_EvidenceStore` (`evidence/api.py:333–674`) bundelt 68 methoden uit alle clusters. `record_report`
-heeft een parameter `normalizer` (`api.py:3392`, doorgegeven op `:3465`) die geen aanroeper meegeeft; het type
-`ReportNormalizer` (`:250`) bestaat alleen daarvoor. `Evidence` krijgt een callback `esef_listing`
-(`api.py:1606–1613`, gebouwd in `application/bootstrap.py:121`) om boekjaren af te leiden.
+**Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md), [testen](../../../.claude/rules/testing.md).
+Derde lus, na [09](../09-normalisatie-module/spec.md).
 
 ## Resultaat
 
-1. **Deel-interfaces.** `_EvidenceStore` wordt een samenstelling van Protocols per cluster: leveringen en import,
-   normalisatie en snapshots, documenten, cijferruns en rapporten zoeken, markt. `PostgresEvidenceStore` implementeert
-   ze allemaal.
-2. **Dode parameter weg.** `normalizer` en `ReportNormalizer`.
-3. **Callback weg.** De methoden die boekjaren nodig hebben (`fiscal_years`, `document_actualiteit`,
-   `aanbevelingspassages`, `record_observation`, `record_figure_run`) krijgen de ESEF-notering als argument, via het
-   bestaande patroon `listings: SourceListings`. `application` zoekt de notering op (`use_cases.esef_listing`).
-
-## Volgorde
-
-Elke stap is een eigen branch: 07 (deze), [08](../08-bronnen-module/spec.md), [09](../09-normalisatie-module/spec.md),
-[10](../10-analyse-uit-evidence/spec.md), [11](../11-evidence-facades/spec.md). Liefst na
-[04](../.archive/04-bronvolgorde-zonder-keuzes/spec.md) en [10](../.archive/10-verwijderen-zonder-tegenhouders/spec.md), die code
-weghalen.
+- Ruim na 09 resterende toegang tot hernormalisatie en financiële afleiding in het snapshotpad op.
+  Laat `Evidence.make_snapshot` de voorbereide waarden en bijbehorende herkomst vastleggen.
+  Bij ontbrekende invoer blijven lacunes zichtbaar. Een andere peildatum of versie mag nooit
+  stilzwijgend als vervanging dienen.
+- Deel de volgorde voor de gebruikersactie in HTTP en CLI via application. Alleen daar kan
+  vooraf actualisatie en normalisatie plaatsvinden. De losse opslagactie gebruikt uitsluitend
+  lokale invoer en heeft geen toegang tot ruwe payloads nodig.
+- Bewaar voor analyse de gekozen jaarultimo’s, koersreeks, kalender, documentrevisies en
+  geciteerde context via vaste verwijzingen waar mogelijk. Een actuele vindplaats blijft
+  bruikbaar voor navigatie zonder het historische bewijs te wijzigen.
+- Verwijder de callback via `_evidence_listings` naar Securities. Geef de gekozen noteringen
+  expliciet mee. Beperk de bestaande opslaginterface tot het resterende lees- en schrijfwerk.
+  De eigenaar ziet het bestaande snapshot terug bij gelijke inhoud.
 
 ## Meetbare acceptatie
 
-- `sh scripts/check.sh` slaagt (ruff, mypy, `lint-imports`), net als de integratietests die
-  `sh scripts/verify-select.sh main` noemt.
-- `_EvidenceStore` declareert zelf geen methoden; `grep -n "esef_listing\|ReportNormalizer" backend/src/aimm/evidence`
-  vindt niets.
+- Draai `sh scripts/check.sh main` en de door `sh scripts/verify-select.sh main` geselecteerde tests.
+- Maak in de bestaande snapshotproef tweemaal een snapshot uit dezelfde selectie zonder
+  bronadapter, normalisator of ruwe payloads. Verwacht dezelfde ID en inhoud.
+- Herimporteer gewijzigde gegevens en lees een document opnieuw uit. Controleer dat waarden,
+  revisies en citaten van het eerdere snapshot ongewijzigd blijven.
 
 ## Beoordeelbare acceptatie
 
-Elke deel-interface past op één scherm en hoort bij één stap.
+De publieke API van Evidence verricht opslag en ontsluiting. Er is geen tweede route via
+facades. Alleen de samengestelde gebruikersactie kan voorgaande stappen starten.
 
 ## Beschermde invarianten
 
-HTTP, CLI, database en het aantal testmethoden blijven gelijk.
+Behoud transacties, historische snapshots, bronidentiteit, verwijdergedrag, HTTP en CLI.
 
 ## Acceptatietest eigenaar
 
-Erwin opent het dossier van Ahold op aimm-dev en ziet alles zoals voor de release.
+Erwin opent een eerder en een later snapshot van Ahold en ziet per peildatum de eigen waarden en bronnen.

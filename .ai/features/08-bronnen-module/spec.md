@@ -1,41 +1,39 @@
 # Bronnen als eigen module
 
-**Doel** — Halen is een eigen module `aimm.sources`: alle bronadapters achter poort-interfaces, zonder import van
-een andere AIMM-module. Gedrag blijft gelijk. Stap 4–5 van het opsplitsen van `evidence`.
+**Doel** — Een levering ophalen en duurzaam bewaren kan zelfstandig eindigen vóór normalisatie.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
-Alleen structuur; geen nieuwe test.
-
-**Aanleiding.** De adapters staan in `evidence/adapters` (eodhd, esef, web, pdf_text, files, codex, claude,
-figure_prompt, report_prompt; samen ongeveer 2.000 regels). Ze importeren alleen `evidence.contracts` en elkaar,
-behalve `adapters/esef.py:34`, dat `esef_mapped`, `esef_retained_block` en `esef_segment_block` uit
-`normalization.py` haalt (`:735–766`).
+**Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md), [testen](../../../.claude/rules/testing.md).
+Eerste lus uit de [architectuurreview](../../../project/evaluaties/vijf-stappen.md#bouwvolgorde).
 
 ## Resultaat
 
-1. **ESEF los van normalisatie.** De ESEF-adapter levert ruwe feiten; de mapping en blokken gebeuren in normalisatie.
-2. **`aimm.sources`.** De adapters verhuizen, met de poort-interfaces en ruwe brontypen die ze nodig hebben.
-   `evidence` importeert die typen uit `aimm.sources`. `adapters/postgres.py` blijft in `evidence` (opslaan).
-3. **Grens.** Een import-linter-contract in `backend/pyproject.toml`: `aimm.sources` importeert geen andere
-   AIMM-module; alleen `application.bootstrap` importeert de adapters.
-
-## Buiten deze opdracht
-
-Normalisatie als module ([09](../09-normalisatie-module/spec.md)); volgorde in [07](../07-evidence-opslag-interfaces/spec.md#volgorde).
+- Breng EODHD, SEC, ESEF, web, zoeken en downloaden achter de publieke API van `aimm.sources`.
+  Neem MIC, marktgegevens en valuta mee. Bootstrap sluit de adapters aan. Splits bij gedeelde
+  AI-adapters zoeken van het lezen van opgeslagen documenten zonder de providerclient te kopiëren.
+- Splits `record_import` en `record_report` bij de bestaande levering-ID. Bewaar ruwe invoer,
+  bron, tijd en hash via de bestaande opslaginterface. Application kan daarna afzonderlijk de
+  verwerking starten. Een onderbreking vereist geen tweede download.
+- Bewaar bij nieuwe ESEF-leveringen de feiten vóór filtering. Verplaats de bestaande selectie van
+  begrippen, blokken en entiteiten naar de verwerking van de opgeslagen levering. Behoud de
+  controle op de juiste onderneming. Oude gefilterde leveringen blijven leesbaar.
+- De eigenaar ziet bij de bestaande import dezelfde geldige gegevens en eventuele foutreden.
 
 ## Meetbare acceptatie
 
-- `sh scripts/check.sh` slaagt met het nieuwe contract, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
-- `backend/src/aimm/evidence/adapters` bevat alleen `postgres.py`.
+- Draai `sh scripts/check.sh main` en de door `sh scripts/verify-select.sh main` geselecteerde tests.
+- Toon in de bestaande importproeven dat na ophalen zonder normalisator de levering terugleesbaar
+  is, ook een ongefilterd ESEF-feit. Verwerk daarna zonder provider. Een herhaling met gelijke
+  inhoud verdubbelt geen levering. Een verkeerde onderneming vervangt geen geldige feiten.
 
 ## Beoordeelbare acceptatie
 
-Een nieuwe bron toevoegen raakt alleen `aimm.sources` en `bootstrap`.
+Een bronverzoek is te volgen tot één adapter. De opslag en de financiële selectie starten geen verzoek.
 
 ## Beschermde invarianten
 
-HTTP, CLI, database, importresultaten en het aantal testmethoden blijven gelijk.
+HTTP, CLI, bronidentiteit, downloadhash, bestaande revisies, importlock en foutregistratie blijven
+behouden. Een ruwe levering geldt pas na geslaagde verwerking als actuele dataset.
 
 ## Acceptatietest eigenaar
 
-Erwin start op aimm-dev een import voor Ahold en ziet dezelfde leveringen als bij de vorige import.
+Erwin opent het Ahold-dossier en ziet bij de laatste import de leverancier, datum en uitkomst.

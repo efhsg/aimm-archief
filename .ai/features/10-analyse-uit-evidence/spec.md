@@ -1,39 +1,46 @@
-# Analyse uit Evidence
+# Analyseren op een vast snapshot
 
-**Doel** — `Evidence` levert opgeslagen gegevens; berekeningen erover zijn zuivere functies in
-`aimm.normalization` of `aimm.analytics`. Gedrag blijft gelijk. Stap 7 van het opsplitsen van `evidence`.
+**Doel** — Een opgeslagen snapshot, beslisprofiel en expliciete aannames volstaan voor de berekening.
+De uitkomst draagt ook de financiële gegevens voor scherm en rapport.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
-Alleen structuur; geen nieuwe test.
-
-**Aanleiding.** Tien publieke methoden van `Evidence` rekenen in plaats van te lezen: `fiscal_years` (`api.py:1615`),
-`document_actualiteit` (`:1626`), `aanbevelingspassages` (`:1634`), `missing_market_concepts` (`:2048`),
-`market_company_context` (`:2056`), `market_source_passage` (`:2070`), `snapshot_close_listings` (`:2582`),
-`snapshot_year_end_closes` (`:2606`), `close_range` (`:2636`) en `market_summary` (`:3241`).
+**Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md), [testen](../../../.claude/rules/testing.md).
+Na [07](../07-evidence-opslag-interfaces/spec.md). Behoud de [financiële definities](../../../project/aimm_canonical_validatie.md)
+en de bestaande rekenmethoden.
 
 ## Resultaat
 
-1. Per methode: `Evidence` houdt alleen het lezen; de berekening wordt een zuivere functie. Boekjaren, actualiteit en
-   marktbegrippen gaan naar `aimm.normalization`, slotkoersen en marktsamenvatting naar `aimm.analytics`.
-2. `application` leest uit `Evidence` en roept de functie aan.
-
-## Buiten deze opdracht
-
-Facades ([11](../11-evidence-facades/spec.md)); volgorde in [07](../07-evidence-opslag-interfaces/spec.md#volgorde).
+- Gebruik dezelfde vastgelegde invoer voor eerste analyse, herziening en advies. Lees jaarultimo’s,
+  marktgegevens en tekstbegrippen met citaat uit de gekozen snapshotrevisie. Laat het ophalen
+  van volledige passages en de actuele documentenlijst vervallen. Broncontrole blijft een aparte gebruikersactie.
+- Laat `analytics` via één publieke API het rekenwerk van `snapshot_invoer`, `analyse_multiples`,
+  `analysis_read` en de financiële afleidingen voor het rapport uitvoeren. Neem koersbereik met
+  valutaomrekening, koopstatus, volgprijzen en volgmoment mee. Gebruik bestaande uitkomsten eerst.
+- Bewaar de aanvullende uitkomsten, bronverwijzingen en benodigde presentatiegegevens bij de run. Koppel later advies en onderbouwing
+  aan hun eigen opgeslagen versie. Leg bij oude runs alleen vast wat uit hun eigen historische
+  invoer reproduceerbaar is. Het rapport zonder advies blijft mogelijk waar dat nu kan.
+  Scherm en rapport krijgen dezelfde cijfers. Application coördineert de agentbeurten.
+- Behoud gemotiveerde schattingen inclusief bronjaar, doeljaar en reden. Houd invoerherstel
+  en adviesvalidatie bij de analyse. Een ontbrekend feit blijft herkenbaar.
 
 ## Meetbare acceptatie
 
-- `sh scripts/check.sh` slaagt, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
-- Geen van de tien namen is nog een rekenende methode van `Evidence`.
+- Draai `sh scripts/check.sh main` en de door `sh scripts/verify-select.sh main` geselecteerde tests.
+- Herbereken de [vaste reeks](../../../project/evaluaties/vijf-stappen.md#vergelijking-voor-en-na)
+  met dezelfde aannames, zonder leveranciers, normalisatie of nieuwe agentbeurt. Vergelijk alle
+  bestaande rekenvelden en oordelen exact, inclusief dossiers zonder oordeel.
+- Wijzig in de testkopie de actuele kalender en tekstindex. De invoer van dezelfde snapshotversie
+  en de berekende uitkomst blijven gelijk. Vergelijk de verplaatste afleidingen met het oude rapport.
 
 ## Beoordeelbare acceptatie
 
-Elke publieke methode van `Evidence` leest of schrijft opgeslagen gegevens.
+Elke berekende waarde is terug te voeren op een vastgelegd feit of een expliciete aanname.
+Een agent kan een aanname toelichten zonder een bronfeit te wijzigen.
 
 ## Beschermde invarianten
 
-HTTP, CLI, database, rapportinhoud en het aantal testmethoden blijven gelijk.
+Behoud scenario’s, precisie, invoerhash voor identieke invoer, bestaande runs en advieshistorie.
+Oudere runs blijven leesbaar met hun oorspronkelijke betekenis.
 
 ## Acceptatietest eigenaar
 
-Erwin opent op aimm-dev het rapport van de nieuwste Ahold-analyse en ziet dezelfde inhoud.
+Erwin ziet bij de bestaande Diageo-schatting de reden en beide jaren en herkent het eerdere oordeel.

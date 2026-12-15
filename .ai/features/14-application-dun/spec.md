@@ -1,38 +1,43 @@
-# Application dun
+# Rapporteren uit de opgeslagen analyse
 
-**Doel** — `application` routeert en orkestreert. Rapportlogica staat in `report`, analyse-uitkomsten in `analytics`.
-Gedrag blijft gelijk.
+**Doel** — Maak het rapport zelfstandig uit de opgeslagen analyse met de gekozen adviesversie,
+inclusief de situatie zonder advies.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
-Alleen structuur; geen nieuwe test.
-
-**Aanleiding.** `application/rapport_schema.py` (2.491 regels) bouwt het rapportschema, met multiples-hulpen
-(`:918`, `:1198`, `:1215`, `:1538`). De kruistoets van multiples `analyse_multiples` staat in `use_cases.py:1776`,
-de koopstatus in `analysis_read.py` (`_koopgrens` `:198`, `q_status` `:303`, `koopstatus` `:310`, `_multiples` `:375`).
+**Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md), [testen](../../../.claude/rules/testing.md).
+Na [10](../10-analyse-uit-evidence/spec.md).
 
 ## Resultaat
 
-1. `rapport_schema.py` verhuist naar `report`, achter de publieke API van `report`.
-2. `analyse_multiples` en de koopstatus verhuizen naar de publieke API van `analytics`.
-3. Een import-linter-contract: `application` gebruikt alleen de voordeur van `report` en `analytics`.
-
-## Buiten deze opdracht
-
-Het opsplitsen van `evidence` ([07](../07-evidence-opslag-interfaces/spec.md#volgorde)).
+- Laat application de opgeslagen uitkomst en de bijbehorende versie van advies, status en bewijs
+  doorgeven. Behoud de bestaande keuze van het nieuwste advies bij openen. Een herhaling met
+  dezelfde versies gebruikt dezelfde inhoud.
+- Verwijder de aanvullende dossierlezingen uit `rapport._lees` en `volgmoment_van`. Gebruik de
+  vastgelegde kalender, koersen, citaten en bronverwijzingen. Verwijder de oude berekeningen van
+  koersbereik, volgprijzen, multiples en koopstatus zodra de uitkomsten uit 10 beschikbaar zijn.
+- Verplaats de presentatie uit `application/rapport_schema.py` achter de publieke API van
+  `report`. Behoud opmaak, schalen, afronding, bronnummering en weergave van lacunes.
+  De eigenaar ziet bij dezelfde analyse dezelfde waarden en hetzelfde advies als op het scherm.
+- Gebruik voor oudere runs hun vastgelegde uitkomsten en historische verwijzingen. Vul een
+  ontbrekend historisch gegeven niet in met actuele data. Benoem een onherstelbare lacune.
 
 ## Meetbare acceptatie
 
-- `sh scripts/check.sh` slaagt met het contract, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
-- `backend/src/aimm/application/rapport_schema.py` bestaat niet meer.
+- Draai `sh scripts/check.sh main` en de door `sh scripts/verify-select.sh main` geselecteerde tests.
+- Render met de bestaande rapportproef uit alleen de opgeslagen invoer, zonder dossier,
+  bronadapter, normalisator of rekenkern. Herhaal met en zonder onderbouwd advies. Vergelijk
+  schemawaarden, bronverwijzingen, zichtbare schattingen en meldingen met de uitgangssituatie.
+- Rond de [vergelijking voor de hele proefset](../../../project/evaluaties/vijf-stappen.md#vergelijking-voor-en-na)
+  af en verantwoord ook de oudere runs en de uitval.
 
 ## Beoordeelbare acceptatie
 
-`application` bevat geen financiële berekening.
+Rapportage ordent en presenteert. De herkomst van een getal is beschikbaar vóór het renderen.
 
 ## Beschermde invarianten
 
-HTTP, CLI, rapportinhoud en het aantal testmethoden blijven gelijk.
+Behoud toegang, rekenversiegrens, HTTP, rapportindeling, advieskeuze en leesbaarheid van oude rapporten.
 
 ## Acceptatietest eigenaar
 
-Erwin opent het rapport en tabblad Analyse van de nieuwste Ahold-analyse en ziet dezelfde inhoud en koopstatus.
+Erwin vergelijkt analyse en pdf van Diageo en ziet dezelfde schatting, bronjaar, doeljaar,
+motivering en hetzelfde oordeel.

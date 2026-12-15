@@ -170,7 +170,9 @@ nieuwe spec plaatst haar code volgens dit doelbeeld en noemt welke stap ze zet.
 - **Tekst in de analyse via het snapshot (B4, route A).** Wat een analyse uit tekst nodig heeft, wordt
   een catalogusbegrip met citaat; een analyse leest geen passages.
 
-Modules (B5). Ze importeren elkaar niet, behalve de contracten; Application stelt samen.
+Indeling van het documentwerk (B5) binnen de [architectuur](CLAUDE.md#architectuur).
+Documenttekst en documentextractie horen bij de verwerking van opgeslagen bronnen in normalisatie.
+Modules importeren alleen elkaars contracten. Application stelt samen.
 
 | Module | Taak | Onderdelen, nu in `evidence` |
 |---|---|---|
@@ -178,11 +180,11 @@ Modules (B5). Ze importeren elkaar niet, behalve de contracten; Application stel
 | Documenttekst | Van bron naar tekst met tabelopbouw en versie; deterministisch, zonder model | `html_text.py`, `pdf_text`, de passages |
 | Documentextractie | Van tekst naar voorstellen met citaat; het model zit achter een poort | `figures.py`, `FigureReader` |
 | Normalisatie | Ruw naar genormaliseerd, catalogus en bevestigingsregels; zuiver | `normalization.py`, `catalog.py`, `completeness.py`, `market.py`, `actualiteit.py` |
-| Evidence | Opslaan: documenten, waarnemingen (append-only), snapshots, citaten | adapter `postgres`, de facades |
+| Evidence | Opslaan: documenten, waarnemingen (append-only), snapshots, citaten | adapter `postgres` |
 
 Volgorde (B6): 1 dit doelbeeld; 2a gelijkheid en keuze; 2b vindplaats en controle; 3 voorbewerking en
-tabelopbouw, daarna opnieuw uitlezen; 4 tekstbegrippen. De planning van de fysieke opsplitsing van
-Evidence (specs 07–11) staat los van de [geldende architectuur](CLAUDE.md#architectuur).
+tabelopbouw, daarna opnieuw uitlezen; 4 tekstbegrippen. De [architectuurreview](project/evaluaties/vijf-stappen.md#bouwvolgorde)
+beschrijft de actuele bouwvolgorde voor de opsplitsing van Evidence.
 
 ## Modules in de eerste implementatie
 
