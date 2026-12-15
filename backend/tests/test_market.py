@@ -140,7 +140,7 @@ def test_dagrente_hoort_bij_datumkolom_in_dezelfde_tabel() -> None:
 )
 def test_ongeldige_marktwaarneming_schrijft_niets(fields: dict[str, Any], reason: str) -> None:
     store = Mock(spec=PostgresEvidenceStore)
-    store.last_import.return_value = None
+    store.financial_candidates.return_value = ()
     store.close_candidates.return_value = (
         (uuid4(), Mock(currency="EUR", trade_date=NOW.date()), 1),
     )

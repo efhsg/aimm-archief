@@ -247,7 +247,7 @@ def test_zoeken_en_lezen_volgen_hetzelfde_gat_ook_met_peildatum() -> None:
         {},
         {},
     )
-    with patch.object(evidence, "_read", return_value=inputs) as read:
+    with patch.object(evidence, "_read", return_value=(Mock(), inputs)) as read:
         assert not vraag(_found(document, vorig)).questions
         q4 = ReportPeriod("kwartaal", "2025-Q4", date(2025, 10, 1), _2025.end)
         assert not vraag(_found(document, q4)).questions
@@ -257,17 +257,17 @@ def test_zoeken_en_lezen_volgen_hetzelfde_gat_ook_met_peildatum() -> None:
             document_id=document.id,
             period_label=q4.label,
         )
-        read.return_value = replace(inputs, manual=(stand,))
+        read.return_value = Mock(), replace(inputs, manual=(stand,))
         assert not vraag().questions
         assert [q.period for q in vraag(_found(document)).questions] == [_2025.label]
-        read.return_value = inputs
+        read.return_value = Mock(), inputs
         search = evidence.start_report_search(effect, bedrijf, listings, "codex", _NOW, _REFERENCE)
         assert search.periods == (_2025,)
         for request in (vraag(_found(document)), vraag()):
             assert [(q.concept, q.period) for q in request.questions] == [_KEY]
 
         waarde = eodhd("netto_omzet", "100")
-        read.return_value = replace(inputs, confirmation=confirm(_CALENDAR, (waarde,)))
+        read.return_value = Mock(), replace(inputs, confirmation=confirm(_CALENDAR, (waarde,)))
         assert not vraag(_found(document)).questions
         search = evidence.start_report_search(effect, bedrijf, listings, "codex", _NOW, _REFERENCE)
         assert search.periods == () and search.reason == "niets te zoeken"
@@ -275,15 +275,18 @@ def test_zoeken_en_lezen_volgen_hetzelfde_gat_ook_met_peildatum() -> None:
     # De balansdatum van Q4 dekt wel de voorraadstand op het jaareinde.
     verplicht = {k: VERPLICHTING[k] for k in ("voorraden", "netto_omzet")}
     evidence = Evidence(store, Mock(), obligations=verplicht)
-    with patch.object(evidence, "_read", return_value=inputs) as read:
+    with patch.object(evidence, "_read", return_value=(Mock(), inputs)) as read:
         (post,) = vraag(_found(document, q4)).questions
         assert (post.concept, post.start, post.end) == ("voorraden", None, q4.end)
         # De opgeslagen jaarultimo bewijst geen jaaromzet in dit kwartaalbericht.
         jaarstand = replace(stand, period_kind="boekjaar", period_label=post.period)
-        read.return_value = replace(
-            inputs,
-            manual=(jaarstand,),
-            confirmation=confirm(_CALENDAR, (), (jaarstand,), currency="EUR"),
+        read.return_value = (
+            Mock(),
+            replace(
+                inputs,
+                manual=(jaarstand,),
+                confirmation=confirm(_CALENDAR, (), (jaarstand,), currency="EUR"),
+            ),
         )
         assert not vraag(_found(document, q4)).questions
         assert [q.concept for q in vraag(_found(document)).questions] == ["netto_omzet"]
@@ -342,7 +345,7 @@ def test_verplichte_aandelenstand_zonder_kwartaalopening() -> None:
         store.share_candidates.return_value = ((DeliveryRevision(uuid4(), 1, _NOW, _NOW), rij),)
         assert gevraagd() is verwacht
     sec = SourceValue("sec", str(uuid4()), replace(stand, provider_key=kwartaal.end))
-    with patch.object(evidence, "_sec_quarter_values", return_value=((sec,), {})):
+    with patch("aimm.application.evidence.quarter_values", return_value=((sec,), {})):
         assert not gevraagd()
     feiten = store.facts.return_value
     store.facts.return_value = replace(feiten, capital_actions=(_split(date(2026, 10, 1)),))
@@ -479,7 +482,7 @@ def test_sec_jaarstand_vult_q4_en_gaat_voor_een_bewaard_kwartaalbericht() -> Non
     store.delivery_extract.return_value = replace(
         store.delivery_extract.return_value, sec_filings={(filed, "A"): [fact]}
     )
-    with patch.object(evidence, "_sec_delivery", return_value=uuid4()):
+    with patch("aimm.application.evidence.sec_delivery", return_value=uuid4()):
         search = evidence.start_report_search(effect, bedrijf, listings, "codex", now, now.date())
         assert not search.periods and search.reason == "niets te zoeken"
         request = evidence.figure_request(

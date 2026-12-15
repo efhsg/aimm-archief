@@ -62,6 +62,7 @@ def _evidence(group: str | None) -> Evidence:
     store.last_import.return_value = MagicMock(
         fetched_at=_NOW, outcome="published", delivery_id=delivery, normalization_version=None
     )
+    store.financial_candidates.return_value = ((store.last_import.return_value, _NOW),)
     store.facts.return_value = normalize("fundamentals", json.dumps(payload), "EUR")
     store.manual_observations.return_value = []
     store.choices.return_value = []

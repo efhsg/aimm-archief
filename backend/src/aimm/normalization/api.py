@@ -335,7 +335,21 @@ def selected_reports(
     return tuple(current[report.source_id] for report in chosen)
 
 
+def financial_revision(
+    candidates: Iterable[tuple[ImportRecord, datetime]], provider_code: str | None = None
+) -> ImportRecord | None:
+    """Kies de laatste geslaagde import op ophaaltijd en daarna registratietijd.
+    Ook de status voor één CIK mag geen eerdere levering naar voren halen.
+    """
+    successful = (pair for pair in candidates if pair[0].outcome in ("published", "unchanged"))
+    latest = max(successful, key=lambda pair: (pair[0].fetched_at, pair[1]), default=None)
+    if latest is None or (provider_code is not None and latest[0].provider_code != provider_code):
+        return None
+    return latest[0]
+
+
 def sec_delivery(latest: ImportRecord | None, cik: str | None) -> UUID | None:
+    """Toets CIK en dekking pas na de keuze. Een lacune blijft zichtbaar."""
     if latest is None or not latest.fact_count or latest.provider_code != cik:
         return None
     return latest.delivery_id
@@ -2791,6 +2805,7 @@ __all__ = [
     "extraction_status",
     "figure_key",
     "filing_end_dates",
+    "financial_revision",
     "find_quote",
     "fiscal_observations",
     "in_report",

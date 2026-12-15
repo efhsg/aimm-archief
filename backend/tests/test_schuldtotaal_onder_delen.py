@@ -120,6 +120,7 @@ def _stored_evidence(listing: UUID, *, supported_comparative_debt: bool) -> Evid
         delivery_id=fundamentals_id,
         normalization_version=None,
     )
+    store.financial_candidates.return_value = ((store.last_import.return_value, _NOW),)
     store.observed_range.return_value = (_END_2023, _END_2025)
     store.manual_observations.return_value = []
     store.currency_observations.return_value = []

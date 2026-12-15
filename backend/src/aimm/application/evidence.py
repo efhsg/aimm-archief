@@ -93,7 +93,6 @@ from aimm.evidence.contracts import (
     SnapshotValue,
     SourceCheckTarget,
     SourceListings,
-    SourceValue,
     SplitDelivery,
     StoredDataset,
     years_back,
@@ -710,7 +709,7 @@ class Evidence(StoredEvidence):
 
     def market_company_context(self, listing_id: UUID) -> dict[str, str | None]:
         """Land en sector uit de lokaal geïmporteerde fundamentals; geen bronophaling."""
-        record = self._store.last_import(listing_id, "fundamentals", successful=True)
+        record = self._successful_import(listing_id, "fundamentals")
         found = self._extract(None if record is None else record.delivery_id, "fundamentals")
         return {
             "land_van_vestiging": found.country,
@@ -721,9 +720,7 @@ class Evidence(StoredEvidence):
     def sec_cik(self, listings: SourceListings) -> str | None:
         """De SEC-CIK (`General.CIK`) uit de laatst geïmporteerde EODHD-fundamentals; alleen
         lokaal lezen, None zonder levering of CIK."""
-        return self._fundamentals_cik(self._fundamentals_import(listings))
-
-    def _fundamentals_cik(self, record: ImportRecord | None) -> str | None:
+        record = self._fundamentals_import(listings)
         return self._extract(None if record is None else record.delivery_id, "fundamentals").cik
 
     def market_source_passage(
@@ -830,14 +827,14 @@ class Evidence(StoredEvidence):
         handmatige waarnemingen zelf. Het overzicht toont de vereiste combinaties op de datum
         van `now`.
         """
-        inputs = self._read(company_id, listings, now)
+        sources, inputs = self._read(company_id, listings, now)
         state = inputs.state(self._obligations, now)
         rows = market_rows(
             self._market_observations(company_id, inputs.calculation.currency),
             inputs.calculation.currency,
             now.date(),
         )
-        fundamentals = self._fundamentals_import(listings)
+        fundamentals = sources.fundamentals
         primary = (
             fundamentals.provider_code
             if fundamentals is not None and PRIMARY_LISTING_OF in fundamentals.parameters
@@ -851,10 +848,10 @@ class Evidence(StoredEvidence):
         company_id: UUID,
         listings: SourceListings,
         now: datetime,
-    ) -> FiscalInputs:
+    ) -> tuple[FiscalSources, FiscalInputs]:
         sources = self._fiscal_sources(listings, with_values=True)
         manual = self._fiscal_observations(company_id)
-        return sources.read(manual, self._report_periods(manual), now.date(), None)
+        return sources, sources.read(manual, self._report_periods(manual), now.date(), None)
 
     def _fiscal_observations(self, company_id: UUID) -> tuple[ManualObservation, ...]:
         candidates = self._store.manual_observations(company_id)
@@ -887,7 +884,8 @@ class Evidence(StoredEvidence):
             if listings.esef is None
             else self._reports(listings.esef, "esef", max(eodhd_years, default=None))
         )
-        sec_id = self._sec_delivery(fundamentals)
+        sec = None if listings.eodhd is None else self._successful_import(listings.eodhd, "sec")
+        sec_id = sec_delivery(sec, extract.cik)
         reports = {
             r.delivery_id: self._extract(r.delivery_id, "esef")
             for r in (() if esef is None else esef.imports)
@@ -905,25 +903,11 @@ class Evidence(StoredEvidence):
     def _fundamentals_import(self, listings: SourceListings) -> ImportRecord | None:
         if listings.eodhd is None:
             return None
-        return self._store.last_import(listings.eodhd, "fundamentals", successful=True)
+        return self._successful_import(listings.eodhd, "fundamentals")
 
     def _eodhd_years(self, fundamentals: ImportRecord | None) -> dict[date, str | None]:
         delivery_id = None if fundamentals is None else fundamentals.delivery_id
         return dict(self._extract(delivery_id, "fundamentals").year_currencies)
-
-    def _sec_quarter_values(
-        self, fundamentals: ImportRecord | None, reference_date: date
-    ) -> tuple[tuple[SourceValue, ...], dict[date, str]]:
-        """De 10-Q-feiten van de actuele SEC-levering, ingediend uiterlijk op de peildatum
-        (kwartaal-uit-sec-10q)."""
-        delivery_id = self._sec_delivery(fundamentals)
-        return quarter_values(delivery_id, self._extract(delivery_id, "sec"), reference_date)
-
-    def _sec_delivery(self, fundamentals: ImportRecord | None) -> UUID | None:
-        if fundamentals is None:
-            return None
-        latest = self._store.last_import(fundamentals.listing_id, "sec", successful=True)
-        return sec_delivery(latest, self._fundamentals_cik(fundamentals))
 
     def prepare_selection(
         self,
@@ -1027,20 +1011,6 @@ class Evidence(StoredEvidence):
         self, listing_id: UUID, day: date
     ) -> tuple[tuple[UUID, FinancialObservation], ...]:
         return select_quarter_shares(self._store.share_candidates(listing_id, day), day)
-
-    def _balance_keys(self, values: Iterable[SourceValue]) -> tuple[date, ...]:
-        """De kwartaalsleutels van de balans in de EODHD-levering van de bronwaarden (spec 33),
-        ook van rijen zonder genormaliseerde post. Alleen lokaal."""
-        return tuple(k for x in self._eodhd_extracts(values) for k in x.quarter_balance_keys)
-
-    def _eodhd_extracts(self, values: Iterable[SourceValue]) -> Iterator[DeliveryExtract]:
-        """De opgeslagen afleiding van de EODHD-leveringen van de bronwaarden. Alleen lokaal."""
-        for origin in sorted({v.origin for v in values if v.source == "eodhd"}):
-            try:
-                delivery_id = UUID(origin)
-            except ValueError:
-                continue
-            yield self._extract(delivery_id, "fundamentals")
 
     def snapshot_close(
         self, listing_id: UUID | None, reference_date: date
@@ -1287,7 +1257,12 @@ class Evidence(StoredEvidence):
         return self._store.fail_abandoned_figure_runs(run_ids, now) if run_ids else 0
 
     def _document_gaps(
-        self, inputs: FiscalInputs, listings: SourceListings, now: datetime, day: date
+        self,
+        sources: FiscalSources,
+        inputs: FiscalInputs,
+        listings: SourceListings,
+        now: datetime,
+        day: date,
     ) -> Iterator[tuple[str, FiscalPeriod | ReportPeriod]]:
         """Dezelfde ontbrekende cijfers voor zoeken en lezen. De peildatumstand van
         aandelen valt buiten het jaaroverzicht en volgt de bronkeuze van het snapshot."""
@@ -1313,7 +1288,7 @@ class Evidence(StoredEvidence):
             )
             if stand is not None:
                 return
-        quarterly, _ = self._sec_quarter_values(self._fundamentals_import(listings), day)
+        quarterly, _ = quarter_values(sources.sec_id, sources.sec, day)
         quarters, value = quarter_shares(inputs, quarterly, day, splits)
         if not quarters or value is not None:
             return
@@ -1323,7 +1298,9 @@ class Evidence(StoredEvidence):
                 inputs.calendar,
                 inputs.values,
                 day,
-                self._balance_keys(inputs.values),
+                sources.extract.quarter_balance_keys
+                if any(v.source == "eodhd" for v in inputs.values)
+                else (),
                 inputs.calculation.currency,
                 manual=(
                     o
@@ -1375,13 +1352,13 @@ class Evidence(StoredEvidence):
         if extraction is None or not extraction.has_text:
             status = "geen" if extraction is None else extraction.status
             return f"de tekst van het document is niet uitgelezen (extractie {status})"
-        inputs = self._read(company_id, listings, now)
+        sources, inputs = self._read(company_id, listings, now)
         spans = self._document_spans(
             security_id, (o for o in inputs.manual if o.withdrawn_at is None)
         ).get(document_id)
         dates = {
             (concept, period.label): period
-            for concept, period in self._document_gaps(inputs, listings, now, now.date())
+            for concept, period in self._document_gaps(sources, inputs, listings, now, now.date())
             if spans is None
             or any(
                 end == period.end
@@ -1553,10 +1530,12 @@ class Evidence(StoredEvidence):
         schrijft niets meer. De perioden volgen `report_periods` (alleen lokaal lezen). Zonder
         open periode eindigt de zoekrun direct `gereed` met "niets te zoeken"."""
         self._store.lock_report_searches(security_id)
-        inputs = self._read(company_id, listings, now)
+        sources, inputs = self._read(company_id, listings, now)
         wanted = {
             p.label: p
-            for _, p in self._document_gaps(inputs, listings, now, reference_date or now.date())
+            for _, p in self._document_gaps(
+                sources, inputs, listings, now, reference_date or now.date()
+            )
         }
         periods = report_periods(
             wanted.values(), wanted, self._store.report_search_periods(security_id)
@@ -1766,6 +1745,17 @@ class Evidence(StoredEvidence):
             warnings,
         )
 
+    def _successful_import(
+        self, listing_id: UUID, dataset: StoredDataset, provider_code: str | None = None
+    ) -> ImportRecord | None:
+        if dataset in ("fundamentals", "sec"):
+            return normalization.financial_revision(
+                self._store.financial_candidates(listing_id, dataset), provider_code
+            )
+        return self._store.last_import(
+            listing_id, dataset, successful=True, provider_code=provider_code
+        )
+
     def status(
         self,
         listing_id: UUID,
@@ -1774,9 +1764,7 @@ class Evidence(StoredEvidence):
         *,
         provider_code: str | None = None,
     ) -> DatasetStatus:
-        success = self._store.last_import(
-            listing_id, dataset, successful=True, provider_code=provider_code
-        )
+        success = self._successful_import(listing_id, dataset, provider_code)
         latest = self._store.last_import(
             listing_id, dataset, successful=False, provider_code=provider_code
         )
@@ -1940,7 +1928,7 @@ class Evidence(StoredEvidence):
         leveranciersrequest: een importregel met dezelfde levering en ophaaltijd en
         `request_count` 0. Een ongeldige levering laat de actuele dataset staan. None als de
         dataset al onder de huidige versie staat. In de transactie van de aanroeper."""
-        success = self._store.last_import(target.listing_id, dataset, successful=True)
+        success = self._successful_import(target.listing_id, dataset)
         if (
             success is None
             or success.delivery_id is None
@@ -1972,7 +1960,7 @@ class Evidence(StoredEvidence):
                 # Bewaar de 10-K-feiten en normaliseer die bij het lokale lezen.
                 extract = sec_extract(payload)
                 self._store.add_delivery_extract(delivery_id, SEC_NORMALIZATION_VERSION, extract)
-                current = self._store.last_import(target.listing_id, dataset, successful=True)
+                current = self._successful_import(target.listing_id, dataset)
                 outcome: ImportOutcome = (
                     "unchanged" if current and current.delivery_id == delivery_id else "published"
                 )
@@ -1988,7 +1976,7 @@ class Evidence(StoredEvidence):
             self._store.add_delivery_extract(
                 delivery_id, NORMALIZATION_VERSION, delivery_extract(dataset, payload, None)
             )
-        current = self._store.last_import(target.listing_id, dataset, successful=True)
+        current = self._successful_import(target.listing_id, dataset)
         if current is not None and current.delivery_id == delivery_id:
             return "unchanged", None, facts.count
         return "published", None, facts.count
@@ -2205,7 +2193,7 @@ class Evidence(StoredEvidence):
             raise RuntimeError("Ruwe leveringen niet aangesloten")
         fundamentals = 0
         for listing_id in self._payloads.import_listings("fundamentals"):
-            success = self._store.last_import(listing_id, "fundamentals", successful=True)
+            success = self._successful_import(listing_id, "fundamentals")
             if success is not None:
                 target = ImportTarget(listing_id, success.provider_code, "")
                 fundamentals += self.renormalize(target, "fundamentals") is not None

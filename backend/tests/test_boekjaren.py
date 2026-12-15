@@ -137,7 +137,11 @@ def test_rekenvaluta_uit_beide_eodhd_jaarrijen_op_peildatum(
     day: date, income_currency: str, expected: CalculationCurrency
 ) -> None:
     store = Mock()
-    store.last_import.return_value = Mock(delivery_id=uuid4())
+    now = datetime.now(UTC)
+    record = Mock(delivery_id=uuid4(), outcome="published", fetched_at=now)
+    store.financial_candidates.side_effect = lambda _, dataset: (
+        ((record, now),) if dataset == "fundamentals" else ()
+    )
     store.delivery_extract.return_value = delivery_extract(
         "fundamentals",
         _fundamentals(
@@ -195,7 +199,11 @@ def test_eerder_geimporteerd_kwartaal_telt_niet_in_de_actuele_selectie(
         _flow(date(2026, 1, 1), quarter.period_end, quarter.source_id), period_kind="kwartaal"
     )
     store = Mock()
-    store.last_import.return_value = Mock(delivery_id=uuid4())
+    now = datetime.now(UTC)
+    record = Mock(delivery_id=uuid4(), outcome="published", fetched_at=now)
+    store.financial_candidates.side_effect = lambda _, dataset: (
+        ((record, now),) if dataset == "fundamentals" else ()
+    )
     store.delivery_extract.return_value = delivery_extract(
         "fundamentals", _fundamentals("2025-12-31"), None
     )
