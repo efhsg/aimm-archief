@@ -19,6 +19,10 @@ De aanroep van Erwin is de opdracht om te starten.
 - `map`: de naam onder `.ai/features/` of `.ai/bugfix/`, of het volledige pad.
 - Optioneel `workflow_id`, `budget` (bugfix of spec) en `supervisor_provider` (`codex` of
   `claude`, alleen implementation).
+- Alleen bij `spec`: optioneel `--focus "aandachtsgebied"` vóór of na de map. Geef de tekst
+  als `focus` mee aan `loop/start` voor alle reviewrondes. Zonder tekst laat je het veld weg.
+  Het onderwerp is context voor een onafhankelijk oordeel. Wijzig de spec er niet voor.
+  Voorbeeld: `$start-loop spec --focus "Onafhankelijkheid van de modules" 10-analyse-uit-evidence`.
 - Optioneel `--zonder-monitor`: start alleen en volg niet.
 
 ## Werkwijze
