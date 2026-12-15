@@ -4,11 +4,14 @@ Risico's: dubbele feiten bij een gelijke payload, een mislukte import die de laa
 geldige dataset vervangt, en een leespad dat toch de leverancier aanroept.
 """
 
+import hashlib
 import json
 from collections.abc import Iterator
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
+from multiprocessing import get_context
 from uuid import UUID, uuid4
 
 import pytest
@@ -25,7 +28,6 @@ from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.application.overzicht import overzicht
-from aimm.evidence.adapters.eodhd import EodhdClient
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.api import EXTRACT_VERSIONS
 from aimm.evidence.contracts import (
@@ -35,11 +37,15 @@ from aimm.evidence.contracts import (
     ImportRecord,
     ImportResult,
     NormalizedFacts,
+    PendingDelivery,
     ProviderRequest,
     ProviderResponse,
+    ReportImport,
 )
 from aimm.evidence.normalization import delivery_extract, normalize
 from aimm.securities.contracts import ListingInput, ProviderIdentifierInput
+from aimm.sources.adapters.eodhd import EodhdClient
+from aimm.sources.api import provider_request
 
 pytestmark = pytest.mark.integration
 
@@ -213,6 +219,47 @@ def _counts(url: str) -> tuple[int, int, int, int]:
     return row[0], row[1], row[2], row[3]
 
 
+def _resume(url: str, delivery_id: UUID) -> ImportRecord | ReportImport:
+    fresh = Runtime(Settings(database_url=url))
+    try:
+        return use_cases.process_delivery(fresh.normalization, fresh.import_lock, delivery_id)
+    finally:
+        fresh.dispose()
+
+
+def resume_locally(url: str, delivery_id: UUID) -> ImportRecord | ReportImport:
+    """Een nieuw proces krijgt alleen de testdatabase en de sleutel van de levering."""
+    with ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn")) as pool:
+        return pool.submit(_resume, url, delivery_id).result()
+
+
+def test_koerslevering_hervatten_zonder_leverancier(
+    runtime: Runtime, test_database_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = FakeEodhd()
+    security_id = _security(runtime)
+    target = use_cases.import_target(use_cases.get_security(runtime.securities, security_id), _NOW)
+    client = EodhdClient("synthetisch", "http://eodhd.test/api", fake)
+    request = provider_request("eod", target.code, _NOW.date())
+    with runtime.import_lock(), monkeypatch.context() as offline:
+        offline.delattr("aimm.evidence.api.normalize")
+        (saved,) = use_cases.collect_dataset(runtime.evidence, client, target, request)
+    assert isinstance(saved, PendingDelivery)
+    delivery_id = saved.record.delivery_id
+    assert delivery_id is not None
+    assert _counts(test_database_url) == (0, 1, 0, 0)
+    record = resume_locally(test_database_url, delivery_id)
+    assert isinstance(record, ImportRecord)
+    assert record.outcome == "published" and record.provider_code == target.code
+    assert record.content_hash == hashlib.sha256(_EOD).hexdigest()
+    assert record.fetched_at == saved.record.fetched_at and record.parameters == request.parameters
+    assert _counts(test_database_url) == (1, 1, 1, 0)
+    assert len(fake.urls) == 1
+    again = _import(runtime, fake, security_id, "eod")
+    assert again.record is not None and again.record.delivery_id == delivery_id
+    assert again.record.outcome == "unchanged"
+
+
 def test_failed_import_keeps_the_last_valid_dataset_current(
     runtime: Runtime, test_database_url: str
 ) -> None:
@@ -342,6 +389,13 @@ def test_fundamentals_fout_na_financiele_rijen_laat_vorige_levering_staan(
         "2025-12-31",
         "2025-09-30",
     }
+
+    # Ook het uit de wachtrij halen rolt terug. De ruwe levering zelf is al gecommit.
+    pending_id = _scalar(test_database_url, "SELECT delivery_id FROM evidence.pending_deliveries")
+    assert isinstance(pending_id, UUID)
+    resumed = use_cases.process_delivery(runtime.normalization, runtime.import_lock, pending_id)
+    assert resumed.outcome == "published"
+    assert _scalar(test_database_url, "SELECT count(*) FROM evidence.pending_deliveries") == 0
 
 
 def test_fundamentals_van_de_hoofdnotering(runtime: Runtime) -> None:

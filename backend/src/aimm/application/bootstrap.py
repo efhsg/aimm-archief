@@ -14,6 +14,8 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import NullPool
 
+from aimm.ai.claude import ClaudeJsonReader
+from aimm.ai.codex import CodexJsonReader
 from aimm.analytics.adapters.postgres import PostgresRunStore
 from aimm.analytics.leesbehoefte import LEESBEHOEFTE, Leesregel
 from aimm.analytics.runs import Runs
@@ -29,37 +31,12 @@ from aimm.backups.adapters.postgres import PostgresBackupsStore
 from aimm.backups.api import Backups
 from aimm.equity_intelligence.adapters.postgres import PostgresEquityIntelligenceStore
 from aimm.equity_intelligence.api import EquityIntelligence
-from aimm.evidence.adapters.claude import (
-    ClaudeFigureReader,
-    ClaudeJsonReader,
-    ClaudeReportFinder,
-    ClaudeSearchJsonReader,
-)
-from aimm.evidence.adapters.codex import (
-    CodexFigureReader,
-    CodexJsonReader,
-    CodexReportFinder,
-    CodexSearchJsonReader,
-)
-from aimm.evidence.adapters.eodhd import EodhdClient
-from aimm.evidence.adapters.esef import EsefSource
+from aimm.evidence.adapters.claude import ClaudeFigureReader
+from aimm.evidence.adapters.codex import CodexFigureReader
 from aimm.evidence.adapters.files import LocalDocumentFiles
 from aimm.evidence.adapters.pdf_text import PdfText
 from aimm.evidence.adapters.postgres import PostgresDeliveryPayloads, PostgresEvidenceStore
-from aimm.evidence.adapters.sec import SecCompanyFacts, SecReportFinder
-from aimm.evidence.adapters.web import HttpWebSource
-from aimm.evidence.api import (
-    DocumentReader,
-    DocumentStorage,
-    EodhdPort,
-    Evidence,
-    FigureReader,
-    ReportFinder,
-    ReportingSource,
-    SearchPort,
-    WebSource,
-    concepts,
-)
+from aimm.evidence.api import DocumentReader, DocumentStorage, Evidence, FigureReader, concepts
 from aimm.evidence.contracts import (
     FigureProvider,
     ImportBusyError,
@@ -68,6 +45,20 @@ from aimm.evidence.contracts import (
 )
 from aimm.securities.adapters.postgres import PostgresSecuritiesStore, identity_conflict
 from aimm.securities.api import Securities
+from aimm.sources.adapters.claude import ClaudeReportFinder, ClaudeSearchJsonReader
+from aimm.sources.adapters.codex import CodexReportFinder, CodexSearchJsonReader
+from aimm.sources.adapters.eodhd import EodhdClient
+from aimm.sources.adapters.esef import EsefSource
+from aimm.sources.adapters.sec import SecCompanyFacts, SecReportFinder
+from aimm.sources.adapters.web import HttpWebSource
+from aimm.sources.api import (
+    EodhdPort,
+    MarketSearch,
+    ReportFinder,
+    ReportingSource,
+    SearchPort,
+    WebSource,
+)
 
 # Begrensde wachttijd: een onbereikbare database geeft snel een fout in plaats van te hangen.
 _CONNECT_TIMEOUT_SECONDS = 3
@@ -111,7 +102,7 @@ def report_finder(settings: Settings, ai: AiSettings) -> ReportFinder:
     return CodexReportFinder(settings.codex_home)
 
 
-def marktzoeker(settings: Settings, ai: AiSettings) -> AdviesSchrijver:
+def marktzoeker(settings: Settings, ai: AiSettings) -> MarketSearch:
     if ai.provider == "claude":
         token = None if ai.claude_token is None else ai.claude_token.get_secret_value()
         return ClaudeSearchJsonReader(token, ai.claude_model, forbidden=ai.anthropic_env)
@@ -182,7 +173,7 @@ class Runtime:
         contact: str = "",
         report_sources: tuple[str, ...] = REPORT_SOURCES,
         advies: AdviesSchrijver | None = None,
-        markt: AdviesSchrijver | None = None,
+        markt: MarketSearch | None = None,
     ) -> None:
         connect_args = {"connect_timeout": _CONNECT_TIMEOUT_SECONDS}
         self._engine = create_engine(

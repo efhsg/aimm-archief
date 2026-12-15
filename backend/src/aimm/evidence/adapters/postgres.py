@@ -23,6 +23,7 @@ from decimal import Decimal
 from typing import Any, Literal, TypeIs, get_args
 from uuid import UUID
 
+from pydantic import TypeAdapter
 from sqlalchemy import Row, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
@@ -78,6 +79,7 @@ from aimm.evidence.contracts import (
     NormalizedFacts,
     PassageHit,
     PassageSearch,
+    PendingDelivery,
     PeriodKind,
     PriceObservation,
     ReportCandidateOutcome,
@@ -1122,11 +1124,16 @@ class PostgresDeliveryPayloads:
                 "JOIN jsonb_each_text(CAST(:versions AS jsonb)) w ON w.key = v.dataset "
                 "WHERE NOT EXISTS (SELECT 1 FROM evidence.delivery_extracts x "
                 "WHERE x.delivery_id = v.id AND x.normalization_version = w.value::smallint) "
+                "AND NOT EXISTS (SELECT 1 FROM evidence.pending_deliveries p "
+                "WHERE p.delivery_id = v.id) "
                 "ORDER BY v.fetched_at, v.id"
             ),
             {"versions": json.dumps(dict(versions))},
         ).all()
         return tuple((row.id, row.dataset, row.report_id) for row in rows)
+
+
+_PENDING = TypeAdapter(PendingDelivery)
 
 
 class PostgresEvidenceStore:
@@ -1423,6 +1430,34 @@ class PostgresEvidenceStore:
                     for position, f in enumerate(facts.financials)
                 ],
             )
+
+    def stage_delivery(self, pending: PendingDelivery) -> None:
+        self._session.execute(
+            text("""
+                INSERT INTO evidence.pending_deliveries (attempt_id, delivery_id, metadata)
+                VALUES (:attempt, :delivery, CAST(:metadata AS jsonb))
+            """),
+            {
+                "attempt": pending.record.id,
+                "delivery": pending.record.delivery_id,
+                "metadata": _PENDING.dump_json(pending).decode(),
+            },
+        )
+
+    def take_delivery(self, delivery_id: UUID, attempt_id: UUID | None) -> PendingDelivery:
+        # Bij rollback blijft de poging beschikbaar. Het importslot beschermt de verwerking.
+        metadata = self._session.execute(
+            text("""
+                DELETE FROM evidence.pending_deliveries WHERE attempt_id = (
+                    SELECT attempt_id FROM evidence.pending_deliveries
+                    WHERE delivery_id = :delivery
+                    AND (CAST(:attempt AS uuid) IS NULL OR attempt_id = :attempt)
+                    ORDER BY (metadata->'record'->>'fetched_at')::timestamptz, attempt_id LIMIT 1
+                ) RETURNING metadata::text
+            """),
+            {"delivery": delivery_id, "attempt": attempt_id},
+        ).scalar_one()
+        return _PENDING.validate_json(metadata)
 
     def add_import(self, record: ImportRecord) -> None:
         self._insert_import(

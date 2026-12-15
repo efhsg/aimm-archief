@@ -23,8 +23,6 @@ from aimm.analytics.contracts import Datum, Maat
 from aimm.analytics.returns import vergelijk_index
 from aimm.application import eerste_analyse, marktgegevens, use_cases
 from aimm.application.rapport_schema import schema8
-from aimm.evidence.adapters.claude import ClaudeReportFinder, ClaudeSearchJsonReader
-from aimm.evidence.adapters.codex import CodexSearchJsonReader
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.api import Evidence
 from aimm.evidence.contracts import (
@@ -44,6 +42,8 @@ from aimm.evidence.market import market_day, select_market
 from aimm.evidence.normalization import delivery_extract
 from aimm.report import render
 from aimm.securities.contracts import Listing, ProviderIdentifier
+from aimm.sources.adapters.claude import ClaudeReportFinder, ClaudeSearchJsonReader
+from aimm.sources.adapters.codex import CodexSearchJsonReader
 
 
 class MarktOmgeving(Omgeving):

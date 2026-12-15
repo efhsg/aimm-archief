@@ -11,13 +11,10 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from aimm.application import use_cases
-from aimm.application.aanbeveling_contracts import AdviesSchrijver
 from aimm.application.marktimport_contracts import MarktImportStand, MarktImportTaak
 from aimm.evidence.api import (
     DocumentReader,
     DocumentStorage,
-    EodhdPort,
-    WebSource,
     concepts,
     is_market_concept,
     market_observation_scope,
@@ -32,6 +29,7 @@ from aimm.evidence.contracts import (
     WebSourceUnavailableError,
 )
 from aimm.securities.contracts import Security
+from aimm.sources.api import EodhdPort, MarketSearch, WebSource, search_market
 
 
 class MarktVoorstel(BaseModel):
@@ -64,7 +62,7 @@ class MarktBronnen:
     file_lock: use_cases.DocumentFileLock
     web: WebSource
     reader: DocumentReader
-    zoeker: AdviesSchrijver
+    zoeker: MarketSearch
     begrip_lock: use_cases.MarktBegripLock
     # De wisselkoers bij een valutaverschil (spec 11): dezelfde EODHD-route als Koersen.
     koersen: EodhdPort | None = None
@@ -482,7 +480,8 @@ def _begrippen(
     afgewezen: dict[str, MarktVoorstel] = {}
     bijgewerkt = False
     for _ in range(3):
-        beurt = bronnen.zoeker.read_json(
+        beurt = search_market(
+            bronnen.zoeker,
             MarktUitvoer.model_json_schema(),
             vraag(gevraagd, security, listings, context, day, weigeringen, afgewezen),
         )

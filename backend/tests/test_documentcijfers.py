@@ -25,9 +25,10 @@ from uuid import uuid4
 import pytest
 from codex_samples import bundled
 
+from aimm.ai.codex import codex_usage
 from aimm.application import use_cases
 from aimm.evidence.adapters.claude import ClaudeFigureReader
-from aimm.evidence.adapters.codex import CodexFigureReader, codex_usage, reading
+from aimm.evidence.adapters.codex import CodexFigureReader, reading
 from aimm.evidence.adapters.figure_prompt import SCHEMA, prompt
 from aimm.evidence.api import (
     REREAD_REASON,
@@ -289,7 +290,7 @@ def test_ma8_de_cli_krijgt_alleen_pad_home_en_loginmap_en_start_read_only_zonder
         event = {"type": "item.completed", "item": {"type": "agent_message", "text": answer}}
         return subprocess.CompletedProcess(command, 0, json.dumps(event) + "\n", "")
 
-    monkeypatch.setattr("aimm.evidence.adapters.codex.subprocess.run", fake_run)
+    monkeypatch.setattr("aimm.ai.codex.subprocess.run", fake_run)
     question = FigureQuestion(
         "netto_omzet", "Netto-omzet", "niet-negatief", "2025", None, date(2025, 12, 28)
     )
@@ -337,7 +338,7 @@ def _codex_features(
             "",
         )
 
-    monkeypatch.setattr("aimm.evidence.adapters.codex.subprocess.run", fake_run)
+    monkeypatch.setattr("aimm.ai.codex.subprocess.run", fake_run)
     return CodexFigureReader(tmp_path), turns
 
 
@@ -385,7 +386,7 @@ def _claude_cli(
         out = stdout.pop(0) if isinstance(stdout, list) else stdout
         return subprocess.CompletedProcess(command, returncode, out, "")
 
-    monkeypatch.setattr("aimm.evidence.adapters.claude.subprocess.run", fake_run)
+    monkeypatch.setattr("aimm.ai.claude.subprocess.run", fake_run)
     return calls
 
 

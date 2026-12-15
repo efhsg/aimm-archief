@@ -17,7 +17,6 @@ import pytest
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import ConfigurationError, Settings, load_report_sources
-from aimm.evidence.adapters.sec import SecReportFinder, sec_candidates
 from aimm.evidence.contracts import (
     ReportCandidate,
     ReportCandidateResult,
@@ -28,6 +27,7 @@ from aimm.evidence.contracts import (
     WebPage,
     WebSourceUnavailableError,
 )
+from aimm.sources.adapters.sec import SecReportFinder, sec_candidates
 
 _NOW = datetime(2026, 12, 8, tzinfo=UTC)
 _FY2025 = ReportPeriod("boekjaar", "2025", date(2025, 1, 1), date(2025, 12, 31))

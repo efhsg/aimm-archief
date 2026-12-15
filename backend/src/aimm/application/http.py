@@ -104,7 +104,7 @@ from aimm.equity_intelligence.contracts import (
     NoteNotFoundError,
     NoteRevisionConflictError,
 )
-from aimm.evidence.api import search_exchanges, snapshot_overview
+from aimm.evidence.api import snapshot_overview
 from aimm.evidence.contracts import (
     DOCUMENT_MAX_BYTES,
     DOCUMENT_MEDIA_TYPES,
@@ -187,6 +187,7 @@ from aimm.securities.contracts import (
     Security,
     SecurityNotFoundError,
 )
+from aimm.sources.api import search_exchanges
 
 logger = logging.getLogger("aimm.http")
 

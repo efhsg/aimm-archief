@@ -45,6 +45,9 @@ _OF_DOSSIER = {
     "evidence.price_observations": "listing_id = ANY (:l)",
     "evidence.capital_actions": "listing_id = ANY (:l)",
     "evidence.financial_observations": "listing_id = ANY (:l)",
+    "evidence.pending_deliveries": (
+        "delivery_id IN (SELECT id FROM evidence.deliveries WHERE listing_id = ANY (:l))"
+    ),
     "evidence.delivery_extracts": (
         "delivery_id IN (SELECT id FROM evidence.deliveries WHERE listing_id = ANY (:l))"
     ),
@@ -137,6 +140,8 @@ def _fill(client: TestClient, url: str, security: Security, unique: bytes) -> No
              report_id)
         VALUES (:eod, 'eodhd', :listing, 'AD.AS', 'eod', repeat('a', 64), '[]', :now, NULL),
                (:esef, 'esef', :listing, 'LEI', 'esef', repeat('b', 64), '[]', :now, 'r1');
+        INSERT INTO evidence.pending_deliveries (attempt_id, delivery_id, metadata)
+        VALUES (gen_random_uuid(), :eod, '{}');
         INSERT INTO evidence.imports
             (id, provider, listing_id, provider_code, dataset, endpoint, parameters, fetched_at,
              http_status, request_count, outcome, delivery_id, fact_count, normalization_version)

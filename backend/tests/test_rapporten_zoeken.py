@@ -21,9 +21,8 @@ from pydantic import SecretStr
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import AuthSettings, Settings
 from aimm.application.http import build_app
-from aimm.evidence.adapters.claude import ClaudeFigureReader, ClaudeReportFinder
-from aimm.evidence.adapters.codex import CodexFigureReader, CodexReportFinder
-from aimm.evidence.adapters.report_prompt import REPORT_SCHEMA
+from aimm.evidence.adapters.claude import ClaudeFigureReader
+from aimm.evidence.adapters.codex import CodexFigureReader
 from aimm.evidence.api import skipped_urls
 from aimm.evidence.contracts import (
     FigureProvider,
@@ -34,6 +33,9 @@ from aimm.evidence.contracts import (
     ReportSearchRequest,
     WebPage,
 )
+from aimm.sources.adapters.claude import ClaudeReportFinder
+from aimm.sources.adapters.codex import CodexReportFinder
+from aimm.sources.adapters.report_prompt import REPORT_SCHEMA
 
 _SECRETS = {
     "DATABASE_URL": "postgresql+psycopg://aimm_app:geheim@db/aimm",
@@ -93,7 +95,7 @@ def _codex(
         events.append({"type": "item.completed", "item": {"type": "agent_message", "text": answer}})
         return subprocess.CompletedProcess(command, 0, "\n".join(map(json.dumps, events)), "")
 
-    monkeypatch.setattr("aimm.evidence.adapters.codex.subprocess.run", fake_run)
+    monkeypatch.setattr("aimm.ai.codex.subprocess.run", fake_run)
     return calls
 
 
@@ -179,7 +181,7 @@ def test_ma4_claude_zoekt_met_alleen_websearch_en_vier_variabelen(
         }
         return subprocess.CompletedProcess(command, 0, json.dumps(result), "")
 
-    monkeypatch.setattr("aimm.evidence.adapters.claude.subprocess.run", fake_run)
+    monkeypatch.setattr("aimm.ai.claude.subprocess.run", fake_run)
 
     found = ClaudeReportFinder("synthetische-login", "m").find(_REQUEST)
 

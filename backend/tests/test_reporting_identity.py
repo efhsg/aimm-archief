@@ -13,13 +13,13 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from aimm.application.cli import search_identity
-from aimm.evidence.adapters.esef import EsefSource
-from aimm.evidence.api import find_reporting_identity, find_reports
 from aimm.evidence.contracts import (
     ReportingIdentifier,
     ReportingSourceUnavailableError,
     ReportReference,
 )
+from aimm.sources.adapters.esef import EsefSource
+from aimm.sources.api import find_reporting_identity, find_reports
 
 AHOLD_LEI = "724500C9GNBV20UYRX36"
 AHOLD_ISIN = "NL0011794037"

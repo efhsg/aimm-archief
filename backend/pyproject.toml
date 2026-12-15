@@ -64,10 +64,23 @@ protected_modules = [
     "aimm.securities.adapters",
     "aimm.backups.adapters",
     "aimm.evidence.adapters",
+    "aimm.sources.adapters",
     "aimm.equity_intelligence.adapters",
     "aimm.analytics.adapters",
 ]
 allowed_importers = ["aimm.application.bootstrap"]
+
+[[tool.importlinter.contracts]]
+name = "Alleen bootstrap en de lees- en zoekadapters gebruiken de gedeelde AI-clients"
+type = "protected"
+protected_modules = ["aimm.ai.claude", "aimm.ai.codex"]
+allowed_importers = [
+    "aimm.application.bootstrap",
+    "aimm.evidence.adapters.claude",
+    "aimm.evidence.adapters.codex",
+    "aimm.sources.adapters.claude",
+    "aimm.sources.adapters.codex",
+]
 
 [[tool.importlinter.contracts]]
 name = "Alleen de HTTP- en CLI-entrypoints roepen bootstrap aan"
@@ -84,6 +97,9 @@ forbidden_modules = [
     "aimm.securities.adapters",
     "aimm.backups.adapters",
     "aimm.evidence.adapters",
+    "aimm.sources.adapters",
+    "aimm.ai.claude",
+    "aimm.ai.codex",
     "aimm.equity_intelligence.adapters",
     "aimm.analytics.adapters",
 ]
@@ -96,6 +112,7 @@ forbidden_modules = [
     "aimm.evidence.completeness",
     "aimm.evidence.catalog",
     "aimm.evidence.normalization",
+    "aimm.evidence.payload",
     "aimm.evidence.html_text",
     "aimm.evidence.figures",
 ]
@@ -113,13 +130,16 @@ allow_indirect_imports = true
 [[tool.importlinter.contracts]]
 name = "Evidence kent Equity Intelligence niet"
 type = "forbidden"
-source_modules = ["aimm.evidence", "aimm.securities", "aimm.backups"]
+source_modules = ["aimm.evidence", "aimm.securities", "aimm.backups", "aimm.sources", "aimm.ai"]
 forbidden_modules = ["aimm.equity_intelligence"]
 
 [[tool.importlinter.contracts]]
 name = "Domeinmodules importeren Application niet"
 type = "forbidden"
-source_modules = ["aimm.securities", "aimm.backups", "aimm.evidence", "aimm.equity_intelligence"]
+source_modules = [
+    "aimm.securities", "aimm.backups", "aimm.evidence", "aimm.equity_intelligence",
+    "aimm.sources", "aimm.ai",
+]
 forbidden_modules = ["aimm.application"]
 
 [[tool.importlinter.contracts]]
@@ -132,6 +152,9 @@ source_modules = [
     "aimm.backups.contracts",
     "aimm.evidence.api",
     "aimm.evidence.contracts",
+    "aimm.sources.api",
+    "aimm.ai.contracts",
+    "aimm.evidence.payload",
     "aimm.evidence.normalization",
     "aimm.evidence.catalog",
     "aimm.evidence.completeness",
@@ -161,6 +184,8 @@ name = "De gedeelde zoekcode kent geen module van AIMM"
 type = "forbidden"
 source_modules = ["aimm.text_search"]
 forbidden_modules = [
+    "aimm.sources",
+    "aimm.ai",
     "aimm.application",
     "aimm.securities",
     "aimm.backups",
@@ -173,6 +198,8 @@ name = "De rapportmodule kent geen andere module van AIMM en geen infrastructuur
 type = "forbidden"
 source_modules = ["aimm.report"]
 forbidden_modules = [
+    "aimm.sources",
+    "aimm.ai",
     "aimm.application",
     "aimm.securities",
     "aimm.backups",
@@ -194,6 +221,8 @@ forbidden_modules = [
 name = "Alleen Application importeert de rapportmodule"
 type = "forbidden"
 source_modules = [
+    "aimm.sources",
+    "aimm.ai",
     "aimm.securities",
     "aimm.backups",
     "aimm.evidence",

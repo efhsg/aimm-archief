@@ -7,6 +7,11 @@ from decimal import Decimal
 from typing import BinaryIO, Literal, get_args
 from uuid import UUID
 
+from aimm.ai.contracts import FIGURE_REASON_MAX_LENGTH as FIGURE_REASON_MAX_LENGTH  # noqa: PLC0414
+from aimm.ai.contracts import AiUsage as AiUsage  # noqa: PLC0414
+from aimm.ai.contracts import FigureProvider as FigureProvider  # noqa: PLC0414
+from aimm.ai.contracts import HeadlessReading as HeadlessReading  # noqa: PLC0414
+
 Dataset = Literal["eod", "div", "splits", "fundamentals"]
 DATASETS: tuple[Dataset, ...] = ("eod", "div", "splits", "fundamentals")
 # Dataset van een gedeponeerde rapportage (rapportagebron); los van `Dataset`, dat het
@@ -759,27 +764,10 @@ class TextExtractionError(Exception):
 # hoort bij één document; alleen de laatst gestarte run schrijft. `bezig` loopt nog (of het
 # proces viel weg), `mislukt` heeft een korte reden en schrijft geen waarnemingen.
 FigureRunStatus = Literal["bezig", "gereed", "mislukt"]
-# De provider die de cijfers leest (`AIMM_AI_PROVIDER`); een run legt die bij de start vast.
-FigureProvider = Literal["codex", "claude"]
 # De soorten AI-beurt van AIMM; elk legt haar verbruik vast (`AiTurn`).
 AiTurnKind = Literal[
     "cijfers lezen", "rapporten zoeken", "eerste analyse", "aanbeveling", "marktgegevens"
 ]
-
-
-@dataclass(frozen=True, slots=True)
-class AiUsage:
-    """Het verbruik van één uitgevoerde AI-beurt, letterlijk uit de CLI-uitvoer: bij Claude
-    `usage` en `total_cost_usd` uit het eindresultaat, bij Codex `usage` uit `turn.completed`.
-    None waar de uitvoer het niet noemt; Codex noemt geen kosten en geen cacheschrijven."""
-
-    provider: FigureProvider
-    model: str | None
-    input_tokens: int | None = None
-    cache_read_tokens: int | None = None
-    cache_write_tokens: int | None = None
-    output_tokens: int | None = None
-    cost_usd: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -794,7 +782,6 @@ class AiTurn:
 
 FIGURE_SOURCE_TYPES: tuple[DocumentSourceType, ...] = ("jaarverslag", "kwartaalbericht")
 FIGURE_TEXT_MAX_CHARS = 300_000
-FIGURE_REASON_MAX_LENGTH = 200
 # De schaal van een getoond getal: 1, duizend, miljoen of miljard.
 FIGURE_SCALES = (1, 1_000, 1_000_000, 1_000_000_000)
 
@@ -1361,8 +1348,7 @@ class ReportDelivery:
     """Ruwe levering van "rapportage ophalen".
 
     `payload` is wat bewaard wordt (JSON-tekst), `download_hash` de SHA-256 van de
-    volledige download. `entities` zijn de identifiers (bij ESEF de LEI) van de
-    onderneming in de feiten. Eén levering kan feiten van meer rapportages bevatten; een
+    volledige download. Eén levering kan feiten van meer rapportages bevatten; een
     feit zonder eigen rapportage hoort bij `reference`.
     """
 
@@ -1372,7 +1358,6 @@ class ReportDelivery:
     download_hash: str
     fetched_at: datetime
     request_count: int
-    entities: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -2006,10 +1991,33 @@ class DocumentUse:
     citations: tuple[UUID, ...]
 
 
+# Subeenheden van een valuta in een dividendlevering: bedrag maal 0,01 in de hoofdvaluta
+# (besluit valuta, punt 3).
+_SUBUNITS = {"GBX": "GBP", "GBp": "GBP", "ZAc": "ZAR"}
+_SUBUNIT = Decimal("0.01")
+
+
+def quote_subunit(raw: str) -> tuple[str, Decimal] | None:
+    """De hoofdvaluta en factor van een bekende koerseenheid."""
+    currency = _SUBUNITS.get(raw)
+    return (currency, _SUBUNIT) if currency is not None else None
+
+
 @dataclass(frozen=True, slots=True)
-class HeadlessReading:
-    output: object = None
-    cli_version: str | None = None
-    model: str | None = None
-    reason: str | None = None
-    usage: AiUsage | None = None
+class PendingDelivery:
+    """Herkomst voor verwerking. Alleen de uitkomst komt in de importhistorie."""
+
+    target: ImportTarget
+    record: ImportRecord | ReportImport
+
+
+def fx_code(pair: str) -> str:
+    """De EODHD-code van een wisselkoers: `EURUSD.FOREX` is één EUR in USD."""
+    return f"{pair}.FOREX"
+
+
+def years_back(today: date, years: int) -> date:
+    try:
+        return today.replace(year=today.year - years)
+    except ValueError:  # 29 februari
+        return today.replace(year=today.year - years, day=28)
