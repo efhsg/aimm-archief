@@ -6,15 +6,22 @@ verzwegen lacune en een rapport dat bij gelijke invoer anders uitvalt of tekst l
 """
 
 import copy
+import json
 import re
+from contextlib import nullcontext
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import date
 from decimal import Context, Decimal, localcontext
+from hashlib import sha256
+from itertools import count
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, Literal, cast, get_args
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
+import rapport_fixture
+from pydantic import TypeAdapter
 from rapport_fixture import KOERSDATUM, rapportinvoer, run_document, schema8
 from test_eerste_analyse import (
     ahold_rapportproef,
@@ -23,15 +30,18 @@ from test_eerste_analyse import (
 )
 
 from aimm.analytics._run_input import rekeninvoer
+from aimm.analytics.adapters.postgres import _lees_beeld, volgdocument
 from aimm.analytics.api import CALCULATION_VERSION
 from aimm.analytics.contracts import Maat, Voorbehoud
 from aimm.analytics.decision import meets_return
 from aimm.analytics.returns import horizonrendement
-from aimm.analytics.run_contracts import Document, Json
+from aimm.analytics.run_contracts import Document, Json, Presentatie, Volggegevens
 from aimm.analytics.run_output import bereken_run
+from aimm.analytics.runs import json_tekst, lees_document
 from aimm.application import rapport
-from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
+from aimm.application.analysis_read import Rapportbron
 from aimm.application.cli import _ORIGIN
+from aimm.equity_intelligence.contracts import Adviesversie
 from aimm.evidence.contracts import SOURCE_NAMES, FiscalPeriod, SourceKind
 from aimm.report import audit, render
 from aimm.report import schema as rapport_schema
@@ -240,6 +250,31 @@ def test_rapport_komt_met_lange_lacunes_en_toont_blokkadestatus(buffer: str) -> 
         invoer, run=replace(invoer.run, notering=("Lange bedrijfsnaam " * 60, "PRF", "XAMS"))
     )
     assert render(schema8(invoer)).startswith(b"%PDF-")
+
+
+def test_staatslening_met_null_snapshotwaarden_blijft_rapporteerbaar() -> None:
+    bron = rapportinvoer()
+    rij: Document = {
+        "label": "Staatslening",
+        "role": "riskfree",
+        "status": "bruikbaar",
+        "return_kind": "ytm",
+        "waarde": Decimal("0.03"),
+        "source_refs": ["DSTA"],
+        "snapshotwaarden": None,
+    }
+    bron.run.uitvoer["alternatieven"] = {"status": "bruikbaar", "rijen": [rij]}
+    vast = replace(bron, aanbeveling=None).opgeslagen()
+    run = vast.run
+    dossier = SimpleNamespace(analytics=SimpleNamespace(toon=lambda _: run))
+    pdf = rapport.rapport_pdf(
+        lambda: nullcontext(cast(Any, dossier)), run.effect_id, run.id, aanbeveling_id="geen"
+    )
+    data = rapport_schema.schema8(vast.invoer())
+    lening = data["audit_page"]["prepared"]["rows"][1]
+    assert lening["label"] == "Staatslening" and lening["point_label"] == "3,0%"
+    assert lening["basis_label"].strip() == "Rendement tot aflossing"
+    assert pdf == render(data)
 
 
 @pytest.mark.parametrize("per_alternatief", [2, 8])
@@ -468,6 +503,14 @@ def _basislijnrun() -> tuple[Any, Any]:
 def test_fy_basislijn_via_testprovider_tot_scenarios_en_kasbrug_in_pdf(tmp_path: Path) -> None:
     env, run = _basislijnrun()
     assert run.calculation_version == CALCULATION_VERSION
+    # In de opgeslagen aanvulling verwijzen omzet en EBIT naar dezelfde historische rij.
+    invoer = run.opgeloste_invoer
+    beeld = lees_document(json_tekst(volgdocument(run.presentatie, invoer), behoud_schaal=True))
+    feiten = cast(Any, beeld["bronnen"])["feiten"]
+    for begrip in ("netto_omzet", "bedrijfsresultaat_ifrs"):
+        jaarfeiten = [f for f in feiten if f["concept"] == begrip and f.get("on_date") is None]
+        assert jaarfeiten and all(set(f) == {"historie", "concept"} for f in jaarfeiten)
+    assert TypeAdapter(Presentatie).validate_python(_lees_beeld(beeld, invoer)) == run.presentatie
     toets = cast(dict[str, Any], run.uitvoer["kasbrugtoets"])
     assert toets["basis_j1"] == pytest.approx(Decimal(1980000000), rel=Decimal(".005"))
     assert toets["gerealiseerd"]["waarde"] == 2220000000
@@ -603,22 +646,12 @@ def test_lange_aannamebestandbron_drukt_snapshotbronnen_niet_weg_op_p5(
         assert hoogte > 0 and onder <= 680, label
 
 
-@pytest.mark.parametrize(
-    ("status", "reden", "verwacht"),
-    [
-        ("bezig", None, "het advies wordt opgesteld (gestart 3 dec 2026, 10:15)"),
-        ("mislukt", "schema ongeldig", "het advies is mislukt: schema ongeldig"),
-    ],
-)
-def test_oordeelreden_noemt_de_stand_van_de_adviesopdracht(
-    status: Literal["bezig", "mislukt"], reden: str | None, verwacht: str
-) -> None:
-    invoer = rapportinvoer()
-    opdracht = Aanbevelingsopdracht(
-        invoer.run.id, uuid4(), datetime(2026, 12, 3, 9, 15, tzinfo=UTC), status, reden, "codex"
+def test_zonder_advies_heeft_een_vaste_reden() -> None:
+    invoer = replace(rapportinvoer(), aanbeveling=None).invoer()
+    assert (
+        rapport_schema._oordeelreden(rapport_schema._context(invoer))
+        == "de aanbeveling is niet opgesteld"
     )
-    invoer = replace(invoer, aanbeveling=None, aanbeveling_aanwezig=False, opdracht=opdracht)
-    assert rapport_schema._oordeelreden(rapport_schema._context(invoer.invoer())) == verwacht
 
 
 @pytest.mark.parametrize(
@@ -749,3 +782,95 @@ def test_botsende_staaflabels_lululemon_geven_volledige_getallen(
     assert [r for r in regels if keuze in r] == [
         f"Opmaak: p. 1, {vak}: {vol}" for vak in ("bronnummer weggelaten", "ingekort")
     ]
+
+
+# SHA-256 van de volledige inhoud per pagina en het bronregister vóór de wijziging
+# (1ffa22f4). Vaste ID's houden de afgedrukte run en extractierevisies gelijk.
+_NULMETING = {
+    "advies": (
+        "f13dd98761a3e82095cebadcc48713e299b7af19239e79a19c3d03490073bb7f",
+        "0eff14c0c4d6e834a0e3a2d14c3cf13fd1edfdb38861b544d5fed73c6e20d6ba",
+        "e8507cfb9f4db2d928dd14f97b48a94b24454a868c21fc7a67344bc6ced1f3b2",
+        "f5a3f497e922631c711147e41e487d40f03bc8d0e6419c3a50fe1a1d9acec3a1",
+        "57c3cdc616e386bdae53bca1ba7890adf0d4dfd2de846bbdcb9e6e8493297691",
+        "4502d2ef78076cfc71a27bc6448662c869dc3540c716f67b0d46c7a87a16c0ca",
+    ),
+    "oud": (
+        "24f57c0c6352d86d2c55b2ae5d1f06a1e8c5466dac6d8901ae8bce943bb1afa3",
+        "6d85de7e8570d4222a7c4b473031cb12a2e3a57b65f15ef41dab238b489ebf45",
+        "cd06366e962b41272a53f6cf1d03e84d4caa0f6ed9dfd74922ef48d43907ab46",
+        "8e94ffc00b033ed8ac9adb6dca6afe516207d12c7933ae6a85a68aa2f47bb375",
+        "4f3682786576fd9deb5ed783ef22b3bee4e91bbf83c20b21ac633ec2d3342d9b",
+        "6457a1da9100fcd1db724a5d9fad84eb9849d2bea318e6013924d347fc0794b3",
+    ),
+    "geen": (
+        "6c49a2126515b14f19a0a1a6f0fbd748385ae45e138b99885692576f9dff37cc",
+        "9b7b6bd8ea91464cf4a7ba5467aeaf3e1cbbd463fd1156205f19cfd6bdd80867",
+        "b50a044ae6a17ac049a44a25087ee0754a13d38dc166f8e8fa5011dbfb59ade7",
+        "8e94ffc00b033ed8ac9adb6dca6afe516207d12c7933ae6a85a68aa2f47bb375",
+        "f621a36647fbb47d93cdd47f552a6077e0a95f78473c1db097fb1116ce9be66d",
+        "6457a1da9100fcd1db724a5d9fad84eb9849d2bea318e6013924d347fc0794b3",
+    ),
+}
+
+
+@pytest.mark.parametrize("geval", _NULMETING)
+def test_pdf_alleen_uit_teruggelezen_uitvoer(geval: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    ids = count(1)
+    monkeypatch.setattr(rapport_fixture, "uuid4", lambda: UUID(int=next(ids) << 96))
+    bron = rapportinvoer()
+    if geval == "oud":
+        bron = replace(bron, run=replace(bron.run, calculation_version=5), aanbeveling=None)
+    if geval == "geen":
+        bron = replace(
+            bron,
+            run=replace(
+                bron.run,
+                opgeloste_invoer={
+                    **bron.run.opgeloste_invoer,
+                    "geen_oordeel": "Onvoldoende gegevens",
+                },
+            ),
+            aanbeveling=None,
+        )
+    vast = bron.opgeslagen()
+    volg = TypeAdapter(Volggegevens)
+    versie = TypeAdapter(Adviesversie | None)
+    assert vast.run.historische_volggegevens
+    run = replace(
+        vast.run,
+        opgeloste_invoer=lees_document(json_tekst(vast.run.opgeloste_invoer)),
+        uitvoer=lees_document(json_tekst(vast.run.uitvoer)),
+        historische_volggegevens=volg.validate_json(
+            volg.dump_json(vast.run.historische_volggegevens)
+        ),
+    )
+    advies = versie.validate_json(versie.dump_json(vast.advies))
+    # Alleen de twee publieke lezingen bestaan. Zelfs een eerste lopende opdracht
+    # kan geen invloed hebben op de PDF.
+    dossier = SimpleNamespace(
+        analytics=SimpleNamespace(toon=lambda _: run),
+        equity_intelligence=SimpleNamespace(adviesversie=lambda *_: advies),
+    )
+    for module in (
+        "aimm.analytics._presentatie.koersdrempel",
+        "aimm.analytics.runs.bereken_run",
+        "aimm.analytics._presentatie.koersbereik",
+        "socket.socket.connect",
+    ):
+        monkeypatch.setattr(module, verboden)
+    data = rapport_schema.schema8(Rapportbron(run, advies).invoer())
+    for pagina, verwacht in zip(
+        ("cover", "business_page", "confidence_page", "company_page", "audit_page", "sources7"),
+        _NULMETING[geval],
+        strict=True,
+    ):
+        inhoud = json.dumps(data[pagina], sort_keys=True, default=str)
+        assert sha256(inhoud.encode()).hexdigest() == verwacht, pagina
+    assert rapport.rapport_pdf(
+        lambda: nullcontext(cast(Any, dossier)), run.effect_id, run.id
+    ) == render(data)
+
+
+def verboden(*args: object, **kwargs: object) -> None:
+    raise AssertionError("Rapportage mag niet rekenen of het netwerk gebruiken")

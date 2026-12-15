@@ -557,7 +557,8 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # no
     assert all(
         t in noten[-1]["title"] for t in ("12.34 EUR", "1.10", "EUR → USD", "13.574", "2026-11-02")
     )
-    assert render(rapport).startswith(b"%PDF-")
+    pdf = render(rapport)
+    assert pdf.startswith(b"%PDF-")
     (jaar,) = opgelost["aanvullend"]["historie"]
     assert (jaar["jaar"], jaar["koers"]["slotkoers"]) == ("2025", Decimal("11.44"))
     assert jaar["koers"]["omrekening"]["fx_datum"] == "2025-12-24"
@@ -671,6 +672,11 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # no
             assert use_cases.p0_weigering(snapshot) == use_cases.WISSELKOERS_ONTBREEKT
             assert snapshot.currency.rates == (ExchangeRate(date(2026, 11, 19), Decimal("1.18")),)
         assert use_cases.snapshot(runtime.securities, runtime.evidence, effect, later) == opnieuw
+    with patch.object(Evidence, "snapshot", side_effect=AssertionError):
+        assert (
+            rapport_usecase.rapport_pdf(runtime.dossier, effect, ouder.id, aanbeveling_id="geen")
+            == pdf
+        )
     # Ook na beide herimports de oude selectie bevriezen en opnieuw doorrekenen.
     # Vergelijk vóór de opslag dezelfde run op basis van zijn invoerhash kan teruggeven.
     with (

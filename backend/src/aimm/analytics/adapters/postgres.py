@@ -15,10 +15,13 @@ from aimm.analytics.run_contracts import (
     RunBronOntbreektError,
     RunInGebruikError,
     RunMade,
+    Volggegevens,
 )
 from aimm.analytics.runs import NORMEN, json_tekst, json_waarde, lees_document, variant_invoer
+from aimm.run_document import Document, Json, _lijst, _object
 
 # Bewaar de herkomst naast de opgeloste invoer, buiten het reken- en rapportcontract.
+_VOLG = TypeAdapter(Volggegevens)
 _PRESENTATIE = TypeAdapter(Presentatie)
 _NOTERING = TypeAdapter(tuple[str, str, str] | None)
 _EERSTE_ANALYSE = "_eerste_analyse_id"
@@ -60,11 +63,91 @@ _VOEG_TOE = text("""
 """)
 
 
+def _historie(invoer: Document) -> list[Json]:
+    extra = invoer.get("aanvullend")
+    jaren = extra.get("historie") if isinstance(extra, dict) else None
+    return jaren if isinstance(jaren, list) else []
+
+
+def _jaarfeit(jaar: Json, begrip: str) -> Document:
+    """De opgeslagen boekjaarwaarde in dezelfde JSON-vorm als een los Feit."""
+    rij = _object(jaar, "historie[]")
+    herkomst = _object(_object(rij["herkomst"], "herkomst")[begrip], begrip)
+    bronnen: list[Json] = []
+    for item in _lijst(herkomst["bronnen"], "bronnen"):
+        bron = _object(item, "bronnen[]")
+        bronnen.append(
+            {
+                "source": bron["bron"],
+                "origin": bron["oorsprong"],
+                "source_path": bron["vindplaats"],
+                "on_date": bron["datum"] or rij["einde"],
+            }
+        )
+    return {
+        "concept": begrip,
+        "period": {
+            "kind": "boekjaar",
+            "label": rij["jaar"],
+            "start": rij["begin"],
+            "end": rij["einde"],
+        },
+        "on_date": None,
+        "value": str(_object(rij["waarden"], "waarden")[begrip]),
+        "currency": herkomst["valuta"],
+        "sources": bronnen,
+        "afleiding": herkomst.get("regel") if herkomst["oorsprong"] == "afgeleid" else None,
+    }
+
+
+def volgdocument(beeld: Volggegevens, invoer: Document) -> Document:
+    """Dezelfde opslag voor nieuwe analyses en de eenmalige historische aanvulling."""
+    if isinstance(beeld, Presentatie):
+        data = _PRESENTATIE.dump_python(beeld, mode="json")
+        # De open JSON-velden houden getallen als Decimal, ook na teruglezen.
+        data["kans_onder_eis"] = beeld.kans_onder_eis
+        data["effect"] = json_waarde(beeld.effect)
+    else:
+        data = _VOLG.dump_python(beeld, mode="json")
+    if beeld.bronnen:
+        jaren = _historie(invoer)
+        feiten = data["bronnen"]["feiten"]
+        for i, feit in enumerate(beeld.bronnen.feiten):
+            if feit.period is None or feit.period.kind != "boekjaar":
+                continue
+            for j, jaar in enumerate(jaren):
+                if not isinstance(jaar, dict) or jaar.get("jaar") != feit.period.label:
+                    continue
+                try:
+                    bestaand = _jaarfeit(jaar, feit.concept)
+                except KeyError, ValueError:
+                    # Oudere uitvoer mist soms de herkomst of een deel van de periode.
+                    continue
+                if bestaand == feiten[i]:
+                    feiten[i] = {"historie": j, "concept": feit.concept}
+                    break
+    return _object(data, "volggegevens")
+
+
+def _lees_beeld(beeld: Json, invoer: Document) -> Json:
+    if isinstance(beeld, dict) and isinstance(bronnen := beeld.get("bronnen"), dict):
+        jaren = _historie(invoer)
+        feiten = _lijst(bronnen["feiten"], "feiten")
+        for i, feit in enumerate(feiten):
+            if isinstance(feit, dict) and isinstance(j := feit.get("historie"), int):
+                if not 0 <= j < len(jaren):
+                    raise ValueError("Boekjaar ontbreekt in opgeslagen analyse")
+                feiten[i] = _jaarfeit(jaren[j], str(feit["concept"]))
+    return beeld
+
+
 def _run(rij: RowMapping) -> Run:
     opgelost = lees_document(rij["resolved_input"])
     eerste_analyse = opgelost.pop(_EERSTE_ANALYSE, None)
-    beeld = opgelost.pop("_presentatie", None)
+    beeld = _lees_beeld(opgelost.pop("_presentatie", None), opgelost)
+    oud = _lees_beeld(opgelost.pop("_volggegevens", None), opgelost)
     return Run(
+        historische_volggegevens=_VOLG.validate_python(oud) if oud is not None else None,
         notering=_NOTERING.validate_python(opgelost.pop("_notering", None)),
         presentatie=_PRESENTATIE.validate_python(beeld) if beeld is not None else None,
         id=rij["id"],
@@ -134,10 +217,7 @@ class PostgresRunStore:
     def add(self, run: Run) -> RunMade:
         invoer = run.opgeloste_invoer
         if run.presentatie is not None:
-            beeld = _PRESENTATIE.dump_python(run.presentatie, mode="json")
-            # De open JSON-velden houden getallen als Decimal, ook na teruglezen.
-            beeld["kans_onder_eis"] = run.presentatie.kans_onder_eis
-            beeld["effect"] = json_waarde(run.presentatie.effect)
+            beeld = volgdocument(run.presentatie, invoer)
             invoer = {**invoer, "_presentatie": beeld}
         if run.notering is not None:
             invoer = {**invoer, "_notering": list(run.notering)}

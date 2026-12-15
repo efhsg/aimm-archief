@@ -888,7 +888,7 @@ export function SinceCard({ run, previous, point }: { run: Analysis; previous: A
 type Insight = { securityId: string; overview: Overview; latest: Analysis | null; previous: Analysis | null };
 
 function ReportButton({ run, securityId, onLocked }: { run: Analysis; securityId: string; onLocked: () => void }) {
-  const report = useReport(run, securityId, onLocked);
+  const report = useReport(run, securityId, onLocked, run.aanbevelingen[0]?.id);
   return <>
     <button type="button" className="btn" disabled={report.busy} onClick={() => void report.download()}>
       {report.busy ? "Rapport maken…" : "Rapport openen"}</button>

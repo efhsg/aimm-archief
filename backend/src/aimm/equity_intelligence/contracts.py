@@ -11,6 +11,8 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
+from aimm.analysebronnen import Adviescitaat
+
 # De versie van het inhoudsschema hieronder (toegestane nodes, marks en attributen).
 NOTE_SCHEMA_VERSION = 1
 NOTE_TITLE_MAX_LENGTH = 200
@@ -229,6 +231,15 @@ class Aanbeveling:
     tijdstip: datetime
     onderbouwing: tuple[Onderbouwingsregel, ...] = ()
     documentmelding: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Adviesversie:
+    uitkomst: Uitkomst
+    these: str
+    tijdstip: datetime
+    onderbouwing: tuple[Onderbouwingsregel, ...]
+    citaten: dict[UUID, Adviescitaat]
 
 
 @dataclass(frozen=True, slots=True)

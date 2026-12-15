@@ -12,13 +12,16 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
+from pydantic import TypeAdapter
 from sqlalchemy import Row, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from aimm import text_search
+from aimm.analysebronnen import Adviescitaat
 from aimm.equity_intelligence.contracts import (
     Aanbeveling,
+    Adviesversie,
     AnalysisRecordNotFoundError,
     Beslissing,
     Bronvermelding,
@@ -35,6 +38,7 @@ from aimm.equity_intelligence.contracts import (
     Uitkomst,
 )
 
+_CITATEN = TypeAdapter(dict[UUID, Adviescitaat])
 _COLUMNS = "id, security_id, title, content, schema_version, revision, created_at, updated_at"
 # Dezelfde tekst als de zoekvector (migratie 0018): titel, regeleinde, zoektekst.
 _HEADLINE_TEXT = text_search.headline_text("(n.title || E'\\n' || n.search_text)")
@@ -298,8 +302,11 @@ class PostgresEquityIntelligenceStore:
                 ) from None
             raise
 
-    def add_recommendation(self, run_id: UUID, note: Aanbeveling) -> None:
+    def add_recommendation(
+        self, run_id: UUID, note: Aanbeveling, citaten: dict[UUID, Adviescitaat]
+    ) -> None:
         values = asdict(note)
+        values["citaten"] = _CITATEN.dump_json(citaten).decode()
         values["dragende_aannames"] = [
             a if isinstance(a, str) else a.aanname for a in note.dragende_aannames
         ]
@@ -335,10 +342,10 @@ class PostgresEquityIntelligenceStore:
             """
             INSERT INTO equity_intelligence.recommendations
                 (id, run_id, tijdstip, uitkomst, these, dragende_aannames, tegenbewijs, auteur,
-                 onderbouwing, aannames, documentmelding)
+                 onderbouwing, aannames, documentmelding, citaten)
             VALUES (:id, :run_id, :tijdstip, :uitkomst, :these, :dragende_aannames,
                     :tegenbewijs, :auteur, CAST(:onderbouwing AS jsonb), CAST(:aannames AS jsonb),
-                    :documentmelding)
+                    :documentmelding, CAST(:citaten AS jsonb))
             """,
             run_id,
             values,
@@ -353,6 +360,26 @@ class PostgresEquityIntelligenceStore:
             """,
             run_id,
             asdict(decision),
+        )
+
+    def adviesversie(self, run_id: UUID, advies_id: UUID | None) -> Adviesversie | None:
+        row = self._session.execute(
+            text("""
+            SELECT uitkomst, these, tijdstip, onderbouwing, citaten
+            FROM equity_intelligence.recommendations
+            WHERE run_id=:run AND (CAST(:advies AS uuid) IS NULL OR id=:advies)
+            ORDER BY sequence DESC LIMIT 1
+        """),
+            {"run": run_id, "advies": advies_id},
+        ).one_or_none()
+        if row is None:
+            return None
+        return Adviesversie(
+            row.uitkomst,
+            row.these,
+            row.tijdstip,
+            _onderbouwing(row.onderbouwing),
+            _CITATEN.validate_python(row.citaten or {}),
         )
 
     def recommendations(self, run_id: UUID) -> tuple[Aanbeveling, ...]:

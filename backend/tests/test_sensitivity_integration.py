@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from test_keuze_snapshot_integration import client, runtime
@@ -24,6 +26,7 @@ pytestmark = pytest.mark.integration
 D = Decimal
 
 
+@pytest.mark.parametrize("test_database_url", ["0055"], indirect=True)
 def test_ongewijzigde_ahold_voorpagina_v6(
     runtime: Runtime, client: TestClient, analyse: Analyse, test_database_url: str
 ) -> None:
@@ -85,6 +88,7 @@ def test_ongewijzigde_ahold_voorpagina_v6(
     run, effect = bewaard["id"], bewaard["security_id"]
     assert bewaard["calculation_version"] == bewaard["output"]["calculation_version"] == 6
     assert "gevoeligheidsraster" not in bewaard["output"]
+    command.upgrade(Config("alembic.ini"), "head")
     voor = _rij(test_database_url, run)
     status, _, fout = analyse("herhaal", run)
     assert (
