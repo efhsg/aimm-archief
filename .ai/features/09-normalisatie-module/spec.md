@@ -1,5 +1,7 @@
 # Normaliseren uit opgeslagen gegevens
 
+**Status:** accepted
+
 **Doel** — Verwerk opgeslagen leveringen en waarnemingen tot herleidbare waarden per peildatum,
 zonder bronverzoek of snapshotvorming.
 
