@@ -831,7 +831,9 @@ def with_price_factors(selection: Selection) -> Selection:
     chosen = None
     if close:
         chosen = (
-            days[trade_date] if trade_date else _price_factor(currency, None, close.currency, rates)
+            days.pop(trade_date)
+            if trade_date
+            else _price_factor(currency, None, close.currency, rates)
         )
     values = selection.values
     if chosen and chosen.source_path and chosen.factor is not None:
