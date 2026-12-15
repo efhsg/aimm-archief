@@ -309,6 +309,8 @@ def _source_problems(concept: Concept, observation: Observation) -> list[str]:
         problems.append(_WRONG_SIGN)
     if unconfirmed_supplier_zero(observation):
         problems.append(_SUPPLIER_ZERO)
+    elif concept.key == "aandelen_uitstaand" and value.is_zero():
+        problems.append("het aantal uitstaande aandelen moet positief zijn")
     return problems
 
 

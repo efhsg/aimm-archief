@@ -11,6 +11,7 @@ from decimal import Decimal
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
+import pytest
 from test_aandelenstand_peildatum import _split
 from test_bevestiging import eodhd
 from test_kwartaalopening_document import _bericht, _berichtbalans
@@ -436,17 +437,25 @@ def test_sec_jaarstand_vult_q4_en_gaat_voor_een_bewaard_kwartaalbericht() -> Non
         assert "document 100" in str(waarde.notice)
 
 
-def test_documentstand_op_jaareinde_dekt_q4_en_gaat_voor_eodhd() -> None:
+@pytest.mark.parametrize(
+    ("aantal", "dag"),
+    [(104, date(2026, 3, 15)), (0, date(2026, 3, 15)), (-1, date(2026, 3, 15)), (0, _2025.end)],
+)
+def test_documentstand_op_jaareinde_dekt_q4_en_gaat_voor_eodhd(aantal: int, dag: date) -> None:
     store = _evidence(None)._store
     assert isinstance(store, Mock)
     begrip = "aandelen_uitstaand"
     evidence = Evidence(store, Mock(), obligations={begrip: VERPLICHTING[begrip]})
-    now = datetime(2026, 3, 15, tzinfo=UTC)
+    now = datetime.combine(dag, datetime.min.time(), UTC)
+    feiten = store.facts.return_value
+    store.facts.return_value = replace(
+        feiten, financials=tuple(r for r in feiten.financials if r.concept != begrip)
+    )
     document = _kwartaalbericht(store)
     bedrijf, effect = uuid4(), document.security_id
     listings = SourceListings(None, uuid4(), "EUR")
     jaar = replace(
-        _bericht(begrip, Decimal(104)),
+        _bericht(begrip, Decimal(aantal)),
         company_id=bedrijf,
         document_security_id=effect,
         period_kind="boekjaar",
@@ -455,10 +464,17 @@ def test_documentstand_op_jaareinde_dekt_q4_en_gaat_voor_eodhd() -> None:
     )
     store.manual_observations.return_value = [jaar]
     store.manual_observation.return_value = jaar
+    q4 = ReportPeriod("kwartaal", "2025-Q4", date(2025, 10, 1), jaar.period_end)
+    store.report_searches.return_value = [_found(document, q4)]
     search = evidence.start_report_search(effect, bedrijf, listings, "codex", now, now.date())
-    assert not search.periods and search.reason == "niets te zoeken"
     request = evidence.figure_request(bedrijf, effect, document.id, uuid4(), listings, now, "Proef")
-    assert isinstance(request, FigureRequest) and not request.questions and not request.texts
+    assert isinstance(request, FigureRequest) and not request.texts
+    if aantal > 0:
+        assert not search.periods and search.reason == "niets te zoeken"
+        assert not request.questions
+    else:
+        assert q4 in search.periods
+        assert [(q.concept, q.period) for q in request.questions] == [(begrip, q4.label)]
 
     rij = FinancialObservation(
         begrip, "kwartaal", jaar.period_end, Decimal(100), "aantal", None, "shares"
@@ -466,5 +482,8 @@ def test_documentstand_op_jaareinde_dekt_q4_en_gaat_voor_eodhd() -> None:
     store.recent_quarter_shares.return_value = ((uuid4(), rij),)
     snapshot = evidence.make_snapshot(bedrijf, now.date(), now, listings).snapshot
     (stand,) = [v for v in snapshot.values if v.concept == begrip and v.on_date == now.date()]
-    assert (stand.value, stand.sources[0].origin) == (jaar.value, str(jaar.id))
-    assert "EODHD 100 (shares)" in str(stand.notice)
+    if aantal > 0:
+        assert (stand.value, stand.sources[0].origin) == (jaar.value, str(jaar.id))
+        assert "EODHD 100 (shares)" in str(stand.notice)
+    else:
+        assert (stand.value, stand.sources[0].source) == (rij.value, "eodhd")

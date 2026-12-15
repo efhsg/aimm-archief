@@ -1467,7 +1467,7 @@ def _snapshot_confirmations(
             item.concept == "aandelen_uitstaand"
             and item.on_date == reference_date
             and item.values
-            and all(v.source in ("eodhd", "sec") for v in item.values)
+            and (item.invalid is not None or all(v.source in ("eodhd", "sec") for v in item.values))
         )
     )
 

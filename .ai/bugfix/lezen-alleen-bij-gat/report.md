@@ -180,3 +180,18 @@ in en sloegen daardoor de validatie en opslag van het leesresultaat over. In
 geüpload Q3-bericht via de extractie en de testlezer. De test controleert de gevraagde
 periode, de automatisch opgeslagen 104 miljoen aandelen in PostgreSQL en de verwijzing
 naar diezelfde waarneming in het snapshot.
+
+### Alleen positieve aandelenstanden
+
+**R5-F1.** De tekencontrole wees negatieve standen af, maar liet een documentnul
+meetellen. Daardoor bleef de Q4-vraag op 15 maart in de regressietest ten onrechte
+leeg. De gedeelde broncontrole in `_source_problems` wijst nu ook nul af voor
+`aandelen_uitstaand`. Valt de peildatum op de balansdatum, dan laat
+`_snapshot_confirmations` een ongeldige aandelenstand de terugval op andere
+bronnen en de controle op een gat niet meer blokkeren.
+
+Ik heb `test_documentstand_op_jaareinde_dekt_q4_en_gaat_voor_eodhd` uitgebreid.
+Bij nul of een negatieve stand zoekt en bevraagt AIMM Q4 zonder andere bron.
+Met een EODHD-stand van 100 gebruikt het snapshot die waarde. De test dekt nul
+ook op 31 december en controleert op 15 maart dat de positieve documentstand
+van 104 voorrang houdt met een melding van het verschil.
