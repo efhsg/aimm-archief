@@ -26,8 +26,8 @@ Ontwerp: [design.md](design.md).
    en bedrijven buiten de modelvorm. De bevestiging meldt veroudering volgens
    `readiness_for_selection` via `ConfirmationOverview.stale`. Zonder P0 in de rekenvaluta toont stap 3
    de bestaande weigeringsreden en meldt dat de analyse vóór de eerste AI-beurt stopt.
-5. **Eén handeling.** De belegger kiest de horizon, ziet zijn normen en start. Het scherm maakt eerst het snapshot
-   van vandaag en start daarna de eerste analyse, via de twee bestaande routes. Lukt alleen het snapshot, dan
+5. **Eén handeling.** De belegger kiest de horizon, ziet zijn normen en start. Via beide bestaande routes maakt
+   het scherm het snapshot van vandaag en start daarop de eerste analyse. Lukt alleen het snapshot, dan
    neemt de bestaande kaart voor de eerste analyse het over. Alleen een snapshot maken blijft mogelijk.
 6. **Rust.** Zolang een stap van Inrichten loopt of nog moet komen, tonen de tabbladen geen teller voor wat die
    stap nog regelt; dezelfde regel als Te doen. De koerskaart toont de legenda van de analyse pas als er een is.
@@ -40,7 +40,7 @@ Ontwerp: [design.md](design.md).
 - Verschilt de rente tussen P0-handelsdag en peildatum, dan toont stap 3 per marktwaarde exact dezelfde
   waarde, datum en bron als het gemaakte snapshot.
 - `sh scripts/verify-invoerbehoud.sh` slaagt met de drie stappen: stap 3 begint pas na de uitkomst van de
-  marktgegevens, en de startknop doet precies één snapshotverzoek, gevolgd door één analyseverzoek.
+  marktgegevens. Per start één snapshotverzoek, dan één analyseverzoek. De analyse gebruikt die snapshot-ID.
 
 ## Beoordeelbare acceptatie
 
