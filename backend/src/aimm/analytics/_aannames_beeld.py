@@ -12,8 +12,16 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from decimal import Context, Decimal, localcontext
-from typing import Literal
 
+from aimm.analytics.beeld_contracts import (
+    AannamesInBeeld,
+    Aannamestip,
+    Aannamestrook,
+    Bandbreedte,
+    Groeireeks,
+    Omslag,
+    OverigeAanname,
+)
 from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.equity_intelligence.contracts import Aanbeveling
 from aimm.evidence.contracts import Snapshot
@@ -63,101 +71,12 @@ _ADVIESWOORDEN: dict[str, tuple[str, ...]] = {
     "k_e": ("kₑ", "k_e", "kapitaalkosten", "eigenvermogenskosten", "eindwaarde", "disconto"),
 }
 
-type Strooksleutel = Literal[
-    "verkoopmultiple", "ebitmarge", "kans", "omzet", "investeringen", "k_e"
-]
-type Strookeenheid = Literal["procent", "multiple", "bedrag"]
-
-
-@dataclass(frozen=True, slots=True)
-class Aannamestip:
-    rol: str
-    waarde: Decimal | None
-    # De modelreden uit de herkomst; None zonder reden.
-    reden: str | None
-    # Verkoopstrook: de omzetgroei in jaar 5 van dit scenario.
-    onder: Decimal | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class Bandbreedte:
-    laag: Decimal
-    hoog: Decimal
-    # Het eerste en laatste boekjaar van de eigen historie; None zonder jaartallen.
-    van: str | None
-    tot: str | None
-
 
 def _band(laag: Decimal | None, hoog: Decimal | None, jaren: Json) -> Bandbreedte | None:
     if laag is None or hoog is None:
         return None
     reeks = [str(j) for j in jaren] if isinstance(jaren, list) and jaren else [None]
     return Bandbreedte(laag, hoog, reeks[0], reeks[-1])
-
-
-@dataclass(frozen=True, slots=True)
-class Omslag:
-    """De ruit voor KOPEN: waarde op de as, relatieve afstand en wat ze aanneemt."""
-
-    waarde: Decimal | None
-    afstand: Decimal | None
-    label: str | None
-    reden: str | None
-
-
-@dataclass(frozen=True, slots=True)
-class Aannamestrook:
-    sleutel: Strooksleutel
-    naam: str
-    eenheid: Strookeenheid
-    maat: str | None
-    stippen: tuple[Aannamestip, ...]
-    gewogen: Decimal | None
-    gewogen_reden: str | None
-    anker: Decimal | None
-    anker_label: str | None
-    anker_reden: str | None
-    historie: Bandbreedte | None
-    historie_reden: str | None
-    omslag: Omslag
-    waarschuwingen: tuple[str, ...]
-    # Het tegenbewijs van de dragende aanname uit het nieuwste advies; None zonder.
-    tegenargument: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class Groeireeks:
-    rol: str
-    # Omzet(t) / omzet(t-1) - 1 per opgeslagen modeljaar 1..5; None zonder vorige omzet.
-    groei: tuple[Decimal | None, ...]
-    omzet_jaar5: Decimal | None
-
-
-@dataclass(frozen=True, slots=True)
-class OverigeAanname:
-    rol: str
-    kasbuffer: Decimal | None
-    uitkering: Decimal | None
-    inkoop: Decimal | None
-
-
-@dataclass(frozen=True, slots=True)
-class AannamesInBeeld:
-    irr: Decimal | None
-    q: Decimal
-    houdgrens: Decimal | None
-    # Gewogen rendement min eis, in fractie; de weergave toont het in procentpunt.
-    verschil_met_eis: Decimal | None
-    stroken: tuple[Aannamestrook, ...]
-    groei: tuple[Groeireeks, ...]
-    omzet_nu: Decimal | None
-    ttm_groei: Decimal | None
-    ttm_reden: str | None
-    boekjaargroei: Decimal | None
-    boekjaar: str | None
-    overige: tuple[OverigeAanname, ...]
-    overige_waarschuwingen: tuple[str, ...]
-    horizon: int
 
 
 def _getal(waarde: Json) -> Decimal | None:
@@ -293,10 +212,10 @@ def noemt_bron(reden: str | None) -> bool:
     )
 
 
-def tegenargumenten(aanbevelingen: Sequence[Aanbeveling]) -> dict[str, str]:
-    """Het tegenbewijs per strook uit de dragende aannames van het nieuwste advies."""
+def tegenargumenten(advies: Aanbeveling) -> dict[str, str]:
+    """Het tegenbewijs per strook uit de dragende aannames van dit advies."""
     gevonden: dict[str, str] = {}
-    for aanname in aanbevelingen[0].dragende_aannames if aanbevelingen else ():
+    for aanname in advies.dragende_aannames:
         if isinstance(aanname, str) or not aanname.tegenbewijs.strip():
             continue
         tekst = aanname.aanname.lower()
@@ -704,14 +623,33 @@ def aannames_in_beeld(
     aanbevelingen: Sequence[Aanbeveling] = (),
 ) -> AannamesInBeeld:
     """Werkt voor elke rekenversie: wat een oudere run niet bevat, staat als ontbrekend."""
+    per_advies = {str(a.id): tegenargumenten(a) for a in aanbevelingen}
+
+    def met_tegenbewijs(strook: Aannamestrook) -> Aannamestrook:
+        teksten = {
+            versie: tegen[strook.sleutel]
+            for versie, tegen in per_advies.items()
+            if strook.sleutel in tegen
+        }
+        return replace(
+            strook,
+            tegenargument=teksten.get(str(aanbevelingen[0].id)) if aanbevelingen else None,
+            tegenargumenten=teksten,
+        )
+
+    if run.presentatie is not None:
+        beeld = run.presentatie.aannames
+        return replace(
+            beeld,
+            stroken=tuple(met_tegenbewijs(strook) for strook in beeld.stroken),
+        )
     bron = _Bron(run, snapshot, frozenset(basislijnpaden))
-    tegen = tegenargumenten(aanbevelingen)
     with localcontext(Context(prec=34)):
         tekort = _tekort(bron)
         omzet_nu = _getal(_doc(bron.waarden.get("opening")).get("omzet"))
         stroken = sorted(
             (
-                replace(strook, tegenargument=tegen.get(strook.sleutel))
+                met_tegenbewijs(strook)
                 for strook in (
                     _verkoopstrook(bron, tekort),
                     _ebitstrook(bron, tekort),

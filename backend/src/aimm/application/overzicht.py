@@ -10,14 +10,14 @@ from decimal import Decimal
 from uuid import UUID
 
 from aimm.analytics import overzicht as reken
+from aimm.analytics.analyse import getal as _getal
+from aimm.analytics.analyse import koopgrens as _koopgrens
+from aimm.analytics.analyse import objectwaarde as _object
 from aimm.analytics.contracts import Maat
 from aimm.analytics.rapportinvoer import kasbasis
 from aimm.analytics.run_contracts import Run
 from aimm.application.analysis_read import (
     AnalyseDocument,
-    _getal,
-    _koopgrens,
-    _object,
     _valuta,
     analysenummers,
 )

@@ -4,6 +4,7 @@ import copy
 import io
 import json
 import sys
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID, uuid4
@@ -20,9 +21,11 @@ from test_runopslag_integration import Analyse, _aannames, _nieuwe_run, _snapsho
 from test_security_identity import ASML
 from test_waarneming_integration import _HEADERS, _calendar, _security, _upload
 
-from aimm.application import cli, use_cases
-from aimm.application.analysis_decisions import aanbeveling_vastleggen
+from aimm.analytics import analyse as reken
+from aimm.application import cli, rapport, use_cases
+from aimm.application.analysis_decisions import aanbeveling_vastleggen, documentmelding
 from aimm.application.bootstrap import Runtime
+from aimm.application.evidence import Evidence
 from aimm.equity_intelligence.contracts import AanbevelingInput
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.contracts import (
@@ -160,7 +163,10 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
     with runtime.dossier() as dossier:
         analyserun = dossier.analytics.toon(run)
         assert not analyserun.geen_oordeel, analyserun.opgeloste_invoer.get("invoerverantwoording")
-    dekking(runtime, test_database_url, effect, document, date(2026, 11, 3))
+    melding = documentmelding(snapshot, effect)
+    assert melding and "onbekend" in melding
+    later = UUID(_upload(client, effect, b"Later rapport met volledige dekking."))
+    dekking(runtime, test_database_url, effect, later, date(2026, 11, 3))
     with runtime.evidence() as evidence:
         zoekrun = evidence.report_search(effect)
     # De adviesbeurt moet de oorspronkelijke passage en revisie blijven citeren.
@@ -170,6 +176,16 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
         runtime, effect, str(document), ExtractedText("vast", "2", ("Titel", original.passage.text))
     )
     assert reread and reread.text_run_id and reread.text_run_id != original.revision
+    assert snapshot.calendar
+    monkeypatch.setattr(Evidence, "fiscal_years", lambda *_: ())
+    with runtime.dossier() as dossier:
+        teruggelezen = dossier.evidence.snapshot(snapshot.company_id, snapshot.id)
+        assert reken.snapshot_invoer(teruggelezen) == reken.snapshot_invoer(snapshot)
+        assert documentmelding(teruggelezen, effect) == melding
+        assert dossier.analytics.herhaal(run) == ()
+        assert analyserun.presentatie == reken.presentatie(
+            replace(analyserun, presentatie=None), teruggelezen
+        )
     schrijver = TestSchrijver()
     runtime.adviesschrijver = schrijver
     basis = f"/api/v1/securities/{effect}/analyses/{run}"
@@ -181,11 +197,16 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
     assert ander.status_code == 404
     with runtime.dossier() as dossier:
         assert dossier.opdrachten is not None and dossier.opdrachten.laatste(run) is None
+    url = basis + "/rapport.pdf"
+    zonder = client.get(url, headers=_HEADERS)
+    assert zonder.status_code == 200
     gestart = client.post(actie, headers=_HEADERS)
     assert gestart.status_code == 202 and gestart.json()["status"] == "bezig", gestart.text
     detail = client.get(basis, headers=_HEADERS).json()
     assert detail["aanbevelingsopdracht"]["status"] == "gereed", detail["aanbevelingsopdracht"]
+    assert detail["aanbevelingsopdracht"]["reden"] == melding
     advies = detail["aanbevelingen"][0]
+    assert advies["documentmelding"] == melding
     assert advies["auteur"].startswith("AIMM · codex testmodel · ")
     assert all(r["veld"] != "volgmoment" for r in advies["onderbouwing"])
     b = advies["dragende_aannames"][0]["bronnen"][0]
@@ -202,6 +223,10 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
     ]
     pdf = client.get(basis + "/rapport.pdf", headers=_HEADERS)
     assert pdf.status_code == 200, pdf.text
+    assert pdf.content != zonder.content
+    # De pagina zonder advies vroeg pas na de eerste aanbeveling om haar rapport.
+    model = client.get(url, headers=_HEADERS, params={"aanbeveling_id": "geen"})
+    assert model.status_code == 200 and model.content == zonder.content
     schrijver.mislukt = True
     assert client.post(actie, headers=_HEADERS).status_code == 202
     na = client.get(basis, headers=_HEADERS).json()
@@ -228,11 +253,16 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
     _extract(runtime, effect, str(document), ExtractedText("vast", "3", ("Andere tekst",)))
     # Ook het CLI-transport schrijft via dezelfde contractcontrole.
     geldig = copy.deepcopy(schrijver.raw)
+    geldig["uitkomst"] = "VERKOPEN"
+    geldig["dragende_aannames"][0]["tegenbewijs"] = "Versnelling van de groei"
+    geldig["onderbouwing"]["kans"]["tekst"] = "Herzien: tweede versie van de kans."
     geldig["onderbouwing"]["volgmoment"] = {
         **copy.deepcopy(geldig["onderbouwing"]["kans"]),
         "datum": "2027-03-01",
         "drempel": {"begrip": "slotkoers EUR", "periode": "2027-Q1", "waarde": 2.5},
     }
+    meldingen = io.StringIO()
+    monkeypatch.setattr(sys, "stderr", meldingen)
     for raw, verwacht in ((invalid, 1), (geldig, 0)):
         monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(raw)))
         assert (
@@ -242,11 +272,34 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
             == verwacht
         )
 
+    assert melding in meldingen.getvalue()
     with runtime.dossier() as dossier:
-        opgeslagen = dossier.equity_intelligence.recommendations(run)[0]
+        opgeslagen, eerder = dossier.equity_intelligence.recommendations(run)
+        assert eerder.id == UUID(advies["id"])
+        assert opgeslagen.documentmelding == eerder.documentmelding == melding
         bron = opgeslagen.onderbouwing[0].bronnen[0]
         bewaard = dossier.evidence.citations((bron.citaat_id,))[bron.citaat_id]
         assert (bewaard.text, bewaard.extraction_run) == (original.passage.text, original.revision)
+    assert (
+        rapport.rapport_pdf(runtime.dossier, effect, run, aanbeveling_id=UUID(advies["id"]))
+        == pdf.content
+    )
+    assert rapport.rapport_pdf(runtime.dossier, effect, run) != pdf.content
+    # De pagina las advies A vóór de CLI advies B opsloeg. De download blijft bij A.
+    actueel = client.get(basis, headers=_HEADERS).json()
+    laatste, eerste = actueel["aanbevelingen"]
+    assert (laatste["uitkomst"], eerste["uitkomst"]) == ("VERKOPEN", "HOUDEN")
+    omzet = next(s for s in actueel["aannames"]["stroken"] if s["sleutel"] == "omzet")
+    assert omzet["tegenargumenten"] == {
+        eerste["id"]: "Krimp",
+        laatste["id"]: "Versnelling van de groei",
+    }
+    gekozen = client.get(url, headers=_HEADERS, params={"aanbeveling_id": advies["id"]})
+    assert gekozen.status_code == 200 and gekozen.content == pdf.content
+    assert (
+        client.get(url, headers=_HEADERS, params={"aanbeveling_id": str(uuid4())}).status_code
+        == 409
+    )
     volg = next(r for r in opgeslagen.onderbouwing if r.veld == "volgmoment")
     assert volg.datum == "2027-03-01"
     assert volg.drempel == {"begrip": "slotkoers EUR", "periode": "2027-Q1", "waarde": "2.5"}

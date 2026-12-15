@@ -953,7 +953,7 @@ export interface paths {
         };
         /**
          * Get Report
-         * @description Het vijfpagina-rapport van deze analyse als PDF. Leest alleen, zonder netwerk.
+         * @description PDF met het gekozen advies, zonder advies bij `geen`, anders met het nieuwste advies.
          */
         get: operations["get_report_api_v1_securities__security_id__analyses__run_id__rapport_pdf_get"];
         put?: never;
@@ -1180,6 +1180,8 @@ export interface components {
              * @default []
              */
             onderbouwing: components["schemas"]["Onderbouwingsregel"][];
+            /** Documentmelding */
+            documentmelding?: string | null;
         };
         /** Aanbevelingsopdracht */
         Aanbevelingsopdracht: {
@@ -1316,6 +1318,10 @@ export interface components {
             waarschuwingen: string[];
             /** Tegenargument */
             tegenargument?: string | null;
+            /** Tegenargumenten */
+            tegenargumenten?: {
+                [key: string]: string;
+            };
         };
         /** Activiteit */
         Activiteit: {
@@ -7500,7 +7506,9 @@ export interface operations {
     };
     get_report_api_v1_securities__security_id__analyses__run_id__rapport_pdf_get: {
         parameters: {
-            query?: never;
+            query?: {
+                aanbeveling_id?: string | "geen" | null;
+            };
             header?: never;
             path: {
                 security_id: string;

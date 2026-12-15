@@ -59,8 +59,9 @@ def test_snapshot_gebruikt_actuele_notering_ook_voor_eerdere_peildatum(day: date
     )
     securities, evidence = Mock(), Mock()
     securities.get_security.return_value = security
+    effect = uuid4()
     use_cases.make_snapshot(
-        lambda: nullcontext(securities), lambda: nullcontext(evidence), uuid4(), day, NOW
+        lambda: nullcontext(securities), lambda: nullcontext(evidence), effect, day, NOW
     )
     selected = evidence.prepare_selection.return_value
     evidence.selection.assert_called_once_with(selected.company_id, selected.id)
@@ -70,6 +71,7 @@ def test_snapshot_gebruikt_actuele_notering_ook_voor_eerdere_peildatum(day: date
         day,
         NOW,
         SourceListings(new, new, "USD"),
+        security_id=effect,
     )
 
 

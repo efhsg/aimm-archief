@@ -21,6 +21,7 @@ from test_basislijn import BALANS, BELASTINGBEWIJS, JAARWAARDEN
 from test_marktinvoer import PROFIEL, aannames
 from test_marktinvoer import snapshot as markt_snapshot
 
+from aimm.analytics import analyse as reken
 from aimm.analytics.basislijn import JAARVELDEN
 from aimm.analytics.rapportinvoer import INDEXLABEL
 from aimm.analytics.run_contracts import Beslisprofiel, Document, Json, Run, RunMade
@@ -39,12 +40,15 @@ from aimm.application.prompts import prompt
 from aimm.application.rapport_schema import schema8
 from aimm.application.use_cases import Dossier, snapshot_invoer
 from aimm.evidence.contracts import (
+    AnalysisContext,
     CombinationResult,
     CompletenessResult,
+    DocumentActualiteit,
     DocumentPassage,
     HeadlessReading,
     ReportingPeriod,
     Snapshot,
+    SnapshotDocument,
     SnapshotPassage,
     SnapshotSource,
     SnapshotValue,
@@ -207,6 +211,14 @@ class Omgeving:
         self.dossier = MagicMock(spec=Dossier)
         self.dossier.securities.get_security.return_value = MagicMock(
             id=self.effect, company_id=self.snapshot.company_id
+        )
+        self.snapshot = replace(
+            self.snapshot,
+            analysis=AnalysisContext(
+                self.effect,
+                DocumentActualiteit("onbekend"),
+                {self.doc: SnapshotDocument("proefrapport.txt")},
+            ),
         )
         self.dossier.evidence.snapshots.return_value = (self.snapshot,)
         self.dossier.evidence.snapshot.return_value = self.snapshot
@@ -612,7 +624,11 @@ def test_nieuwste_snapshot_en_geen_actualiteitspoort() -> None:
     assert eerste_analyse.stand(env.open, env.effect).snapshot_id == env.snapshot.id
     # Een na het snapshot toegevoegd document hoort niet bij de modelinvoer.
     later = MagicMock(id=uuid4(), filename="later-toegevoegd.pdf")
-    env.dossier.evidence.documents.return_value = [*env.dossier.evidence.documents(), later]
+    env.dossier.evidence.documents.return_value = [
+        *env.dossier.evidence.documents.return_value,
+        later,
+    ]
+    env.dossier.evidence.documents.side_effect = AssertionError("actuele documenten")
     with patch.object(eerste_analyse._logger, "info") as log:
         env.voer_uit()
     assert env.opdracht is not None and env.opdracht.snapshot_id == env.snapshot.id
@@ -1335,6 +1351,33 @@ def celbewijs(  # noqa: PLR0913 — cel, label, kolom, getal en schaal zijn het 
     }
 
 
+def test_celcontrole_gebruikt_vastgelegde_pagina_en_schaal() -> None:
+    env, _ = rapportproef(alleen_netto=False)
+    env.snapshot = _balans_met_tekorten(env.snapshot, "minderheidsbelangen")
+    bewijs = celbewijs(
+        env,
+        "2025 — in duizend EUR\nMinderheidsbelangen  12",
+        label="Minderheidsbelangen",
+        column="2025",
+        shown="12",
+        scale=1000,
+    )
+    passages = env.dossier.evidence.snapshot_passages.return_value
+    snapshot = replace(env.snapshot, passages={env.effect: passages})
+    invoer_ = reken.snapshot_invoer(snapshot)
+    for schaal in (1000, 1000000):
+        antwoord: Document = {"waarde": 12 * schaal, "bewijs": {**bewijs, "scale": schaal}}
+        toets = reken.met_aanvulbewijs(
+            passages, snapshot, invoer_, {"ontbrekende_invoer": {"minderheidsbelangen": antwoord}}
+        )
+        resultaat = toets.aanvulbewijs["minderheidsbelangen"]
+        if schaal == 1000:
+            assert resultaat["fout"] is None
+            assert cast(Document, resultaat["bewijs"])["revisie"] == str(passages[-1].revision)
+        else:
+            assert "schaal" in str(resultaat["fout"])
+
+
 def _balans_met_tekorten(snapshot: Snapshot, *tekorten: str) -> Snapshot:
     """Dezelfde balans in de twee verslagen en de toelichting bij de beleggingen."""
     waarden = []
@@ -1708,7 +1751,7 @@ def ahold_rapportproef() -> tuple[Omgeving, Document]:
     )
     env.dossier.evidence.snapshots.return_value = (env.snapshot,)
     env.dossier.evidence.snapshot.return_value = env.snapshot
-    env.dossier.evidence.snapshot_year_end_closes.return_value = {
+    koersen = {
         ouder.end: SnapshotSource(
             "eodhd", "jaarultimolevering", "Proefkoers 2024", Decimal(25), ouder.end
         ),
@@ -1716,6 +1759,9 @@ def ahold_rapportproef() -> tuple[Omgeving, Document]:
             "eodhd", "jaarultimolevering", "Proefkoers 2025", Decimal("31.25"), date(2025, 12, 26)
         ),
     }
+    env.snapshot = replace(env.snapshot, year_end_closes=tuple(koersen.items()))
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
     dividend = cast(Document, cast(Document, data["uitkeringen"])["dividend"])
     dividend["bedrag"] = Decimal(1070000000) / Decimal(881000000)
     cast(Document, data["kasbrugafwijking"])["reden"] = KASBRUGVERKLARING
@@ -1797,11 +1843,14 @@ def _controleer_rapportopdracht(vraag: str) -> None:
 @pytest.mark.parametrize("alleen_netto", [False, True])
 def test_eerste_analyse_levert_rapportinvoer_tot_in_het_rapport(alleen_netto: bool) -> None:
     env, data = rapportproef(alleen_netto=alleen_netto)
-    env.dossier.evidence.snapshot_year_end_closes.return_value = {
+    koersen = {
         date(2025, 12, 28): SnapshotSource(
             "eodhd", "jaarultimolevering", "Proefkoers 2025", Decimal("31.25"), date(2025, 12, 26)
         )
     }
+    env.snapshot = replace(env.snapshot, year_end_closes=tuple(koersen.items()))
+    env.dossier.evidence.snapshot.return_value = env.snapshot
+    env.dossier.evidence.snapshots.return_value = (env.snapshot,)
     env.uitvoer = rapportantwoorden(data)
 
     def schrijf(schema: dict[str, object], vraag: str) -> HeadlessReading:
@@ -2288,6 +2337,31 @@ def _geen_wijziging(env: Omgeving, vertrekpunt: Run, runs: int) -> None:
     assert env.opdracht is not None
     assert (env.opdracht.status, env.opdracht.reden) == ("gereed", GEEN_WIJZIGING)
     assert env.opdracht.run_id == vertrekpunt.id and len(env.runs) == runs
+
+
+def test_profiel_blijft_gelijk_tijdens_beurt_en_herziening() -> None:
+    env = Omgeving()
+    origineel = env.store.profiel.return_value
+
+    def wijzig_profiel(schema: dict[str, object], vraag: str) -> HeadlessReading:
+        env.store.profiel.return_value = replace(origineel, q=Decimal(".35"))
+        return env.beurt(schema, vraag)
+
+    env.schrijver.read_json.side_effect = wijzig_profiel
+    env.voer_uit()
+    (run,) = env.runs
+    waarden = cast(Document, run.opgeloste_invoer["waarden"])
+    assert waarden["q"] == origineel.q
+    controle = Omgeving()
+    controle.voer_uit()
+    (verwacht,) = controle.runs
+    assert run.uitvoer == verwacht.uitvoer
+    assert run.invoerhash == verwacht.invoerhash
+    _herzien(env, run, lambda invoer: invoer)
+    vraag = json.loads(env.vragen[0].rsplit("\n", 1)[1])
+    assert Decimal(vraag["beslisprofiel"]["q"]) == origineel.q
+    _geen_wijziging(env, run, 1)
+    env.store.profiel.assert_called_once_with()
 
 
 def test_herziening_van_een_vertrekpunt_met_kansen_van_de_eigenaar() -> None:

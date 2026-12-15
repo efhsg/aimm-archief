@@ -335,9 +335,10 @@ class PostgresEquityIntelligenceStore:
             """
             INSERT INTO equity_intelligence.recommendations
                 (id, run_id, tijdstip, uitkomst, these, dragende_aannames, tegenbewijs, auteur,
-                 onderbouwing, aannames)
+                 onderbouwing, aannames, documentmelding)
             VALUES (:id, :run_id, :tijdstip, :uitkomst, :these, :dragende_aannames,
-                    :tegenbewijs, :auteur, CAST(:onderbouwing AS jsonb), CAST(:aannames AS jsonb))
+                    :tegenbewijs, :auteur, CAST(:onderbouwing AS jsonb), CAST(:aannames AS jsonb),
+                    :documentmelding)
             """,
             run_id,
             values,
@@ -358,7 +359,7 @@ class PostgresEquityIntelligenceStore:
         rows = self._session.execute(
             text("""
                 SELECT uitkomst, these, dragende_aannames, tegenbewijs, auteur, id, tijdstip,
-                    onderbouwing, aannames
+                    onderbouwing, aannames, documentmelding
                 FROM equity_intelligence.recommendations WHERE run_id = :run_id
                 ORDER BY sequence DESC
                 """),
@@ -391,6 +392,7 @@ class PostgresEquityIntelligenceStore:
                 row.id,
                 row.tijdstip,
                 _onderbouwing(row.onderbouwing),
+                row.documentmelding,
             )
             for row in rows
         )

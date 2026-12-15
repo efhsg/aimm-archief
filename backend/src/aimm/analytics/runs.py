@@ -1,16 +1,17 @@
 """Publieke operaties voor opslag, herhaling en varianten van Analytics-runs."""
 
 from collections.abc import Iterator, Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Context, Decimal, localcontext
 from hashlib import sha256
 from typing import Protocol, cast
 from uuid import UUID, uuid4
 
+from aimm.analytics._presentatie import presentatie
 from aimm.analytics._run_input import (
     _EV_POSTEN,
     NORMEN,
-    _los_ev_posten_op,
     _verwijder_kasbasis,
     invoerantwoorden,
     is_verwijzing,
@@ -25,8 +26,9 @@ from aimm.analytics._run_input import (
     veldpad,
     zonder_terminale_k_e,
 )
+from aimm.analytics._snapshot import ev_posten_ontbreken
 from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE
-from aimm.analytics.basislijn import JAARVELDEN, basislijn, openingsdatum, ttm_kolom
+from aimm.analytics.basislijn import JAARVELDEN, basislijn, ttm_kolom
 from aimm.analytics.marktinvoer import KOSTENINVOER
 from aimm.analytics.projection import controle
 from aimm.analytics.rapportinvoer import aangevuld, aanvulling, zonder_aanvulling
@@ -310,11 +312,6 @@ def _zelfde_kasbrug(ouder: Run, snapshot: SnapshotInvoer, aannames: Document) ->
     return kasbrugbasis(bereken_kasbrug(invoer, opgelost)) == kasbrugbasis(toets)
 
 
-def ev_posten_ontbreken(snapshot: SnapshotInvoer) -> list[str]:
-    """De EV-posten die het snapshot voor een EV/EBITDA-verkoop niet draagt (spec 34)."""
-    return _los_ev_posten_op({}, snapshot, openingsdatum(snapshot), {})
-
-
 def _invoergevolgen(uitleg: Document, opgelost: Document, uitvoer: Document) -> None:
     gereedheid = cast(Document, opgelost["gereedheid"])
     kosten = "onbekend" if uitvoer["eigenvermogenskosten"] is None else "berekend"
@@ -351,6 +348,17 @@ class Runs:
     def profiel(self) -> Beslisprofiel:
         return self._store.profiel()
 
+    def analyseprofiel(self, ouder: Run | None) -> Beslisprofiel:
+        if ouder is None:
+            return self.profiel()
+        waarden = _waarden(ouder.opgeloste_invoer)
+        return Beslisprofiel(
+            cast(Decimal, waarden["q"]),
+            cast(Decimal | None, waarden.get("houdgrens")),
+            cast(Decimal, waarden.get("verliesbudget")),
+            cast(Decimal, waarden.get("concentratiegrens")),
+        )
+
     def bewaar_profiel(self, profiel: Beslisprofiel) -> Beslisprofiel:
         for pad in NORMEN:
             waarde = getattr(profiel, pad)
@@ -371,12 +379,13 @@ class Runs:
         *,
         eerste_analyse_id: UUID | None = None,
         vervallen: tuple[str, ...] = (),
+        profiel: Beslisprofiel | None = None,
     ) -> RunMade:
         if ouder is not None and ouder.effect_id != effect_id:
             raise ValueError("Een variant hoort bij het effect van de ouderrun")
         # Spec 34: de aanvulling uit het snapshot telt mee in de identiteit van de run.
         aannames, extra = _gevuld(aannames, snapshot, ouder)
-        invoer, opgelost = los_op(aannames, snapshot, self.profiel() if ouder is None else ouder)
+        invoer, opgelost = los_op(aannames, snapshot, ouder or profiel or self.profiel())
         normen = alle_normen(_waarden(opgelost))
         identiteit: Document = {"aannames": aannames, "normen": normen}
         if ouder is not None:
@@ -390,22 +399,23 @@ class Runs:
             uitleg = invoerantwoorden(snapshot, aannames.get("ontbrekende_invoer"))
             _invoergevolgen(uitleg, opgelost, uitvoer)
             opgelost["invoerverantwoording"] = uitleg
-        return self._store.add(
-            Run(
-                id=uuid4(),
-                effect_id=effect_id,
-                snapshot_id=snapshot.id,
-                ouder_id=None if ouder is None else ouder.id,
-                aannames=aannames,
-                opgeloste_invoer=opgelost,
-                uitvoer=uitvoer,
-                calculation_version=CALCULATION_VERSION,
-                contractversie=CONTRACTVERSIE,
-                invoerhash=sha256(json_tekst(identiteit).encode()).hexdigest(),
-                tijdstip=datetime.now(UTC),
-                eerste_analyse_id=eerste_analyse_id,
-            )
+        run = Run(
+            id=uuid4(),
+            effect_id=effect_id,
+            snapshot_id=snapshot.id,
+            ouder_id=None if ouder is None else ouder.id,
+            aannames=aannames,
+            opgeloste_invoer=opgelost,
+            uitvoer=uitvoer,
+            calculation_version=CALCULATION_VERSION,
+            contractversie=CONTRACTVERSIE,
+            invoerhash=sha256(json_tekst(identiteit).encode()).hexdigest(),
+            tijdstip=datetime.now(UTC),
+            eerste_analyse_id=eerste_analyse_id,
         )
+        if snapshot.bron is not None:
+            run = replace(run, presentatie=presentatie(run, snapshot.bron, ouder))
+        return self._store.add(run)
 
     def nieuwe_analyse(  # noqa: PLR0913 — kansen, normen en reden horen bij elkaar
         self,

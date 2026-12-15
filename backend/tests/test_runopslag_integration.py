@@ -329,6 +329,7 @@ def test_advies_en_beslissing_per_run(  # noqa: PLR0913, PLR0915, PLR0917 — tr
         "id": a_id,
         "tijdstip": a["tijdstip"],
         "onderbouwing": [],
+        "documentmelding": None,
     }
     eerste = besluit(besluitpad, "KOPEN", "Op de koopgrens", a_id)
     b_id = _geslaagd(advies(ouder, these="Herziene aanhoudthese.")).split()[1]

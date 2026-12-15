@@ -602,13 +602,14 @@ async function listingChoice(page) {
       const partial = close && !published.has("splits");
       const history = [{ datum: "2026-12-08", koers: "1180" }, { datum: "2026-12-09", koers: "1190" }];
       if (close && !partial) history.push({ datum: "2026-12-10", koers: close });
+      const change = { van: history[0].datum, ...(!partial && usableValue("0.0215")) };
       // Het snapshot van Microsoft draagt geen actuele waardering (geen slotkoers van de eigen
       // notering): Overzicht levert dan geen snapshot, de eerste analyse wel (zoals Analyse).
       return route.fulfill({ json: {
         slot: close && { notering_id: id, datum: "2026-12-10", koers: close, valuta: "USD" },
         koersen: close ? history : [], breuken: [],
         koersen_reden: partial ? "Splitsingen bijwerken mislukt." : null,
-        koersverandering: close ? { 5: { van: history[0].datum, ...(!partial && usableValue("0.0215")) } } : {},
+        koersverandering: close ? { 1: change, 5: change } : {},
         snapshot: null, jaren: [], cyclus: null, gemiddelden: null, waardering: null, waarderingsbasis: null, analyses: [],
       } });
     }
@@ -878,7 +879,11 @@ async function listingChoice(page) {
       await expect(price.getByRole("link", { name: "Naar Bedrijfsdata" })).toBeVisible();
       await noHorizontalScroll();
     }
+    const fiveYears = price.getByRole("button", { name: "5 jaar", exact: true });
+    await fiveYears.click();
+    await expect(fiveYears).toHaveAttribute("aria-pressed", "true");
     await price.getByRole("button", { name: "1 jaar", exact: true }).click();
+    await expect(fiveYears).toHaveAttribute("aria-pressed", "false");
     await expect(price.locator(".price-path")).toBeVisible(timeout);
     expect(imports).toEqual(beforePeriod);
     releaseDividend.resolve();

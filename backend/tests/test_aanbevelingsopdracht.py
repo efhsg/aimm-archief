@@ -22,6 +22,7 @@ from aimm.application.prompts import prompt
 from aimm.equity_intelligence.api import EquityIntelligence
 from aimm.equity_intelligence.contracts import AanbevelingInput, InvalidOnderbouwingError
 from aimm.evidence.contracts import (
+    AnalysisContext,
     Citation,
     DocumentActualiteit,
     DocumentPassage,
@@ -100,7 +101,9 @@ class Omgeving:
         self.run = rapportinvoer().run
         self.dossier = MagicMock()
         self.dossier.analytics.toon.return_value = self.run
-        self.dossier.evidence.document_actualiteit.return_value = ACTUEEL
+        self.dossier.evidence.snapshot.return_value.analysis = AnalysisContext(
+            self.run.effect_id, ACTUEEL, {}
+        )
         self.dossier.evidence.snapshot_passages.return_value = (
             SnapshotPassage(PASSAGE, REV, (CITAAT,)),
         )
@@ -591,9 +594,12 @@ def test_aanbeveling_zoekt_niet_en_meldt_een_verouderd_dossier(
     status: Literal["actueel", "verouderd"],
 ) -> None:
     env = Omgeving()
-    env.dossier.evidence.document_actualiteit.return_value = DocumentActualiteit(
-        status, missing=() if status == "actueel" else ("2026-Q3",)
+    env.dossier.evidence.snapshot.return_value.analysis = AnalysisContext(
+        env.run.effect_id,
+        DocumentActualiteit(status, missing=() if status == "actueel" else ("2026-Q3",)),
+        {},
     )
+    env.dossier.evidence.document_actualiteit.side_effect = AssertionError("actuele dekking")
     env.uitvoer()
     assert env.opdracht is not None and env.opdracht.status == "gereed"
     assert env.opdracht.reden == (

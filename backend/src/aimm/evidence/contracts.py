@@ -1950,6 +1950,22 @@ class SelectedValues:
 
 
 @dataclass(frozen=True, slots=True)
+class SnapshotDocument:
+    filename: str
+    origins: tuple[DocumentOrigin, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class AnalysisContext:
+    security_id: UUID
+    freshness: DocumentActualiteit
+    documents: dict[UUID, SnapshotDocument]
+    prices: tuple[PriceObservation, ...] = ()
+    splits: tuple[CapitalAction, ...] = ()
+    listing_id: UUID | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class Selection(SelectedValues):
     """De lokale invoer waarmee de waarden zijn bepaald."""
 
@@ -1957,6 +1973,7 @@ class Selection(SelectedValues):
     delivery_ids: tuple[UUID, ...] = ()
     observation_ids: tuple[UUID, ...] = ()
     passages: Mapping[UUID, tuple[SnapshotPassage, ...]] | None = None
+    analysis: AnalysisContext | None = None
 
     def freeze(self) -> Snapshot:
         """Bevries de uitkomst zonder een bron opnieuw te raadplegen."""
@@ -1975,6 +1992,7 @@ class Selection(SelectedValues):
             year_end_closes=self.year_end_closes,
             calendar=self.calendar,
             passages=self.passages,
+            analysis=self.analysis,
         )
 
 
@@ -1984,6 +2002,7 @@ class Snapshot(SelectedValues):
 
     calendar: tuple[FiscalPeriod, ...] | None = None
     passages: Mapping[UUID, tuple[SnapshotPassage, ...]] | None = None
+    analysis: AnalysisContext | None = None
 
     @property
     def outcome(self) -> CompletenessOutcome:

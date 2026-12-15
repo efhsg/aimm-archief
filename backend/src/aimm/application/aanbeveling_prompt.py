@@ -3,9 +3,9 @@
 
 import json
 
+from aimm.analytics.analyse import historische_verkoopband, verkoopsoort
 from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.application.aanbeveling_validatie import koersdatum
-from aimm.application.analysis_read import historische_verkoopband, verkoopsoort
 from aimm.application.prompts import prompt
 from aimm.equity_intelligence.contracts import (
     AANBEVELING_MAX_LENGTH,

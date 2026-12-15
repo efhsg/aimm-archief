@@ -44,8 +44,8 @@ def uitvoer(
     opdracht: Aanbevelingsopdracht,
     schrijver: AdviesSchrijver,
 ) -> None:
-    """De adviesbeurt leest alleen het snapshot van de run: de passages waar zijn citaten nu
-    staan. Zij zoekt en wacht niet; een niet-actueel dossier is een melding bij de aanbeveling
+    """De adviesbeurt leest alleen het snapshot van de run: de bewaarde citaten en hun
+    extractierevisie. Een niet-actueel dossier geeft een melding bij de aanbeveling
     (`aanbeveling_vastleggen`)."""
     versie, model = None, None
     try:

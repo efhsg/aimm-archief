@@ -3,20 +3,23 @@
 from typing import Any
 from uuid import UUID
 
+from pydantic import TypeAdapter
 from sqlalchemy import RowMapping, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from aimm.analytics.run_contracts import (
     Beslisprofiel,
+    Presentatie,
     Run,
     RunBronOntbreektError,
     RunInGebruikError,
     RunMade,
 )
-from aimm.analytics.runs import NORMEN, json_tekst, lees_document, variant_invoer
+from aimm.analytics.runs import NORMEN, json_tekst, json_waarde, lees_document, variant_invoer
 
 # Bewaar de herkomst naast de opgeloste invoer, buiten het reken- en rapportcontract.
+_PRESENTATIE = TypeAdapter(Presentatie)
 _EERSTE_ANALYSE = "_eerste_analyse_id"
 
 _KOLOMMEN = """
@@ -59,7 +62,9 @@ _VOEG_TOE = text("""
 def _run(rij: RowMapping) -> Run:
     opgelost = lees_document(rij["resolved_input"])
     eerste_analyse = opgelost.pop(_EERSTE_ANALYSE, None)
+    beeld = opgelost.pop("_presentatie", None)
     return Run(
+        presentatie=_PRESENTATIE.validate_python(beeld) if beeld is not None else None,
         id=rij["id"],
         effect_id=rij["security_id"],
         snapshot_id=rij["snapshot_id"],
@@ -126,6 +131,12 @@ class PostgresRunStore:
 
     def add(self, run: Run) -> RunMade:
         invoer = run.opgeloste_invoer
+        if run.presentatie is not None:
+            beeld = _PRESENTATIE.dump_python(run.presentatie, mode="json")
+            # De open JSON-velden houden getallen als Decimal, ook na teruglezen.
+            beeld["kans_onder_eis"] = run.presentatie.kans_onder_eis
+            beeld["effect"] = json_waarde(run.presentatie.effect)
+            invoer = {**invoer, "_presentatie": beeld}
         if run.eerste_analyse_id is not None:
             invoer = {**invoer, _EERSTE_ANALYSE: str(run.eerste_analyse_id)}
         identiteit: dict[str, Any] = {
