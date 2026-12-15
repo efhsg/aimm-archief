@@ -6,8 +6,8 @@
 en dezelfde advieskeuze leveren dezelfde inhoud en herkomst, ook zonder toegang
 tot het dossier, het snapshot of de rekenkern.
 
-**Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md),
-[testen](../../../.claude/rules/testing.md) en [schermontwerp](design.md).
+**Vereiste kwaliteit** — [Architectuur en principes](../../../../CLAUDE.md),
+[testen](../../../../.claude/rules/testing.md) en [schermontwerp](design.md).
 Behoud de vijf rapportpagina’s en de bestaande financiële methoden.
 
 ## Resultaat
@@ -32,7 +32,7 @@ Behoud de vijf rapportpagina’s en de bestaande financiële methoden.
 ## Meetbare acceptatie
 
 - Draai `sh scripts/check.sh main` en de door `sh scripts/verify-select.sh main` geselecteerde tests.
-- Breid de [rapportproeven](../../../backend/tests/test_rapport.py) uit. Maak na
+- Breid de [rapportproeven](../../../../backend/tests/test_rapport.py) uit. Maak na
   teruglezen de PDF met uitsluitend de opgeslagen uitvoer, zonder dossier-, snapshot-,
   citaat- of documentopvraging, rekenkern, netwerk of agentbeurt. Vergelijk per pagina
   bedragen, perioden, oordelen, inhoudelijke lacunes en bronverwijzingen exact met de
