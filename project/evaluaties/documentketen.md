@@ -9,6 +9,9 @@ consistent, DRY, YAGNI en KISS tegen `main` op `cc45be30`.
 **Status:** besloten, versie 4. B4 (route A) op 7 december 2026, B1–B3, B5 (als doelbeeld) en B6 op 10 december 2026,
 beide door Erwin. Het doelbeeld staat in [ARCHITECTURE.md](../../ARCHITECTURE.md#documentketen).
 
+Voor de fysieke opsplitsing van Evidence vervangt de [review van 15 december](vijf-stappen.md#bouwvolgorde)
+de oude planning en de verwijzingen naar facades hieronder.
+
 ## Samenvatting
 
 AIMM repareert de documentketen symptoom voor symptoom. Elke reparatie raakt plekken die niemand had gepland, en
@@ -242,5 +245,5 @@ of strijdig bedrag later in het document missen.
   kasstroomoverzicht (R10).
 - **Splitsingsplan:** [07](../../.ai/features/07-evidence-opslag-interfaces/spec.md),
   [08](../../.ai/features/08-bronnen-module/spec.md), [09](../../.ai/features/09-normalisatie-module/spec.md),
-  [10](../../.ai/features/10-analyse-uit-evidence/spec.md), [11](../../.ai/features/11-evidence-facades/spec.md).
+  [10](../../.ai/features/10-analyse-uit-evidence/spec.md), [11](../../.ai/features/.archive/11-evidence-facades/spec.md).
 - **Meting:** prototype en uitkomsten in de scratchpad van de sessie, niet bewaard; de getallen staan hierboven.

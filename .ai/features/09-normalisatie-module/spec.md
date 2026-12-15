@@ -1,39 +1,44 @@
-# Normalisatie als eigen module
+# Normaliseren uit opgeslagen gegevens
 
-**Doel** — Normaliseren is een eigen, zuivere module `aimm.normalization`: ruw → genormaliseerd, zonder I/O.
-Gedrag blijft gelijk. Stap 6 van het opsplitsen van `evidence`.
+**Doel** — Verwerk opgeslagen leveringen en waarnemingen tot herleidbare waarden per peildatum,
+zonder bronverzoek of snapshotvorming.
 
-**Vereiste kwaliteit** — De [principes](../../../CLAUDE.md#principes) en [testing.md](../../../.claude/rules/testing.md).
-Alleen structuur; geen nieuwe test.
-
-**Aanleiding.** `normalization.py` (1.567), `catalog.py` (528), `completeness.py` (1.503), `figures.py` (274),
-`market.py` (82), `actualiteit.py` (186) en `html_text.py` (302) importeren alleen contracts, elkaar en de
-standaardbibliotheek. Het import-linter-contract "geen infrastructuur" dekt `actualiteit` en `market` niet, en de
-voordeurregel voor `application` evenmin. `application/rapport_schema.py:25` importeert `evidence.actualiteit` direct.
+**Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md), [testen](../../../.claude/rules/testing.md).
+Na [08](../08-bronnen-module/spec.md). Behoud de [bestaande definities](../../../project/aimm_canonical_validatie.md).
 
 ## Resultaat
 
-1. **`aimm.normalization`** met die zeven bestanden en één publieke API. `evidence` (opslaan) gebruikt die API.
-2. **Grens.** Het contract "geen infrastructuur" dekt de hele module; `application` gebruikt alleen de publieke API.
-3. **Voordeur.** `rapport_schema.py` haalt `due_in_window` en `periods_until` uit die publieke API.
-
-## Buiten deze opdracht
-
-Analyselogica in `Evidence` ([10](../10-analyse-uit-evidence/spec.md)); volgorde in [07](../07-evidence-opslag-interfaces/spec.md#volgorde).
+- Geef `aimm.normalization` één publieke API. Verplaats mapping, catalogus, boekjaren,
+  bronkeuze, bevestiging, volledigheid, valuta, splitsingen en marktselectie uit Evidence.
+  Neem de inhoudelijke delen van `_read`, `_fiscal_inputs` en de snapshothelpers mee, inclusief
+  koersen en kalender voor de analyse. Verplaats de aanroep uit `make_snapshot` naar application.
+- Verwerk opgeslagen documenten tot tekst en voorstellen met citaat via de bestaande lezers.
+  Houd model- en bestandsverkeer buiten de zuivere financiële functies. Behoud de laatste
+  geslaagde uitlezing bij uitval.
+- Laat application de invoer laden, de functies aanroepen en de uitkomst via bestaande feiten,
+  extracten en waarnemingen vastleggen. Bewaar ook de selectie per peildatum die 07 nodig heeft.
+  Gebruik voor import, hernormalisatie bij release en voorbereiding van een snapshot dezelfde route.
+  Verwijder `ReportNormalizer` en de ongebruikte parameter.
+- De eigenaar ziet dezelfde waarden, herkomst en gemelde tekorten bij gelijke invoer.
 
 ## Meetbare acceptatie
 
-- `sh scripts/check.sh` slaagt met de aangepaste contracten, net als de integratietests die `sh scripts/verify-select.sh main` noemt.
-- Geen bestand buiten `aimm.normalization` importeert een submodule ervan.
+- Draai `sh scripts/check.sh main` en de door `sh scripts/verify-select.sh main` geselecteerde tests.
+- Verwerk dezelfde lokale ESEF-, SEC- en EODHD-invoer opnieuw zonder leveranciers of snapshot.
+  Vergelijk bedragen, perioden, valuta, bronkeuze, leases, ontbrekende waarden en meldingen exact
+  met de [nulmeting](../../../project/evaluaties/vijf-stappen.md#vergelijking-voor-en-na).
+- Toon dat na een mislukte verwerking de vorige geldige versie leesbaar blijft.
 
 ## Beoordeelbare acceptatie
 
-Normalisatie is te lezen en te testen zonder database.
+Import en herverwerking delen de financiële afleiding. Een opgeslagen selectie vermeldt de
+gebruikte invoer en peildatum. Een latere bronwijziging verandert geen eerdere selectie.
 
 ## Beschermde invarianten
 
-`CATALOG_VERSION`, de normalisatieversies, HTTP, CLI, database en het aantal testmethoden blijven gelijk.
+Geen wijziging aan rekenmethoden, bronvolgorde, betekenis van nul, catalogus of oude snapshots.
+Publiceer geldige feiten en bijbehorende succesregistratie atomair.
 
 ## Acceptatietest eigenaar
 
-Erwin maakt op aimm-dev een snapshot voor Ahold en ziet dezelfde waarden als in het vorige.
+Erwin opent het dossier van Ahold en ziet bij dezelfde peildatum dezelfde waarden en bronverwijzingen.

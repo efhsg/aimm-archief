@@ -1,6 +1,6 @@
 # AIMM — Todo
 
-**Datum:** 14 december 2026
+**Datum:** 15 december 2026
 
 **Doel:** AIMM geeft voor elk EU- en VS-aandeel automatisch een kwaliteits- en prijsoordeel dat
 de controle (`/controleer-analyse`) overeind laat.
@@ -17,6 +17,8 @@ als Erwin ze kiest.
 (`artifacts/release-20261214T164953Z.log`).
 
 ## Open
+
+- [ ] **Vijf onafhankelijke stappen.** Na afstemming met lus 559 in volgorde 08 → 09 → 07 → 10 → 14 uitvoeren. [Architectuurreview en proefset](evaluaties/vijf-stappen.md)
 
 - [x] **Beleggingen en leases.** Onbekende SEC-beleggingen blijven open en een aantoonbaar exclusief EODHD-totaal krijgt de leases één keer erbij. [Hertoets van 17 aandelen](aimm_implementation_report.md#beleggingen-en-leases-14-december-2026). Klaar op de branch.
 
