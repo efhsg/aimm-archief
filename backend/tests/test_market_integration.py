@@ -682,8 +682,15 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # no
         use_cases.analyse_run(
             runtime.dossier, ouder.aannames, effect_id=effect, snapshot_id=vast.id
         )
-        herhaald = bewaren.call_args.args[0]
+        # Reken dezelfde aannames ook door met alleen de oorspronkelijke valutareeks.
+        with runtime.dossier() as dossier:
+            security = dossier.securities.get_security(effect)
+            use_cases.maak_run(dossier, security, legacy_snapshot, None, ouder.aannames)
+        herhaald, nulmeting = (call.args[0] for call in bewaren.call_args_list)
         assert herhaald.opgeloste_invoer == ouder.opgeloste_invoer
         assert herhaald.uitvoer == ouder.uitvoer
         assert herhaald.presentatie == ouder.presentatie
+        assert nulmeting.opgeloste_invoer == herhaald.opgeloste_invoer
+        assert nulmeting.uitvoer == herhaald.uitvoer
+        assert nulmeting.presentatie == herhaald.presentatie
     assert calls == []
