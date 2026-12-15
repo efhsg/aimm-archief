@@ -5,10 +5,10 @@
 **Doel** — Erwin ziet bij dezelfde koers in snapshot, analyse en rapport dezelfde
 wisselkoers en herkomst of dezelfde verklaarde lacune. Alleen normalisatie kiest.
 
-**Vereiste kwaliteit en methode** — [Architectuur en principes](../../../CLAUDE.md),
-[testen](../../../.claude/rules/testing.md) en [valutabesluit](../../../project/aimm_canonical_validatie.md#besluit-valuta-erwin-4-december-2026).
+**Vereiste kwaliteit en methode** — [Architectuur en principes](../../../../CLAUDE.md),
+[testen](../../../../.claude/rules/testing.md) en [valutabesluit](../../../../project/aimm_canonical_validatie.md#besluit-valuta-erwin-4-december-2026).
 Analyse rekent koers × koerseenheid × vastgelegde wisselkoers. Behoud de
-[keuze van de levering](../.archive/59-bronkeuze-aandelen-en-valuta/spec.md).
+[keuze van de levering](../59-bronkeuze-aandelen-en-valuta/spec.md).
 
 ## Resultaat
 
@@ -28,8 +28,8 @@ Analyse rekent koers × koerseenheid × vastgelegde wisselkoers. Behoud de
 ## Meetbare acceptatie
 
 - Draai `sh scripts/check.sh main` en de door `sh scripts/verify-select.sh main` geselecteerde tests.
-- Breid de [valutaproeven](../../../backend/tests/test_valuta.py) en
-  [herimportproef](../../../backend/tests/test_market_integration.py) uit. Vergelijk met
+- Breid de [valutaproeven](../../../../backend/tests/test_valuta.py) en
+  [herimportproef](../../../../backend/tests/test_market_integration.py) uit. Vergelijk met
   de nulmeting exact bedragen, factoren, datums, leveringen, tekorten en oordelen.
   Toets ook een subeenheid en een ontbrekende koers binnen het venster terwijl P0 lukt.
 - Laat alleen in een proef normalisatie een aanwezige dagkoers uitsluiten. Toon dat
