@@ -4,7 +4,7 @@
 inclusief de situatie zonder advies.
 
 **Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md), [testen](../../../.claude/rules/testing.md).
-Na [10](../10-analyse-uit-evidence/spec.md).
+Na [10](../.archive/10-analyse-uit-evidence/spec.md).
 
 ## Resultaat
 

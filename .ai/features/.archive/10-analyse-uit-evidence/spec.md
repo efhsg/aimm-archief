@@ -5,8 +5,8 @@
 **Doel** — Een opgeslagen snapshot, beslisprofiel en expliciete aannames volstaan voor de berekening.
 De uitkomst draagt ook de financiële gegevens voor scherm en rapport.
 
-**Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md), [testen](../../../.claude/rules/testing.md).
-Na [07](../.archive/07-evidence-opslag-interfaces/spec.md). Behoud de [financiële definities](../../../project/aimm_canonical_validatie.md)
+**Vereiste kwaliteit** — [Architectuur en principes](../../../../CLAUDE.md), [testen](../../../../.claude/rules/testing.md).
+Na [07](../07-evidence-opslag-interfaces/spec.md). Behoud de [financiële definities](../../../../project/aimm_canonical_validatie.md)
 en de bestaande rekenmethoden.
 
 ## Resultaat
@@ -30,12 +30,12 @@ en de bestaande rekenmethoden.
 ## Meetbare acceptatie
 
 - Draai `sh scripts/check.sh main` en de door `sh scripts/verify-select.sh main` geselecteerde tests.
-- Herbereken de voor deze lus vastgelegde [vaste reeks](../../../project/evaluaties/vijf-stappen.md#vergelijking-voor-en-na)
+- Herbereken de voor deze lus vastgelegde [vaste reeks](../../../../project/evaluaties/vijf-stappen.md#vergelijking-voor-en-na)
   met dezelfde aannames, zonder leveranciers, normalisatie of nieuwe agentbeurt. Gebruik de bestaande
   gerichte proefgevallen en alle beschikbare dossiers met een nulmeting in de geïsoleerde kopie.
   Vergelijk alle bestaande rekenvelden en oordelen exact, inclusief dossiers zonder oordeel.
   Vermeld welke historische dossiers of reeksen ontbreken en waarom. De volledige vergelijking
-  over de vijf stappen blijft onderdeel van [14](../14-application-dun/spec.md).
+  over de vijf stappen blijft onderdeel van [14](../../14-application-dun/spec.md).
 - Wijzig in de testkopie de kalender, voeg het ontbrekende rapport toe en herindexeer de tekst.
   Snapshotinvoer, uitkomst en advieswaarschuwing blijven gelijk.
   Accepteer dezelfde cel en weiger een afwijkende schaal. Vergelijk de verplaatste
