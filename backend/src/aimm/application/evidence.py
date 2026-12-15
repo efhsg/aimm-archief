@@ -3,7 +3,7 @@
 import hashlib
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from uuid import UUID, uuid4
 
@@ -92,7 +92,6 @@ from aimm.evidence.contracts import (
     Selection,
     Snapshot,
     SnapshotCurrency,
-    SnapshotDocument,
     SnapshotValue,
     SourceCheckTarget,
     SourceListings,
@@ -121,11 +120,12 @@ from aimm.normalization.api import (
     DocumentReader,
     FiscalInputs,
     FiscalSources,
+    SelectionDocuments,
     SelectionInputs,
-    SplitHistory,
     actualiteit,
     blocking_split,
     check_observation,
+    close_start,
     coverage,
     delivery_extract,
     derive_fiscal_years,
@@ -144,6 +144,7 @@ from aimm.normalization.api import (
     is_stock,
     is_text,
     latest_dividend,
+    market_context,
     market_observations,
     market_rows,
     market_source_value,
@@ -172,10 +173,10 @@ from aimm.normalization.api import (
     same_figure,
     sec_delivery,
     sec_extract,
+    select_close,
     select_esef,
     selected_reports,
     skipped_urls,
-    snapshot_boekjaren,
     snapshot_confirmations,
     snapshot_shares,
     snapshot_values,
@@ -859,30 +860,21 @@ class Evidence(StoredEvidence):
         listings: SourceListings,
         now: datetime,
     ) -> FiscalInputs:
-        return self._read_sources(
-            company_id, self._fiscal_sources(listings, with_values=True), now.date()
-        )
+        sources = self._fiscal_sources(listings, with_values=True)
+        manual = self._fiscal_observations(company_id)
+        return sources.read(manual, self._report_periods(manual), now.date(), None)
 
-    def _read_sources(
-        self,
-        company_id: UUID,
-        sources: FiscalSources,
-        day: date,
-        snapshot_splits: SplitHistory | None = None,
-    ) -> FiscalInputs:
+    def _fiscal_observations(self, company_id: UUID) -> tuple[ManualObservation, ...]:
         candidates = self._store.manual_observations(company_id)
-        manual = fiscal_observations(candidates, self._documents_for(candidates))
-        return sources.read(manual, self._report_ends(manual), day, snapshot_splits)
+        return fiscal_observations(candidates, self._documents_for(candidates))
 
-    def _report_ends(self, manual: Iterable[ManualObservation]) -> dict[UUID, date]:
-        """Per document het laatste periode-einde waarvoor een zoekrun het vond
-        (`document_periods`): de verslagperiode, ook als alleen een vergelijkend cijfer over
-        een eerder jaar is vastgelegd (besluit D2)."""
+    def _report_periods(
+        self, manual: Iterable[ManualObservation]
+    ) -> dict[UUID, tuple[ReportPeriod, ...]]:
         return {
-            document_id: max(p.end for p in periods)
+            document_id: periods
             for security_id in {o.document_security_id for o in manual}
             for document_id, periods in self.document_periods(security_id).items()
-            if periods
         }
 
     def calculation_currency(self, listings: SourceListings, day: date) -> CalculationCurrency:
@@ -963,91 +955,73 @@ class Evidence(StoredEvidence):
                 raise InvalidSnapshotError(f"EODHD-fundamentals: {renewed.error}")
         if listings.esef is not None:
             self._renormalize_reports(listings.esef, "esef")
-        split_record = self._split_import(listings.eodhd)
-        splits = self._import_facts(split_record).capital_actions
-        snapshot_splits = SplitHistory(splits, reference_date)
+        listing = listings.eodhd
         fiscal = self._fiscal_sources(listings, with_values=True)
-        state = self._read_sources(
-            company_id, fiscal, reference_date, snapshot_splits if splits else None
+        manual = self._fiscal_observations(company_id)
+        basis = fiscal.selection_basis(
+            reference_date,
+            manual,
+            self._report_periods(manual),
+            () if listing is None else self._store.split_candidates(listing),
+            self._store.facts,
         )
-        market = self._market_observations(company_id, state.calculation.currency)
+        market = self._market_observations(company_id, basis.state.calculation.currency)
         dates = self._store.document_dates(
-            {key for o in (*state.manual, *market) for key in (o.id, o.document_id)}
+            {key for o in (*basis.state.manual, *market) for key in (o.id, o.document_id)}
         )
         inputs = SelectionInputs(
-            company_id,
-            now,
-            state,
-            snapshot_splits,
-            self._currency(listings, state.calculation, reference_date),
-            self.snapshot_close(listings.eodhd, reference_date),
-            None
-            if listings.eodhd is None
-            else self._store.recent_quarter_shares(listings.eodhd, reference_date),
-            split_record,
-            market,
-            fiscal,
-            dates,
-            () if listings.esef is None else self._store.report_imports(listings.esef, "esef"),
-            state.obligations(self._obligations),
+            company_id=company_id,
+            now=now,
+            basis=basis,
+            currency=self._currency(listings, basis.state.calculation, reference_date),
+            closes=self._close_candidates(listing, reference_date),
+            shares=None
+            if listing is None
+            else self._store.recent_quarter_shares(listing, reference_date),
+            market=market,
+            fiscal=fiscal,
+            document_dates=dates,
+            reports=()
+            if listings.esef is None
+            else self._store.report_imports(listings.esef, "esef"),
+            obligations=self._obligations,
+            listing_id=listing,
+            security_id=security_id,
+            facts=self._store.facts,
+            load_documents=lambda cited, keys: self.selection_documents(security_id, cited, keys),
         )
         selection = inputs.select(uuid4())
-        ends = tuple(p.end for p in snapshot_boekjaren(selection))
-        selection = replace(
-            selection, year_end_closes=tuple(self.snapshot_year_end_closes(selection, ends).items())
-        )
-        # Vergrendel de geciteerde tekst vóór het zoeken. Een herlezing kan de tekst
-        # en de bijbehorende revisie dan niet tussen twee leesopdrachten vervangen.
-        cited = {
-            s.document_id
-            for v in selection.values
-            for s in v.sources
-            if s.document_id is not None and s.quote is not None
-        }
-        for document_id in sorted(cited):
-            self._store.lock_text_run(document_id)
-        owners = {
-            o.document_security_id for o in (*state.manual, *market) if o.document_id in cited
-        }
-        selection = replace(
-            selection,
-            passages={
-                owner: passages
-                for owner in owners
-                if (passages := self.snapshot_passages(owner, selection))
-            },
-        )
-        if security_id is not None:
-            documents = self.documents(security_id)
-            covered = coverage(self._store.report_searches(security_id), documents)
-            freshness = actualiteit(
-                periods_until(selection.calendar, reference_date),
-                covered,
-                reference_date,
-                periods_until(selection.calendar, reference_date, legacy=True),
-            )
-            context = AnalysisContext(
-                security_id,
-                freshness,
-                {d.id: SnapshotDocument(d.filename, d.origins) for d in documents if d.id in cited},
-            )
-            context = self.marktcontext(selection, context)
-            selection = replace(selection, analysis=context)
         self.add_selection(selection)
         return selection
 
-    def marktcontext(self, bron: Selection | Snapshot, context: AnalysisContext) -> AnalysisContext:
-        """Lees alleen de vastgelegde koers- en splitsingsrevisies, ook voor oude snapshots."""
+    def selection_documents(
+        self,
+        security_id: UUID | None,
+        cited: tuple[ManualObservation, ...],
+        keys: set[tuple[UUID, int]],
+    ) -> SelectionDocuments:
+        # Eén vaste slotvolgorde. Een herlezing mag tekst en revisie niet scheiden.
+        for document_id in sorted({o.document_id for o in cited}):
+            self._store.lock_text_run(document_id)
+        return SelectionDocuments(
+            self._documents_for(cited),
+            self._store.passage_texts(keys),
+            self._store.passages,
+            () if security_id is None else self.documents(security_id),
+            () if security_id is None else self._store.report_searches(security_id),
+        )
+
+    def marktcontext(self, bron: Snapshot, context: AnalysisContext) -> AnalysisContext:
+        """Lees voor oude snapshots uitsluitend de vastgelegde revisies."""
         anchor = close_anchor(bron)
         if anchor and anchor.price_version is not None and anchor.on_date:
             delivery = UUID(anchor.origin)
-            prices = self._store.facts(delivery, anchor.price_version).prices
-            start = years_back(anchor.on_date, 1)
-            context = replace(
+            return market_context(
                 context,
-                listing_id=self._store.delivery_listing(delivery),
-                prices=tuple(p for p in prices if start < p.trade_date <= anchor.on_date),
-                splits=()
+                anchor.on_date,
+                self._store.delivery_listing(delivery),
+                self._store.facts(delivery, anchor.price_version).prices,
+                ()
                 if anchor.split_revision is None
                 else self._store.facts(*anchor.split_revision).capital_actions,
             )
@@ -1084,13 +1058,14 @@ class Evidence(StoredEvidence):
         self, listing_id: UUID | None, reference_date: date
     ) -> tuple[UUID, PriceObservation, int] | None:
         """De lokale slotkoers voor P, inclusief de zeven voorafgaande dagen."""
-        return (
-            None
-            if listing_id is None
-            else self._store.latest_close(
-                listing_id, reference_date - timedelta(days=7), reference_date
-            )
-        )
+        return select_close(self._close_candidates(listing_id, reference_date), reference_date)
+
+    def _close_candidates(
+        self, listing_id: UUID | None, day: date
+    ) -> tuple[tuple[UUID, PriceObservation, int], ...]:
+        if listing_id is None:
+            return ()
+        return self._store.close_candidates(listing_id, close_start(day), day)
 
     def open_document(self, security_id: UUID, document_id: UUID) -> DocumentDownload:
         """Het document van dit aandeel met zijn bytes; een ander aandeel geeft niet-gevonden."""

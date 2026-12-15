@@ -66,7 +66,7 @@ def _evidence(group: str | None) -> Evidence:
     store.manual_observations.return_value = []
     store.choices.return_value = []
     store.currency_observations.return_value = []
-    store.latest_close.return_value = None
+    store.close_candidates.return_value = ()
     store.recent_quarter_shares.return_value = ()
     store.add_snapshot.side_effect = lambda snapshot: SnapshotMade(snapshot, True)
     store.report_searches.return_value = []

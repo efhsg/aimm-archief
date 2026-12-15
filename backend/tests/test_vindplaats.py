@@ -7,6 +7,8 @@ from uuid import uuid4
 
 from aimm.evidence.api import Evidence, find_quote
 from aimm.evidence.contracts import DocumentPassage, SnapshotPassage, SnapshotSource
+from aimm.normalization.api import SelectionDocuments
+from aimm.normalization.api import find_quote as selection_quote
 
 _PASSAGES = ("Extra vooraan", "€ million  2025\nNet sales   1,234", "Toelichting")
 
@@ -20,6 +22,7 @@ def test_tekst_die_weg_is_of_dubbel_staat_geeft_geen_vindplaats() -> None:
     assert find_quote("Net sales 1,234", 2, "Anders", lambda: ("Extra", "Anders")) is None
     twice = ("Net sales 1,234", "Net sales 1,234")
     assert find_quote("Net sales 1,234", 3, None, lambda: twice) is None
+    assert selection_quote("Net sales 1,234", 3, None, lambda: twice) is None
 
 
 def test_snapshotpassage_volgt_verplaatste_tekst_en_vervalt_bij_verdwenen_tekst() -> None:
@@ -29,9 +32,9 @@ def test_snapshotpassage_volgt_verplaatste_tekst_en_vervalt_bij_verdwenen_tekst(
     store = MagicMock()
     store.passage_texts.side_effect = lambda keys: {k: huidig[k] for k in keys if k in huidig}
     store.passages.return_value = tuple(huidig.values())
-    store.document.return_value = (
-        MagicMock(withdrawn_at=None, extraction=MagicMock(text_run_id=rev)),
-        "ref",
+    effect = uuid4()
+    document = MagicMock(
+        security_id=effect, withdrawn_at=None, extraction=MagicMock(text_run_id=rev)
     )
 
     def bron(quote: str) -> SnapshotSource:
@@ -42,9 +45,9 @@ def test_snapshotpassage_volgt_verplaatste_tekst_en_vervalt_bij_verdwenen_tekst(
     snapshot = MagicMock(
         passages=None, values=[MagicMock(sources=(bron("Net sales 1,234"), bron("Weg")))]
     )
-    effect = uuid4()
     evidence = Evidence(store)
-    found = evidence.snapshot_passages(effect, snapshot)
+    documents = SelectionDocuments({doc: document}, {(doc, 2): huidig[doc, 2]}, store.passages)
+    found = documents.citations(snapshot.values)[effect]
     assert found == (
         SnapshotPassage(DocumentPassage(doc, 3, _PASSAGES[1]), rev, ("Net sales 1,234",)),
     )
