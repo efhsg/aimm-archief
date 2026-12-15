@@ -16,7 +16,6 @@ from test_esef_leidend import snapshot as snapshot_uit_bronnen
 from test_esef_normalization import END, YEAR, fact, xbrl
 
 from aimm.analytics.analyse import dagkoers, koersbereik, snapshot_invoer
-from aimm.analytics.api import koers_in_rekenvaluta
 from aimm.analytics.decision import uitkeringsrendement
 from aimm.application.bootstrap import VERPLICHTING
 from aimm.application.evidence import Evidence
@@ -43,7 +42,7 @@ from aimm.evidence.contracts import (
     SourceListings,
     Unit,
 )
-from aimm.normalization.api import CONCEPTS, MARKET_KEYS
+from aimm.normalization.api import CONCEPTS, MARKET_KEYS, with_price_factors
 from aimm.normalization.completeness import check_completeness
 from aimm.normalization.mapping import calculation_currencies, delivery_extract, normalize
 from aimm.normalization.supplements import with_meaning
@@ -120,7 +119,7 @@ def test_winst_per_aandeel_telt_alleen_in_de_rekenvaluta(monkeypatch: pytest.Mon
     )
     assert _omzet("USD", "USD", wpa, "bedrag_per_aandeel")[0] == "beschikbaar"
     snapshot = _snapshot({HANDELSDAG: Decimal("1.25")})
-    (slotkoers,) = snapshot.values
+    slotkoers = snapshot.values[0]
 
     def waarde(valuta: str) -> SnapshotValue:
         return replace(slotkoers, concept=wpa, currency=valuta, period=BOEKJAAR, on_date=None)
@@ -235,7 +234,9 @@ HANDELSDAG = date(2026, 11, 27)
 PEILDATUM = date(2026, 11, 30)
 
 
-def _snapshot(koersen: dict[date, Decimal]) -> Snapshot:
+def _snapshot(
+    koersen: dict[date, Decimal], target: str | None = "USD", context: AnalysisContext | None = None
+) -> Snapshot:
     """Alleen wat de omrekening leest: slotkoers op de peildatum en de snapshotvaluta."""
     slotkoers = SnapshotValue(
         "slotkoers",
@@ -249,17 +250,39 @@ def _snapshot(koersen: dict[date, Decimal]) -> Snapshot:
         document_confirmed=False,
     )
     valuta = SnapshotCurrency(
-        CalculationCurrency("USD", "2025"),
+        CalculationCurrency(target, "2025"),
         "GBP",
         Decimal("0.01"),
-        "GBPUSD",
-        uuid4(),
+        "GBPUSD" if koersen else None,
+        uuid4() if koersen else None,
         tuple(ExchangeRate(dag, koers) for dag, koers in koersen.items()),
     )
-    return cast(
-        Snapshot,
-        type("S", (), {"values": (slotkoers,), "reference_date": PEILDATUM, "currency": valuta}),
+    basis = rapportinvoer().snapshot
+    selectie = Selection(
+        basis.id,
+        basis.company_id,
+        PEILDATUM,
+        basis.catalog_version,
+        basis.recorded_at,
+        (slotkoers,),
+        basis.completeness,
+        currency=valuta,
+        analysis=context,
     )
+    return with_price_factors(selectie).freeze()
+
+
+def test_gelijke_en_onbekende_valuta_blijven_onderscheiden() -> None:
+    for target, expected in (
+        ("GBP", (Decimal(25), Decimal(1), None)),
+        (None, (None, None, "rekenvaluta onbekend")),
+    ):
+        snapshot = _snapshot({}, target)
+        gevonden = koers_omgerekend(snapshot, Decimal(2500), "GBP", HANDELSDAG)
+        assert gevonden is not None
+        koers, bron = gevonden
+        assert (koers.waarde, koers.wisselkoers, koers.reden) == expected
+        assert bron["fx_datum"] is None
 
 
 def _dividend() -> tuple[Decimal, str]:
@@ -306,7 +329,9 @@ def test_p0_en_rendement_met_de_wisselkoers_van_de_handelsdag() -> None:
 def test_zonder_wisselkoers_op_de_handelsdag_niet_beschikbaar() -> None:
     dag = timedelta(days=1)
     koersen = {HANDELSDAG - dag: Decimal("1.24"), HANDELSDAG + dag: Decimal("1.26")}
-    p0 = koers_in_rekenvaluta(Decimal(2500), "GBP", Decimal("0.01"), HANDELSDAG, "USD", koersen)
+    gevonden = koers_omgerekend(_snapshot(koersen), Decimal(2500), "GBP", HANDELSDAG)
+    assert gevonden is not None
+    p0, _ = gevonden
     assert (p0.waarde, p0.wisselkoers) == (None, None)
     assert p0.reden is not None and "ontbreekt" in p0.reden
     dividend, valuta = _dividend()
@@ -317,18 +342,14 @@ def test_zonder_wisselkoers_op_de_handelsdag_niet_beschikbaar() -> None:
 
 def test_koersbereik_noemt_de_ontbrekende_wisselkoers_van_een_dag() -> None:
     """P0-dag met FX, een andere dag in het venster zonder: de omrekenreden blijft staan."""
-    bron = _snapshot({HANDELSDAG: Decimal("1.25")})
     proef = rapportinvoer()
     dagen = (HANDELSDAG, HANDELSDAG - timedelta(days=3))
     prijzen = tuple(
         PriceObservation(d, None, None, None, Decimal(2500), None, None, "GBP") for d in dagen
     )
-    snapshot = replace(
-        proef.snapshot,
-        values=bron.values,
-        reference_date=PEILDATUM,
-        currency=bron.currency,
-        analysis=AnalysisContext(proef.run.effect_id, DocumentActualiteit("onbekend"), {}, prijzen),
+    snapshot = _snapshot(
+        {HANDELSDAG: Decimal("1.25")},
+        context=AnalysisContext(proef.run.effect_id, DocumentActualiteit("onbekend"), {}, prijzen),
     )
     run = replace(
         proef.run,
@@ -347,3 +368,10 @@ def test_koersbereik_noemt_de_ontbrekende_wisselkoers_van_een_dag() -> None:
     bereik, reden = koersbereik(run, snapshot)
     assert bereik is None
     assert reden == "Wisselkoers GBP → USD ontbreekt op de handelsdag 2026-11-24"
+    volledig = _snapshot(
+        {dagen[0]: Decimal("1.25"), dagen[1]: Decimal("1.30")}, context=snapshot.analysis
+    )
+    bereik, reden = koersbereik(run, volledig)
+    assert bereik and reden is None
+    assert (bereik.low.trade_date, bereik.low.close) == (dagen[0], Decimal("31.25"))
+    assert (bereik.high.trade_date, bereik.high.close) == (dagen[1], Decimal("32.50"))

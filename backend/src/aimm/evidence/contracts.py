@@ -1931,6 +1931,22 @@ class ExchangeRate:
 
 
 @dataclass(frozen=True, slots=True)
+class PriceFactor:
+    trade_date: date | None
+    factor: Decimal | None
+    reason: str | None = None
+    source_path: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PriceFactors:
+    """De dagkeuzes bij één notering en FX-levering, gedeeld door P0, jaarultimo en bereik."""
+
+    close: PriceFactor | None
+    days: dict[date, PriceFactor]
+
+
+@dataclass(frozen=True, slots=True)
 class SnapshotCurrency:
     """Valuta van een snapshot (spec 11): de rekenvaluta met jaar en bron, de valuta en
     koerseenheid van de slotkoersnotering, en bij een valutaverschil de dagelijkse
@@ -1943,6 +1959,7 @@ class SnapshotCurrency:
     pair: str | None = None
     delivery_id: UUID | None = None
     rates: tuple[ExchangeRate, ...] = ()
+    factors: PriceFactors | None = None  # None alleen bij het oude formaat
 
 
 @dataclass(frozen=True, slots=True)

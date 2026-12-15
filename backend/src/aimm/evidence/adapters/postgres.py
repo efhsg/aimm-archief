@@ -86,6 +86,7 @@ from aimm.evidence.contracts import (
     PassageSearch,
     PendingDelivery,
     PeriodKind,
+    PriceFactors,
     PriceObservation,
     ReportCandidateOutcome,
     ReportCandidateResult,
@@ -678,6 +679,11 @@ def _currency_json(currency: SnapshotCurrency) -> dict[str, object]:
         "quote_unit": str(currency.quote_unit),
         "pair": currency.pair,
         "delivery_id": None if currency.delivery_id is None else str(currency.delivery_id),
+        **(
+            {"factors": _FACTORS.dump_python(currency.factors, mode="json")}
+            if currency.factors
+            else {}
+        ),
         "rates": [[rate.on_date.isoformat(), str(rate.rate)] for rate in currency.rates],
     }
 
@@ -693,6 +699,7 @@ def _currency_from(value: Any) -> SnapshotCurrency | None:
         value["pair"],
         None if value["delivery_id"] is None else UUID(value["delivery_id"]),
         tuple(ExchangeRate(date.fromisoformat(day), Decimal(rate)) for day, rate in value["rates"]),
+        _FACTORS.validate_python(value["factors"]) if "factors" in value else None,
     )
 
 
@@ -1192,6 +1199,7 @@ class PostgresDeliveryPayloads:
 
 
 _SELECTION = TypeAdapter(Selection)
+_FACTORS = TypeAdapter(PriceFactors)
 _MEANING = TypeAdapter(SelectionMeaning)
 _CALENDAR = TypeAdapter(tuple[FiscalPeriod, ...])
 _ANALYSIS = TypeAdapter(AnalysisContext)

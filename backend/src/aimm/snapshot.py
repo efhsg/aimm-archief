@@ -10,10 +10,13 @@ from aimm.evidence.contracts import (
     CONTRACT_NOTICE,
     CombinationResult,
     InputDefinition,
+    PriceFactor,
     SelectedValues,
     SelectionMeaning,
     Snapshot,
+    SnapshotCurrency,
     SnapshotValue,
+    fx_code,
     snapshot_boekjaren,
 )
 
@@ -153,6 +156,48 @@ def recorded(snapshot: Snapshot) -> Snapshot:
             "verhouding" if key == "ongeleverde_sectorbeta" else "fractie", "vrij", key, True
         )
     return replace(snapshot, meaning=SelectionMeaning(tuple(readiness.items()), stale, definitions))
+
+
+def price_factor(currency: SnapshotCurrency, quote: str | None, day: date | None) -> PriceFactor:
+    """Lees de keuze. Alleen vóór spec 63 was de reeks zelf de rekeninvoer."""
+    if currency.factors is not None:
+        chosen = currency.factors.close
+        if day is not None and (chosen is None or chosen.trade_date != day):
+            chosen = currency.factors.days.get(day)
+        # Een dagkeuze hoort uitsluitend bij de noteringsvaluta van deze reeks.
+        if chosen and chosen.trade_date == day and quote == currency.listing_currency:
+            return chosen
+        return PriceFactor(day, None, "geen vastgelegde wisselkoers voor deze valuta en handelsdag")
+    return _legacy_factor(currency, quote, day)
+
+
+def _legacy_factor(currency: SnapshotCurrency, quote: str | None, day: date | None) -> PriceFactor:
+    if day is None or quote is None:
+        return PriceFactor(day, None, "valuta of handelsdag van de koers ontbreekt")
+    target = currency.calculation.currency
+    if target is None:
+        return PriceFactor(day, None, "rekenvaluta onbekend")
+    if target == quote:
+        return PriceFactor(day, Decimal(1))
+    for rate in reversed(currency.rates):
+        if rate.on_date == day:
+            return PriceFactor(day, rate.rate, source_path=f"{fx_code(quote + target)} {day}.close")
+    return PriceFactor(
+        day, None, f"Wisselkoers {quote} → {target} ontbreekt op de handelsdag {day}"
+    )
+
+
+def close_factor(snapshot: Snapshot) -> PriceFactor | None:
+    currency = snapshot.currency
+    if currency is None:
+        return None
+    for value in snapshot.analysis_values:
+        if value.concept == "slotkoers" and value.on_date == snapshot.reference_date:
+            if currency.factors and currency.factors.close:
+                return price_factor(currency, value.currency, currency.factors.close.trade_date)
+            dates = {s.on_date for s in value.sources if s.on_date}
+            return price_factor(currency, value.currency, dates.pop() if len(dates) == 1 else None)
+    return None
 
 
 def legacy_opening(

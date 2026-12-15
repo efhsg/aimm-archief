@@ -88,6 +88,8 @@ from aimm.evidence.contracts import (
     OverviewValue,
     PeriodRequirement,
     PreparedDocument,
+    PriceFactor,
+    PriceFactors,
     PriceObservation,
     PriceSummary,
     ReportCandidateResult,
@@ -780,37 +782,79 @@ def _shares_before_split(
     return found
 
 
-def _exchange_value(
-    currency: SnapshotCurrency, market: Iterable[SnapshotValue]
-) -> tuple[SnapshotValue, ...]:
-    """De wisselkoers op de handelsdag van de slotkoers als snapshotwaarde (`wisselkoers`,
-    in rekenvaluta per eenheid noteringsvaluta); leeg zonder valutaverschil, slotkoers of
-    dagkoers op die handelsdag."""
-    close = next((v for v in market if v.concept == "slotkoers"), None)
-    trade_date = None if close is None or not close.sources else close.sources[0].on_date
-    rate = next((r for r in currency.rates if r.on_date == trade_date), None)
-    if rate is None or currency.pair is None or currency.delivery_id is None:
-        return ()
-    return (
-        SnapshotValue(
-            "wisselkoers",
-            None,
-            None if close is None else close.on_date,
-            rate.rate,
-            "verhouding",
-            currency.calculation.currency,
-            "bevestigd",
-            (
-                SnapshotSource(
-                    "eodhd",
-                    str(currency.delivery_id),
-                    f"{fx_code(currency.pair)} {rate.on_date}.close",
-                    rate.rate,
-                    rate.on_date,
-                ),
-            ),
-            document_confirmed=False,
+def _price_factor(
+    currency: SnapshotCurrency, day: date | None, quote: str | None, rates: Mapping[date, Decimal]
+) -> PriceFactor:
+    target = currency.calculation.currency
+    if day is None or quote is None:
+        return PriceFactor(day, None, "valuta of handelsdag van de koers ontbreekt")
+    if target is None:
+        return PriceFactor(day, None, UNKNOWN_CURRENCY)
+    if quote == target:
+        return PriceFactor(day, Decimal(1))
+    rate = rates.get(day)
+    if rate is None or currency.pair != f"{quote}{target}" or currency.delivery_id is None:
+        return PriceFactor(
+            day, None, f"Wisselkoers {quote} → {target} ontbreekt op de handelsdag {day}"
+        )
+    return PriceFactor(day, rate, source_path=f"{fx_code(currency.pair)} {day}.close")
+
+
+def with_price_factors(selection: Selection) -> Selection:
+    currency = selection.currency
+    if currency is None:
+        return selection
+    rates = {r.on_date: r.rate for r in currency.rates}
+    close = next(
+        (
+            v
+            for v in selection.analysis_values
+            if v.concept == "slotkoers" and v.on_date == selection.reference_date
         ),
+        None,
+    )
+    quotes: dict[date, str | None] = (
+        {p.trade_date: p.currency for p in selection.analysis.prices if p.close is not None}
+        if selection.analysis
+        else {}
+    )
+    for _, source in selection.year_end_closes or ():
+        if source.on_date:
+            quotes[source.on_date] = close.currency if close else None
+    trade_date = None
+    if close:
+        dates = {s.on_date for s in close.sources if s.on_date}
+        if len(dates) == 1:
+            trade_date = dates.pop()
+            quotes[trade_date] = close.currency
+    days = {day: _price_factor(currency, day, quote, rates) for day, quote in quotes.items()}
+    chosen = None
+    if close:
+        chosen = (
+            days.pop(trade_date)
+            if trade_date
+            else _price_factor(currency, None, close.currency, rates)
+        )
+    values = selection.values
+    if chosen and chosen.source_path and chosen.factor is not None:
+        source = SnapshotSource(
+            "eodhd", str(currency.delivery_id), chosen.source_path, chosen.factor, chosen.trade_date
+        )
+        values += (
+            SnapshotValue(
+                "wisselkoers",
+                None,
+                selection.reference_date,
+                chosen.factor,
+                "verhouding",
+                currency.calculation.currency,
+                "bevestigd",
+                (source,),
+                document_confirmed=False,
+            ),
+        )
+    return replace(
+        selection, values=values, currency=replace(currency, factors=PriceFactors(chosen, days))
     )
 
 
@@ -2004,11 +2048,13 @@ class SelectionInputs:
                 context = market_context(
                     context, anchor.on_date, self.listing_id, prices, self.basis.splits.actions
                 )
-        return replace(
-            selection,
-            year_end_closes=tuple(closes.items()),
-            passages=documents.citations(selection.values),
-            analysis=context,
+        return with_price_factors(
+            replace(
+                selection,
+                year_end_closes=tuple(closes.items()),
+                passages=documents.citations(selection.values),
+                analysis=context,
+            )
         )
 
     def _values(self, selection_id: UUID) -> Selection:
@@ -2031,7 +2077,7 @@ class SelectionInputs:
             reference_date,
             market_day(values + market, reference_date),
         )
-        values += market + self._with_availability(selected) + _exchange_value(currency, market)
+        values += market + self._with_availability(selected)
         missing += market_missing
         # De openingsdatum (spec 33) vult de vijf balansposten alleen samen op de peildatum.
         extra_on_date: set[str] = set()

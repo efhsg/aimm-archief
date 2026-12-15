@@ -11601,6 +11601,61 @@
         "title": "PassageSearchResponse",
         "description": "Hoogstens 50 treffers, best passend eerst, dan nieuwste document, dan laagste positie;\n`truncated` als er meer waren."
       },
+      "PriceFactor": {
+        "properties": {
+          "trade_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trade Date"
+          },
+          "factor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Factor"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "source_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Path"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trade_date",
+          "factor"
+        ],
+        "title": "PriceFactor"
+      },
       "PriceObservation": {
         "properties": {
           "trade_date": {
@@ -12899,6 +12954,16 @@
       },
       "SnapshotCurrencyResponse": {
         "properties": {
+          "close_factor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PriceFactor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "currency": {
             "anyOf": [
               {
@@ -12943,6 +13008,7 @@
         },
         "type": "object",
         "required": [
+          "close_factor",
           "currency",
           "year",
           "source",
@@ -12950,7 +13016,7 @@
           "quote_unit"
         ],
         "title": "SnapshotCurrencyResponse",
-        "description": "De rekenvaluta van het snapshot met boekjaar en bron (None: onbekend), en valuta en\nkoerseenheid van de slotkoersnotering (spec 11). De wisselkoers op de handelsdag van de\nslotkoers staat als waarde `wisselkoers` tussen de waarden."
+        "description": "De rekenvaluta van het snapshot met boekjaar en bron (None: onbekend), en valuta en\nkoerseenheid van de slotkoersnotering, met de vastgelegde omrekening van P0."
       },
       "SnapshotRequest": {
         "properties": {

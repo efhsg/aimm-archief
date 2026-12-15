@@ -1,6 +1,6 @@
 """Publieke berekening voor Analytics."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass, fields, replace
 from decimal import Context, Decimal, localcontext
 
@@ -120,9 +120,6 @@ def herlever_beta(
         return beta_ongeleverd * (1 + (1 - tarief) * bruto_schuld / beurswaarde)
 
 
-REKENVALUTA_ONBEKEND = "rekenvaluta onbekend"
-
-
 @dataclass(frozen=True, slots=True)
 class Koersomrekening:
     """Een koers in de rekenvaluta (besluit valuta, punten 3 en 5): koers maal koerseenheid
@@ -134,28 +131,14 @@ class Koersomrekening:
     reden: str | None = None
 
 
-def koers_in_rekenvaluta[D](  # noqa: PLR0913, PLR0917 — elke factor van de omrekening expliciet
-    koers: Decimal,
-    koersvaluta: str,
-    koerseenheid: Decimal,
-    handelsdag: D,
-    rekenvaluta: str | None,
-    wisselkoersen: Mapping[D, Decimal],
+def koers_in_rekenvaluta(
+    koers: Decimal, koerseenheid: Decimal, factor: Decimal | None, reden: str | None
 ) -> Koersomrekening:
-    """De enige omrekening van een koers: voor P0, de bèta-herlevering, de slotkoersen per
-    boekjaareinde en (per dag, vóór minimum en maximum) het koersbereik. `wisselkoersen` geeft
-    per handelsdag één eenheid koersvaluta in rekenvaluta; een andere dag telt niet."""
-    if rekenvaluta is None:
-        return Koersomrekening(None, None, REKENVALUTA_ONBEKEND)
-    gevonden = EEN if koersvaluta == rekenvaluta else wisselkoersen.get(handelsdag)
-    if gevonden is None:
-        return Koersomrekening(
-            None,
-            None,
-            f"Wisselkoers {koersvaluta} → {rekenvaluta} ontbreekt op de handelsdag {handelsdag}",
-        )
+    """Reken met de vastgelegde factor, ook voor elke dag vóór minimum en maximum."""
+    if factor is None:
+        return Koersomrekening(None, None, reden)
     with localcontext(Context(prec=34)):
-        return Koersomrekening(koers * koerseenheid * gevonden, gevonden)
+        return Koersomrekening(koers * koerseenheid * factor, factor)
 
 
 def _decimaal(pad: str, waarde: Decimal) -> None:
