@@ -13,6 +13,7 @@ import pytest
 from test_evidence_integration import FakeEodhd, _security
 from test_evidence_normalization import fundamentals_payload
 from test_import_http_integration import _SECRET, client
+from test_kwartaal_uit_sec_10q import ACCN, EINDE, _tienq
 from test_sec_feiten import (
     ACCESSION,
     LEASE_SCHEDULE,
@@ -26,8 +27,25 @@ from test_sec_feiten import (
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.application.evidence import Evidence
-from aimm.application.use_cases import create_security, prepare_selection, snapshot_invoer
-from aimm.evidence.contracts import ProviderRequest, ProviderResponse
+from aimm.application.use_cases import (
+    create_security,
+    get_security,
+    make_snapshot,
+    prepare_selection,
+    snapshot_invoer,
+)
+from aimm.evidence.contracts import (
+    NORMALIZATION_VERSION,
+    SEC_NORMALIZATION_VERSION,
+    CompanyDataset,
+    ImportRecord,
+    ImportTarget,
+    ProviderRequest,
+    ProviderResponse,
+    Snapshot,
+    SourceListings,
+)
+from aimm.normalization import api as normalization
 from aimm.securities.contracts import CreateSecurity, ListingInput, ProviderIdentifierInput
 from aimm.sources.adapters.eodhd import EodhdClient
 
@@ -463,3 +481,130 @@ def test_snapshot_importeert_eerst_verouderde_bedrijfsdata(
             "ORDER BY fetched_at DESC LIMIT 1"
         ).scalar()
     assert outcome == "failed"
+
+
+def _revision_payload(cik: str, amount: int) -> bytes:
+    data = json.loads(_fundamentals(cik=cik, inventory=None))
+    data["General"]["Sector"] = cik
+    data["Financials"]["Income_Statement"]["yearly"]["2025-12-31"]["totalRevenue"] = amount * 100
+    return json.dumps(data).encode()
+
+
+def _company_facts(amount: int) -> bytes:
+    data = json.loads(_tienq(EINDE, "EUR"))
+    tags = data["facts"]["us-gaap"]
+    tags["MinorityInterest"] = {"units": {"EUR": [fact(amount)]}}
+    tags["InventoryNet"]["units"]["EUR"][0]["val"] = amount + 1
+    return json.dumps(data).encode()
+
+
+def _check_sources(
+    result: Snapshot, fundamentals: ImportRecord, sec: ImportRecord, amount: int
+) -> None:
+    assert (fundamentals.normalization_version, sec.normalization_version) == (
+        NORMALIZATION_VERSION,
+        SEC_NORMALIZATION_VERSION,
+    )
+    rows = {
+        (v.concept, v.period.end if v.period else v.sources[0].on_date or v.on_date): (
+            v.value,
+            v.currency,
+            v.sources[0].origin,
+            v.sources[0].source_path,
+        )
+        for v in result.values
+        if v.concept in ("netto_omzet", "minderheidsbelangen", "voorraden")
+    }
+    end = date(2025, 12, 31)
+    assert rows["netto_omzet", end] == (
+        Decimal(amount * 100),
+        "EUR",
+        str(fundamentals.delivery_id),
+        "Financials.Income_Statement.yearly.2025-12-31.totalRevenue",
+    )
+    assert rows["minderheidsbelangen", end] == (
+        Decimal(amount),
+        "EUR",
+        str(sec.delivery_id),
+        f"10-K {ACCESSION} · us-gaap:MinorityInterest · {end}",
+    )
+    assert rows["voorraden", EINDE] == (
+        Decimal(amount + 1),
+        "EUR",
+        str(sec.delivery_id),
+        f"10-Q {ACCN} · us-gaap:InventoryNet · {EINDE}",
+    )
+
+
+def _earliest(
+    candidates: tuple[tuple[ImportRecord, datetime], ...], _provider_code: str | None
+) -> ImportRecord:
+    return min(candidates, key=lambda pair: pair[1])[0]
+
+
+def test_revisies_bepalen_identiteit_jaar_en_kwartaal(
+    dossier: tuple[Runtime, FakeEodhd], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runtime, eodhd = dossier
+    security_id = _security(runtime)
+    listing = get_security(runtime.securities, security_id).listings[0].id
+    listings = SourceListings(None, listing, "EUR")
+    now = datetime(2026, 11, 28, tzinfo=UTC)
+    first, second = "0000798354", "0000937966"
+
+    def save(dataset: CompanyDataset, code: str, body: bytes | None, days: int = 0) -> ImportRecord:
+        target = ImportTarget(listing, code, "EUR")
+        request = ProviderRequest(dataset, code, "fixture", None, {}, None, None)
+        response = ProviderResponse(now + timedelta(days=days), 200 if body else None, body, 1)
+        with runtime.evidence() as evidence:
+            saved = evidence.save_import(target, request, response)
+        if isinstance(saved, ImportRecord):
+            assert saved.outcome == "failed"
+            return saved
+        assert saved.record.delivery_id
+        with runtime.normalization() as evidence:
+            result = evidence.process_delivery(saved.record.delivery_id)
+        assert isinstance(result, ImportRecord) and result.outcome == "published"
+        return result
+
+    def snapshot() -> Snapshot:
+        return make_snapshot(
+            runtime.securities, runtime.normalization, security_id, now.date(), now
+        ).snapshot
+
+    def baseline(cik: str, amount: int) -> Snapshot:
+        fundamentals = save("fundamentals", "VRZN.AS", _revision_payload(cik, amount))
+        sec = save("sec", cik, _company_facts(amount))
+        result = snapshot()
+        _check_sources(result, fundamentals, sec, amount)
+        return result
+
+    old = baseline(first, 17)
+    current = baseline(second, 23)
+    # Later geregistreerd, maar eerder opgehaald.
+    save("sec", first, _company_facts(29), -1)
+    dataset: CompanyDataset
+    for dataset, code in (("fundamentals", "VRZN.AS"), ("sec", second)):
+        with runtime.evidence() as evidence:
+            before = evidence.status(listing, dataset, now).last_success
+        failed = save(dataset, code, None, 1)
+        with runtime.evidence() as evidence:
+            status = evidence.status(listing, dataset, now)
+            assert status.last_failure == failed
+            assert status.last_success == before
+    assert snapshot() == current
+
+    save("sec", first, _company_facts(31), 2)
+    gap = snapshot()
+    assert not any(s.source == "sec" for v in gap.values for s in v.sources)
+    with runtime.evidence() as evidence:
+        assert evidence.sec_cik(listings) == second
+        assert evidence.snapshot(current.company_id, current.id) == current
+        assert evidence.status(listing, "sec", now, provider_code=second).last_success is None
+
+    monkeypatch.setattr(normalization, "financial_revision", _earliest)
+    with runtime.evidence() as evidence:
+        assert evidence.sec_cik(listings) == first
+        assert evidence.market_company_context(listing)["sector"] == first
+    assert snapshot() == old
+    assert not eodhd.urls

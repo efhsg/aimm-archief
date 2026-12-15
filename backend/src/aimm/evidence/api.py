@@ -96,6 +96,12 @@ class EvidenceStore(Protocol):
 
     def ai_turns(self, since: datetime | None) -> tuple[AiTurn, ...]: ...
 
+    def financial_candidates(
+        self, listing_id: UUID, dataset: StoredDataset
+    ) -> tuple[tuple[ImportRecord, datetime], ...]:
+        """Alle importpogingen met registratietijd, zonder feiten of payload."""
+        ...
+
     def last_import(
         self,
         listing_id: UUID,

@@ -214,20 +214,21 @@ def _year_sources(store: MagicMock, filed: str | None) -> None:
         normalization_version=NORMALIZATION_VERSION,
         fetched_at=_NOW,
         provider_code="GOOGL.US",
+        outcome="published",
     )
-    sec = MagicMock(delivery_id=uuid4(), fact_count=1, provider_code="0001652044")
+    sec = MagicMock(
+        outcome="published",
+        fetched_at=_NOW,
+        delivery_id=uuid4(),
+        fact_count=1,
+        provider_code="0001652044",
+    )
     filings = {"units": {"shares": [fact(662_121_000, end=str(_END), filed=filed)]}}
     companyfacts = json.dumps({"facts": {"us-gaap": {"CommonStockSharesOutstanding": filings}}})
-    current_import, current_facts = store.last_import.side_effect, store.facts.side_effect
-
-    def last_import(listing: object, dataset: str, **kwargs: object) -> object:
-        if dataset == "fundamentals":
-            return eodhd
-        if dataset == "sec":
-            return sec if filed is not None else None
-        return current_import(listing, dataset, **kwargs)
-
-    store.last_import.side_effect = last_import
+    current_facts = store.facts.side_effect
+    store.financial_candidates.side_effect = lambda _, dataset: (
+        ((eodhd, _NOW),) if dataset == "fundamentals" else ((sec, _NOW),) if filed else ()
+    )
     store.delivery_extract.side_effect = {
         eodhd.delivery_id: delivery_extract("fundamentals", fundamentals, None),
         sec.delivery_id: delivery_extract("sec", companyfacts, None),

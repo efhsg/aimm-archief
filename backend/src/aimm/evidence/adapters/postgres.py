@@ -16,7 +16,7 @@ rapportageverwijzing in `parameters` en het bereik van de selectie in `period_fr
 
 import hashlib
 import json
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, replace
 from datetime import UTC, date, datetime
@@ -914,7 +914,7 @@ def _revision(row: Row[*tuple[Any, ...]]) -> DeliveryRevision:
     )
 
 
-def _to_import(row: Row[*tuple[Any, ...]]) -> ImportRecord:
+def _to_import(row: Sequence[Any]) -> ImportRecord:
     (
         import_id,
         provider,
@@ -1269,6 +1269,19 @@ class PostgresEvidenceStore:
                 {"id": document_id},
             ).scalar_one()
         )
+
+    def financial_candidates(
+        self, listing_id: UUID, dataset: StoredDataset
+    ) -> tuple[tuple[ImportRecord, datetime], ...]:
+        rows = self._session.execute(
+            text(
+                f"SELECT {_IMPORT_COLUMNS}, i.recorded_at FROM evidence.imports i "  # noqa: S608 — vaste tekst
+                "LEFT JOIN evidence.deliveries d ON d.id = i.delivery_id "
+                "WHERE i.listing_id = :listing_id AND i.dataset = :dataset"
+            ),
+            {"listing_id": listing_id, "dataset": dataset},
+        )
+        return tuple((_to_import(row[:-1]), row.recorded_at) for row in rows)
 
     def last_import(
         self,

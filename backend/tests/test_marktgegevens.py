@@ -513,6 +513,8 @@ def test_vestigingsland_komt_uit_adres_niet_uit_nasdaq_land(
     address: Any, expected: str | None
 ) -> None:
     store = MagicMock(spec=PostgresEvidenceStore)
+    record = MagicMock(outcome="published", delivery_id=uuid4(), fetched_at=NOW)
+    store.financial_candidates.return_value = ((record, NOW),)
     store.delivery_extract.return_value = delivery_extract(
         "fundamentals",
         json.dumps(
