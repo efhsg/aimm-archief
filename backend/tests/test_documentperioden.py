@@ -7,7 +7,7 @@ periode zonder document verdwijnt uit beeld.
 from datetime import UTC, date, datetime
 from uuid import uuid4
 
-from aimm.evidence.actualiteit import document_periods, open_periods, with_open_periods
+from aimm.evidence.actualiteit import document_periods, open_periods
 from aimm.evidence.contracts import (
     Document,
     OpenPeriod,
@@ -66,10 +66,3 @@ def test_een_ander_interval_met_hetzelfde_label_blijft_apart() -> None:
     assert document_periods([first, _search(found, periods=(new,))], [document]) == {
         document.id: (new, old)
     }
-
-
-def test_rapporten_zoeken_vraagt_een_open_periode_opnieuw() -> None:
-    skipped = ReportCandidateResult("https://x/2024.pdf", "2024", "overgeslagen", "HTTP 403")
-
-    assert with_open_periods((), [_search(skipped)], [_document()]) == ((_YEAR,), {"2024"})
-    assert with_open_periods((_YEAR,), [_search(skipped)], [_document()]) == ((_YEAR,), {"2024"})

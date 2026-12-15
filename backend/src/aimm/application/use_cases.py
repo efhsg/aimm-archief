@@ -1813,7 +1813,7 @@ def confirmation(
     listings = _source_listings(security, now, strict=False)
     with open_evidence() as evidence:
         state = evidence.confirmation(security.company_id, listings, now)
-        waits = evidence.row_waits(security_id, state.overview, state.calendar, now.date())
+        waits = evidence.row_waits(security_id, state.overview)
         locations = evidence.observation_locations(
             [
                 *(v.observation for r in state.overview.rows for v in r.values if v.observation),

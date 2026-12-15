@@ -16,7 +16,6 @@ import pytest
 from aimm.evidence.completeness import (
     confirm,
     overview,
-    single_source_requirements,
     snapshot_values,
 )
 from aimm.evidence.contracts import (
@@ -240,38 +239,6 @@ def test_een_documentwaarde_binnen_een_half_procent_bevestigt_de_bronwaarde(
         ("esef" if bron is esef else "eodhd", Decimal(100)),
         ("document", Decimal(documentwaarde)),
     }
-
-
-def test_automatisch_nalezen_vraagt_alleen_vereiste_combinaties_met_een_gestructureerde_bron() -> (
-    None
-):
-    """Een leidende EODHD-omzet over een periode van het document komt in de vraag; een
-    andere periode, een begrip met bron E (een stand) en een waarde alleen uit een ander
-    document niet."""
-    manual = [document("brutomarge", "40")]
-    result = confirm(
-        CALENDAR,
-        [eodhd("netto_omzet", "100"), esef("contractverplichtingen", "5", start=None)],
-        manual,
-    )
-    rows = overview(CALENDAR, result, manual, reference_date=_NOW.date(), obligations={}).rows
-    gelezen = {"netto_omzet", "brutomarge", "contractverplichtingen"}
-
-    def gevraagd(ends: set[date] | None) -> list[tuple[str, str | None, str]]:
-        return [
-            (r.concept, r.calendar_label, r.status)
-            for r in single_source_requirements(CALENDAR, rows, _NOW.date(), gelezen, ends)
-        ]
-
-    assert {(r.concept, r.status) for r in rows if r.period is not None or r.on_date} >= {
-        ("netto_omzet", "leidend"),
-        ("brutomarge", "leidend"),
-        ("contractverplichtingen", "leidend"),
-    }
-    assert gevraagd(None) == gevraagd({YEAR.end}) == [("netto_omzet", "2025", "leidend")]
-    assert gevraagd({date(2024, 12, 29)}) == []
-    # Buiten de leesbehoefte vraagt de run niets.
-    assert single_source_requirements(CALENDAR, rows, _NOW.date(), {"brutomarge"}, None) == ()
 
 
 def test_een_stand_op_een_datum_vergelijkt_exact() -> None:
