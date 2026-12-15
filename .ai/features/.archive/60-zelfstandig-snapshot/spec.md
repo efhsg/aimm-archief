@@ -6,10 +6,10 @@
 catalogus is vervangen. Bij gelijke aannames, normen en rekenversie blijven de gebruikte
 feiten, tekorten en het kwaliteits- en prijsoordeel gelijk.
 
-**Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md),
-[testen](../../../.claude/rules/testing.md) en [financiële definities](../../../project/aimm_canonical_validatie.md).
-Vervolg op [10](../.archive/10-analyse-uit-evidence/spec.md) en
-[59](../.archive/59-bronkeuze-aandelen-en-valuta/spec.md).
+**Vereiste kwaliteit** — [Architectuur en principes](../../../../CLAUDE.md),
+[testen](../../../../.claude/rules/testing.md) en [financiële definities](../../../../project/aimm_canonical_validatie.md).
+Vervolg op [10](../10-analyse-uit-evidence/spec.md) en
+[59](../59-bronkeuze-aandelen-en-valuta/spec.md).
 
 ## Resultaat
 
