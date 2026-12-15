@@ -3,8 +3,8 @@
 **Status:** open
 **Doel:** documenten zoeken, downloaden, bewaren en lezen is duur en ingewikkeld. AIMM doet het alleen nog
 als de analyse een verplicht gegeven mist dat ESEF, SEC en EODHD niet leveren.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes), [codestandaard](../../../.claude/rules/coding-standards.md)
-en [testing.md](../../../.claude/rules/testing.md). KISS en YAGNI: eerst weghalen. Eén definitie van "gat"
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes), [codestandaard](../../../../.claude/rules/coding-standards.md)
+en [testing.md](../../../../.claude/rules/testing.md). KISS en YAGNI: eerst weghalen. Eén definitie van "gat"
 voor zoeken en lezen; geen nieuwe UI, provider, tabel of instelling.
 **Methode met bron:** geen rekenwerk. De bronvolgorde ESEF > SEC > document > EODHD (besluit D2) en de
 0,5%-regel (`_confirms`, `evidence/completeness.py:717`) blijven gelden voor waarden die er zijn.
@@ -237,3 +237,81 @@ Ik heb `test_zoeken_en_lezen_volgen_hetzelfde_gat_ook_met_peildatum` uitgebreid.
 Na de voorraadwaarneming vroeg AIMM eerst ten onrechte de jaaromzet op. Nu blijft
 de tweede leesvraag voor Q4 leeg. Bij een koppeling aan het volledige boekjaar
 vraagt AIMM nog wel de ontbrekende omzet.
+
+<!-- promptmanager-loop-run-trace run=559 -->
+### Runspoor looprun #559
+
+Dit runspoor vat het opgeslagen bewijs van looprun #559 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 559
+- Keten: `Bugfix`
+- Branch: `delivery/run-559-lezen-alleen-bij-gat` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `3b25c060864e`, spec `091f472d9d61`
+
+#### Release
+
+- Releasecommit: `d0fd48f99217`
+- Mergecommit: `76762366c8a8`
+- Gedeployde commit: `76762366c8a8`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_opening_peildatum.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Testdienst hergebruikt van item #9560 (basis `74e4bf93ed7b`): `tests/test_bevestiging_http_integration.py`, `tests/test_herstel.py`, `tests/test_notes_integration.py`, `tests/test_onderbouwing_integration.py`, `tests/test_overzicht_integration.py`, `tests/test_sensitivity_integration.py`
+- Opdracht `sh scripts/check.sh 74e4bf93ed7bc768b43b1b7e7eb4f03aeacf215d`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `3b25c060864e`, spec `091f472d9d61`
+- Opdracht `docker compose run --build --rm test pytest -m integration -n auto -p no:cacheprovider tests/test_aanbevelingsopdracht_integration.py tests/test_activiteit.py tests/test_boekjaren_integration.py tests/test_document_delete_integration.py tests/test_document_text_integration.py tests/test_document_ur…`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `3b25c060864e`, spec `091f472d9d61`
+- Eerdere controlerondes: 8
+
+#### Hoofdbranch
+
+- Hoofdbranch `4a4c7529bed9` samengevoegd vóór de review: merge `9d0029d16d3c`
+- Controles op het samengevoegde resultaat (item #9529): uitkomst green
+- Hoofdbranch `e6756d5456d7` samengevoegd na de acceptatie: merge `d0fd48f99217`
+- Controles op het samengevoegde resultaat (item #9575): overgenomen van item #9568, de hoofdbranch bracht alleen Markdown
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel FAIL, score 6, gecontroleerde versie inhoud `6057cc663740`, spec `091f472d9d61`, bevindingen: 2
+  - hoog: Bij ontbrekende of verouderde EODHD-aandelen en een kwartaalbericht met een bruikbare aandelenstand blijft het snapshot voortaan onvolledig doordat het overzicht aandelen\_uitstaand op de peildatum uitsluit en de reparatie de kwartaalvragen verwijdert, terwijl analytics/leesbehoefte.py:72 die stand …
+  - hoog: Met de automatische tekstvragen verdwijnen ook de onafhankelijke regressiecontroles voor bestaande citaten, waardoor onopgemerkt kan blijven dat een oud citaat de broncontrole tot een verkeerde periode beperkt of dat hoofdrisico’s na correctie van een jaarverslag naar kwartaalbericht in een nieuw s…
+  - Tegelijk met de controles (item #9507): controles green in 86 s, review in 63 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel FAIL, score 7, gecontroleerde versie inhoud `0b77064e4475`, spec `091f472d9d61`, bevindingen: 2
+  - hoog: Op 10 oktober zonder EODHD- of SEC-stand en met een gepubliceerd Q2-bericht maar nog geen Q3-bericht kiest de reparatie uitsluitend Q3, waardoor zoeken en lezen de bruikbare Q2-stand van 102 dagen oud overslaan en het snapshot onvolledig blijft, hoewel '\_quarter\_shares' diezelfde stand na opslag we…
+  - hoog: Wanneer een document zonder volledige kwartaalopening 104 miljoen aandelen levert en EODHD later voor hetzelfde kwartaal 100 miljoen importeert, slaat de reparatie '\_quarter\_shares' over zodra de EODHD-stand beschikbaar is, waardoor het volgende snapshot stilzwijgend 100 miljoen gebruikt en de beur…
+  - Tegelijk met de controles (item #9514): controles green in 85 s, review in 52 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel FAIL, score 7, gecontroleerde versie inhoud `dfb876f0035a`, spec `091f472d9d61`, bevindingen: 2
+  - hoog: Bij een recente EODHD-kwartaalstand van nul zonder andere bruikbare aandelenstand sluit de reparatie het verplichte gat zodra '\_snapshot\_shares' een rij teruggeeft, terwijl 'unconfirmed\_supplier\_zero' diezelfde waarde uit het snapshot verwijdert, waardoor een beschikbaar kwartaalbericht niet wordt …
+  - hoog: Bij een peildatum op 15 maart en een al opgeslagen SEC-jaarstand van 104 miljoen aandelen op 31 december zonder EODHD-kwartaalstand vraagt de reparatie alsnog Q4 op en kan zij een documentstand van 100 miljoen voor dezelfde balansdatum gebruiken, doordat '\_quarter\_shares' uitsluitend SEC-kwartaalfe…
+  - Tegelijk met de controles (item #9521): controles green in 95 s, review in 70 s
+- Reviewronde 4: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel FAIL, score 7, gecontroleerde versie inhoud `a442b81649e4`, spec `091f472d9d61`, bevindingen: 2
+  - hoog: Op 15 maart met een al bewaarde documentstand van 104 miljoen aandelen voor het boekjaar tot 31 december sluit '\_quarter\_shares' die waarde uit door 'period\_kind == "kwartaal"', waardoor AIMM zonder leveranciersstand onnodig Q4 zoekt en leest en met een EODHD-stand van 100 miljoen voor dezelfde dat…
+  - hoog: Met de optionele kwartaalopening verdwijnt ook de integratiecontrole die een daadwerkelijk gelezen kwartaalstand van 104 miljoen aandelen via validatie en opslag tot in het snapshot volgt, terwijl de vervangende tests de vraag afzonderlijk controleren en de waarneming rechtstreeks invoeren, zodat e…
+  - Tegelijk met de controles (item #9529): controles green in 95 s, review in 70 s
+- Reviewronde 5: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel FAIL, score 7, gecontroleerde versie inhoud `07da78c98c35`, spec `091f472d9d61`, bevindingen: 1
+  - hoog: Bij een bewaarde jaarstand van nul aandelen op 31 december en een EODHD-stand van 100 miljoen voor dezelfde datum kiest de reparatie op 15 maart de documentnul doordat '\_opening\_value\_problem' die accepteert, waardoor de bètaberekening strandt op een niet-positieve beurswaarde ('analytics/api.py:11…
+  - Tegelijk met de controles (item #9537): controles green in 94 s, review in 66 s
+- Reviewronde 6: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel FAIL, score 7, gecontroleerde versie inhoud `5192cec43032`, spec `091f472d9d61`, bevindingen: 1
+  - hoog: Op 10 oktober met een EODHD-stand van nul voor Q3 en 100 miljoen aandelen voor Q2 zonder splitsing controleert '\_snapshot\_shares' uitsluitend de nieuwste rij, waardoor AIMM blijkens reproductie beide kwartalen zoekt, het Q2-bericht bevraagt en het snapshot zonder aandelenstand opslaat, terwijl deze…
+  - Tegelijk met de controles (item #9545): controles green in 101 s, review in 86 s
+- Reviewronde 7: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel FAIL, score 7, gecontroleerde versie inhoud `8dcd9012f510`, spec `091f472d9d61`, bevindingen: 1
+  - hoog: Bij een document dat uitsluitend voor Q4 2025 is gevonden en een ontbrekende jaaromzet over 2025 levert de gereproduceerde leesvraag toch netto\_omzet over 1 januari tot en met 31 december op, doordat de reparatie alleen de einddatum vergelijkt, waardoor AIMM een onnodige AI-beurt uitvoert terwijl v…
+  - Tegelijk met de controles (item #9552): controles green in 112 s, review in 71 s
+- Reviewronde 8: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel FAIL, score 7, gecontroleerde versie inhoud `82f0ae1ed78e`, spec `091f472d9d61`, bevindingen: 1
+  - hoog: Bij een uitsluitend voor Q4 2025 gevonden kwartaalbericht vraagt AIMM na een geldige voorraadwaarneming alsnog de jaaromzet over 2025 op, doordat de reparatie de opgeslagen balansstand met periodesoort boekjaar en zonder begindatum als bewijs voor de volledige jaarperiode gebruikt, terwijl de gerep…
+  - Tegelijk met de controles (item #9560): controles green in 103 s, review in 79 s
+- Reviewronde 9: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel PASS, score 9, gecontroleerde versie inhoud `3b25c060864e`, spec `091f472d9d61`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #9568): controles green in 99 s, review in 78 s
+
+#### Acceptatieproeven
+
+- Versie `ec92179cc6ea`: AFKEUREN
+
+#### Eigenaarsbesluiten
+
+- 2026-12-15 02:25:33: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
