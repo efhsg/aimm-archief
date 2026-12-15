@@ -29,6 +29,7 @@ from aimm.evidence.contracts import (
     ImportRecord,
     ManualObservation,
     NormalizedFacts,
+    ReportPeriod,
     SnapshotMade,
     SourceListings,
 )
@@ -38,6 +39,7 @@ from aimm.normalization.api import (
     SelectionInputs,
     dividend_years,
     quote_currency,
+    year_end_closes,
 )
 from aimm.normalization.mapping import delivery_extract, normalize
 
@@ -320,8 +322,23 @@ def test_selectie_koppelt_jaarultimo_en_citaat_aan_de_gekozen_revisies() -> None
         lambda _: ("Extra", "Sales outlook 2022"),
         (doc,),
     )
+    # Het citaat over 2021 komt ook uit het tweede kwartaalbericht. Zonder die zoekperiode
+    # zou het concurrerende bericht van maart winnen.
+    other = replace(
+        observation,
+        id=uuid4(),
+        document_id=uuid4(),
+        period_end=date(2022, 3, 31),
+        period_kind="kwartaal",
+        period_label="2022-Q1",
+        quote="Q1",
+    )
+    periods = (
+        ReportPeriod("boekjaar", "2021", date(2021, 1, 1), _END),
+        ReportPeriod("kwartaal", "2022-Q2", date(2022, 4, 1), date(2022, 6, 30)),
+    )
     basis = fiscal.selection_basis(
-        _DAY, (observation,), {}, (old, record), lambda d, v: facts[d, v]
+        _DAY, (other, observation), {doc.id: periods}, (old, record), lambda d, v: facts[d, v]
     )
     price = _PRICES.prices[-1]
     inputs = SelectionInputs(
@@ -355,6 +372,9 @@ def test_selectie_koppelt_jaarultimo_en_citaat_aan_de_gekozen_revisies() -> None
     assert selection.year_end_closes
     end = dict(selection.year_end_closes)[_END]
     assert (end.origin, end.value) == (str(koers), Decimal("2897.04"))
+    previous = replace(_PRICES.prices[0], trade_date=date(2021, 12, 30))
+    missing = replace(_PRICES.prices[0], close=None)
+    assert year_end_closes(close.sources[0], (previous, missing), (_END,)) == {}
     assert selection.passages
     (citation,) = selection.passages[doc.security_id]
     assert citation.revision == revision and citation.passage.position == 2

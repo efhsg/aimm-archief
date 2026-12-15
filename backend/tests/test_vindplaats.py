@@ -8,6 +8,7 @@ from uuid import uuid4
 from aimm.evidence.api import Evidence, find_quote
 from aimm.evidence.contracts import DocumentPassage, SnapshotPassage, SnapshotSource
 from aimm.normalization.api import SelectionDocuments
+from aimm.normalization.api import find_quote as selection_quote
 
 _PASSAGES = ("Extra vooraan", "€ million  2025\nNet sales   1,234", "Toelichting")
 
@@ -21,6 +22,7 @@ def test_tekst_die_weg_is_of_dubbel_staat_geeft_geen_vindplaats() -> None:
     assert find_quote("Net sales 1,234", 2, "Anders", lambda: ("Extra", "Anders")) is None
     twice = ("Net sales 1,234", "Net sales 1,234")
     assert find_quote("Net sales 1,234", 3, None, lambda: twice) is None
+    assert selection_quote("Net sales 1,234", 3, None, lambda: twice) is None
 
 
 def test_snapshotpassage_volgt_verplaatste_tekst_en_vervalt_bij_verdwenen_tekst() -> None:

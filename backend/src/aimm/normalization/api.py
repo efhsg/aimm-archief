@@ -18,8 +18,6 @@ from aimm.evidence.api import (
     blocking_split,
     close_anchor,
     close_extremes,
-    find_quote,
-    year_end_closes,
 )
 from aimm.evidence.contracts import (
     CONTRACT_NOTICE,
@@ -1738,7 +1736,7 @@ class FiscalSources:
     def read(
         self,
         manual: tuple[ManualObservation, ...],
-        document_ends: Mapping[UUID, date],
+        periods_by_document: Mapping[UUID, tuple[ReportPeriod, ...]],
         day: date,
         snapshot_splits: SplitHistory | None,
     ) -> FiscalInputs:
@@ -1766,7 +1764,13 @@ class FiscalSources:
             filing_ends,
             currency=calculation.currency,
             reference_date=day,
-            document_ends=document_ends,
+            # Een vergelijkend cijfer kan uit een later verslag komen (D2).
+            # Zonder zoekperiode dateert confirm het document via de actieve waarden.
+            document_ends={
+                doc: max(p.end for p in periods)
+                for doc, periods in periods_by_document.items()
+                if periods
+            },
         )
         confirmation = with_notices(confirmation, self._sec_debt_notices(calendar, eodhd_years))
         return FiscalInputs(
@@ -1790,7 +1794,7 @@ class FiscalSources:
         self,
         day: date,
         manual: tuple[ManualObservation, ...],
-        document_ends: Mapping[UUID, date],
+        periods_by_document: Mapping[UUID, tuple[ReportPeriod, ...]],
         candidates: Iterable[ImportRecord],
         facts: Callable[[UUID, int], NormalizedFacts],
     ) -> SelectionBasis:
@@ -1801,7 +1805,7 @@ class FiscalSources:
             version = record.normalization_version or NORMALIZATION_VERSION
             actions = facts(record.delivery_id, version).capital_actions
         splits = SplitHistory(actions, day)
-        state = self.read(manual, document_ends, day, splits if actions else None)
+        state = self.read(manual, periods_by_document, day, splits if actions else None)
         return SelectionBasis(state, splits, record)
 
     def currency(self, day: date) -> CalculationCurrency:
@@ -1824,6 +1828,28 @@ def select_close(candidates: Iterable[CloseCandidate], day: date) -> CloseCandid
         key=lambda c: c[1].trade_date,
         default=None,
     )
+
+
+def year_end_closes(
+    anchor: SnapshotSource, prices: tuple[PriceObservation, ...], year_ends: tuple[date, ...]
+) -> dict[date, SnapshotSource]:
+    """De laatste handelsdag tot en met het boekjaareinde uit de P0-revisie.
+    Ontbreekt die slotkoers, dan mag een eerdere koers het gat niet vullen.
+    """
+    closes = {}
+    for end in year_ends:
+        price = max(
+            (p for p in prices if p.trade_date <= end), key=lambda p: p.trade_date, default=None
+        )
+        if price is not None and price.close is not None:
+            closes[end] = SnapshotSource(
+                anchor.source,
+                anchor.origin,
+                f"{price.trade_date}.close",
+                price.close,
+                price.trade_date,
+            )
+    return closes
 
 
 @dataclass(frozen=True, slots=True)
@@ -1849,6 +1875,20 @@ def market_context(
         prices=tuple(p for p in prices if start < p.trade_date <= day),
         splits=splits,
     )
+
+
+def find_quote(
+    quote: str, position: int, here: str | None, texts: Callable[[], Iterable[str]]
+) -> int | None:
+    """Behoud de positie bij een tekstmatch. Verplaats alleen bij één vindplaats."""
+    wanted = squash(quote)
+    if not wanted:
+        return None
+    if here is not None and wanted in squash(here):
+        return position
+    matches = (i for i, text in enumerate(texts(), start=1) if wanted in squash(text))
+    first = next(matches, None)
+    return first if next(matches, None) is None else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1958,7 +1998,7 @@ class SelectionInputs:
         if anchor and anchor.price_version is not None and anchor.on_date:
             prices = self.facts(UUID(anchor.origin), anchor.price_version).prices
             ends = tuple(p.end for p in snapshot_boekjaren(selection))
-            closes = year_end_closes(anchor, tuple(reversed(prices)), ends)
+            closes = year_end_closes(anchor, prices, ends)
             if context is not None:
                 context = market_context(
                     context, anchor.on_date, self.listing_id, prices, self.basis.splits.actions

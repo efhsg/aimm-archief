@@ -862,21 +862,19 @@ class Evidence(StoredEvidence):
     ) -> FiscalInputs:
         sources = self._fiscal_sources(listings, with_values=True)
         manual = self._fiscal_observations(company_id)
-        return sources.read(manual, self._report_ends(manual), now.date(), None)
+        return sources.read(manual, self._report_periods(manual), now.date(), None)
 
     def _fiscal_observations(self, company_id: UUID) -> tuple[ManualObservation, ...]:
         candidates = self._store.manual_observations(company_id)
         return fiscal_observations(candidates, self._documents_for(candidates))
 
-    def _report_ends(self, manual: Iterable[ManualObservation]) -> dict[UUID, date]:
-        """Per document het laatste periode-einde waarvoor een zoekrun het vond
-        (`document_periods`): de verslagperiode, ook als alleen een vergelijkend cijfer over
-        een eerder jaar is vastgelegd (besluit D2)."""
+    def _report_periods(
+        self, manual: Iterable[ManualObservation]
+    ) -> dict[UUID, tuple[ReportPeriod, ...]]:
         return {
-            document_id: max(p.end for p in periods)
+            document_id: periods
             for security_id in {o.document_security_id for o in manual}
             for document_id, periods in self.document_periods(security_id).items()
-            if periods
         }
 
     def calculation_currency(self, listings: SourceListings, day: date) -> CalculationCurrency:
@@ -963,7 +961,7 @@ class Evidence(StoredEvidence):
         basis = fiscal.selection_basis(
             reference_date,
             manual,
-            self._report_ends(manual),
+            self._report_periods(manual),
             () if listing is None else self._store.split_candidates(listing),
             self._store.facts,
         )
