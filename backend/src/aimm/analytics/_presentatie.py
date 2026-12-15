@@ -6,10 +6,11 @@ from decimal import Decimal
 from uuid import UUID
 
 from aimm.analytics._aannames_beeld import aannames_in_beeld
+from aimm.analytics._analysebronnen import analysebronnen, koersvenster, p0_waarde
 from aimm.analytics._snapshot import WISSELKOERS_ONTBREEKT, koers_omgerekend
 from aimm.analytics._uitkomsten import _scenarios, kans_onder_eis, variant_effect
 from aimm.analytics.decision import koersdrempel
-from aimm.analytics.run_contracts import Document, Json, Presentatie, Run
+from aimm.analytics.run_contracts import Document, Json, Presentatie, Run, Volggegevens
 from aimm.analytics.run_output import curve_heeft_verkoopmaatstaf
 from aimm.evidence.api import blocking_split, close_extremes
 from aimm.evidence.contracts import (
@@ -17,10 +18,9 @@ from aimm.evidence.contracts import (
     FiscalPeriod,
     PriceObservation,
     Snapshot,
-    SnapshotValue,
 )
 from aimm.periods import due_in_window, periods_until
-from aimm.run_document import _decimaal, _koersdatum, _lijst, _object
+from aimm.run_document import _decimaal, _lijst, _object
 
 
 def _volgprijzen(gewogen: Document, waarden: Document, houdmaat: Json) -> dict[str, Decimal]:
@@ -39,37 +39,6 @@ def _volgprijzen(gewogen: Document, waarden: Document, houdmaat: Json) -> dict[s
         "koopgrens": koersdrempel(kasstromen, verkoop, q, decimalen),
         "houdprijs": koersdrempel(kasstromen, verkoop, houdgrens, decimalen),
     }
-
-
-def p0_waarde(run: Run, snapshot: Snapshot) -> SnapshotValue | None:
-    """De snapshotwaarde waarnaar de vastgelegde herkomst van P0 verwijst (ook bij een latere
-    snapshotpeildatum); None bij analistinvoer. ValueError bij een verwijzing buiten het
-    runsnapshot."""
-    herkomst = _object(run.opgeloste_invoer.get("herkomst"), "herkomst")
-    bron = _object(herkomst.get("p0", {}), "herkomst.p0")
-    verwijzing = bron.get("verwijzing")
-    if verwijzing is None:
-        return None
-    verwezen = _object(verwijzing, "herkomst.p0.verwijzing")
-    periode = verwezen.get("periode")
-    label = periode.get("label") if isinstance(periode, dict) else periode
-    for waarde in snapshot.analysis_values:
-        if waarde.concept == verwezen.get("snapshot") and (
-            str(waarde.on_date) == verwezen.get("datum")
-            if "datum" in verwezen
-            else waarde.period is not None and waarde.period.label == label
-        ):
-            return waarde
-    raise ValueError(f"herkomst.p0 verwijst naar {verwezen} buiten het runsnapshot")
-
-
-def koersvenster(run: Run) -> tuple[date, date]:
-    """Het venster van het koersbereik: de 12 maanden tot en met de koersdatum van de run
-    (de begindag zelf valt erbuiten)."""
-    eind = _koersdatum(_object(run.opgeloste_invoer.get("waarden"), "waarden"))
-    jaar = eind.year - 1
-    # 29 februari: een jaar eerder bestaat de dag niet; 28 februari is dan de begindag.
-    return date(jaar, eind.month, min(eind.day, 28 if eind.month == 2 else eind.day)), eind
 
 
 def bericht(run: Run, kalender: tuple[FiscalPeriod, ...]) -> tuple[date, str] | None:
@@ -205,11 +174,27 @@ def curve_passend(run: Run) -> bool:
     return isinstance(grondslag, dict) and curve_heeft_verkoopmaatstaf(grondslag, basis)
 
 
-def presentatie(run: Run, snapshot: Snapshot, ouder: Run | None = None) -> Presentatie:
+def volggegevens(run: Run, snapshot: Snapshot) -> Volggegevens:
     zone = _object(run.uitvoer["modelzone"], "modelzone")
     label = zone.get("waarde")
     keuze = label if isinstance(label, str) else None
     prijzen = volgprijzen(run) if keuze else {}
+    bereik, reden = koersbereik(run, snapshot)
+    passend = curve_passend(run)
+    return Volggegevens(
+        prijzen,
+        bericht(run, snapshot.calendar or ()),
+        bereik,
+        reden,
+        volggrenzen(run, keuze, prijzen),
+        dichtstbij(run) if keuze is None else (),
+        curve_passend=passend,
+        bronnen=analysebronnen(run, snapshot, passend),
+    )
+
+
+def presentatie(run: Run, snapshot: Snapshot, ouder: Run | None = None) -> Presentatie:
+    beeld = volggegevens(run, snapshot)
     paden = {
         pad
         for pad, info in _object(run.opgeloste_invoer["herkomst"], "herkomst").items()
@@ -217,7 +202,6 @@ def presentatie(run: Run, snapshot: Snapshot, ouder: Run | None = None) -> Prese
         and isinstance(info, dict)
         and info.get("bron") == "basislijn"
     }
-    bereik, reden = koersbereik(run, snapshot)
     scenarios = tuple(
         ScenarioKans(
             str(s["rol"]),
@@ -230,14 +214,15 @@ def presentatie(run: Run, snapshot: Snapshot, ouder: Run | None = None) -> Prese
     if q is None:
         raise ValueError("q ontbreekt")
     return Presentatie(
-        prijzen,
-        bericht(run, snapshot.calendar or ()),
-        bereik,
-        reden,
+        beeld.volgprijzen,
+        beeld.bericht,
+        beeld.bereik,
+        beeld.bereik_reden,
+        beeld.grenzen,
+        beeld.dichtstbij,
         kans_onder_eis(scenarios, q),
         aannames_in_beeld(run, snapshot, paden),
-        volggrenzen(run, keuze, prijzen),
-        dichtstbij(run) if keuze is None else (),
         variant_effect(ouder, run) if ouder else None,
-        curve_passend(run),
+        curve_passend=beeld.curve_passend,
+        bronnen=beeld.bronnen,
     )

@@ -2,6 +2,7 @@
 
 from aimm.analytics._aannames_beeld import VOLGT_BASISLIJN, aannames_in_beeld
 from aimm.analytics._advies import geldigheid, koersdatum
+from aimm.analytics._analysebronnen import koersvenster, p0_waarde
 from aimm.analytics._herstel import SCHEMA as HERSTELSCHEMA
 from aimm.analytics._herstel import (
     aannames,
@@ -21,9 +22,8 @@ from aimm.analytics._presentatie import (
     dagkoers,
     dichtstbij,
     koersbereik,
-    koersvenster,
-    p0_waarde,
     presentatie,
+    volggegevens,
     volggrenzen,
     volgprijzen,
 )
@@ -102,6 +102,7 @@ __all__ = [
     "verkoopsoort",
     "vertrekbasis",
     "vertrekpunt",
+    "volggegevens",
     "volggrenzen",
     "volgprijzen",
     "waarde",

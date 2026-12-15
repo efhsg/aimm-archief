@@ -1452,7 +1452,7 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
   </form>;
 }
 
-export function useReport(run: Analysis, securityId: string, onLocked: () => void, adviceId = run.aanbevelingen[0]?.id) {
+export function useReport(run: Analysis, securityId: string, onLocked: () => void, adviceId: string | undefined) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [made, setMade] = useState<string | null>(null);
@@ -1593,10 +1593,6 @@ function AnalysisCard({ run, runs, snapshots, newer, created, reselection, secur
   }, [reselection]);
   const head = run.samenvatting;
   const reportable = run.rekenversie >= 5;
-  // Wacht met het rapport op een eerste advies dat nog wordt opgesteld; bestaat er al een advies, dan gebruikt het rapport dat.
-  const order = run.aanbevelingsopdracht;
-  const waiting = order?.status === "bezig" && run.aanbevelingen.length === 0 ? order : null;
-  const waitId = useId();
   const reviseId = useId();
   const restartId = useId();
   // Beslissing vastleggen is de enige primaire knop; bij een geblokkeerde modelzone is dat Nieuwe analyse.
@@ -1613,11 +1609,9 @@ function AnalysisCard({ run, runs, snapshots, newer, created, reselection, secur
         <button type="button" className={blocked ? "btn-primary" : undefined} onClick={() => show(true)}>Nieuwe analyse</button>
         <button type="button" aria-describedby={reviseId} onClick={() => onRevise(head.id)}>Aannames laten herzien</button>
         <button type="button" aria-describedby={restartId} onClick={() => setRestarting(true)}>Analyse opnieuw opstellen</button>
-        {reportable && <button type="button" disabled={report.busy || waiting !== null}
-          aria-describedby={waiting ? waitId : undefined} onClick={() => void report.download()}>
+        {reportable && <button type="button" disabled={report.busy} onClick={() => void report.download()}>
           <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 16 16"><path d="M8 2v8m0 0 3-3m-3 3L5 7M3 13h10" fill="none" stroke="currentColor" strokeWidth="1.6" /></svg>
           {report.busy ? "Bezig…" : "Rapport maken"}</button>}
-        {reportable && waiting && <StatusLine id={waitId}>Wacht op het advies (gestart {formatDateTime(waiting.gestart)})</StatusLine>}
         <p id={reviseId} className="muted">Het model houdt elke aanname vast, tenzij een nieuw feit een andere waarde rechtvaardigt.</p>
         <p id={restartId} className="muted">De agent stelt alle aannames opnieuw op uit het nieuwste snapshot
           {snapshots[0] && ` (peildatum ${formatDate(snapshots[0].peildatum)})`}; eerdere analyses blijven staan.</p>

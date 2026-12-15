@@ -34,6 +34,7 @@ from test_waarneming_integration import (
 )
 
 from aimm.analytics._aannames_beeld import ttm_groei, ttm_omzet
+from aimm.analytics._analysebronnen import _feit
 from aimm.analytics.basislijn import openingsdatum
 from aimm.analytics.overzicht import jaarbasis, multiples_op_koers, ttm_grondslag
 from aimm.analytics.rapportinvoer import kasbasis
@@ -624,7 +625,7 @@ def test_herschaalde_ebit_en_afschrijvingen_in_de_bronnoten() -> None:
         waarde = next(w for w in waarden if w.concept == begrip and w.on_date == P)
         assert waarde.value == _STROMEN[begrip][2] * D("1.1")
         assert waarde.origin == "afgeleid" and len(waarde.sources) == 6
-        (nummer,) = noten.snapshotwaarde(waarde)
+        (nummer,) = noten.feit(_feit(waarde))
         noot = noten.rijen[nummer - 1]
         assert noot["soort"] == "berekening"
         assert all(t in noot["title"] for t in ("factor 1.1", "ESEF", "EODHD", str(waarde.value)))

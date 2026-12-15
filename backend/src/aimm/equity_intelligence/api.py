@@ -14,6 +14,7 @@ from typing import NoReturn, Protocol
 from unicodedata import category
 from uuid import UUID, uuid4
 
+from aimm.analysebronnen import Adviescitaat
 from aimm.equity_intelligence import content as _content
 from aimm.equity_intelligence.contracts import (
     AANBEVELING_MAX_LENGTH,
@@ -26,6 +27,7 @@ from aimm.equity_intelligence.contracts import (
     Aanbeveling,
     AanbevelingInput,
     AannameInput,
+    Adviesversie,
     Beslissing,
     BeslissingInput,
     Bronverwijzing,
@@ -191,9 +193,13 @@ def note_term(raw: str) -> str:
 
 
 class _EquityIntelligenceStore(Protocol):
-    def add_recommendation(self, run_id: UUID, note: Aanbeveling) -> None: ...
+    def add_recommendation(
+        self, run_id: UUID, note: Aanbeveling, citaten: dict[UUID, Adviescitaat]
+    ) -> None: ...
 
     def add_decision(self, run_id: UUID, decision: Beslissing) -> None: ...
+
+    def adviesversie(self, run_id: UUID, advies_id: UUID | None) -> Adviesversie | None: ...
 
     def recommendations(self, run_id: UUID) -> tuple[Aanbeveling, ...]: ...
 
@@ -385,6 +391,7 @@ class EquityIntelligence:
         aannames: tuple[DragendeAanname, ...] = (),
         *,
         documentmelding: str | None = None,
+        citaten: dict[UUID, Adviescitaat] | None = None,
     ) -> Aanbeveling:
         """Leg de aanbeveling onveranderlijk vast. `onderbouwing` is de gecontroleerde
         onderbouwing uit `check_onderbouwing` (dezelfde velden, teksten en bronnen) met per
@@ -433,7 +440,7 @@ class EquityIntelligence:
             onderbouwing,
             documentmelding,
         )
-        self._store.add_recommendation(run_id, record)
+        self._store.add_recommendation(run_id, record, citaten or {})
         return record
 
     def decide(self, run_id: UUID, decision: BeslissingInput, now: datetime) -> Beslissing:
@@ -452,6 +459,9 @@ class EquityIntelligence:
         )
         self._store.add_decision(run_id, record)
         return record
+
+    def adviesversie(self, run_id: UUID, advies_id: UUID | None) -> Adviesversie | None:
+        return self._store.adviesversie(run_id, advies_id)
 
     def recommendations(self, run_id: UUID) -> tuple[Aanbeveling, ...]:
         return self._store.recommendations(run_id)

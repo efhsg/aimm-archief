@@ -1,6 +1,6 @@
 """Een v6-run met onderbouwd advies als rapportinvoer, zonder database (R2-kerntests)."""
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, Literal, cast
@@ -10,6 +10,7 @@ from test_analytics import JAAR, PEILDATUM, _ev_invoer, _invoer, _met_verkoop, _
 
 from aimm import report
 from aimm.analytics._run_input import document_van
+from aimm.analytics.analyse import volggegevens
 from aimm.analytics.contracts import (
     EvEbitdaVerkoop,
     EvPosten,
@@ -19,19 +20,28 @@ from aimm.analytics.contracts import (
 )
 from aimm.analytics.run_contracts import Document, Run
 from aimm.analytics.run_output import bereken_run
-from aimm.application.analysis_read import Rapportbron
-from aimm.equity_intelligence.contracts import Aanbeveling, Bronvermelding, Onderbouwingsregel
+from aimm.application.analysis_decisions import adviescitaat
+from aimm.application.analysis_read import Rapportbron as Opgeslagen
+from aimm.equity_intelligence.contracts import (
+    Aanbeveling,
+    Adviesversie,
+    Bronvermelding,
+    Onderbouwingsregel,
+)
 from aimm.evidence.contracts import (
     Citation,
     CompletenessResult,
     DocumentOrigin,
     ReportingPeriod,
     Snapshot,
+    SnapshotDocument,
     SnapshotSource,
     SnapshotValue,
 )
 from aimm.evidence.contracts import Document as EvidenceDocument
+from aimm.report import Rapportinvoer
 from aimm.securities.contracts import Security
+from aimm.snapshot import recorded
 
 D = Decimal
 KOERSDATUM = date(PEILDATUM.jaar, PEILDATUM.maand, PEILDATUM.dag)
@@ -157,6 +167,35 @@ def run_document(  # noqa: PLR0913 — proefknoppen van één run
         },
     }
     return bereken_run(invoer, opgelost) | {"_opgelost": opgelost}
+
+
+@dataclass(frozen=True)
+class Rapportbron:
+    security: Security
+    run: Run
+    snapshot: Snapshot
+    aanbeveling: Aanbeveling | None
+    citaten: dict[UUID, Citation]
+    documenten: dict[UUID, EvidenceDocument]
+
+    def opgeslagen(self) -> Opgeslagen:
+        run = self.run
+        if run.presentatie is None:
+            run = replace(run, historische_volggegevens=volggegevens(run, recorded(self.snapshot)))
+        advies = self.aanbeveling
+        if advies is None:
+            return Opgeslagen(run)
+        docs = {k: SnapshotDocument(d.filename, d.origins) for k, d in self.documenten.items()}
+        citaten = {k: adviescitaat(c, docs.get(c.document_id)) for k, c in self.citaten.items()}
+        return Opgeslagen(
+            run,
+            Adviesversie(
+                advies.uitkomst, advies.these, advies.tijdstip, advies.onderbouwing, citaten
+            ),
+        )
+
+    def invoer(self) -> Rapportinvoer:
+        return self.opgeslagen().invoer()
 
 
 def rapportinvoer(

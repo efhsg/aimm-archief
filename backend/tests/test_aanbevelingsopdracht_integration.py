@@ -202,12 +202,22 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
     assert zonder.status_code == 200
     # Na de eerste mislukking vraagt het scherm expliciet om de versie zonder advies.
     schrijver.mislukt = True
-    assert client.post(actie, headers=_HEADERS).status_code == 202
+    tijdens: list[bytes] = []
+    lezen = schrijver.read_json
+
+    def met_download(schema: dict[str, object], text: str) -> HeadlessReading:
+        tijdens.append(rapport.rapport_pdf(runtime.dossier, effect, run, aanbeveling_id="geen"))
+        return lezen(schema, text)
+
+    with monkeypatch.context() as bezig:
+        bezig.setattr(schrijver, "read_json", met_download)
+        assert client.post(actie, headers=_HEADERS).status_code == 202
+    assert tijdens == [zonder.content]
     mislukking = client.get(basis, headers=_HEADERS).json()
     assert mislukking["aanbevelingen"] == []
     assert mislukking["aanbevelingsopdracht"]["reden"] == "Proeffout"
     scherm = client.get(url, headers=_HEADERS, params={"aanbeveling_id": "geen"})
-    assert scherm.status_code == 200 and scherm.content != zonder.content
+    assert scherm.status_code == 200 and scherm.content == zonder.content
     assert scherm.content == client.get(url, headers=_HEADERS).content
     schrijver.mislukt = False
     gestart = client.post(actie, headers=_HEADERS)
@@ -294,7 +304,13 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
         rapport.rapport_pdf(runtime.dossier, effect, run, aanbeveling_id=UUID(advies["id"]))
         == pdf.content
     )
+    gekozen_bron = rapport._lees(runtime.dossier, effect, run)
+    assert gekozen_bron.advies and gekozen_bron.advies.citaten[bron.citaat_id].text == bewaard.text
+    assert gekozen_bron.advies.citaten[bron.citaat_id].location == "passage 2"
     assert rapport.rapport_pdf(runtime.dossier, effect, run) != pdf.content
+    assert (
+        rapport.rapport_pdf(runtime.dossier, effect, run, aanbeveling_id="geen") == zonder.content
+    )
     # De pagina las advies A vóór de CLI advies B opsloeg. De download blijft bij A.
     actueel = client.get(basis, headers=_HEADERS).json()
     laatste, eerste = actueel["aanbevelingen"]

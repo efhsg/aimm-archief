@@ -1,6 +1,7 @@
 """Runopslag, herhaling en varianten via de CLI en echte PostgreSQL-rechten."""
 
 import io
+import json
 import sys
 from collections.abc import Callable, Iterator
 from dataclasses import replace
@@ -8,9 +9,11 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
+from alembic import command
+from alembic.config import Config
 from fastapi.testclient import TestClient
 from legacy_advies_fixture import vooraf_vullen, vooraf_vullen_cli
 from legacy_run_fixture import versie9
@@ -32,16 +35,18 @@ from test_waarneming_integration import (
     _client,
     _scalar,
     _security,
+    _upload,
 )
 
 from aimm.analytics.api import CALCULATION_VERSION, CONTRACTVERSIE
 from aimm.analytics.run_contracts import Document, Json
 from aimm.analytics.runs import json_tekst, json_waarde, lees_document
-from aimm.application import use_cases
+from aimm.application import rapport, use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.equity_intelligence.contracts import AanbevelingInput
 from aimm.evidence.contracts import Snapshot
+from aimm.report import render, schema8
 from aimm.securities.contracts import ProviderIdentifierInput
 from aimm.sources.adapters.eodhd import EodhdClient
 
@@ -138,6 +143,7 @@ def _marge(aannames: Document, *, met_reden: bool = True) -> None:
     )
 
 
+@pytest.mark.parametrize("test_database_url", ["0055"], indirect=True)
 def test_opgeslagen_v9_run_blijft_leesbaar(
     runtime: Runtime, test_database_url: str, analyse: Analyse
 ) -> None:
@@ -162,6 +168,46 @@ def test_opgeslagen_v9_run_blijft_leesbaar(
         hash=run.invoerhash,
         tijdstip=run.tijdstip,
     )
+    # Twee historische versies met dezelfde these, elk met een andere vindplaats.
+    document = UUID(_upload(_client(runtime), effect))
+    eerste = uuid4()
+    for positie in (1, 2):
+        with runtime.evidence() as evidence:
+            citaat = evidence.cite(effect, document, positie, _NOW)
+        _execute(
+            test_database_url,
+            """
+            INSERT INTO equity_intelligence.recommendations
+            (id,run_id,tijdstip,uitkomst,these,dragende_aannames,tegenbewijs,auteur,onderbouwing)
+            VALUES (:id,:run,:tijd,'HOUDEN','These',ARRAY['Aanname'],'Risico','Proef',
+                CAST(:regels AS jsonb))""",
+            id=eerste if positie == 1 else uuid4(),
+            run=run.id,
+            tijd=_NOW,
+            regels=json.dumps(
+                [
+                    {
+                        "veld": "risico",
+                        "tekst": "Prijsdruk",
+                        "bronnen": [
+                            {
+                                "document_id": str(document),
+                                "positie": positie,
+                                "citaat_id": str(citaat.id),
+                            }
+                        ],
+                    }
+                ]
+            ),
+        )
+    command.upgrade(Config("alembic.ini"), "head")
+    for keuze, plaats in ((eerste, "passage 1"), (None, "passage 2")):
+        gelezen = rapport._lees(runtime.dossier, effect, run.id, keuze)
+        pagina = schema8(gelezen.invoer())
+        assert [b["location"] for b in pagina["sources7"] if b["kind"] == "document"] == [plaats]
+        assert rapport.rapport_pdf(runtime.dossier, effect, run.id, aanbeveling_id=keuze) == render(
+            pagina
+        )
     voor = _rij(test_database_url, str(run.id))
     assert _geslaagd(analyse("toon", str(run.id)))
     status, _, fout = analyse("herhaal", str(run.id))

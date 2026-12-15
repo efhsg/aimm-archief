@@ -15,10 +15,12 @@ from aimm.analytics.run_contracts import (
     RunBronOntbreektError,
     RunInGebruikError,
     RunMade,
+    Volggegevens,
 )
 from aimm.analytics.runs import NORMEN, json_tekst, json_waarde, lees_document, variant_invoer
 
 # Bewaar de herkomst naast de opgeloste invoer, buiten het reken- en rapportcontract.
+_VOLG = TypeAdapter(Volggegevens)
 _PRESENTATIE = TypeAdapter(Presentatie)
 _NOTERING = TypeAdapter(tuple[str, str, str] | None)
 _EERSTE_ANALYSE = "_eerste_analyse_id"
@@ -64,7 +66,9 @@ def _run(rij: RowMapping) -> Run:
     opgelost = lees_document(rij["resolved_input"])
     eerste_analyse = opgelost.pop(_EERSTE_ANALYSE, None)
     beeld = opgelost.pop("_presentatie", None)
+    oud = opgelost.pop("_volggegevens", None)
     return Run(
+        historische_volggegevens=_VOLG.validate_python(oud) if oud is not None else None,
         notering=_NOTERING.validate_python(opgelost.pop("_notering", None)),
         presentatie=_PRESENTATIE.validate_python(beeld) if beeld is not None else None,
         id=rij["id"],

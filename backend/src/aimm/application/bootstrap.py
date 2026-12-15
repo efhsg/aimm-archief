@@ -288,15 +288,7 @@ class Runtime:
     def dossier(self) -> Iterator[Dossier]:
         """De dossiermodules delen één sessie en één transactie."""
         with self._sessions.begin() as session:
-            yield Dossier(
-                Securities(PostgresSecuritiesStore(session)),
-                self._evidence(session),
-                EquityIntelligence(PostgresEquityIntelligenceStore(session)),
-                Runs(PostgresRunStore(session)),
-                PostgresOpdrachten(session),
-                PostgresEersteAnalyses(session),
-                PostgresMarktImports(session),
-            )
+            yield dossier_in_sessie(session, self._documents)
 
     @contextmanager
     def import_lock(self) -> Iterator[None]:
@@ -378,3 +370,15 @@ class Runtime:
     def dispose(self) -> None:
         self._engine.dispose()
         self._probe_engine.dispose()
+
+
+def dossier_in_sessie(session: Session, bestanden: LocalDocumentFiles) -> Dossier:
+    return Dossier(
+        Securities(PostgresSecuritiesStore(session)),
+        Evidence(PostgresEvidenceStore(session), bestanden, VERPLICHTING, GELEZEN),
+        EquityIntelligence(PostgresEquityIntelligenceStore(session)),
+        Runs(PostgresRunStore(session)),
+        PostgresOpdrachten(session),
+        PostgresEersteAnalyses(session),
+        PostgresMarktImports(session),
+    )

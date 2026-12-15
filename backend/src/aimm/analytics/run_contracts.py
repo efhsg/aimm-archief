@@ -10,6 +10,7 @@ from uuid import UUID
 from pydantic import WithJsonSchema
 
 from aimm import run_document
+from aimm.analysebronnen import Analysebronnen
 from aimm.analytics.beeld_contracts import AannamesInBeeld
 from aimm.evidence.contracts import CloseRange, OpeningChoice, Snapshot
 
@@ -213,17 +214,22 @@ class Effect:
 
 
 @dataclass(frozen=True, slots=True)
-class Presentatie:
+class Volggegevens:
     volgprijzen: dict[str, Decimal]
     bericht: tuple[date, str] | None
     bereik: CloseRange | None
     bereik_reden: str | None
-    kans_onder_eis: Document
-    aannames: AannamesInBeeld
     grenzen: tuple[tuple[str, str, str], ...]
     dichtstbij: tuple[str, ...]
+    curve_passend: bool | None = field(default=None, kw_only=True)
+    bronnen: Analysebronnen | None = field(default=None, kw_only=True)
+
+
+@dataclass(frozen=True, slots=True)
+class Presentatie(Volggegevens):
+    kans_onder_eis: Document
+    aannames: AannamesInBeeld
     effect: tuple[Effect, ...] | None
-    curve_passend: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -242,6 +248,7 @@ class Run:
     eerste_analyse_id: UUID | None = None
     presentatie: Presentatie | None = None
     notering: tuple[str, str, str] | None = None
+    historische_volggegevens: Volggegevens | None = None
 
     @property
     def geen_oordeel(self) -> str | None:

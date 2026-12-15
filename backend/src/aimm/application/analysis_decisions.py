@@ -1,10 +1,11 @@
 """Transacties voor advies en gebruikersbeslissingen bij opgeslagen analyses."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import UUID
 
+from aimm.analysebronnen import Adviescitaat
 from aimm.application.aanbeveling_validatie import geldigheid
 from aimm.application.analysis_read import dossier_run
 from aimm.application.use_cases import OpenDossier
@@ -25,8 +26,31 @@ from aimm.evidence.contracts import (
     DocumentNotFoundError,
     PassageNotFoundError,
     Snapshot,
+    SnapshotDocument,
     SnapshotPassage,
 )
+
+
+def adviescitaat(citaat: Citation, document: SnapshotDocument | None) -> Adviescitaat:
+    herkomst = document.origins[0] if document and document.origins else None
+    return Adviescitaat(
+        citaat.document_id,
+        citaat.position,
+        citaat.extraction_run,
+        citaat.location,
+        citaat.text,
+        document.filename if document else f"{citaat.document_id} (documentnaam niet vastgelegd)",
+        herkomst.final_url if herkomst else None,
+        herkomst.published_on if herkomst else None,
+    )
+
+
+def adviescitaten(
+    effect_id: UUID, snapshot: Snapshot, citaten: Iterable[Citation]
+) -> dict[UUID, Adviescitaat]:
+    context = snapshot.analysis
+    documenten = context.documents if context and context.security_id == effect_id else {}
+    return {c.id: adviescitaat(c, documenten.get(c.document_id)) for c in citaten}
 
 
 def documentmelding(snapshot: Snapshot, effect_id: UUID) -> str | None:
@@ -126,7 +150,13 @@ def aanbeveling_vastleggen(
             if isinstance(a, AannameInput)
         )
         record = dossier.equity_intelligence.recommend(
-            run.id, advies, now, tuple(regels), aannames, documentmelding=melding
+            run.id,
+            advies,
+            now,
+            tuple(regels),
+            aannames,
+            documentmelding=melding,
+            citaten=adviescitaten(run.effect_id, snapshot, citaten.values()),
         )
         if opdracht_id is not None and dossier.opdrachten is not None and opdracht is not None:
             dossier.opdrachten.bewaar(
