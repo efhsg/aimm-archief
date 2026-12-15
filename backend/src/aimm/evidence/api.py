@@ -3932,7 +3932,7 @@ class Evidence:
         record: ImportRecord | None,
         splits: tuple[CapitalAction, ...],
     ) -> tuple[tuple[UUID, FinancialObservation] | None, str]:
-        """De nieuwste EODHD-kwartaalstand op of vóór de peildatum, binnen de ouderdom van
+        """De nieuwste bruikbare EODHD-kwartaalstand op of vóór de peildatum, binnen de ouderdom van
         `shares_max_age` en zonder splitsing tussen standdatum en peildatum; anders None en
         de reden. De leeftijd telt vanaf de kwartaaldatum die EODHD bij de stand noemt; elke
         geslaagde fundamentalsimport telt, ook als een nieuwere de stand weglaat. Zonder
@@ -3951,28 +3951,27 @@ class Evidence:
         step = (
             "importeer fundamentals." if known else "importeer fundamentals; importeer splitsingen."
         )
-        split = (
-            None
-            if not standen
-            else blocking_split(standen[0][1].provider_key, reference_date, splits)
+        problem = None
+        for delivery, row in standen:
+            split = blocking_split(row.provider_key, reference_date, splits)
+            if split is not None:
+                ratio = "/".join(
+                    "?" if part is None else f"{part.normalize():f}"
+                    for part in (split.numerator, split.denominator)
+                )
+                return None, problem or (
+                    f"De kwartaalstand van {row.provider_key} ligt vóór de splitsing "
+                    f"{ratio} van {split.ex_date}; de volgende EODHD-stand is nodig. {step}"
+                )
+            if (reference_date - row.provider_key).days > max_age:
+                break
+            reason = _opening_value_problem(row, reference_date, None)
+            if reason is None:
+                return (delivery, row), ""
+            problem = problem or reason
+        return None, problem or (
+            f"Geen kwartaalstand op of binnen {max_age} dagen vóór de peildatum; {step}"
         )
-        if split is not None:
-            ratio = "/".join(
-                "?" if part is None else f"{part.normalize():f}"
-                for part in (split.numerator, split.denominator)
-            )
-            return None, (
-                f"De kwartaalstand van {standen[0][1].provider_key} ligt vóór de splitsing "
-                f"{ratio} van {split.ex_date}; de volgende EODHD-stand is nodig. {step}"
-            )
-        if not standen or (reference_date - standen[0][1].provider_key).days > max_age:
-            return None, (
-                f"Geen kwartaalstand op of binnen {max_age} dagen vóór de peildatum; {step}"
-            )
-        problem = _opening_value_problem(standen[0][1], reference_date, None)
-        if problem is not None:
-            return None, problem
-        return standen[0], ""
 
     def snapshots(self, company_id: UUID) -> tuple[Snapshot, ...]:
         """Alle snapshots van de onderneming, oudste eerst."""

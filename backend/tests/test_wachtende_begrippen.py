@@ -343,6 +343,41 @@ def test_verplichte_aandelenstand_zonder_kwartaalopening() -> None:
     assert not gevraagd()
 
 
+def test_ongeldige_eodhd_stand_verdringt_geen_bruikbaar_kwartaal() -> None:
+    store = _evidence(None)._store
+    assert isinstance(store, Mock)
+    begrip = "aandelen_uitstaand"
+    evidence = Evidence(store, Mock(), obligations={begrip: VERPLICHTING[begrip]})
+    document = _kwartaalbericht(store)
+    bedrijf, effect, levering = uuid4(), document.security_id, uuid4()
+    listings = SourceListings(None, uuid4(), "EUR")
+    q2 = ReportPeriod("kwartaal", "2026-Q2", date(2026, 4, 1), date(2026, 6, 30))
+    store.report_searches.return_value = [_found(document, q2)]
+    stand = FinancialObservation(begrip, "kwartaal", q2.end, Decimal(100), "aantal", None, "shares")
+    nul = replace(stand, provider_key=date(2026, 9, 30), value=Decimal(0))
+    store.recent_quarter_shares.return_value = ((uuid4(), nul), (levering, stand))
+    oktober = datetime(2026, 10, 10, tzinfo=UTC)
+
+    def gezocht(now: datetime) -> bool:
+        search = evidence.start_report_search(effect, bedrijf, listings, "codex", now, now.date())
+        return bool(search.periods)
+
+    assert not gezocht(oktober)
+    request = evidence.figure_request(
+        bedrijf, effect, document.id, uuid4(), listings, oktober, "Proef"
+    )
+    assert isinstance(request, FigureRequest) and not request.questions
+    snapshot = evidence.make_snapshot(bedrijf, oktober.date(), oktober, listings).snapshot
+    (waarde,) = [v for v in snapshot.values if v.concept == begrip and v.on_date == oktober.date()]
+    assert (waarde.value, waarde.sources[0].origin) == (stand.value, str(levering))
+
+    assert not gezocht(oktober.replace(day=28))
+    assert gezocht(oktober.replace(day=29))
+    feiten = store.facts.return_value
+    store.facts.return_value = replace(feiten, capital_actions=(_split(date(2026, 7, 1)),))
+    assert gezocht(oktober)
+
+
 def test_losse_aandelenstand_blijft_leidend_na_import_voor_hetzelfde_kwartaal() -> None:
     evidence = _evidence(None)
     store = evidence._store

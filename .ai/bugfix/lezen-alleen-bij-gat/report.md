@@ -195,3 +195,17 @@ Bij nul of een negatieve stand zoekt en bevraagt AIMM Q4 zonder andere bron.
 Met een EODHD-stand van 100 gebruikt het snapshot die waarde. De test dekt nul
 ook op 31 december en controleert op 15 maart dat de positieve documentstand
 van 104 voorrang houdt met een melding van het verschil.
+
+### Terugval op een eerdere EODHD-stand
+
+**R6-F1.** `_snapshot_shares` toetste alleen de nieuwste rij. Een nul in Q3
+hield daardoor de bruikbare Q2-stand buiten de gatcontrole en het snapshot.
+De functie doorloopt nu de al opgehaalde standen van nieuw naar oud en kiest
+de eerste geldige waarde. De bestaande ouderdomsgrens en splitsingscontrole
+gelden voor de datum van de kandidaat.
+
+In `test_ongeldige_eodhd_stand_verdringt_geen_bruikbaar_kwartaal` vroeg AIMM
+eerst ten onrechte Q2 op. Op 10 oktober blijven zoeken en lezen nu leeg en
+neemt het snapshot de stand van 30 juni met de bijbehorende levering over.
+Bij een grens van 120 dagen telt Q2 op 28 oktober nog mee. Op 29 oktober
+of na een splitsing op 1 juli blijft het gat open.
