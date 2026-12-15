@@ -1364,6 +1364,7 @@ def celbewijs(  # noqa: PLR0913 — cel, label, kolom, getal en schaal zijn het 
         ("2025  2024", "12  18", "12", 1000, True),
         ("2024 | 2025", "18 | 12", "12", 1000, True),
         ("2025  2024", "18", "18", 1000, False),
+        ("2025  2025-12-28  2026  2026-11-03", "1", "1", 1000, False),
     ],
 )
 def test_celbewijs_volgt_schaal_en_jaarkolom(

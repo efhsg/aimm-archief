@@ -118,7 +118,7 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
             client,
             effect,
             b"Resultatenrekening, synthetisch.\n\nNetto-omzet 1.000.\n"
-            b"2025 2025-12-28 2026 2026-11-03 EUR\nSynthetische waarde  1\n",
+            b"2025  2025-12-28  2026  2026-11-03 EUR\nSynthetische waarde  1  1  1  1\n",
         )
     )
     # Documentketen 4b: de adviesbron komt uit de passage waar een snapshotcitaat staat.

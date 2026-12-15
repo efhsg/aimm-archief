@@ -244,23 +244,24 @@ def in_column(page: str, line: str, proposal: FigureProposal) -> bool:
         cells = tail.split()
     if any(c not in _EMPTY_CELL and shown_number(c.removesuffix("%")) is None for c in cells):
         return False
+    index = _column_index(lines, row, normalize(proposal.column), len(cells))
+    return index is not None and _signed(cells[index]) == _signed(proposal.shown)
+
+
+def _column_index(lines: list[str], row: int, column: str, count: int) -> int | None:
     headers = [raw for raw in lines[:row] if _YEAR.search(raw)]
     if not headers:
         headers = [raw for raw in lines[row + 1 :] if _YEAR.search(raw)]
         if len(headers) != 1:
-            return False
+            return None
     header = normalize(headers[-1])
-    years = list(_YEAR.finditer(header))
-    column = normalize(proposal.column)
-    if len(years) != len(cells) or header.count(column) != 1:
-        return False
-    start = header.index(column)
-    indices = [
-        i
-        for i, year in enumerate(years)
-        if start <= year.start() and year.end() <= start + len(column)
-    ]
-    return len(indices) == 1 and _signed(cells[indices[0]]) == _signed(proposal.shown)
+    if len(_YEAR.findall(header)) != count or len(_YEAR.findall(column)) != 1:
+        return None
+    # Een jaarkop 2025 is geen deel van de afzonderlijke datumkop 2025-12-28.
+    positions = list(re.finditer(r"(?<![\w./-])" + re.escape(column) + r"(?![\w./-])", header))
+    if len(positions) != 1:
+        return None
+    return len(_YEAR.findall(header[: positions[0].start()]))
 
 
 def _line_with(
