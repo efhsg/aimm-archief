@@ -1,5 +1,7 @@
 # Evidence bewaart de voorbereide gegevens
 
+**Status:** accepted
+
 **Doel** — Een snapshot zelfstandig vastleggen uit de opgeslagen selectie voor de peildatum.
 
 **Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md), [testen](../../../.claude/rules/testing.md).
@@ -34,11 +36,11 @@ Na [09](../.archive/09-normalisatie-module/spec.md), inclusief de drie open bevi
   bestaande bronregels zonder hulp van `application` de juiste kandidaten uitsluiten.
 - Gebruik met actuele splitsingsgegevens de drie nieuwste kwartaalstanden uit drie afzonderlijke
   leveringen. Lees de selectie terug en toon dat alle drie de levering-ID’s aanwezig zijn.
-- Leg dezelfde teruggelezen selectie tweemaal vast zonder bronadapter of normalisator.
-  Vergelijk ook met een gelijk snapshot van vóór 0054 zonder jaarultimokoersen. Verwacht
-  dezelfde ID en inhoud. Een werkelijk gewijzigde jaarultimokoers geeft een nieuw snapshot.
-- Herimporteer gewijzigde gegevens en lees een document opnieuw uit. Controleer dat waarden,
-  revisies en citaten van het eerdere snapshot ongewijzigd blijven.
+- Tweemaal vastleggen na teruglezen zonder bronadapter of normalisator behoudt ID en inhoud,
+  ook bij een gelijk snapshot van vóór 0054 zonder jaarultimokoersen.
+- Verschillen normalisatieversies van één levering alleen in een tussenliggende koers
+  of jaarultimokoers, dan krijgt elke selectie een eigen snapshot met haar reeks.
+- Na gewijzigde herimport en documentherlezing behoudt het snapshot waarden, revisies en citaten.
 
 ## Beoordeelbare acceptatie
 
