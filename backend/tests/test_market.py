@@ -62,7 +62,9 @@ def test_snapshot_gebruikt_actuele_notering_ook_voor_eerdere_peildatum(day: date
     use_cases.make_snapshot(
         lambda: nullcontext(securities), lambda: nullcontext(evidence), uuid4(), day, NOW
     )
-    evidence.freeze_selection.assert_called_once_with(evidence.prepare_selection.return_value)
+    selected = evidence.prepare_selection.return_value
+    evidence.selection.assert_called_once_with(selected.company_id, selected.id)
+    evidence.freeze_selection.assert_called_once_with(evidence.selection.return_value)
     evidence.prepare_selection.assert_called_once_with(
         security.company_id,
         day,

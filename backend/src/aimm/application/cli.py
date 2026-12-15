@@ -934,22 +934,15 @@ def _run_snapshot(runtime: Runtime, args: argparse.Namespace) -> int:
 
 def _snapshot_command(runtime: Runtime, args: argparse.Namespace, now: datetime) -> str:
     if args.action == "maken":
-        use_cases.import_before_snapshot(
+        made = use_cases.refresh_snapshot(
             runtime.securities,
             runtime.normalization,
             runtime.import_lock,
             runtime.importer,
             runtime.sec_company_facts.fetch,
+            reference_date=args.peildatum,
             security_id=args.security_id,
             now=now,
-        )
-        # Vastgelegd na de imports, zodat geen import nieuwer lijkt dan het snapshot.
-        made = use_cases.make_snapshot(
-            runtime.securities,
-            runtime.normalization,
-            args.security_id,
-            args.peildatum,
-            datetime.now(UTC),
         )
         snapshot = made.snapshot
         deviations = snapshot.completeness.deviations

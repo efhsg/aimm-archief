@@ -681,10 +681,16 @@ def test_documentketen_2b_een_link_vindt_de_bewaarde_tekst_of_meldt_dat_het_cita
     assert {s["found_position"] for s in sources} == {3}
     assert all(s["quote"] for s in sources)
 
+    with runtime.evidence() as evidence:
+        context = evidence.snapshot_passages(security_id, made.snapshot)
+        assert context and context[0].passage.position == 3
     # Faalgeval: de tekst is weg; geen link wijst naar een passage zonder die tekst.
     _extract(runtime, security_id, document_id, ExtractedText("vast", "2", ("Extra", "Anders")))
     assert _found(client, security_id) == {str(figure.id): None, str(manual.id): None}
     assert _note_found(client, security_id, note_id) is None
+    with runtime.evidence() as evidence:
+        stored = evidence.snapshot(made.snapshot.company_id, made.snapshot.id)
+        assert evidence.snapshot_passages(security_id, stored) == context
     response = client.get(
         f"/api/v1/securities/{security_id}/snapshots/{made.snapshot.id}", headers=_HEADERS
     )
@@ -1053,8 +1059,13 @@ def test_broncontrole_opdracht_leest_de_eerste_bronpost_na_ook_als_ze_bruikbaar_
 
     # Faalgevallen: het document onderbouwt de post nu, dus melding zonder knop en geen run;
     # een post met zekerheid "bevestigd" valt buiten de opdracht.
+    sources = use_cases._source_listings(
+        use_cases.get_security(runtime.securities, security_id), datetime.now(UTC), strict=False
+    )
     with runtime.evidence() as evidence:
-        target = evidence.source_check_target(company_id, security_id, "netto_omzet", "2025", None)
+        target = evidence.source_check_target(
+            company_id, security_id, "netto_omzet", "2025", None, sources
+        )
     assert target.questions == (("netto_omzet", "2025"),)
     assert target.documents == ()
     asked = len(reader.requests)
@@ -1074,7 +1085,7 @@ def test_broncontrole_opdracht_leest_de_eerste_bronpost_na_ook_als_ze_bruikbaar_
     # geen kalenderperiode afsluit (een kwartaal) niet: geen knop, geen melding, en de
     # start-API weigert zonder run.
     with runtime.evidence() as evidence:
-        (year,) = [p for p in evidence.fiscal_years(security_id) if p.label == "2025"]
+        (year,) = [p for p in evidence.fiscal_years(sources) if p.label == "2025"]
     run.uitvoer["broncontrole"]["posten"] = [
         {"post": "opening.cash", "afstand": "0.01", "zekerheid": "één bron"}
     ]
@@ -1091,7 +1102,7 @@ def test_broncontrole_opdracht_leest_de_eerste_bronpost_na_ook_als_ze_bruikbaar_
     # geen bronwaarde telt (`open_requirements`); de broncontrole vraagt het nooit.
     with runtime.evidence() as evidence:
         debt = evidence.source_check_target(
-            company_id, security_id, "bruto_schuld_totaal", None, year.end
+            company_id, security_id, "bruto_schuld_totaal", None, year.end, sources
         )
     assert (debt.questions, debt.documents) == ((), ())
     assert client.post(path, headers=origin).status_code == 422

@@ -23,7 +23,12 @@ from aimm.evidence.contracts import (
     ReportReference,
     SourceListings,
 )
-from aimm.normalization.api import derive_fiscal_years, select_reports
+from aimm.normalization.api import (
+    derive_fiscal_years,
+    sec_delivery,
+    select_reports,
+    selected_reports,
+)
 from aimm.normalization.mapping import delivery_extract, eodhd_year_currencies
 
 
@@ -150,6 +155,16 @@ def test_rekenvaluta_uit_beide_eodhd_jaarrijen_op_peildatum(
 
 def _filing(end: date) -> ReportReference:
     return ReportReference(end.isoformat(), end, datetime.combine(end, time(), UTC), "register")
+
+
+def test_bronkeuze_weigert_andere_cik_en_rapport_buiten_importvenster() -> None:
+    sec = Mock(provider_code="123", fact_count=1, delivery_id=uuid4())
+    assert sec_delivery(sec, "123") == sec.delivery_id
+    assert sec_delivery(sec, "456") is None
+    end = date(2025, 12, 31)
+    old = Mock(report=_filing(date(2024, 12, 31)), outcome="published")
+    current = Mock(report=_filing(end), outcome="published", period_from=end, period_to=end)
+    assert selected_reports([old, current], end) == (current,)
 
 
 def test_selectie_telt_vijf_jaarverslagen_ook_over_de_jaargrens() -> None:

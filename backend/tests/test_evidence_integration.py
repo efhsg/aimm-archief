@@ -36,6 +36,7 @@ from aimm.evidence.contracts import (
     DatasetContent,
     ImportRecord,
     ImportResult,
+    InvalidSnapshotError,
     NormalizedFacts,
     PendingDelivery,
     ProviderRequest,
@@ -583,3 +584,107 @@ def test_versie_5_hernormaliseert_pencedividend_en_behoudt_het_koersbereik(
         bereik = evidence.close_range(koers, date(2026, 11, 1), date(2026, 11, 2))
     assert (dividend.amount, dividend.currency) == (Decimal("0.2703"), "GBP")
     assert bereik is not None and bereik.low.close == bereik.high.close == Decimal("12.34")
+
+
+def test_drie_kwartaalstanden_behouden_hun_leveringen(runtime: Runtime) -> None:
+    effect, fake = _security(runtime), FakeEodhd()
+    deliveries = set()
+    for quarter in ("2026-03-31", "2026-06-30", "2026-09-30"):
+        payload = fundamentals_payload([], [quarter])
+        fake.answers["fundamentals"] = (200, json.dumps(payload).encode())
+        record = _import(runtime, fake, effect, "fundamentals").record
+        assert record and record.delivery_id
+        deliveries.add(record.delivery_id)
+    splits = _import(runtime, fake, effect, "splits").record
+    assert splits and splits.delivery_id
+    selected = use_cases.prepare_selection(
+        runtime.securities, runtime.normalization, effect, None, _NOW
+    )
+    with runtime.evidence() as evidence:
+        stored = evidence.selection(selected.company_id, selected.id)
+    assert stored and len(deliveries) == 3
+    assert set(stored.delivery_ids) == deliveries | {splits.delivery_id}
+    assert any(v.concept == "aandelen_uitstaand" for v in stored.values)
+
+
+def _import_year(runtime: Runtime, fake: FakeEodhd, effect: UUID) -> None:
+    payload = fundamentals_payload(["2025-12-31"], [])
+    payload["Financials"]["Balance_Sheet"]["yearly"]["2025-12-31"]["totalAssets"] = 1000
+    payload["Financials"]["Income_Statement"]["yearly"]["2025-12-31"]["netIncome"] = 100
+    fake.answers["fundamentals"] = (200, json.dumps(payload).encode())
+    _import(runtime, fake, effect, "fundamentals")
+
+
+def test_selectie_0054_met_kalender_behoudt_het_bestaande_snapshot(
+    runtime: Runtime, test_database_url: str
+) -> None:
+    effect, fake = _security(runtime), FakeEodhd()
+    _import_year(runtime, fake, effect)
+    base = use_cases.prepare_selection(
+        runtime.securities, runtime.normalization, effect, None, _NOW
+    )
+    assert base.calendar
+    selected = replace(base, id=uuid4(), passages=None)
+    # In 0054 stond de kalender alleen in de selectie. Beide rijen delen de sleutel.
+    engine = create_engine(test_database_url)
+    try:
+        with Session(engine) as session, session.begin():
+            store = PostgresEvidenceStore(session)
+            store.add_selection(selected)
+            old = store.add_snapshot(replace(selected.freeze(), calendar=None))
+    finally:
+        engine.dispose()
+    for _ in range(2):
+        made = use_cases.freeze_selection(runtime.evidence, selected.company_id, selected.id)
+        assert not made.created and made.snapshot == old.snapshot
+    with pytest.raises(InvalidSnapshotError), runtime.evidence() as evidence:
+        evidence.freeze_selection(replace(selected, catalog_version=selected.catalog_version + 1))
+
+
+def test_leeg_jaarultimo_hergebruikt_snapshot_van_voor_0054(runtime: Runtime) -> None:
+    selected = use_cases.prepare_selection(
+        runtime.securities, runtime.normalization, _security(runtime), None, _NOW
+    )
+    assert selected.year_end_closes == ()
+    with runtime.evidence() as evidence:
+        old = evidence.freeze_selection(
+            replace(selected, id=uuid4(), year_end_closes=None, calendar=(), passages=None)
+        )
+    for _ in range(2):
+        made = use_cases.freeze_selection(runtime.evidence, selected.company_id, selected.id)
+        assert not made.created and made.snapshot == old.snapshot
+
+
+@pytest.mark.parametrize("changed", ["2025-12-31", "2026-10-30"])
+def test_snapshot_behoudt_koersrevisie_bij_zelfde_p0(
+    runtime: Runtime, monkeypatch: pytest.MonkeyPatch, changed: str
+) -> None:
+    effect, fake = _security(runtime), FakeEodhd()
+    _import_year(runtime, fake, effect)
+    prices = [{"date": day, "close": 10} for day in ("2025-12-31", "2026-10-30", "2026-11-02")]
+    fake.answers["eod"] = (200, json.dumps(prices).encode())
+    old_prices = [dict(p, close=5) if p["date"] == changed else p for p in prices]
+    old_facts = normalize("eod", json.dumps(old_prices), "EUR")
+    with monkeypatch.context() as patch:
+        patch.setattr("aimm.application.evidence.NORMALIZATION_VERSION", NORMALIZATION_VERSION - 1)
+        patch.setattr("aimm.application.evidence.normalize", lambda *_: old_facts)
+        old = _import(runtime, fake, effect, "eod").record
+    first = use_cases.prepare_selection(
+        runtime.securities, runtime.normalization, effect, None, _NOW
+    )
+    new = _import(runtime, fake, effect, "eod", force=False).record
+    assert old and new and old.delivery_id == new.delivery_id
+    second = use_cases.prepare_selection(
+        runtime.securities, runtime.normalization, effect, None, _NOW
+    )
+    for selected, low in ((first, 5), (second, 10)):
+        made = use_cases.freeze_selection(runtime.evidence, selected.company_id, selected.id)
+        assert made.created
+        with runtime.evidence() as evidence:
+            stored = evidence.snapshot(selected.company_id, made.snapshot.id)
+            close = next(v for v in stored.values if v.concept == "slotkoers")
+            window = evidence.close_range(close, date(2025, 12, 30), _NOW.date())
+            assert window and window.low.close == low
+            end = date(2025, 12, 31)
+            expected = low if changed == end.isoformat() else 10
+            assert evidence.snapshot_year_end_closes(stored, (end,))[end].value == expected

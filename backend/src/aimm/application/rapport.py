@@ -8,6 +8,7 @@ transactie. Er wordt niets nagerekend: elke financiële waarde komt uit de opges
 en meldt lacunes.
 """
 
+from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -24,9 +25,16 @@ from aimm.application.use_cases import (
     WISSELKOERS_ONTBREEKT,
     Dossier,
     OpenDossier,
+    _source_listings,
     koers_omgerekend,
 )
-from aimm.evidence.contracts import CloseRange, CloseRangeSplitError, PriceObservation, Snapshot
+from aimm.evidence.contracts import (
+    CloseRange,
+    CloseRangeSplitError,
+    FiscalPeriod,
+    PriceObservation,
+    Snapshot,
+)
 from aimm.report import ReportError, render
 from aimm.securities.contracts import Security
 
@@ -35,6 +43,14 @@ RAPPORT_REKENVERSIE = 5
 
 class RapportGeweigerdError(ValueError):
     """Geen rapport voor deze analyse; de melding noemt de oorzaak (HTTP 409)."""
+
+
+def _kalender(dossier: Dossier, security: Security, snapshot: Snapshot) -> tuple[FiscalPeriod, ...]:
+    if snapshot.calendar is not None:
+        return snapshot.calendar
+    return dossier.evidence.fiscal_years(
+        _source_listings(security, datetime.now(UTC), strict=False)
+    )
 
 
 def _lees(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> Rapportinvoer:
@@ -58,7 +74,7 @@ def _lees(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> Rapportin
         ids = tuple(b.citaat_id for regel in regels for b in regel.bronnen)
         citaten = dossier.evidence.citations(ids)
         documenten = {d.id: d for d in dossier.evidence.documents(effect_id)}
-        kalender = dossier.evidence.fiscal_years(security.id)
+        kalender = _kalender(dossier, security, snapshot)
         koersbereik, koersbereik_reden = _koersbereik(dossier, security, run, snapshot)
     return Rapportinvoer(
         security,
@@ -121,7 +137,7 @@ def volgmoment_van(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> 
         if run.calculation_version < RAPPORT_REKENVERSIE:
             return None
         snapshot = dossier.evidence.snapshot(security.company_id, run.snapshot_id)
-        kalender = dossier.evidence.fiscal_years(security.id)
+        kalender = _kalender(dossier, security, snapshot)
     try:
         return volgmoment(Rapportinvoer(security, run, snapshot, None, {}, {}, kalender=kalender))
     except ValueError, KeyError, TypeError, ArithmeticError:

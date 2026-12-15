@@ -1,6 +1,7 @@
 """Splitsingen in koersreeksen, jaarstanden en nieuwe multiples."""
 
 import json
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import cast
@@ -16,6 +17,7 @@ from aimm.analytics.run_output import _historie
 from aimm.application.evidence import Evidence
 from aimm.application.use_cases import Dossier, snapshot_invoer
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
+from aimm.evidence.api import Evidence as StoredEvidence
 from aimm.evidence.contracts import (
     NORMALIZATION_VERSION,
     CapitalAction,
@@ -64,9 +66,12 @@ def googl() -> tuple[Evidence, MagicMock, SourceListings]:
     }[delivery]
     store.delivery_listing.return_value = listing
     store.observed_range.return_value = (None, None)
-    store.latest_close.return_value = (imports["eod"].delivery_id, _PRICES.prices[-1])
+    store.latest_close.return_value = (
+        imports["eod"].delivery_id,
+        _PRICES.prices[-1],
+        NORMALIZATION_VERSION,
+    )
     store.recent_quarter_shares.return_value = ()
-    store.closes_from_delivery.return_value = tuple(reversed(_PRICES.prices))
     store.revisions_with_close.return_value = (_PRICES.prices,)
     store.add_snapshot.side_effect = lambda snapshot: SnapshotMade(snapshot, True)
     return Evidence(store, MagicMock()), store, SourceListings(None, listing, "USD")
@@ -153,6 +158,9 @@ def test_googl_jaarstand_en_multiples(
     snapshot = evidence.prepare_selection(company, _DAY, _NOW, listings).freeze()
     shares = tuple(v for v in snapshot.values if v.concept == doc.concept and v.on_date == _END)
     store.last_import.side_effect = AssertionError("Analyse leest de vastgelegde P0-levering")
+    stored = StoredEvidence(store)
+    assert stored.snapshot_year_end_closes(snapshot, (_END,))[_END].value == Decimal("2897.04")
+    assert stored.snapshot_close_listings(snapshot) == (listings.eodhd,)
     analysis = snapshot_invoer(Dossier(MagicMock(), evidence, MagicMock(), MagicMock()), snapshot)
     (year,) = analysis.historie
     assert cast(Document, year["koers"])["slotkoers"] == Decimal("2897.04")
@@ -217,9 +225,21 @@ def _year_sources(store: MagicMock, filed: str | None) -> None:
 def test_koersbereik_over_splitsing_is_onbeschikbaar(
     googl: tuple[Evidence, MagicMock, SourceListings],
 ) -> None:
-    evidence, _, listings = googl
-    snapshot = evidence.prepare_selection(uuid4(), _DAY, _NOW, listings).freeze()
+    preparation, store, listings = googl
+    snapshot = preparation.prepare_selection(uuid4(), _DAY, _NOW, listings).freeze()
+    evidence = StoredEvidence(store)
     close = next(v for v in snapshot.values if v.concept == "slotkoers")
     with pytest.raises(CloseRangeSplitError, match=str(_SPLIT)):
         evidence.close_range(close, date(2022, 7, 13), _DAY)
+    assert evidence.close_range(close, _SPLIT, _DAY) is not None
+
+    # Alleen een oude koers zonder revisie wordt bij meerdere mogelijke reeksen ambigu.
+    old = replace(
+        close, sources=(replace(close.sources[0], price_version=None, split_revision=None),)
+    )
+    assert evidence.close_range(old, _SPLIT, _DAY) is not None
+    legacy = replace(snapshot, values=(old,), year_end_closes=None)
+    assert evidence.snapshot_year_end_closes(legacy, (_END,))[_END].value == Decimal("2897.04")
+    store.revisions_with_close.return_value = (_PRICES.prices, _PRICES.prices[1:])
+    assert evidence.close_range(old, _SPLIT, _DAY) is None
     assert evidence.close_range(close, _SPLIT, _DAY) is not None

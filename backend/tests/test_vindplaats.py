@@ -5,9 +5,8 @@ from decimal import Decimal
 from unittest.mock import MagicMock
 from uuid import uuid4
 
-from aimm.application.evidence import Evidence
+from aimm.evidence.api import Evidence, find_quote
 from aimm.evidence.contracts import DocumentPassage, SnapshotPassage, SnapshotSource
-from aimm.normalization.api import find_quote
 
 _PASSAGES = ("Extra vooraan", "€ million  2025\nNet sales   1,234", "Toelichting")
 
@@ -40,8 +39,21 @@ def test_snapshotpassage_volgt_verplaatste_tekst_en_vervalt_bij_verdwenen_tekst(
             "document", "w", "bron.txt passage 2", Decimal(1), None, doc, 2, quote=quote
         )
 
-    snapshot = MagicMock(values=[MagicMock(sources=(bron("Net sales 1,234"), bron("Weg")))])
-    found = Evidence(store, MagicMock()).snapshot_passages(uuid4(), snapshot)
+    snapshot = MagicMock(
+        passages=None, values=[MagicMock(sources=(bron("Net sales 1,234"), bron("Weg")))]
+    )
+    effect = uuid4()
+    evidence = Evidence(store)
+    found = evidence.snapshot_passages(effect, snapshot)
     assert found == (
         SnapshotPassage(DocumentPassage(doc, 3, _PASSAGES[1]), rev, ("Net sales 1,234",)),
     )
+
+    # Een bewaarde revisie blijft op de oude positie, ook als de link nu elders uitkomt.
+    original = SnapshotPassage(DocumentPassage(doc, 2, _PASSAGES[1]), uuid4(), ("Net sales 1,234",))
+    store.reset_mock()
+    snapshot.passages = {effect: (original,)}
+    assert evidence.snapshot_passages(effect, snapshot) == (original,)
+    assert evidence.snapshot_passages(uuid4(), snapshot) == ()
+    store.passage_texts.assert_not_called()
+    assert evidence.source_locations(snapshot)[doc, 2, "Net sales 1,234"] == 3

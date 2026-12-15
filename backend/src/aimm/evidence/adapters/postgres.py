@@ -18,6 +18,7 @@ import hashlib
 import json
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
+from dataclasses import asdict, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any, Literal, TypeIs, get_args
@@ -69,6 +70,7 @@ from aimm.evidence.contracts import (
     FilingCheck,
     FinancialObservation,
     FinancialPeriodKind,
+    FiscalPeriod,
     FragmentPart,
     ImportOutcome,
     ImportPoging,
@@ -100,6 +102,7 @@ from aimm.evidence.contracts import (
     SnapshotMade,
     SnapshotObligation,
     SnapshotOrigin,
+    SnapshotPassage,
     SnapshotSource,
     SnapshotValue,
     SourceKind,
@@ -590,6 +593,16 @@ def _value_json(value: SnapshotValue) -> dict[str, object]:
                     if source.document_id
                     else {}
                 ),
+                **(
+                    {"price_version": source.price_version}
+                    if source.price_version is not None
+                    else {}
+                ),
+                **(
+                    {"split_revision": [str(source.split_revision[0]), source.split_revision[1]]}
+                    if source.split_revision
+                    else {}
+                ),
                 **({"quote": source.quote} if source.quote is not None else {}),
             }
             for source in value.sources
@@ -766,6 +779,10 @@ def _snapshot_value_from(value: Any) -> SnapshotValue:
                 source.get("reason"),
                 _date_or_none(source.get("available_on")),
                 source.get("quote"),
+                source.get("price_version"),
+                (UUID(source["split_revision"][0]), source["split_revision"][1])
+                if source.get("split_revision")
+                else None,
             )
             for source in value["sources"]
         ),
@@ -848,6 +865,12 @@ def _to_snapshot(row: Row[*tuple[Any, ...]]) -> Snapshot:
         currency=_currency_from(completeness.get(_CURRENCY_KEY)),
         p0_shares_reason=completeness.get("p0_shares_reason"),
         model_scope_reason=completeness.get("model_scope_reason"),
+        calendar=_CALENDAR.validate_python(completeness["calendar"])
+        if "calendar" in completeness
+        else None,
+        passages=_PASSAGES.validate_python(completeness["passages"])
+        if "passages" in completeness
+        else None,
         year_end_closes=_CLOSES.validate_python(completeness["year_end_closes"])
         if "year_end_closes" in completeness
         else None,
@@ -1138,6 +1161,8 @@ class PostgresDeliveryPayloads:
 
 
 _SELECTION = TypeAdapter(Selection)
+_CALENDAR = TypeAdapter(tuple[FiscalPeriod, ...])
+_PASSAGES = TypeAdapter(dict[UUID, tuple[SnapshotPassage, ...]])
 _CLOSES = TypeAdapter(tuple[tuple[date, SnapshotSource], ...])
 _PENDING = TypeAdapter(PendingDelivery)
 
@@ -1320,12 +1345,6 @@ class PostgresEvidenceStore:
                 "extract": json.dumps(_extract_json(extract), ensure_ascii=False),
             },
         )
-
-    def delivery_fetched_at(self, delivery_id: UUID) -> datetime | None:
-        fetched_at: datetime | None = self._session.execute(
-            text("SELECT fetched_at FROM evidence.deliveries WHERE id = :id"), {"id": delivery_id}
-        ).scalar_one_or_none()
-        return fetched_at
 
     def lock_delivery_publication(self, delivery_id: UUID) -> None:
         """Serialiseer publicatie van fundamentals en rapportages door import en snapshot."""
@@ -1560,10 +1579,11 @@ class PostgresEvidenceStore:
 
     def latest_close(
         self, listing_id: UUID, start: date, end: date
-    ) -> tuple[UUID, PriceObservation] | None:
+    ) -> tuple[UUID, PriceObservation, int] | None:
         row = self._session.execute(
             text(
-                "SELECT p.delivery_id, p.trade_date, p.open, p.high, p.low, p.close, "
+                "SELECT p.delivery_id, p.normalization_version, p.trade_date, p.open, p.high, "
+                "p.low, p.close, "
                 "p.adjusted_close, p.volume, p.currency FROM evidence.price_observations p "
                 "JOIN evidence.imports i ON i.delivery_id = p.delivery_id "
                 "AND i.normalization_version = p.normalization_version "
@@ -1576,15 +1596,19 @@ class PostgresEvidenceStore:
         ).one_or_none()
         if row is None:
             return None
-        return row.delivery_id, PriceObservation(
-            trade_date=row.trade_date,
-            open=row.open,
-            high=row.high,
-            low=row.low,
-            close=row.close,
-            adjusted_close=row.adjusted_close,
-            volume=row.volume,
-            currency=row.currency,
+        return (
+            row.delivery_id,
+            PriceObservation(
+                trade_date=row.trade_date,
+                open=row.open,
+                high=row.high,
+                low=row.low,
+                close=row.close,
+                adjusted_close=row.adjusted_close,
+                volume=row.volume,
+                currency=row.currency,
+            ),
+            row.normalization_version,
         )
 
     def historical_closes(
@@ -1605,34 +1629,6 @@ class PostgresEvidenceStore:
             {"listing_id": listing_id, "currency": currency, "start": start, "before": before},
         )
         return tuple(ClosingPrice(row.trade_date, row.close) for row in rows)
-
-    def closes_from_delivery(
-        self, delivery_id: UUID, anchor: SnapshotSource
-    ) -> tuple[PriceObservation, ...]:
-        rows = self._session.execute(
-            text(
-                "SELECT trade_date, open, high, low, close, adjusted_close, volume, currency "
-                "FROM evidence.price_observations WHERE delivery_id = :delivery_id "
-                "AND normalization_version = ("
-                "  SELECT min(normalization_version) FROM evidence.price_observations "
-                "  WHERE delivery_id = :delivery_id AND trade_date = :day AND close = :close"
-                ") ORDER BY trade_date DESC"
-            ),
-            {"delivery_id": delivery_id, "day": anchor.on_date, "close": anchor.value},
-        )
-        return tuple(
-            PriceObservation(
-                trade_date=row.trade_date,
-                open=row.open,
-                high=row.high,
-                low=row.low,
-                close=row.close,
-                adjusted_close=row.adjusted_close,
-                volume=row.volume,
-                currency=row.currency,
-            )
-            for row in rows
-        )
 
     def revisions_with_close(
         self, delivery_id: UUID, anchor: SnapshotSource
@@ -1711,39 +1707,6 @@ class PostgresEvidenceStore:
         return self._session.execute(
             text("SELECT listing_id FROM evidence.deliveries WHERE id = :id"), {"id": delivery_id}
         ).scalar_one_or_none()
-
-    def delivered_shares(self, delivery_id: UUID, source_path: str) -> FinancialObservation | None:
-        row = self._session.execute(
-            text(
-                "SELECT f.concept, f.period_kind, f.provider_key, f.value, f.unit, f.currency, "
-                "f.source_path, f.period_start, f.report_id "
-                "FROM evidence.financial_observations f "
-                "JOIN evidence.imports i ON i.delivery_id = f.delivery_id "
-                "AND i.normalization_version = f.normalization_version "
-                "WHERE f.delivery_id = :delivery_id AND i.dataset = 'fundamentals' "
-                "AND i.outcome IN ('published', 'unchanged') "
-                "AND f.concept = 'aandelen_uitstaand' AND f.source_path = :source_path "
-                "ORDER BY f.normalization_version DESC LIMIT 1"
-            ),
-            {"delivery_id": delivery_id, "source_path": source_path},
-        ).one_or_none()
-        if row is None:
-            return None
-        if not (_is_financial_kind(row.period_kind) and _is_financial_unit(row.unit)):
-            raise ValueError(
-                f"Onbekende soort of eenheid in evidence.financial_observations: {row.concept}"
-            )
-        return FinancialObservation(
-            concept=row.concept,
-            period_kind=row.period_kind,
-            provider_key=row.provider_key,
-            value=row.value,
-            unit=row.unit,
-            currency=row.currency,
-            source_path=row.source_path,
-            period_start=row.period_start,
-            report_id=row.report_id,
-        )
 
     def facts(self, delivery_id: UUID, normalization_version: int) -> NormalizedFacts:
         params = {"delivery_id": delivery_id, "version": normalization_version}
@@ -2032,6 +1995,16 @@ class PostgresEvidenceStore:
             {"id": citation_id, "document_id": document_id, "position": position, "now": now},
         ).one_or_none()
         return None if row is None else Citation(*row)
+
+    def add_snapshot_citation(self, citation: Citation) -> None:
+        self._session.execute(
+            text(
+                "INSERT INTO evidence.citations (id, document_id, position, extraction_run, "
+                "location, text, cited_at) VALUES (:id, :document_id, :position, :extraction_run, "
+                ":location, :text, :cited_at)"
+            ),
+            asdict(citation),
+        )
 
     def citations(self, citation_ids: tuple[UUID, ...]) -> list[Citation]:
         rows = self._session.execute(
@@ -2815,7 +2788,24 @@ class PostgresEvidenceStore:
             completeness["year_end_closes"] = _CLOSES.dump_python(
                 snapshot.year_end_closes, mode="json"
             )
-        fingerprint = _fingerprint(snapshot, values, completeness)
+        if snapshot.calendar is not None:
+            completeness["calendar"] = _CALENDAR.dump_python(snapshot.calendar, mode="json")
+        if snapshot.passages is not None:
+            completeness["passages"] = _PASSAGES.dump_python(dict(snapshot.passages), mode="json")
+        # Een lege lijst kreeg vanaf 0054 een eigen hash. Herken die ook na de
+        # overgang naar dezelfde sleutel als vóór 0054, zonder oude rijen te wijzigen.
+        content = {
+            key: value
+            for key, value in completeness.items()
+            if value or key not in {"calendar", "passages"}
+        }
+        if not snapshot.year_end_closes:
+            content.pop("year_end_closes", None)
+            old_hash = _fingerprint(snapshot, values, content | {"year_end_closes": []})
+            existing = self._snapshot_by_hash(snapshot.company_id, old_hash)
+            if existing is not None:
+                return SnapshotMade(existing, created=False)
+        fingerprint = _fingerprint(snapshot, values, content)
         # De unieke sleutel op (onderneming, vingerafdruk) maakt ook gelijktijdig één snapshot.
         with _document_source(InvalidSnapshotError):
             inserted = self._session.execute(
@@ -2825,7 +2815,7 @@ class PostgresEvidenceStore:
                     "recorded_at) VALUES (:id, :company_id, :reference_date, :catalog_version, "
                     ":outcome, :fingerprint, CAST(:snapshot_values AS jsonb), "
                     "CAST(:completeness AS jsonb), :recorded_at) "
-                    "ON CONFLICT (company_id, fingerprint) DO NOTHING RETURNING id"
+                    "ON CONFLICT DO NOTHING RETURNING id"
                 ),
                 {
                     "id": snapshot.id,
@@ -2839,14 +2829,28 @@ class PostgresEvidenceStore:
                     "recorded_at": snapshot.recorded_at,
                 },
             ).one_or_none()
+        stored = self._snapshot_by_hash(snapshot.company_id, fingerprint)
+        if stored is None:
+            # In 0054 bevatte alleen de selectie de kalender. Bij dezelfde selectie-ID
+            # kan daardoor de oude inhoudssleutel afwijken. Vergelijk ook alle bronwaarden.
+            stored = self.snapshot(snapshot.id)
+            if (
+                stored is None
+                or stored.calendar is not None
+                or stored != replace(snapshot, calendar=None, passages=snapshot.passages or None)
+            ):
+                raise InvalidSnapshotError("Snapshot-ID hoort niet bij deze selectie")
+        return SnapshotMade(stored, created=inserted is not None)
+
+    def _snapshot_by_hash(self, company_id: UUID, fingerprint: str) -> Snapshot | None:
         row = self._session.execute(
             text(
                 f"SELECT {_SNAPSHOT_COLUMNS} FROM evidence.snapshots "  # noqa: S608 — vaste tekst
                 "WHERE company_id = :company_id AND fingerprint = :fingerprint"
             ),
-            {"company_id": snapshot.company_id, "fingerprint": fingerprint},
-        ).one()
-        return SnapshotMade(_to_snapshot(row), created=inserted is not None)
+            {"company_id": company_id, "fingerprint": fingerprint},
+        ).one_or_none()
+        return None if row is None else _to_snapshot(row)
 
     def snapshots(self, company_id: UUID) -> list[Snapshot]:
         rows = self._session.execute(
