@@ -200,6 +200,16 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
     url = basis + "/rapport.pdf"
     zonder = client.get(url, headers=_HEADERS)
     assert zonder.status_code == 200
+    # Na de eerste mislukking vraagt het scherm expliciet om de versie zonder advies.
+    schrijver.mislukt = True
+    assert client.post(actie, headers=_HEADERS).status_code == 202
+    mislukking = client.get(basis, headers=_HEADERS).json()
+    assert mislukking["aanbevelingen"] == []
+    assert mislukking["aanbevelingsopdracht"]["reden"] == "Proeffout"
+    scherm = client.get(url, headers=_HEADERS, params={"aanbeveling_id": "geen"})
+    assert scherm.status_code == 200 and scherm.content != zonder.content
+    assert scherm.content == client.get(url, headers=_HEADERS).content
+    schrijver.mislukt = False
     gestart = client.post(actie, headers=_HEADERS)
     assert gestart.status_code == 202 and gestart.json()["status"] == "bezig", gestart.text
     detail = client.get(basis, headers=_HEADERS).json()
@@ -218,7 +228,7 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
     assert (citaat.text, citaat.extraction_run) == (gelezen.passage.text, gelezen.revision)
     assert citaat.location == "passage 2"
     assert all(q in citaat.text for q in gelezen.quotes)
-    assert json.loads(schrijver.vragen[0][schrijver.vragen[0].index('{"P"') :])["passages"] == [
+    assert json.loads(schrijver.vragen[-1][schrijver.vragen[-1].index('{"P"') :])["passages"] == [
         {"document_id": str(document), "positie": 2, "citaten": list(gelezen.quotes)}
     ]
     pdf = client.get(basis + "/rapport.pdf", headers=_HEADERS)

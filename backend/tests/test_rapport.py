@@ -40,10 +40,23 @@ from aimm.report.canvas import Drawing, Paragraph
 
 def test_vijf_paginas_en_gelijke_bytes_bij_gelijke_invoer() -> None:
     invoer = rapportinvoer()
-    invoer = replace(invoer, security=replace(invoer.security, name="Financieel advies Groep NV"))
+    invoer = replace(
+        invoer, run=replace(invoer.run, notering=("Financieel advies Groep NV", "PRF", "XAMS"))
+    )
     eerste, tweede = render(schema8(invoer)), render(schema8(invoer))
     assert eerste == tweede
     assert eerste.count(b"/Type /Page\n") + eerste.count(b"/Type /Page ") == 5
+
+
+def test_oude_run_zonder_notering_blijft_gelijk_na_hernoemen() -> None:
+    bron = rapportinvoer()
+    assert bron.run.notering is None and bron.aanbeveling is not None
+    oud = schema8(bron)
+    hernoemd = replace(bron.security, name="Andere naam", symbol="NEW", exchange="XBRU")
+    nieuw = schema8(replace(bron, security=hernoemd))
+    assert "niet vastgelegd" in oud["company"]
+    assert oud == nieuw
+    assert render(oud) == render(nieuw)
 
 
 def test_rapport_met_sec_en_volledige_bronnamen() -> None:
@@ -223,7 +236,9 @@ def test_rapport_komt_met_lange_lacunes_en_toont_blokkadestatus(buffer: str) -> 
     else:
         assert data["cover"]["advice"]["status"] == "geblokkeerd"
         assert data["cover"]["zones"]["note"] == "K(q) geblokkeerd"
-    invoer = replace(invoer, security=replace(invoer.security, name="Lange bedrijfsnaam " * 60))
+    invoer = replace(
+        invoer, run=replace(invoer.run, notering=("Lange bedrijfsnaam " * 60, "PRF", "XAMS"))
+    )
     assert render(schema8(invoer)).startswith(b"%PDF-")
 
 

@@ -155,7 +155,7 @@ class Voorbehoud(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class Rapportinvoer:
-    notering: tuple[str, str, str]
+    notering: tuple[str, str, str] | None
     valuta: str | None
     run: Rapportanalyse
     snapshot: Snapshot

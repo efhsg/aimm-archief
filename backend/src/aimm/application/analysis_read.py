@@ -532,8 +532,7 @@ class Rapportbron:
             bereik, reden = beeld.bereik, beeld.bereik_reden
         jaren = snapshot_boekjaren(snapshot)
         return Rapportinvoer(
-            notering=run.notering
-            or (self.security.name, self.security.symbol, self.security.exchange),
+            notering=run.notering,
             valuta=snapshot.currency.calculation.currency if snapshot.currency else None,
             run=Rapportanalyse(
                 run.id, run.opgeloste_invoer, run.uitvoer, run.calculation_version, run.geen_oordeel

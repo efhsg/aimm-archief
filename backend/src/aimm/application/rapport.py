@@ -29,7 +29,7 @@ def _lees(
         # `gereed` vast, dan ziet de tweede lezing die aanbeveling al.
         opdracht = (
             dossier.opdrachten.laatste(run.id)
-            if dossier.opdrachten and aanbeveling_id is None
+            if dossier.opdrachten and not isinstance(aanbeveling_id, UUID)
             else None
         )
         # Een scherm zonder advies blijft bij de modelzone, ook na een eerste advies.
@@ -43,7 +43,8 @@ def _lees(
         )
         if isinstance(aanbeveling_id, UUID) and gekozen is None:
             raise RapportGeweigerdError("Aanbeveling hoort niet bij deze analyse")
-        if opdracht and gekozen and opdracht.aanbeveling_id != gekozen.id:
+        # Ook 'geen' heeft een opdrachtstatus zolang er geen advies aan die opdracht hangt.
+        if opdracht and opdracht.aanbeveling_id != (gekozen.id if gekozen else None):
             opdracht = None
         advies = gekozen if gekozen and gekozen.onderbouwing else None
         snapshot = dossier.evidence.snapshot(security.company_id, run.snapshot_id)

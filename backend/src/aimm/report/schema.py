@@ -328,6 +328,7 @@ class _Context:
     """De gelezen invoer met de veelgebruikte opgeslagen waarden van de run."""
 
     invoer: Rapportinvoer
+    notering: tuple[str, str, str]
     bronnen: Bronnen
     uitvoer: Document
     waarden: Document
@@ -398,6 +399,7 @@ def _context(invoer: Rapportinvoer) -> _Context:
     )
     return _Context(
         invoer=invoer,
+        notering=invoer.notering or ("Naam en notering niet vastgelegd", "—", "—"),
         bronnen=bronnen,
         uitvoer=uitvoer,
         waarden=waarden,
@@ -1629,7 +1631,7 @@ def _pagina2(ctx: _Context, ladder: Data) -> Data:
     zone = _zonelabel(run.get("modelzone")) or _zone_tekst(ctx.modelzone)
     groei_tekst = procent(groei.waarde) if groei.bruikbaar and groei.waarde is not None else None
     return {
-        "header": f"{ctx.invoer.notering[0]} · prijs en kwaliteit · advies {advies} (p.1)",
+        "header": f"{ctx.notering[0]} · prijs en kwaliteit · advies {advies} (p.1)",
         "dateline": f"{datum_kort(ctx.koersdatum)} · {ctx.geld(ctx.p0)} "
         + " ".join(f"[{n}]" for n in _p0_bronnen(ctx)),
         "title": "Wat zit er in de koers, en wat leveren de scenario's?",
@@ -2373,7 +2375,7 @@ def _alternatieven(ctx: _Context) -> tuple[list[Data], list[str]]:
     rijen.append(
         {
             "provenance": "M",
-            "label": ctx.invoer.notering[0],
+            "label": ctx.notering[0],
             "basis_label": f"scenario-IRR, {ctx.h} jaar",
             "kind": "stock" if gewogen is not None and laagste is not None else "status",
             "min": laagste,
@@ -2594,7 +2596,7 @@ def _pagina5(ctx: _Context) -> Data:
         "layout": "alternatives",
         "prepared": {
             "layout": "alternatives",
-            "header_left": f"{ctx.invoer.notering[0]} · verantwoording",
+            "header_left": f"{ctx.notering[0]} · verantwoording",
             "header_right": f"{datum_kort(ctx.koersdatum)} · koers {ctx.geld(ctx.p0)}",
             "headline_provenance": "M",
             "judgment_style": {"background": "#e8eef6", "color": "#1d2a3a"},
@@ -2923,7 +2925,7 @@ def schema8(invoer: Rapportinvoer) -> Data:
     bronpagina = _broncontrolepagina(ctx)
     _herkomstnoten(ctx, cover)
     pagina5 = _pagina5(ctx)  # na de andere pagina's: het bronregister is dan volledig
-    naam, ticker, beurs = invoer.notering
+    naam, ticker, beurs = ctx.notering
     return {
         "schema_version": 8,
         "pages": [{"layout": x} for x in ("cover", "business", "confidence", "company", "audit")],
