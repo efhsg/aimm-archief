@@ -4,7 +4,7 @@
 zonder bronverzoek of snapshotvorming.
 
 **Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md), [testen](../../../.claude/rules/testing.md).
-Na [08](../08-bronnen-module/spec.md). Behoud de [bestaande definities](../../../project/aimm_canonical_validatie.md).
+Na [08](../.archive/08-bronnen-module/spec.md). Behoud de [bestaande definities](../../../project/aimm_canonical_validatie.md).
 
 ## Resultaat
 

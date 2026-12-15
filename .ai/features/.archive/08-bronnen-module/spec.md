@@ -4,8 +4,8 @@
 
 **Doel** — Een levering ophalen en duurzaam bewaren kan zelfstandig eindigen vóór normalisatie.
 
-**Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md), [testen](../../../.claude/rules/testing.md).
-Eerste lus uit de [architectuurreview](../../../project/evaluaties/vijf-stappen.md#bouwvolgorde).
+**Vereiste kwaliteit** — [Architectuur en principes](../../../../CLAUDE.md), [testen](../../../../.claude/rules/testing.md).
+Eerste lus uit de [architectuurreview](../../../../project/evaluaties/vijf-stappen.md#bouwvolgorde).
 
 ## Resultaat
 
