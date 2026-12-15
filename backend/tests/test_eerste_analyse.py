@@ -16,11 +16,12 @@ from uuid import uuid4
 
 import pytest
 from pydantic import TypeAdapter
-from rapport_fixture import rapportinvoer
+from rapport_fixture import rapportinvoer, schema8
 from test_basislijn import BALANS, BELASTINGBEWIJS, JAARWAARDEN
 from test_marktinvoer import PROFIEL, aannames
 from test_marktinvoer import snapshot as markt_snapshot
 
+from aimm import report
 from aimm.analytics import analyse as reken
 from aimm.analytics.basislijn import JAARVELDEN
 from aimm.analytics.rapportinvoer import INDEXLABEL
@@ -37,7 +38,6 @@ from aimm.application.eerste_analyse_contracts import (
 )
 from aimm.application.evidence import Evidence
 from aimm.application.prompts import prompt
-from aimm.application.rapport_schema import schema8
 from aimm.application.use_cases import Dossier, snapshot_invoer
 from aimm.evidence.contracts import (
     AnalysisContext,
@@ -211,6 +211,9 @@ class Omgeving:
         self.dossier = MagicMock(spec=Dossier)
         self.dossier.securities.get_security.return_value = MagicMock(
             id=self.effect, company_id=self.snapshot.company_id
+        )
+        self.dossier.securities.get_security.return_value.configure_mock(
+            name="Proef NV", symbol="PRF", exchange="XAMS"
         )
         self.snapshot = replace(
             self.snapshot,
@@ -1713,8 +1716,18 @@ def test_diageo_schatting_bewaart_bronjaar_en_doel(verzonnen: bool) -> None:
     tekst = detail.invoerverantwoording["minderheidsbelangen"]
     assert "Schatting" in tekst and reden in tekst
     assert "30-06-2025" in tekst and "30-06-2026" in tekst
-    rapport = schema8(replace(rapportinvoer(), run=run, snapshot=env.snapshot, aanbeveling=None))
-    assert any(tekst in noot["title"] for noot in rapport["sources7"])
+    # Na de analyse mogen hernoemen en een latere adviesbeurt de gekozen versie niet wijzigen.
+    bron = replace(rapportinvoer(), run=run, snapshot=env.snapshot)
+    assert bron.aanbeveling is not None
+    for advies in (None, bron.aanbeveling):
+        gekozen = replace(bron, aanbeveling=advies)
+        opgeslagen = gekozen.invoer()
+        rapport = report.schema8(opgeslagen)
+        assert any(tekst in noot["title"] for noot in rapport["sources7"])
+        assert rapport["advice"] == (advies.uitkomst if advies else detail.modelzone["waarde"])
+        pdf = render(rapport)
+        hernoemd = replace(gekozen, security=replace(gekozen.security, name="Nieuwe naam"))
+        assert render(report.schema8(hernoemd.invoer())) == pdf
 
 
 def rapportantwoorden(data: Document) -> list[Document]:

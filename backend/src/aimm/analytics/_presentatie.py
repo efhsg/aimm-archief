@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from uuid import UUID
 
 from aimm.analytics._aannames_beeld import aannames_in_beeld
@@ -10,6 +10,7 @@ from aimm.analytics._snapshot import WISSELKOERS_ONTBREEKT, koers_omgerekend
 from aimm.analytics._uitkomsten import _scenarios, kans_onder_eis, variant_effect
 from aimm.analytics.decision import koersdrempel
 from aimm.analytics.run_contracts import Document, Json, Presentatie, Run
+from aimm.analytics.run_output import curve_heeft_verkoopmaatstaf
 from aimm.evidence.api import blocking_split, close_extremes
 from aimm.evidence.contracts import (
     CloseRange,
@@ -19,49 +20,7 @@ from aimm.evidence.contracts import (
     SnapshotValue,
 )
 from aimm.normalization.api import due_in_window, periods_until
-
-
-def _object(waarde: Json, pad: str) -> Document:
-    if not isinstance(waarde, dict):
-        raise ValueError(f"{pad} ontbreekt in de run")
-    return waarde
-
-
-def _lijst(waarde: Json, pad: str) -> list[Json]:
-    if not isinstance(waarde, list):
-        raise ValueError(f"{pad} ontbreekt in de run")
-    return waarde
-
-
-def _decimaal(waarde: Json) -> Decimal | None:
-    """Een opgeslagen getal op zijn opgeslagen precisie; None blijft None."""
-    if waarde is None:
-        return None
-    if isinstance(waarde, bool) or not isinstance(waarde, int | Decimal | str):
-        raise ValueError(f"Ongeldig getal in de run: {waarde!r}")
-    try:
-        decimaal = Decimal(waarde)
-    except InvalidOperation:
-        raise ValueError(f"Ongeldig getal in de run: {waarde!r}") from None
-    if not decimaal.is_finite():
-        raise ValueError(f"Ongeldig getal in de run: {waarde!r}")
-    return decimaal
-
-
-def _koersdatum(waarden: Document) -> date:
-    dag = _object(waarden.get("peildatum"), "peildatum")
-    delen = [dag.get(veld) for veld in ("jaar", "maand", "dag")]
-    if any(deel is None for deel in delen):
-        raise ValueError("peildatum (jaar, maand, dag) ontbreekt in de run")
-    try:
-        # Toets op de opgeslagen precisie dat elk deel een geheel getal is: een float rondt
-        # 20.0000000000000001 af tot 20 en int() kapt een fractie af.
-        getallen = [_decimaal(deel) for deel in delen]
-        if not all(g is not None and g == g.to_integral_value() for g in getallen):
-            raise ValueError
-        return date(*(int(g) for g in getallen if g is not None))
-    except ValueError:
-        raise ValueError(f"peildatum in de run is geen geldige datum: {dag}") from None
+from aimm.run_document import _decimaal, _koersdatum, _lijst, _object
 
 
 def _volgprijzen(gewogen: Document, waarden: Document, houdmaat: Json) -> dict[str, Decimal]:
@@ -161,6 +120,8 @@ def dagkoers(snapshot: Snapshot, prijs: PriceObservation, redenen: list[str]) ->
 
 
 def koersbereik(run: Run, snapshot: Snapshot) -> tuple[CloseRange | None, str | None]:
+    if run.presentatie is not None:
+        return run.presentatie.bereik, run.presentatie.bereik_reden
     context = snapshot.analysis
     if context is None or context.security_id != run.effect_id or not context.prices:
         return None, None
@@ -177,9 +138,8 @@ def koersbereik(run: Run, snapshot: Snapshot) -> tuple[CloseRange | None, str | 
     punten = close_extremes(
         context.prices, begin, eind, lambda prijs: dagkoers(snapshot, prijs, redenen)
     )
-    if punten is None:
-        return None, redenen[0] if redenen else None
-    return CloseRange(UUID(bron.origin), context.listing_id, *punten), None
+    bereik = CloseRange(UUID(bron.origin), context.listing_id, *punten) if punten else None
+    return bereik, redenen[0] if redenen else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,6 +193,18 @@ def dichtstbij(run: Run) -> tuple[str, ...]:
     return tuple(k for k, v in bruikbaar.items() if v == kleinste)
 
 
+def curve_passend(run: Run) -> bool:
+    """Oude runs konden een eigen waarderingsbasis bij de curve hebben."""
+    if run.presentatie is not None and run.presentatie.curve_passend is not None:
+        return run.presentatie.curve_passend
+    extra = _object(run.opgeloste_invoer.get("aanvullend", {}), "aanvullend")
+    if "waarderingsbasis" not in extra:
+        return True
+    basis = next((s for s in _scenarios(run) if s.get("rol") == "basis"), {})
+    grondslag = extra["waarderingsbasis"]
+    return isinstance(grondslag, dict) and curve_heeft_verkoopmaatstaf(grondslag, basis)
+
+
 def presentatie(run: Run, snapshot: Snapshot, ouder: Run | None = None) -> Presentatie:
     zone = _object(run.uitvoer["modelzone"], "modelzone")
     label = zone.get("waarde")
@@ -267,4 +239,5 @@ def presentatie(run: Run, snapshot: Snapshot, ouder: Run | None = None) -> Prese
         volggrenzen(run, keuze, prijzen),
         dichtstbij(run) if keuze is None else (),
         variant_effect(ouder, run) if ouder else None,
+        curve_passend(run),
     )

@@ -13,7 +13,7 @@ from uuid import uuid4
 
 import pytest
 import test_marktinvoer as marktinvoer
-from rapport_fixture import rapportinvoer
+from rapport_fixture import rapportinvoer, schema8
 from test_eerste_analyse import Omgeving, P, celbewijs
 from test_market import NOW, market
 from test_rapporten_zoeken import _codex
@@ -23,7 +23,6 @@ from aimm.analytics.contracts import Datum, Maat
 from aimm.analytics.returns import vergelijk_index
 from aimm.application import eerste_analyse, marktgegevens, use_cases
 from aimm.application.evidence import Evidence
-from aimm.application.rapport_schema import schema8
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.contracts import (
     CalculationCurrency,

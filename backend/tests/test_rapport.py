@@ -15,7 +15,7 @@ from typing import Any, Literal, cast, get_args
 from uuid import uuid4
 
 import pytest
-from rapport_fixture import KOERSDATUM, rapportinvoer, run_document
+from rapport_fixture import KOERSDATUM, rapportinvoer, run_document, schema8
 from test_eerste_analyse import (
     ahold_rapportproef,
     basislijnproef,
@@ -29,12 +29,12 @@ from aimm.analytics.decision import meets_return
 from aimm.analytics.returns import horizonrendement
 from aimm.analytics.run_contracts import Document, Json
 from aimm.analytics.run_output import bereken_run
-from aimm.application import rapport, rapport_schema
+from aimm.application import rapport
 from aimm.application.aanbeveling_contracts import Aanbevelingsopdracht
 from aimm.application.cli import _ORIGIN
-from aimm.application.rapport_schema import schema8
 from aimm.evidence.contracts import SOURCE_NAMES, FiscalPeriod, SourceKind
 from aimm.report import audit, render
+from aimm.report import schema as rapport_schema
 from aimm.report.canvas import Drawing, Paragraph
 
 
@@ -392,7 +392,7 @@ def test_onvolledige_run_geeft_een_weigering_met_oorzaak(monkeypatch: pytest.Mon
     with pytest.raises(ValueError, match="peildatum"):
         schema8(rapportinvoer(run))
     # Elk ander ontbrekend veld wordt in de use-case een weigering (409) met de oorzaak.
-    monkeypatch.setattr(rapport, "_lees", lambda *_: None)
+    monkeypatch.setattr(rapport, "_lees", lambda *_: rapportinvoer())
 
     def ontbreekt(_: object) -> None:
         raise KeyError("houdgrens")
@@ -603,7 +603,7 @@ def test_oordeelreden_noemt_de_stand_van_de_adviesopdracht(
         invoer.run.id, uuid4(), datetime(2026, 12, 3, 9, 15, tzinfo=UTC), status, reden, "codex"
     )
     invoer = replace(invoer, aanbeveling=None, aanbeveling_aanwezig=False, opdracht=opdracht)
-    assert rapport_schema._oordeelreden(rapport_schema._context(invoer)) == verwacht
+    assert rapport_schema._oordeelreden(rapport_schema._context(invoer.invoer())) == verwacht
 
 
 @pytest.mark.parametrize(
@@ -622,8 +622,12 @@ def test_volgmoment_noemt_eerste_bericht_na_de_opening(opening: str, verwacht: s
     opgelost["waarden"] = {**waarden, "peildatum": {"jaar": 2026, "maand": 12, "dag": 11}}
     opgelost["openingsdatum"] = {"datum": opening, "soort": "kwartaal", "posten": []}
     kalender = (FiscalPeriod("boekjaar", "2025", date(2025, 2, 3), date(2026, 2, 1), "esef"),)
-    invoer = replace(invoer, run=replace(invoer.run, opgeloste_invoer=opgelost), kalender=kalender)
-    assert rapport_schema.volgmoment(invoer).split("\n")[0] == verwacht
+    invoer = replace(
+        invoer,
+        run=replace(invoer.run, opgeloste_invoer=opgelost),
+        snapshot=replace(invoer.snapshot, calendar=kalender),
+    )
+    assert rapport_schema.volgmoment(invoer.invoer()).split("\n")[0] == verwacht
 
 
 def _opmaak_render(

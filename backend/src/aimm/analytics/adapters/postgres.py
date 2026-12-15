@@ -20,6 +20,7 @@ from aimm.analytics.runs import NORMEN, json_tekst, json_waarde, lees_document, 
 
 # Bewaar de herkomst naast de opgeloste invoer, buiten het reken- en rapportcontract.
 _PRESENTATIE = TypeAdapter(Presentatie)
+_NOTERING = TypeAdapter(tuple[str, str, str] | None)
 _EERSTE_ANALYSE = "_eerste_analyse_id"
 
 _KOLOMMEN = """
@@ -64,6 +65,7 @@ def _run(rij: RowMapping) -> Run:
     eerste_analyse = opgelost.pop(_EERSTE_ANALYSE, None)
     beeld = opgelost.pop("_presentatie", None)
     return Run(
+        notering=_NOTERING.validate_python(opgelost.pop("_notering", None)),
         presentatie=_PRESENTATIE.validate_python(beeld) if beeld is not None else None,
         id=rij["id"],
         effect_id=rij["security_id"],
@@ -137,6 +139,8 @@ class PostgresRunStore:
             beeld["kans_onder_eis"] = run.presentatie.kans_onder_eis
             beeld["effect"] = json_waarde(run.presentatie.effect)
             invoer = {**invoer, "_presentatie": beeld}
+        if run.notering is not None:
+            invoer = {**invoer, "_notering": list(run.notering)}
         if run.eerste_analyse_id is not None:
             invoer = {**invoer, _EERSTE_ANALYSE: str(run.eerste_analyse_id)}
         identiteit: dict[str, Any] = {

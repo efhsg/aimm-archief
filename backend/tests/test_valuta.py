@@ -4,25 +4,27 @@ import json
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import Any, cast
+from typing import cast
 from unittest.mock import MagicMock
 from uuid import UUID, uuid4
 
-import pytest
+from rapport_fixture import rapportinvoer
 from test_esef_leidend import rows, value
 from test_esef_leidend import snapshot as snapshot_uit_bronnen
 from test_esef_normalization import END, YEAR, fact, xbrl
 
+from aimm.analytics.analyse import dagkoers, koersbereik
 from aimm.analytics.api import koers_in_rekenvaluta
 from aimm.analytics.decision import uitkeringsrendement
-from aimm.application import rapport
 from aimm.application.bootstrap import VERPLICHTING
 from aimm.application.evidence import Evidence
 from aimm.application.use_cases import WISSELKOERS_ONTBREEKT, koers_omgerekend, p0_weigering
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.contracts import (
+    AnalysisContext,
     CalculationCurrency,
     CompletenessInput,
+    DocumentActualiteit,
     ExchangeRate,
     FinancialObservation,
     NormalizedFacts,
@@ -288,24 +290,35 @@ def test_zonder_wisselkoers_op_de_handelsdag_niet_beschikbaar() -> None:
     assert p0_weigering(_snapshot(koersen)) == WISSELKOERS_ONTBREEKT
 
 
-def test_koersbereik_noemt_de_ontbrekende_wisselkoers_van_een_dag(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_koersbereik_noemt_de_ontbrekende_wisselkoers_van_een_dag() -> None:
     """P0-dag met FX, een andere dag in het venster zonder: de omrekenreden blijft staan."""
-    snapshot = _snapshot({HANDELSDAG: Decimal("1.25")})
-    (koers,) = snapshot.values
-    monkeypatch.setattr(rapport, "p0_waarde", lambda *_: koers)
-    monkeypatch.setattr(rapport, "koersvenster", lambda _: (date(2026, 1, 1), HANDELSDAG))
+    bron = _snapshot({HANDELSDAG: Decimal("1.25")})
+    proef = rapportinvoer()
     dagen = (HANDELSDAG, HANDELSDAG - timedelta(days=3))
-
-    def close_range(_: object, __: date, ___: date, convert: Any) -> None:
-        prijzen = [PriceObservation(d, None, None, None, Decimal(2500), None, None, "GBP")
-                   for d in dagen]  # fmt: skip
-        omgerekend = [convert(prijs) for prijs in prijzen]
-        assert omgerekend == [Decimal("31.25"), None]
-
-    dossier = MagicMock()
-    dossier.evidence.close_range.side_effect = close_range
-    bereik, reden = rapport._koersbereik(dossier, MagicMock(), MagicMock(), snapshot)
+    prijzen = tuple(
+        PriceObservation(d, None, None, None, Decimal(2500), None, None, "GBP") for d in dagen
+    )
+    snapshot = replace(
+        proef.snapshot,
+        values=bron.values,
+        reference_date=PEILDATUM,
+        currency=bron.currency,
+        analysis=AnalysisContext(proef.run.effect_id, DocumentActualiteit("onbekend"), {}, prijzen),
+    )
+    run = replace(
+        proef.run,
+        opgeloste_invoer={
+            "waarden": {
+                "peildatum": {
+                    "jaar": HANDELSDAG.year,
+                    "maand": HANDELSDAG.month,
+                    "dag": HANDELSDAG.day,
+                }
+            },
+            "herkomst": {"p0": {"verwijzing": {"snapshot": "slotkoers", "datum": str(PEILDATUM)}}},
+        },
+    )
+    assert [dagkoers(snapshot, p, []) for p in prijzen] == [Decimal("31.25"), None]
+    bereik, reden = koersbereik(run, snapshot)
     assert bereik is None
     assert reden == "Wisselkoers GBP → USD ontbreekt op de handelsdag 2026-11-24"

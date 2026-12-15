@@ -1,7 +1,8 @@
 """Leesprojecties voor het dossier en `aimm analyse toon`."""
 
 import re
-from dataclasses import dataclass, replace
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, cast
@@ -33,7 +34,12 @@ from aimm.application.broncontrole_opdracht import BroncontroleOpdracht
 from aimm.application.broncontrole_opdracht import opdracht as bronopdracht
 from aimm.application.use_cases import Dossier, OpenDossier
 from aimm.equity_intelligence.contracts import Aanbeveling, Beslissing, Keuze, Uitkomst
-from aimm.evidence.contracts import Snapshot
+from aimm.evidence.contracts import Citation, Snapshot, SnapshotDocument, snapshot_boekjaren
+from aimm.evidence.contracts import Document as EvidenceDocument
+from aimm.report import Rapportanalyse, Rapportinvoer, volgmoment
+from aimm.securities.contracts import Security
+
+RAPPORT_REKENVERSIE = 5
 
 koopstatus = reken.koopstatus
 kans_onder_eis = reken.kans_onder_eis
@@ -492,6 +498,75 @@ def dossier_run(dossier: Dossier, run_id: UUID, effect_id: UUID | None = None) -
     return run
 
 
+@dataclass(frozen=True, slots=True)
+class Rapportbron:
+    """De gekozen versies uit één lezing, ook bruikbaar buiten de transactie."""
+
+    security: Security
+    run: Run
+    snapshot: Snapshot
+    aanbeveling: Aanbeveling | None = None
+    citaten: Mapping[UUID, Citation] = field(default_factory=dict)
+    documenten: Mapping[UUID, EvidenceDocument | SnapshotDocument] = field(default_factory=dict)
+    aanbeveling_aanwezig: bool = False
+    opdracht: Aanbevelingsopdracht | None = None
+
+    def invoer(self) -> Rapportinvoer:
+        run = zonder_oude_voorbehouden(self.run)
+        snapshot = self.snapshot
+        beeld = run.presentatie
+        if beeld is None:
+            # Alleen oudere analyses missen de vastgelegde volggegevens.
+            zone = _object(run.uitvoer["modelzone"]).get("waarde")
+            label = zone if isinstance(zone, str) else None
+            prijzen = reken.volgprijzen(run) if label else {}
+            grenzen = reken.volggrenzen(run, label, prijzen)
+            dichtstbij = reken.dichtstbij(run) if label is None else ()
+            bericht = reken.bericht(run, snapshot.calendar or ())
+            bereik, reden = reken.koersbereik(run, snapshot)
+            if bereik and bereik.listing_id not in {n.id for n in self.security.listings}:
+                bereik, reden = None, "de historische notering is niet herleidbaar"
+        else:
+            prijzen, grenzen = beeld.volgprijzen, beeld.grenzen
+            dichtstbij, bericht = beeld.dichtstbij, beeld.bericht
+            bereik, reden = beeld.bereik, beeld.bereik_reden
+        jaren = snapshot_boekjaren(snapshot)
+        return Rapportinvoer(
+            notering=run.notering
+            or (self.security.name, self.security.symbol, self.security.exchange),
+            valuta=snapshot.currency.calculation.currency if snapshot.currency else None,
+            run=Rapportanalyse(
+                run.id, run.opgeloste_invoer, run.uitvoer, run.calculation_version, run.geen_oordeel
+            ),
+            snapshot=snapshot,
+            p0_bron=reken.p0_waarde(run, snapshot),
+            boekjaar=jaren[-1] if jaren else None,
+            voorbehouden=voorbehouden(_object(run.opgeloste_invoer["waarden"])) or (),
+            koersvenster=reken.koersvenster(run),
+            koersbereik=bereik,
+            koersbereik_reden=reden,
+            volgprijzen=prijzen,
+            bericht=bericht,
+            grenzen=grenzen,
+            dichtstbij=dichtstbij,
+            curve_passend=reken.curve_passend(run),
+            aanbeveling=self.aanbeveling,
+            citaten=self.citaten,
+            documenten=self.documenten,
+            aanbeveling_aanwezig=self.aanbeveling_aanwezig,
+            opdracht=self.opdracht,
+        )
+
+
+def volgmoment_van(security: Security, run: Run, snapshot: Snapshot) -> str | None:
+    if run.calculation_version < RAPPORT_REKENVERSIE:
+        return None
+    try:
+        return volgmoment(Rapportbron(security, run, snapshot).invoer())
+    except ValueError, KeyError, TypeError, ArithmeticError:
+        return None
+
+
 def analyse(open_dossier: OpenDossier, run_id: UUID, *, effect_id: UUID | None = None) -> Analyse:
     with open_dossier() as dossier:
         return analyse_in_dossier(dossier, run_id, effect_id=effect_id)
@@ -594,6 +669,7 @@ def analyse_in_dossier(dossier: Dossier, run_id: UUID, *, effect_id: UUID | None
         ),
         scenarios=scenarios,
         multiples=_multiples(snapshot, run),
+        volgmoment=volgmoment_van(security, run, snapshot),
         invoerverschillen=verschillen,
         effect=()
         if ouder is None

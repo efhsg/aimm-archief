@@ -11,7 +11,7 @@ from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from rapport_fixture import rapportinvoer
+from rapport_fixture import rapportinvoer, schema8
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 from test_bevestiging_http_integration import _block_network, _counts
@@ -35,13 +35,13 @@ from test_waarneming_integration import (
     _upload,
 )
 
+from aimm.analytics.analyse import koersbereik
 from aimm.analytics.runs import json_tekst
 from aimm.application import eerste_analyse, use_cases
 from aimm.application import rapport as rapport_usecase
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.application.evidence import Evidence
-from aimm.application.rapport_schema import schema8
 from aimm.evidence.contracts import FX_DATASET, ExchangeRate, ImportTarget, PendingDelivery
 from aimm.report import render
 from aimm.securities.contracts import CreateSecurity, ListingInput, ProviderIdentifierInput
@@ -504,9 +504,7 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # no
     company_id = use_cases.get_security(runtime.securities, effect).company_id
     with runtime.dossier() as dossier:
         bron = dossier.evidence.snapshot(company_id, eerste)
-        oud, reden = rapport_usecase._koersbereik(
-            dossier, dossier.securities.get_security(effect), ouder, bron
-        )
+        oud, reden = koersbereik(replace(ouder, presentatie=None), bron)
         assert ouder.presentatie and ouder.presentatie.bereik == oud and reden is None
         assert oud and (oud.low.close, oud.high.close) == (Decimal("11.44"), Decimal("13.574"))
     # Een ouder snapshot heeft de koersrevisie, maar nog geen ingebedde koersreeks.
@@ -527,7 +525,10 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # no
             op_variant = dossier.analytics.toon(UUID(response_variant.json()["id"]))
             assert op_variant.ouder_id == ouder.id
             assert op_variant.presentatie and op_variant.presentatie.bereik == oud
-        assert rapport_usecase._lees(runtime.dossier, effect, op_variant.id).koersbereik == oud
+        assert (
+            rapport_usecase._lees(runtime.dossier, effect, op_variant.id).invoer().koersbereik
+            == oud
+        )
     rapport = schema8(replace(rapportinvoer(), run=ouder, snapshot=bron, aanbeveling=None))
     tegel = rapport["business_page"]["price_quality_data"]["tiles"][0]
     assert tegel["label"] == "KOERS P0 · M"

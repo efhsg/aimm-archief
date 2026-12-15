@@ -2,7 +2,8 @@
 kasbuffer of de kasbrugverklaring niet op p. 4, dan volgen na p. 5 vervolgpagina's.
 
 Geport uit aandeel 3.57.2: report7_pdf.py (render). Alleen geometrie, weergaveafronding en
-tekstopmaak; geen berekening, database of netwerk. Publieke API: ReportError en render.
+tekstopmaak; geen berekening, database of netwerk.
+Publieke API: Rapportinvoer, schema8, volgmoment, ReportError en render.
 """
 
 import io
@@ -12,9 +13,11 @@ from typing import Any
 from aimm.report import audit, company, cover, price_quality, sensitivity, source_check, valuation
 from aimm.report.canvas import A4, Canvas, opmaakregels
 from aimm.report.fonts import register_fonts
+from aimm.report.invoer import Rapportanalyse, Rapportinvoer
+from aimm.report.schema import schema8, volgmoment
 from aimm.report.validate import PAGE_LAYOUTS, validate
 
-__all__ = ["ReportError", "render"]
+__all__ = ["Rapportanalyse", "Rapportinvoer", "ReportError", "render", "schema8", "volgmoment"]
 
 
 class ReportError(ValueError):
