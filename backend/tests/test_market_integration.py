@@ -440,6 +440,20 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # no
     )  # fmt: skip
     assert fx is not None and fx.outcome == "published"
     assert len(gevraagd) == 1 and "/eod/EURUSD.FOREX" in gevraagd[0]
+    # De actuele EODHD-code geldt pas vanaf 2026, maar de levering bevat ook 2025.
+    historisch = use_cases.prepare_selection(
+        runtime.securities, runtime.normalization, effect, date(2025, 12, 28), _IMPORT
+    )
+    assert historisch.currency is not None and historisch.currency.listing_currency == "EUR"
+    assert historisch.currency.delivery_id == fx.delivery_id
+    assert {
+        v.concept: (v.value, v.currency, v.sources[0].on_date)
+        for v in historisch.values
+        if v.concept in ("slotkoers", "wisselkoers")
+    } == {
+        "slotkoers": (Decimal("11.00"), "EUR", date(2025, 12, 24)),
+        "wisselkoers": (Decimal("1.04"), "USD", date(2025, 12, 24)),
+    }
     _marktwaarden(runtime, effect, date(2026, 11, 3))
     # De bèta-herlevering vraagt de bruto schuld van boekjaar 2025, in de rekenvaluta.
     client = _client(runtime)

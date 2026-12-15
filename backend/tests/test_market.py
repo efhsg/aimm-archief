@@ -30,13 +30,8 @@ P = date(2026, 11, 28)
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
 
 
-@pytest.mark.parametrize(
-    "day, currency",
-    [(date(2026, 6, 30), "EUR"), (P, "USD")],
-)
-def test_snapshot_gebruikt_slotkoersnotering_op_peildatum(
-    day: date | None, currency: str | None
-) -> None:
+@pytest.mark.parametrize("day", [date(2026, 6, 30), P])
+def test_snapshot_gebruikt_actuele_notering_ook_voor_eerdere_peildatum(day: date) -> None:
     old, new = uuid4(), uuid4()
     security = Mock(
         company_id=uuid4(),
@@ -70,12 +65,9 @@ def test_snapshot_gebruikt_slotkoersnotering_op_peildatum(
     evidence.freeze_selection.assert_called_once_with(evidence.prepare_selection.return_value)
     evidence.prepare_selection.assert_called_once_with(
         security.company_id,
-        day or NOW.date(),
+        day,
         NOW,
         SourceListings(new, new, "USD"),
-        SourceListings(
-            new, None if currency is None else old if currency == "EUR" else new, currency
-        ),
     )
 
 

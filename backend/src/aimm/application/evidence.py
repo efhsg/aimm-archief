@@ -989,7 +989,6 @@ class Evidence:
         reference_date: date,
         now: datetime,
         listings: SourceListings,
-        market_listings: SourceListings | None = None,
     ) -> Selection:
         """Normaliseer uit opslag zonder leverancier of snapshot."""
         if reference_date > now.date():
@@ -1004,7 +1003,6 @@ class Evidence:
                 raise InvalidSnapshotError(f"EODHD-fundamentals: {renewed.error}")
         if listings.esef is not None:
             self._renormalize_reports(listings.esef, "esef")
-        quote = market_listings or listings
         split_record = self._split_import(listings.eodhd)
         splits = self._import_facts(split_record).capital_actions
         snapshot_splits = SplitHistory(splits, reference_date)
@@ -1021,8 +1019,8 @@ class Evidence:
             now,
             state,
             snapshot_splits,
-            self._currency(quote, state.calculation, reference_date),
-            self.snapshot_close(quote.eodhd, reference_date),
+            self._currency(listings, state.calculation, reference_date),
+            self.snapshot_close(listings.eodhd, reference_date),
             None
             if listings.eodhd is None
             else self._store.recent_quarter_shares(listings.eodhd, reference_date),

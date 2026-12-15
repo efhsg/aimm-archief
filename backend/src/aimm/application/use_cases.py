@@ -2029,16 +2029,15 @@ def _selection(
     reference_date: date | None,
     now: datetime,
 ) -> Iterator[tuple[Evidence, Selection]]:
-    """Laad de bronnoteringen en publiceer de selectie in de transactie van de aanroeper."""
+    """Gebruik de actuele importnotering, ook voor koersen van vóór de ingangsdatum."""
     with open_securities() as securities:
         security = securities.get_security(security_id)
     listings = _source_listings(security, now, strict=False)
-    market_listings = _source_listings(security, now, strict=False, reference_date=reference_date)
     with open_evidence() as evidence:
         yield (
             evidence,
             evidence.prepare_selection(
-                security.company_id, reference_date or now.date(), now, listings, market_listings
+                security.company_id, reference_date or now.date(), now, listings
             ),
         )
 
