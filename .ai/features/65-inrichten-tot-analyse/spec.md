@@ -20,8 +20,8 @@ Ontwerp: [design.md](design.md).
    onderdeel of ontbreekt een waarde, dan staat herstel voorop en blijft verdergaan mogelijk. Bij een ontbrekende
    waarde die een document kan leveren, start één knop de bestaande zoekrun.
 3. **Grondslag vóór de start.** Stap 3 toont het laatste kwartaal en volgens de snapshotselectie rente,
-   risicopremie en sectorbèta, elk met datum en bron. Stap 3 toont "ontbreekt" bij lege vakken en markeert
-   marktwaarden die de laatste import niet vernieuwde.
+   risicopremie en sectorbèta, elk met datum en bron. Stap 3 toont "ontbreekt" bij lege vakken. Is een
+   marktwaarde ouder dan haar grens, dan staat dat erbij volgens `market_warnings`, ook als zij net is opgehaald.
 4. **Eerlijk over het oordeel.** Stap 3 meldt ontbrekende verplichte gegevens, verouderde openingscijfers
    en bedrijven buiten de modelvorm. De bevestiging meldt veroudering volgens
    `readiness_for_selection` via `ConfirmationOverview.stale`. Zonder P0 in de rekenvaluta toont stap 3
@@ -56,7 +56,8 @@ donker, scrolt de pagina niet horizontaal. `ui.md` en de README beschrijven de n
 
 ## Buiten deze opdracht
 
-Importeren terwijl de pagina dicht is, en waarom AIMM geen nieuwere rente en risicopremie vond.
+Importeren terwijl de pagina dicht is. Dat een verouderde nieuwste editie geen mislukte import meer is, regelt
+bugfix `marktimport-nieuwste-editie-verouderd`.
 
 ## Acceptatietest eigenaar
 

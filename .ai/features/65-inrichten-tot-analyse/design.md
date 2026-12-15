@@ -30,7 +30,8 @@ Twee groepen onder elkaar:
 
 - **Waarop de analyse rust**: vier vakken (Laatste cijfers, Rente, Risicopremie, Bèta sector), op telefoon twee
   per rij. Per vak het label, de waarde in mono en groot, en daaronder datum en bron. Rechts **Bekijken** naar
-  Bedrijfsdata. Een niet vernieuwde marktwaarde krijgt één regel eronder met de datum.
+  Bedrijfsdata. Een marktwaarde ouder dan haar grens krijgt één regel eronder met datum en
+  grens. Stap 2 blijft dan `klaar`: de waarde is opgehaald, alleen oud.
 - **Jouw keuze**: links **Horizon** met de bestaande waarschuwing bij 1 of 2 jaar; rechts de koopnorm met
   **Wijzigen** en "Bepaalt of het aandeel bij jou past, niet of het duur is." Daaronder de primaire knop
   **Eerste analyse opstellen** en de link **Alleen een snapshot maken**.
