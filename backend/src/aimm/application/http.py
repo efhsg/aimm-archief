@@ -147,6 +147,7 @@ from aimm.evidence.contracts import (
     OverviewRow,
     OverviewStatus,
     PassageNotFoundError,
+    PriceFactor,
     PriceObservation,
     Quote,
     ReportCandidateOutcome,
@@ -187,7 +188,7 @@ from aimm.securities.contracts import (
     Security,
     SecurityNotFoundError,
 )
-from aimm.snapshot import recorded
+from aimm.snapshot import close_factor, recorded
 from aimm.sources.api import search_exchanges
 
 logger = logging.getLogger("aimm.http")
@@ -1026,9 +1027,9 @@ class SnapshotValueResponse(BaseModel):
 
 class SnapshotCurrencyResponse(BaseModel):
     """De rekenvaluta van het snapshot met boekjaar en bron (None: onbekend), en valuta en
-    koerseenheid van de slotkoersnotering (spec 11). De wisselkoers op de handelsdag van de
-    slotkoers staat als waarde `wisselkoers` tussen de waarden."""
+    koerseenheid van de slotkoersnotering, met de vastgelegde omrekening van P0."""
 
+    close_factor: PriceFactor | None
     currency: str | None
     year: str | None
     source: str
@@ -1080,6 +1081,7 @@ class SnapshotResponse(SnapshotSummaryResponse):
             calculation_currency=None
             if currency is None
             else SnapshotCurrencyResponse(
+                close_factor=close_factor(snapshot),
                 currency=currency.calculation.currency,
                 year=currency.calculation.year,
                 source=currency.calculation.source,

@@ -30,7 +30,7 @@ from aimm.evidence.contracts import (
     snapshot_boekjaren,
 )
 from aimm.run_document import koersformule
-from aimm.snapshot import recorded
+from aimm.snapshot import price_factor, recorded
 
 
 def _analysewaarde(waarde: SnapshotValue, opening: OpeningChoice | None = None) -> SnapshotGetal:
@@ -100,18 +100,8 @@ def koers_omgerekend(
     if snapshotvaluta is None:
         return None
     rekenvaluta = snapshotvaluta.calculation.currency
-    if valuta is None or handelsdag is None:
-        omrekening = Koersomrekening(None, None, "valuta of handelsdag van de koers ontbreekt")
-    else:
-        omrekening = koers_in_rekenvaluta(
-            koers,
-            valuta,
-            snapshotvaluta.quote_unit,
-            handelsdag,
-            rekenvaluta,
-            {r.on_date: r.rate for r in snapshotvaluta.rates},
-        )
-    fx = omrekening.wisselkoers is not None and valuta != rekenvaluta
+    keuze = price_factor(snapshotvaluta, valuta, handelsdag)
+    omrekening = koers_in_rekenvaluta(koers, snapshotvaluta.quote_unit, keuze.factor, keuze.reason)
     return omrekening, {
         "oorspronkelijke_koers": koers,
         "koersvaluta": valuta,
@@ -119,7 +109,9 @@ def koers_omgerekend(
         "koersdatum": None if handelsdag is None else handelsdag.isoformat(),
         "valutapaar": f"{valuta} → {rekenvaluta}",
         "wisselkoers": omrekening.wisselkoers,
-        "fx_datum": handelsdag.isoformat() if fx and handelsdag is not None else None,
+        "fx_datum": keuze.trade_date.isoformat()
+        if keuze.source_path and keuze.trade_date
+        else None,
         # `oorzaak`, geen `reden`: een herkomst met `reden` leest de run als aanname.
         "oorzaak": omrekening.reden,
     }

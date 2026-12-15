@@ -61,11 +61,16 @@ def vraag(  # noqa: PLR0913 — horizon is de keuze van de belegger (spec 36)
     """De aannamebeurt: `prompts/aanname.md` met de invoer als JSON. Met een `vertrekpunt`
     volgt `prompts/herzien.md` en staat dat aannamebestand als `vertrekpunt` in de invoer."""
     ev_ebitda = not ev_posten_ontbreken(snapshotinvoer)
+    bron = snapshotinvoer.bron or snapshot
+    valuta = bron.currency
+    if valuta and valuta.factors:
+        # P0 en de boekjaarhistorie volstaan voor de beurt. De dagreeksen blijven lokaal.
+        valuta = replace(valuta, rates=(), factors=replace(valuta.factors, days={}))
     invoer = json.dumps(
         {
             # De afzonderlijke passages hieronder zijn beperkt tot het gekozen effect.
             "snapshot": asdict(
-                replace(snapshotinvoer.bron or snapshot, passages=None, analysis=None, meaning=None)
+                replace(bron, passages=None, analysis=None, meaning=None, currency=valuta)
             ),
             **(
                 {"openingskeuze": asdict(snapshotinvoer.openingskeuze)}

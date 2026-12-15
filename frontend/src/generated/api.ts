@@ -3606,6 +3606,17 @@ export interface components {
             /** Truncated */
             truncated: boolean;
         };
+        /** PriceFactor */
+        PriceFactor: {
+            /** Trade Date */
+            trade_date: string | null;
+            /** Factor */
+            factor: string | null;
+            /** Reason */
+            reason?: string | null;
+            /** Source Path */
+            source_path?: string | null;
+        };
         /**
          * PriceObservation
          * @description Koers zoals verhandeld (`close`) en door de leverancier aangepast; valuta van de notering.
@@ -4108,10 +4119,10 @@ export interface components {
         /**
          * SnapshotCurrencyResponse
          * @description De rekenvaluta van het snapshot met boekjaar en bron (None: onbekend), en valuta en
-         *     koerseenheid van de slotkoersnotering (spec 11). De wisselkoers op de handelsdag van de
-         *     slotkoers staat als waarde `wisselkoers` tussen de waarden.
+         *     koerseenheid van de slotkoersnotering, met de vastgelegde omrekening van P0.
          */
         SnapshotCurrencyResponse: {
+            close_factor: components["schemas"]["PriceFactor"] | null;
             /** Currency */
             currency: string | null;
             /** Year */

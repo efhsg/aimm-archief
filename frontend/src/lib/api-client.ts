@@ -1209,12 +1209,17 @@ function parseSnapshot(value: unknown): SnapshotInfo {
   const rule = item.source_rule === null ? null : record(item.source_rule);
   // Een snapshot van vóór spec 11 heeft geen valuta.
   const currency = item.calculation_currency == null ? null : record(item.calculation_currency);
+  const fx = currency?.close_factor == null ? null : record(currency.close_factor);
   return {
     ...parseSnapshotSummary(item), values: list(item.values, parseSnapshotValue),
     source_rule: rule === null ? null : { version: text(rule.version), checks: list(rule.checks, parseCheck) },
     calculation_currency: currency === null ? null : {
       currency: nullableText(currency.currency), year: nullableText(currency.year), source: text(currency.source),
       listing_currency: nullableText(currency.listing_currency), quote_unit: text(currency.quote_unit),
+      close_factor: fx === null ? null : {
+        trade_date: nullableText(fx.trade_date), factor: nullableText(fx.factor),
+        reason: nullableText(fx.reason ?? null), source_path: nullableText(fx.source_path ?? null),
+      },
     },
     completeness: list(item.completeness, parseCombination),
     readiness: Object.fromEntries(Object.entries(record(item.readiness ?? {})).map(([key, value]) => [key, text(value)])),

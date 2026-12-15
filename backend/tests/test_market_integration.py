@@ -36,7 +36,8 @@ from test_waarneming_integration import (
     _upload,
 )
 
-from aimm.analytics.analyse import koersbereik
+from aimm.analytics.adapters.postgres import PostgresRunStore
+from aimm.analytics.analyse import koersbereik, snapshot_invoer
 from aimm.analytics.runs import json_tekst
 from aimm.application import eerste_analyse, use_cases
 from aimm.application import rapport as rapport_usecase
@@ -44,6 +45,7 @@ from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.application.evidence import Evidence
 from aimm.evidence.contracts import FX_DATASET, ExchangeRate, ImportTarget, PendingDelivery
+from aimm.normalization import api as normalization
 from aimm.report import render
 from aimm.securities.contracts import CreateSecurity, ListingInput, ProviderIdentifierInput
 from aimm.sources.adapters.eodhd import EodhdClient
@@ -474,6 +476,9 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # no
         },
     )
     assert schuld.status_code == 201, schuld.text
+    selectie = use_cases.prepare_selection(
+        runtime.securities, runtime.normalization, effect, date(2026, 11, 3), _IMPORT
+    )
     eerste = _snapshot(runtime, effect, date(2026, 11, 3), 1)
     calls = _block_network(monkeypatch)
 
@@ -490,6 +495,7 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # no
     assert ouder.snapshot_id == eerste
     opgelost = cast(dict[str, Any], ouder.opgeloste_invoer)
     assert opgelost["waarden"]["p0"] == Decimal("13.574")
+    assert "13.574" in opgelost["herkomst"]["markt.beta"]["regel"]
     p0 = opgelost["herkomst"]["p0"]
     assert p0["valuta"] == "USD"
     assert p0["omrekening"] == {
@@ -508,6 +514,19 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # no
         oud, reden = koersbereik(replace(ouder, presentatie=None), bron)
         assert ouder.presentatie and ouder.presentatie.bereik == oud and reden is None
         assert oud and (oud.low.close, oud.high.close) == (Decimal("11.44"), Decimal("13.574"))
+    assert bron.currency and bron.currency.factors
+    assert bron.currency.delivery_id == fx.delivery_id
+    detail = client.get(f"{base(effect)}/snapshots/{eerste}", headers=_HEADERS).json()
+    keuze = detail["calculation_currency"]["close_factor"]
+    assert Decimal(keuze["factor"]) == Decimal("1.10")
+    assert keuze["trade_date"] == "2026-11-02"
+    assert keuze["source_path"] == "EURUSD.FOREX 2026-11-02.close"
+    # Het oude formaat vormt de nulmeting voor alle bedragen, tekorten en herkomst.
+    legacy_snapshot = replace(bron, currency=replace(bron.currency, factors=None))
+    assert replace(snapshot_invoer(bron), bron=None) == replace(
+        snapshot_invoer(legacy_snapshot), bron=None
+    )
+    assert koersbereik(replace(ouder, presentatie=None), legacy_snapshot) == (oud, None)
     # Een ouder snapshot heeft de koersrevisie, maar nog geen ingebedde koersreeks.
     with monkeypatch.context() as legacy:
         legacy.setattr(Evidence, "snapshot", lambda *_: replace(bron, analysis=None))
@@ -581,6 +600,39 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # no
     assert ExchangeRate(date(2026, 11, 20), Decimal("1.20")) in opnieuw.currency.rates
     assert calls == []
 
+    # Alleen de dagkeuze verandert, de volledige FX-levering blijft beschikbaar.
+    dagkoers = normalization._price_factor
+    uitgesloten = date(2026, 11, 2)
+    with patch.object(
+        normalization,
+        "_price_factor",
+        side_effect=lambda currency, day, quote, rates: dagkoers(
+            currency, day, quote, {} if day == uitgesloten else rates
+        ),
+    ):
+        gat = use_cases.make_snapshot(
+            runtime.securities, runtime.normalization, effect, bron.reference_date, _IMPORT
+        ).snapshot
+        uitgesloten = date(2025, 12, 24)
+        zonder_ultimo = use_cases.prepare_selection(
+            runtime.securities, runtime.normalization, effect, bron.reference_date, _IMPORT
+        ).freeze()
+    assert use_cases.p0_weigering(zonder_ultimo) is None
+    reden_ultimo = "Wisselkoers EUR → USD ontbreekt op de handelsdag 2025-12-24"
+    ultimo = cast(dict[str, Any], snapshot_invoer(zonder_ultimo).historie[0]["koers"])
+    assert ultimo["slotkoers"] is None and ultimo["omrekening"]["oorzaak"] == reden_ultimo
+    assert koersbereik(replace(ouder, presentatie=None), zonder_ultimo) == (None, reden_ultimo)
+    assert gat.currency and gat.currency.rates == bron.currency.rates
+    assert ExchangeRate(date(2026, 11, 2), Decimal("1.10")) in gat.currency.rates
+    assert not snapshot_invoer(gat).zoek("slotkoers")
+    assert use_cases.p0_weigering(gat) == use_cases.WISSELKOERS_ONTBREEKT
+    assert not any(v.concept == "wisselkoers" for v in gat.values)
+    detail = client.get(f"{base(effect)}/snapshots/{gat.id}", headers=_HEADERS).json()
+    keuze = detail["calculation_currency"]["close_factor"]
+    assert keuze["factor"] is None
+    assert keuze["reason"] == "Wisselkoers EUR → USD ontbreekt op de handelsdag 2026-11-02"
+    assert koersbereik(replace(ouder, presentatie=None), gat) == (None, keuze["reason"])
+
     # Dezelfde peildatum, eerst een correctie en daarna een reeks zonder de handelsdag.
     dag = date(2026, 11, 21)
     fetched = datetime.now(UTC)
@@ -619,4 +671,19 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # no
             assert use_cases.p0_weigering(snapshot) == use_cases.WISSELKOERS_ONTBREEKT
             assert snapshot.currency.rates == (ExchangeRate(date(2026, 11, 19), Decimal("1.18")),)
         assert use_cases.snapshot(runtime.securities, runtime.evidence, effect, later) == opnieuw
+    # Ook na beide herimports de oude selectie bevriezen en opnieuw doorrekenen.
+    # Vergelijk vóór de opslag dezelfde run op basis van zijn invoerhash kan teruggeven.
+    with (
+        patch.object(normalization.SelectionInputs, "select", side_effect=AssertionError),
+        patch.object(PostgresRunStore, "add") as bewaren,
+    ):
+        vast = use_cases.freeze_selection(runtime.evidence, company_id, selectie.id).snapshot
+        assert vast == bron
+        use_cases.analyse_run(
+            runtime.dossier, ouder.aannames, effect_id=effect, snapshot_id=vast.id
+        )
+        herhaald = bewaren.call_args.args[0]
+        assert herhaald.opgeloste_invoer == ouder.opgeloste_invoer
+        assert herhaald.uitvoer == ouder.uitvoer
+        assert herhaald.presentatie == ouder.presentatie
     assert calls == []
