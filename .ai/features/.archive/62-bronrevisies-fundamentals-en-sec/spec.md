@@ -6,9 +6,9 @@
 van een aandeel bepaalt. Alleen normalisatie beslist. Een andere revisiekeuze vraagt
 geen aanpassing van Application of SQL.
 
-**Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md),
-[testen](../../../.claude/rules/testing.md), [SEC-feiten](../.archive/51-sec-feiten/spec.md)
-en de bestaande [bronkeuze](../.archive/59-bronkeuze-aandelen-en-valuta/spec.md).
+**Vereiste kwaliteit** — [Architectuur en principes](../../../../CLAUDE.md),
+[testen](../../../../.claude/rules/testing.md), [SEC-feiten](../51-sec-feiten/spec.md)
+en de bestaande [bronkeuze](../59-bronkeuze-aandelen-en-valuta/spec.md).
 
 ## Resultaat
 
@@ -28,7 +28,7 @@ en de bestaande [bronkeuze](../.archive/59-bronkeuze-aandelen-en-valuta/spec.md)
 ## Meetbare acceptatie
 
 - Draai `sh scripts/check.sh main` en de door `sh scripts/verify-select.sh main` geselecteerde tests.
-- Breid de [SEC-proeven](../../../backend/tests/test_sec_feiten_integration.py) uit met
+- Breid de [SEC-proeven](../../../../backend/tests/test_sec_feiten_integration.py) uit met
   concurrerende revisies, gelijke ophaaltijden en een mislukte herimport. Vergelijk met
   de nulmeting exact de leverings-ID’s, versies, perioden, bedragen, valuta en herkomst.
   Toon dat een nieuwere geslaagde SEC-levering met afwijkende CIK de oudere passende
