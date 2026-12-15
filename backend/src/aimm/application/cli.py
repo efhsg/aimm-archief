@@ -1178,5 +1178,7 @@ def _run_aanbeveling(runtime: Runtime, run_id: UUID) -> int:
     except ValueError as error:
         print(f"Aanbeveling mislukt: {error}", file=sys.stderr)
         return 1
+    if record.documentmelding:
+        print(record.documentmelding, file=sys.stderr)
     print(f"Aanbeveling {record.id}")
     return 0

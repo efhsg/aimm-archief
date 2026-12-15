@@ -3174,10 +3174,12 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: P
             409: {"description": "Geen rapport; `detail` noemt de oorzaak"},
         },
     )
-    def get_report(security_id: UUID, run_id: UUID) -> Response:
+    def get_report(security_id: UUID, run_id: UUID, aanbeveling_id: UUID | None = None) -> Response:
         """Het vijfpagina-rapport van deze analyse als PDF. Leest alleen, zonder netwerk."""
         try:
-            pdf = rapport.rapport_pdf(runtime.dossier, security_id, run_id)
+            pdf = rapport.rapport_pdf(
+                runtime.dossier, security_id, run_id, aanbeveling_id=aanbeveling_id
+            )
         except SecurityNotFoundError, analysis_read.AnalysisNotFoundError:
             raise HTTPException(status_code=404, detail="Analyse niet gevonden") from None
         except rapport.RapportGeweigerdError as error:

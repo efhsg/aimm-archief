@@ -46,7 +46,7 @@ from aimm.equity_intelligence.contracts import (
     SearchRebuild,
     SourceReference,
 )
-from aimm.evidence.api import DocumentStorage
+from aimm.evidence.api import DocumentStorage, close_anchor
 from aimm.evidence.api import Evidence as StoredEvidence
 from aimm.evidence.contracts import (
     FIGURE_SOURCE_TYPES,
@@ -59,6 +59,7 @@ from aimm.evidence.contracts import (
     AiTurn,
     AiTurnKind,
     AiUsage,
+    AnalysisContext,
     ConfirmationOverview,
     ConfirmationResult,
     Dataset,
@@ -2144,7 +2145,14 @@ koers_omgerekend = analyse.koers_omgerekend
 p0_weigering = analyse.p0_weigering
 
 
-def snapshot_invoer(dossier: Dossier, bron: Snapshot) -> SnapshotInvoer:
+def snapshot_invoer(
+    dossier: Dossier, bron: Snapshot, effect_id: UUID | None = None
+) -> SnapshotInvoer:
+    if bron.analysis is None and effect_id is not None:
+        anchor = close_anchor(bron)
+        if anchor and anchor.price_version is not None:
+            context = AnalysisContext(effect_id, DocumentActualiteit("onbekend"), {})
+            bron = replace(bron, analysis=dossier.evidence.marktcontext(bron, context))
     return analyse.snapshot_invoer(bron)
 
 
@@ -2191,7 +2199,7 @@ def maak_run(  # noqa: PLR0913 — de aanvraag blijft expliciet
     weigering = slotkoersweigering(dossier, security, bron)
     if weigering is not None:
         raise ValueError(weigering)
-    invoer = snapshot_invoer(dossier, bron)
+    invoer = snapshot_invoer(dossier, bron, security.id)
     bron_aannames = aannames if aannames is not None else (ouder.aannames if ouder else {})
     invoer = analyse.met_aanvulbewijs(
         (bron.passages or {}).get(security.id, ()), bron, invoer, bron_aannames

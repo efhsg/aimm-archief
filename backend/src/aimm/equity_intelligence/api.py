@@ -376,13 +376,15 @@ class EquityIntelligence:
     def _refuse(self, security_id: UUID, note_id: UUID) -> NoReturn:
         raise NoteRevisionConflictError(self.note(security_id, note_id).revision)
 
-    def recommend(
+    def recommend(  # noqa: PLR0913 — gecontroleerde bronnen en melding buiten de agentinvoer
         self,
         run_id: UUID,
         advice: AanbevelingInput,
         now: datetime,
         onderbouwing: tuple[Onderbouwingsregel, ...] = (),
         aannames: tuple[DragendeAanname, ...] = (),
+        *,
+        documentmelding: str | None = None,
     ) -> Aanbeveling:
         """Leg de aanbeveling onveranderlijk vast. `onderbouwing` is de gecontroleerde
         onderbouwing uit `check_onderbouwing` (dezelfde velden, teksten en bronnen) met per
@@ -429,6 +431,7 @@ class EquityIntelligence:
             uuid4(),
             now,
             onderbouwing,
+            documentmelding,
         )
         self._store.add_recommendation(run_id, record)
         return record

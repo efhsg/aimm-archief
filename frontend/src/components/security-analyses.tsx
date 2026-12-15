@@ -1252,7 +1252,7 @@ function NormScale({ parent, number, q, hold }: { parent: Analysis; number: numb
 }
 
 function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreated, onLocked }: {
-  run: Analysis; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[]; securityId: string;
+  run: Analysis; adviceId?: string; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[]; securityId: string;
   onCancel: () => void; onCreated: (made: Created) => void; onLocked: () => void;
 }) {
   // Een geldige keuze blijft staan als de lijst ververst; zonder keuze volgt het paneel het
@@ -1452,7 +1452,7 @@ function NewAnalysisPanel({ run, runs, snapshots, securityId, onCancel, onCreate
   </form>;
 }
 
-export function useReport(run: Analysis, securityId: string, onLocked: () => void) {
+export function useReport(run: Analysis, securityId: string, onLocked: () => void, adviceId = run.aanbevelingen[0]?.id) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [made, setMade] = useState<string | null>(null);
@@ -1467,7 +1467,7 @@ export function useReport(run: Analysis, securityId: string, onLocked: () => voi
     setFailure(null);
     setMade(null);
     try {
-      const pdf = await getAnalysisReport(securityId, run.samenvatting.id, controller.signal);
+      const pdf = await getAnalysisReport(securityId, run.samenvatting.id, controller.signal, adviceId);
       if (controller.signal.aborted) return;
       const url = URL.createObjectURL(pdf);
       const link = document.createElement("a");
@@ -1573,7 +1573,7 @@ function DecisionPanel({ run, securityId, primary, onLocked, onSaved }: {
   </section>;
 }
 
-function AnalysisCard({ run, runs, snapshots, newer, created, reselection, securityId, panel, show, onLocked, onCreated, onSaved, onRevise, restart, onRestart, onAdvice }: {
+function AnalysisCard({ run, adviceId, runs, snapshots, newer, created, reselection, securityId, panel, show, onLocked, onCreated, onSaved, onRevise, restart, onRestart, onAdvice }: {
   run: Analysis; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[]; newer: AnalysisSnapshot | undefined;
   created: Created | null; reselection: number; securityId: string; panel: boolean; show: (open: boolean) => void;
   onLocked: () => void; onCreated: (made: Created) => void; onSaved: (decision: Decision) => void; onRevise: (runId: string) => void;
@@ -1582,7 +1582,7 @@ function AnalysisCard({ run, runs, snapshots, newer, created, reselection, secur
   const [restarting, setRestarting] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
-  const report = useReport(run, securityId, onLocked);
+  const report = useReport(run, securityId, onLocked, adviceId);
   useEffect(() => {
     // Wacht bij Terug tot de browser de vorige scrollpositie heeft hersteld.
     const frame = requestAnimationFrame(() => {
@@ -1700,8 +1700,7 @@ function adviceLine(run: Analysis): { badge: string | null; line: string } {
   return { badge: null, line: `${advice.uitkomst} · ${relation} · ${formatDateTime(advice.tijdstip)}` };
 }
 
-function AdviceSummary({ run }: { run: Analysis }) {
-  const advice = run.aanbevelingen[0];
+function AdviceSummary({ run, advice }: { run: Analysis; advice?: Advice }) {
   const zone = zoneOf(run.modelzone);
   if (!advice) {
     return <>
@@ -1766,7 +1765,6 @@ function RecommendationOrder({ run, securityId, onLocked, onStarted }: {
     }
   }
   return <>
-    {order?.status === "gereed" && order.reden && <p className="muted">{order.reden}</p>}
     <button type="button" disabled={busy || running} onClick={start}>
       {running ? "Wordt opgesteld…" : order?.status === "mislukt" ? "Opnieuw proberen" :
         run.aanbevelingen.length ? "Opnieuw opstellen" : "Aanbeveling opstellen"}
@@ -1777,11 +1775,7 @@ function RecommendationOrder({ run, securityId, onLocked, onStarted }: {
 
 const judged = ["kwaliteitsoordeel", "kans", "risico"] as const;
 
-function Thesis({ run }: { run: Analysis }) {
-  // Zonder eigen keuze volgt de versiekeuze het nieuwste advies.
-  const [chosen, setChosen] = useState<string | null>(null);
-  const advice: Advice | undefined = run.aanbevelingen.find((item) => item.id === chosen) ?? run.aanbevelingen[0];
-  if (!advice) return null;
+function Thesis({ run, advice, setChosen }: { run: Analysis; advice: Advice; setChosen: (id: string) => void }) {
   const table = advice.dragende_aannames.filter((item) => typeof item !== "string");
   const loose = advice.dragende_aannames.filter((item) => typeof item === "string");
   const rest = advice.onderbouwing.filter((regel) => !(judged as readonly string[]).includes(regel.veld));
@@ -1815,15 +1809,16 @@ function Thesis({ run }: { run: Analysis }) {
   </details>;
 }
 
-function AdviceBody({ run, securityId, visit, onLocked, onStarted }: {
-  run: Analysis; securityId: string; visit: number; onLocked: () => void; onStarted: (order: Order) => void;
+function AdviceBody({ run, advice, setChosen, securityId, visit, onLocked, onStarted }: {
+  run: Analysis; advice?: Advice; setChosen: (id: string) => void; securityId: string; visit: number; onLocked: () => void; onStarted: (order: Order) => void;
 }) {
   if (run.geen_oordeel) return <p>{run.geen_oordeel}</p>;
   return <>
-    <AdviceSummary run={run} />
+    <AdviceSummary run={run} advice={advice} />
     <Timeline run={run} />
     <RecommendationOrder run={run} securityId={securityId} onLocked={onLocked} onStarted={onStarted} />
-    <Thesis key={visit} run={run} />
+    {advice?.documentmelding && <p className="muted">{advice.documentmelding}</p>}
+    {advice && <Thesis key={visit} run={run} advice={advice} setChosen={setChosen} />}
   </>;
 }
 
@@ -1916,6 +1911,7 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
   const [attempt, setAttempt] = useState(0);
   const [panel, setPanel] = useState(false);
   const show = (open: boolean) => { setPanel(open); onPanel(open); };
+  const [chosen, setChosen] = useState<{ visit: number; id: string } | null>(null);
   // ‘volledig advies’ in de kop opent het ingeklapte Advies en scrolt ernaartoe.
   const [adviceAsked, setAdviceAsked] = useState(0);
   const adviceId = useId();
@@ -1956,9 +1952,10 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
     const run = detail.data;
     const head = run.samenvatting;
     const advice = adviceLine(run);
+    const selected = run.aanbevelingen.find((item) => chosen?.visit === visit && item.id === chosen.id) ?? run.aanbevelingen[0];
     const order = run.aanbevelingsopdracht?.status;
     return <>
-      <AnalysisCard run={run} runs={runs} snapshots={snapshots} newer={newer} created={created} reselection={reselection}
+      <AnalysisCard run={run} adviceId={selected?.id} runs={runs} snapshots={snapshots} newer={newer} created={created} reselection={reselection}
         securityId={securityId} panel={panel} show={show} onLocked={onLocked} onCreated={onCreated} onRevise={onRevise}
         restart={restart} onRestart={onRestart} onAdvice={() => setAdviceAsked((value) => value + 1)}
         onSaved={(decision) => {
@@ -1971,7 +1968,7 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
         }} />
       <Fold id={adviceId} title="Advies" line={advice.line} badge={advice.badge} auto={order === "bezig" || order === "mislukt"} reset={visit}
         openOn={adviceAsked}>
-        <AdviceBody run={run} securityId={securityId} visit={visit} onLocked={onLocked}
+        <AdviceBody run={run} advice={selected} setChosen={(id) => setChosen({ visit, id })} securityId={securityId} visit={visit} onLocked={onLocked}
           onStarted={(started) => {
             setDetail((current) => current && "data" in current ?
               { data: { ...current.data, aanbevelingsopdracht: started } } : current);

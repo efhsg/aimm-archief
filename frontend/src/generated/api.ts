@@ -1180,6 +1180,8 @@ export interface components {
              * @default []
              */
             onderbouwing: components["schemas"]["Onderbouwingsregel"][];
+            /** Documentmelding */
+            documentmelding?: string | null;
         };
         /** Aanbevelingsopdracht */
         Aanbevelingsopdracht: {
@@ -7500,7 +7502,9 @@ export interface operations {
     };
     get_report_api_v1_securities__security_id__analyses__run_id__rapport_pdf_get: {
         parameters: {
-            query?: never;
+            query?: {
+                aanbeveling_id?: string | null;
+            };
             header?: never;
             path: {
                 security_id: string;

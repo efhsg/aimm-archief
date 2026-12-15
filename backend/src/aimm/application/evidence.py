@@ -1031,22 +1031,27 @@ class Evidence(StoredEvidence):
                 freshness,
                 {d.id: SnapshotDocument(d.filename, d.origins) for d in documents if d.id in cited},
             )
-            anchor = close_anchor(selection)
-            if anchor and anchor.price_version is not None and anchor.on_date:
-                delivery = UUID(anchor.origin)
-                prices = self._store.facts(delivery, anchor.price_version).prices
-                start = years_back(anchor.on_date, 1)
-                context = replace(
-                    context,
-                    listing_id=self._store.delivery_listing(delivery),
-                    prices=tuple(p for p in prices if start < p.trade_date <= anchor.on_date),
-                    splits=()
-                    if anchor.split_revision is None
-                    else self._store.facts(*anchor.split_revision).capital_actions,
-                )
+            context = self.marktcontext(selection, context)
             selection = replace(selection, analysis=context)
         self.add_selection(selection)
         return selection
+
+    def marktcontext(self, bron: Selection | Snapshot, context: AnalysisContext) -> AnalysisContext:
+        """Lees alleen de vastgelegde koers- en splitsingsrevisies, ook voor oude snapshots."""
+        anchor = close_anchor(bron)
+        if anchor and anchor.price_version is not None and anchor.on_date:
+            delivery = UUID(anchor.origin)
+            prices = self._store.facts(delivery, anchor.price_version).prices
+            start = years_back(anchor.on_date, 1)
+            context = replace(
+                context,
+                listing_id=self._store.delivery_listing(delivery),
+                prices=tuple(p for p in prices if start < p.trade_date <= anchor.on_date),
+                splits=()
+                if anchor.split_revision is None
+                else self._store.facts(*anchor.split_revision).capital_actions,
+            )
+        return context
 
     def _currency(
         self, listings: SourceListings, calculation: CalculationCurrency, day: date

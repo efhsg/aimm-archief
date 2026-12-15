@@ -203,6 +203,7 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
     assert detail["aanbevelingsopdracht"]["status"] == "gereed", detail["aanbevelingsopdracht"]
     assert detail["aanbevelingsopdracht"]["reden"] == melding
     advies = detail["aanbevelingen"][0]
+    assert advies["documentmelding"] == melding
     assert advies["auteur"].startswith("AIMM · codex testmodel · ")
     assert all(r["veld"] != "volgmoment" for r in advies["onderbouwing"])
     b = advies["dragende_aannames"][0]["bronnen"][0]
@@ -251,6 +252,8 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
         "datum": "2027-03-01",
         "drempel": {"begrip": "slotkoers EUR", "periode": "2027-Q1", "waarde": 2.5},
     }
+    meldingen = io.StringIO()
+    monkeypatch.setattr(sys, "stderr", meldingen)
     for raw, verwacht in ((invalid, 1), (geldig, 0)):
         monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(raw)))
         assert (
@@ -260,8 +263,11 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
             == verwacht
         )
 
+    assert melding in meldingen.getvalue()
     with runtime.dossier() as dossier:
-        opgeslagen = dossier.equity_intelligence.recommendations(run)[0]
+        opgeslagen, eerder = dossier.equity_intelligence.recommendations(run)
+        assert eerder.id == UUID(advies["id"])
+        assert opgeslagen.documentmelding == eerder.documentmelding == melding
         bron = opgeslagen.onderbouwing[0].bronnen[0]
         bewaard = dossier.evidence.citations((bron.citaat_id,))[bron.citaat_id]
         assert (bewaard.text, bewaard.extraction_run) == (original.passage.text, original.revision)
@@ -270,6 +276,14 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
         == pdf.content
     )
     assert rapport.rapport_pdf(runtime.dossier, effect, run) != pdf.content
+    # De pagina las advies A vóór de CLI advies B opsloeg. De download blijft bij A.
+    url = basis + "/rapport.pdf"
+    gekozen = client.get(url, headers=_HEADERS, params={"aanbeveling_id": advies["id"]})
+    assert gekozen.status_code == 200 and gekozen.content == pdf.content
+    assert (
+        client.get(url, headers=_HEADERS, params={"aanbeveling_id": str(uuid4())}).status_code
+        == 409
+    )
     volg = next(r for r in opgeslagen.onderbouwing if r.veld == "volgmoment")
     assert volg.datum == "2027-03-01"
     assert volg.drempel == {"begrip": "slotkoers EUR", "periode": "2027-Q1", "waarde": "2.5"}

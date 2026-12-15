@@ -3710,6 +3710,23 @@
               "format": "uuid",
               "title": "Run Id"
             }
+          },
+          {
+            "name": "aanbeveling_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Aanbeveling Id"
+            }
           }
         ],
         "responses": {
@@ -4563,6 +4580,17 @@
             "type": "array",
             "title": "Onderbouwing",
             "default": []
+          },
+          "documentmelding": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Documentmelding"
           }
         },
         "type": "object",

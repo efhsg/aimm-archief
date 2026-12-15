@@ -228,6 +228,7 @@ class Aanbeveling:
     id: UUID
     tijdstip: datetime
     onderbouwing: tuple[Onderbouwingsregel, ...] = ()
+    documentmelding: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

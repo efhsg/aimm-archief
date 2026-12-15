@@ -40,6 +40,7 @@ from aimm.application import eerste_analyse, use_cases
 from aimm.application import rapport as rapport_usecase
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
+from aimm.application.evidence import Evidence
 from aimm.application.rapport_schema import schema8
 from aimm.evidence.contracts import FX_DATASET, ExchangeRate, ImportTarget, PendingDelivery
 from aimm.report import render
@@ -508,6 +509,25 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # no
         )
         assert ouder.presentatie and ouder.presentatie.bereik == oud and reden is None
         assert oud and (oud.low.close, oud.high.close) == (Decimal("11.44"), Decimal("13.574"))
+    # Een ouder snapshot heeft de koersrevisie, maar nog geen ingebedde koersreeks.
+    with monkeypatch.context() as legacy:
+        legacy.setattr(Evidence, "snapshot", lambda *_: replace(bron, analysis=None))
+        response_variant = client.post(
+            f"/api/v1/securities/{effect}/analyses",
+            headers=_HEADERS,
+            json={
+                "ouder_id": str(ouder.id),
+                "snapshot_id": str(eerste),
+                "normen": {"q": "0.11"},
+                "reden": "Andere koopnorm op hetzelfde snapshot",
+            },
+        )
+        assert response_variant.status_code == 201, response_variant.text
+        with runtime.dossier() as dossier:
+            op_variant = dossier.analytics.toon(UUID(response_variant.json()["id"]))
+            assert op_variant.ouder_id == ouder.id
+            assert op_variant.presentatie and op_variant.presentatie.bereik == oud
+        assert rapport_usecase._lees(runtime.dossier, effect, op_variant.id).koersbereik == oud
     rapport = schema8(replace(rapportinvoer(), run=ouder, snapshot=bron, aanbeveling=None))
     tegel = rapport["business_page"]["price_quality_data"]["tiles"][0]
     assert tegel["label"] == "KOERS P0 · M"

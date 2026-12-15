@@ -125,7 +125,9 @@ def aanbeveling_vastleggen(
             for a in advies.dragende_aannames
             if isinstance(a, AannameInput)
         )
-        record = dossier.equity_intelligence.recommend(run.id, advies, now, tuple(regels), aannames)
+        record = dossier.equity_intelligence.recommend(
+            run.id, advies, now, tuple(regels), aannames, documentmelding=melding
+        )
         if opdracht_id is not None and dossier.opdrachten is not None and opdracht is not None:
             dossier.opdrachten.bewaar(
                 replace(opdracht, status="gereed", reden=melding, aanbeveling_id=record.id)

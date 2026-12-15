@@ -74,7 +74,11 @@ def _lees(
             else {}
         )
         kalender = snapshot.calendar or ()
-        if run.presentatie is not None:
+        if run.presentatie is not None and (
+            snapshot.analysis is not None
+            or run.presentatie.bereik is not None
+            or run.presentatie.bereik_reden is not None
+        ):
             koersbereik, koersbereik_reden = run.presentatie.bereik, run.presentatie.bereik_reden
         elif any(
             v.concept == "slotkoers"
