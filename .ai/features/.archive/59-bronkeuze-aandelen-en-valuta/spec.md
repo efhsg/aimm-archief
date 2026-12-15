@@ -5,10 +5,10 @@
 **Doel** — Alleen `normalization` bepaalt welke lokale aandelenstand en valutalevering
 meetellen per peildatum. Een andere selectieregel vergt geen wijziging in SQL of `application`.
 
-**Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md) en
-[testen](../../../.claude/rules/testing.md). Vervolg op [58](../.archive/58-selectie-bij-normalisatie/spec.md).
-Behoud de besluiten over de [kwartaalstand](../../../project/aimm_canonical_validatie.md#datatypes-en-precisie)
-en [valuta](../../../project/aimm_canonical_validatie.md#besluit-valuta-erwin-4-december-2026).
+**Vereiste kwaliteit** — [Architectuur en principes](../../../../CLAUDE.md) en
+[testen](../../../../.claude/rules/testing.md). Vervolg op [58](../58-selectie-bij-normalisatie/spec.md).
+Behoud de besluiten over de [kwartaalstand](../../../../project/aimm_canonical_validatie.md#datatypes-en-precisie)
+en [valuta](../../../../project/aimm_canonical_validatie.md#besluit-valuta-erwin-4-december-2026).
 
 ## Resultaat
 
@@ -28,11 +28,11 @@ en [valuta](../../../project/aimm_canonical_validatie.md#besluit-valuta-erwin-4-
 ## Meetbare acceptatie
 
 - Draai `sh scripts/check.sh main` en de door `sh scripts/verify-select.sh main` geselecteerde tests.
-- Breid de bestaande [aandelenproef](../../../backend/tests/test_evidence_integration.py)
+- Breid de bestaande [aandelenproef](../../../../backend/tests/test_evidence_integration.py)
   uit met vier kwartalen en concurrerende revisies van één kwartaal. Toon dat de publieke
   normalisatie-API zelfstandig kiest en dat beide aanroeppaden dezelfde keuze gebruiken.
   Vergelijk stand, kwartaaldatum, ouderdomsgrens en gebruikte levering-ID’s exact met de nulmeting.
-- Gebruik de [valutaproef](../../../backend/tests/test_market_integration.py) met twee
+- Gebruik de [valutaproef](../../../../backend/tests/test_market_integration.py) met twee
   geslaagde leveringen voor hetzelfde paar. Vergelijk koers, handelsdag, valuta en herkomst
   exact vóór en na. Herhaal met de ontbrekende handelsdag. Een herimport laat het eerdere
   snapshot ongewijzigd.
