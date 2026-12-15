@@ -178,7 +178,7 @@ def _invoer(
         if opdracht.run_id is not None:
             tussenrun = dossier.analytics.toon(opdracht.run_id)
             herkomst = tussenrun.eerste_analyse_id or tussenrun.id
-        snapshotwaarden = use_cases.snapshot_invoer(dossier, snapshot, security.id)
+        snapshotwaarden = use_cases.snapshot_invoer(dossier, snapshot, security)
         passages = dossier.evidence.snapshot_passages(security.id, snapshot)
         # Het aantal meegegeven passages is bewijs voor de acceptatieproef (documentketen 4b).
         _logger.info(

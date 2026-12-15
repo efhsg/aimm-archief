@@ -1949,6 +1949,23 @@ class SelectedValues:
     year_end_closes: tuple[tuple[date, SnapshotSource], ...] | None = None
 
 
+def snapshot_boekjaren(snapshot: SelectedValues) -> list[ReportingPeriod]:
+    rijen: tuple[CombinationResult | SnapshotValue, ...] = (
+        *snapshot.completeness.combinations,
+        *snapshot.values,
+    )
+    return sorted(
+        {
+            item.period
+            for item in rijen
+            if item.period is not None
+            and item.period.kind == "boekjaar"
+            and item.period.end <= snapshot.reference_date
+        },
+        key=lambda periode: periode.end,
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class SnapshotDocument:
     filename: str

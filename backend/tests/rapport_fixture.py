@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 
 from test_analytics import JAAR, PEILDATUM, _ev_invoer, _invoer, _met_verkoop, _verkoop
 
+from aimm import report
 from aimm.analytics._run_input import document_van
 from aimm.analytics.contracts import (
     EvEbitdaVerkoop,
@@ -18,7 +19,7 @@ from aimm.analytics.contracts import (
 )
 from aimm.analytics.run_contracts import Document, Run
 from aimm.analytics.run_output import bereken_run
-from aimm.application.rapport_schema import Rapportinvoer
+from aimm.application.analysis_read import Rapportbron
 from aimm.equity_intelligence.contracts import Aanbeveling, Bronvermelding, Onderbouwingsregel
 from aimm.evidence.contracts import (
     Citation,
@@ -160,7 +161,7 @@ def run_document(  # noqa: PLR0913 — proefknoppen van één run
 
 def rapportinvoer(
     uitvoer: Document | None = None, *, uitkomst: str = "HOUDEN", these: str = "Proefthese."
-) -> Rapportinvoer:
+) -> Rapportbron:
     uitvoer = dict(uitvoer or run_document())
     opgelost = cast(Document, uitvoer.pop("_opgelost"))
     effect = uuid4()
@@ -250,7 +251,11 @@ def rapportinvoer(
     security = Security(
         effect, "Proef NV", "PRF", "XAMS", "EUR", False, uuid4(), "Proef NV", None, None, ()
     )
-    return Rapportinvoer(security, run, snapshot, aanbeveling, citaten, documenten)
+    return Rapportbron(security, run, snapshot, aanbeveling, citaten, documenten)
 
 
 __all__ = ("UUID", "rapportinvoer", "run_document")
+
+
+def schema8(bron: Rapportbron) -> dict[str, Any]:
+    return report.schema8(bron.invoer())

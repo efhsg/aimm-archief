@@ -34,6 +34,7 @@ from aimm.normalization.api import (
     snapshot_boekjaren,
     snapshot_overview,
 )
+from aimm.run_document import koersformule
 
 
 def _analysewaarde(waarde: SnapshotValue) -> SnapshotGetal:
@@ -141,20 +142,6 @@ def _koersgetal(bron: Snapshot, getal: SnapshotGetal) -> SnapshotGetal | None:
             **({"oorsprong": "afgeleid", "regel": koersformule(herkomst)} if berekening else {}),
         },
     )
-
-
-def koersformule(omrekening: AnalyseDocument) -> str:
-    """De factoren van de opgeslagen P0, ook voor runs van vóór de herkomstlabels."""
-    regel = (
-        f"{omrekening['oorspronkelijke_koers']} {omrekening['koersvaluta']} "
-        f"* koerseenheid {omrekening['koerseenheid']}"
-    )
-    if omrekening.get("fx_datum"):
-        regel += (
-            f" * wisselkoers {omrekening['wisselkoers']} "
-            f"({omrekening['valutapaar']}, {omrekening['fx_datum']})"
-        )
-    return regel
 
 
 def _jaarkoers(bron: Snapshot, koers: SnapshotSource | None, valuta: str | None) -> Json:

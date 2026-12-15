@@ -2145,15 +2145,26 @@ koers_omgerekend = analyse.koers_omgerekend
 p0_weigering = analyse.p0_weigering
 
 
-def snapshot_invoer(
-    dossier: Dossier, bron: Snapshot, effect_id: UUID | None = None
-) -> SnapshotInvoer:
-    if bron.analysis is None and effect_id is not None:
+def met_historische_koersen(dossier: Dossier, bron: Snapshot, effect_id: UUID) -> Snapshot:
+    """Bij oude snapshots alleen de door P0 aangewezen revisie, nooit de laatste."""
+    if bron.analysis is None:
         anchor = close_anchor(bron)
         if anchor and anchor.price_version is not None:
             context = AnalysisContext(effect_id, DocumentActualiteit("onbekend"), {})
             bron = replace(bron, analysis=dossier.evidence.marktcontext(bron, context))
-    return analyse.snapshot_invoer(bron)
+    return bron
+
+
+def snapshot_invoer(
+    dossier: Dossier, bron: Snapshot, security: Security | None = None
+) -> SnapshotInvoer:
+    if security is None:
+        return analyse.snapshot_invoer(bron)
+    bron = met_historische_koersen(dossier, bron, security.id)
+    return replace(
+        analyse.snapshot_invoer(bron),
+        notering=(security.name, security.symbol, security.exchange),
+    )
 
 
 def analyse_run(  # noqa: PLR0913 — effect, snapshot en herkomst blijven expliciet
@@ -2199,7 +2210,7 @@ def maak_run(  # noqa: PLR0913 — de aanvraag blijft expliciet
     weigering = slotkoersweigering(dossier, security, bron)
     if weigering is not None:
         raise ValueError(weigering)
-    invoer = snapshot_invoer(dossier, bron, security.id)
+    invoer = snapshot_invoer(dossier, bron, security)
     bron_aannames = aannames if aannames is not None else (ouder.aannames if ouder else {})
     invoer = analyse.met_aanvulbewijs(
         (bron.passages or {}).get(security.id, ()), bron, invoer, bron_aannames

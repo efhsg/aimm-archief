@@ -6,7 +6,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
 from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated, Any, BinaryIO, Literal
@@ -3146,11 +3146,9 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: P
     @router.get("/{run_id}")
     def get_analysis(security_id: UUID, run_id: UUID) -> analysis_read.Analyse:
         try:
-            gelezen = analysis_read.analyse(runtime.dossier, run_id, effect_id=security_id)
-            moment = rapport.volgmoment_van(runtime.dossier, security_id, run_id)
+            return analysis_read.analyse(runtime.dossier, run_id, effect_id=security_id)
         except SecurityNotFoundError, analysis_read.AnalysisNotFoundError:
             raise HTTPException(status_code=404, detail="Analyse niet gevonden") from None
-        return replace(gelezen, volgmoment=moment)
 
     @router.delete("/{run_id}", status_code=204, response_model=None, responses=_DELETE_RESPONSES)
     def delete_analysis(security_id: UUID, run_id: UUID, analyses: Bevestigd = None) -> Response:

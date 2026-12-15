@@ -9,11 +9,13 @@ from uuid import UUID
 
 from pydantic import WithJsonSchema
 
+from aimm import run_document
 from aimm.analytics.beeld_contracts import AannamesInBeeld
 from aimm.evidence.contracts import CloseRange, Snapshot
 
-type Json = bool | int | Decimal | str | list[Json] | dict[str, Json] | None
-type Document = dict[str, Json]
+type Json = run_document.Json
+type Document = run_document.Document
+
 type RapportGetal = Annotated[Decimal, WithJsonSchema({"type": "number"})]
 
 
@@ -163,6 +165,7 @@ class SnapshotInvoer:
     aanvulbewijs: dict[str, Document] = field(default_factory=dict)
 
     bron: Snapshot | None = None
+    notering: tuple[str, str, str] | None = None
 
     def zoek(
         self, begrip: str, *, periode: Json = None, datum: str | None = None
@@ -219,6 +222,7 @@ class Presentatie:
     grenzen: tuple[tuple[str, str, str], ...]
     dichtstbij: tuple[str, ...]
     effect: tuple[Effect, ...] | None
+    curve_passend: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -236,6 +240,7 @@ class Run:
     tijdstip: datetime
     eerste_analyse_id: UUID | None = None
     presentatie: Presentatie | None = None
+    notering: tuple[str, str, str] | None = None
 
     @property
     def geen_oordeel(self) -> str | None:

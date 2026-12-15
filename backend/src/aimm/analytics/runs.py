@@ -412,6 +412,7 @@ class Runs:
             invoerhash=sha256(json_tekst(identiteit).encode()).hexdigest(),
             tijdstip=datetime.now(UTC),
             eerste_analyse_id=eerste_analyse_id,
+            notering=snapshot.notering,
         )
         if snapshot.bron is not None:
             run = replace(run, presentatie=presentatie(run, snapshot.bron, ouder))

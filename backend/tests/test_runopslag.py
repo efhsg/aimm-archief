@@ -8,7 +8,7 @@ from unittest.mock import Mock
 
 import pytest
 from legacy_run_fixture import versie9
-from rapport_fixture import rapportinvoer, run_document
+from rapport_fixture import rapportinvoer, run_document, schema8
 from test_analytics import JAAR, _invoer
 
 from aimm.analytics._run_input import document_van
@@ -18,7 +18,6 @@ from aimm.analytics.run_contracts import Document, Json
 from aimm.analytics.run_output import KWALITEIT_HISTORIE, KWALITEIT_JAAR, bereken_run
 from aimm.analytics.runs import Runs, RunStore
 from aimm.application.analysis_read import voorbehouden, zonder_oude_voorbehouden
-from aimm.application.rapport_schema import schema8
 
 
 def test_oude_run_blijft_leesbaar_maar_herhaalt_niet() -> None:

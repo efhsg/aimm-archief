@@ -38,7 +38,6 @@ from aimm.evidence.contracts import (
     CapitalAction,
     ClosingPrice,
     CombinationKey,
-    CombinationResult,
     CompletenessInput,
     Concept,
     Confirmation,
@@ -91,13 +90,11 @@ from aimm.evidence.contracts import (
     PriceSummary,
     ReportCandidateResult,
     ReportImport,
-    ReportingPeriod,
     ReportPeriod,
     ReportReference,
     ReportsContent,
     ReportSearch,
     Ruling,
-    SelectedValues,
     Selection,
     Snapshot,
     SnapshotCurrency,
@@ -109,6 +106,7 @@ from aimm.evidence.contracts import (
     TextExtractionError,
     WebPage,
     fx_code,
+    snapshot_boekjaren,
     years_back,
 )
 from aimm.lokale_tijd import LOKALE_ZONE
@@ -2221,23 +2219,6 @@ def quarter_values(
     notices: dict[date, str] = {}
     facts = sec_quarter_financials(quarters, reference_date, debt_notices=notices)
     return tuple(SourceValue("sec", str(delivery_id), fact) for fact in facts), notices
-
-
-def snapshot_boekjaren(snapshot: SelectedValues) -> list[ReportingPeriod]:
-    rijen: tuple[CombinationResult | SnapshotValue, ...] = (
-        *snapshot.completeness.combinations,
-        *snapshot.values,
-    )
-    return sorted(
-        {
-            item.period
-            for item in rijen
-            if item.period is not None
-            and item.period.kind == "boekjaar"
-            and item.period.end <= snapshot.reference_date
-        },
-        key=lambda periode: periode.end,
-    )
 
 
 @dataclass(frozen=True, slots=True)

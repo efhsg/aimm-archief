@@ -15,14 +15,12 @@ from aimm.analytics._herstel import (
     waarde,
     zonder_feit,
 )
-from aimm.analytics._presentatie import _decimaal as decimaal
-from aimm.analytics._presentatie import _koersdatum as koersdag
-from aimm.analytics._presentatie import _lijst as lees_lijst
-from aimm.analytics._presentatie import _object as lees_object
 from aimm.analytics._presentatie import (
     bericht,
+    curve_passend,
     dagkoers,
     dichtstbij,
+    koersbereik,
     koersvenster,
     p0_waarde,
     presentatie,
@@ -35,7 +33,6 @@ from aimm.analytics._snapshot import (
     analyse_multiples,
     bronkoers,
     koers_omgerekend,
-    koersformule,
     met_aanvulbewijs,
     p0_weigering,
     snapshot_invoer,
@@ -47,13 +44,16 @@ from aimm.analytics._uitkomsten import _objecten as objecten
 from aimm.analytics._uitkomsten import _optioneel as optioneel
 from aimm.analytics._uitkomsten import _scenarios as scenarios
 from aimm.analytics._uitkomsten import (
-    historische_verkoopband,
     kans_onder_eis,
     koopstatus,
     variant_effect,
-    verkoopsoort,
 )
 from aimm.analytics.beeld_contracts import AannamesInBeeld
+from aimm.run_document import _decimaal as decimaal
+from aimm.run_document import _koersdatum as koersdag
+from aimm.run_document import _lijst as lees_lijst
+from aimm.run_document import _object as lees_object
+from aimm.run_document import historische_verkoopband, koersformule, verkoopsoort
 
 __all__ = [
     "HERSTELSCHEMA",
@@ -67,6 +67,7 @@ __all__ = [
     "analyse_multiples",
     "bericht",
     "bronkoers",
+    "curve_passend",
     "dagkoers",
     "decimaal",
     "dichtstbij",
@@ -76,6 +77,7 @@ __all__ = [
     "historische_verkoopband",
     "kans_onder_eis",
     "koers_omgerekend",
+    "koersbereik",
     "koersdag",
     "koersdatum",
     "koersformule",

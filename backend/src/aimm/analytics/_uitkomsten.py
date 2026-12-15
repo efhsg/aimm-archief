@@ -107,36 +107,6 @@ def _scenarios(run: Run) -> tuple[Document, ...]:
     return _objecten(run.uitvoer["scenarios"])
 
 
-def verkoopsoort(scenario: Document) -> str | None:
-    aanname = _optioneel(scenario.get("verkoopaanname"))
-    if aanname is None:
-        return None
-    for veld, soort in (
-        ("ev_ebitda", "EV/EBITDA"),
-        ("p_fcfe", "P/FCFE"),
-        ("bedrag_per_aandeel", "bedrag per aandeel"),
-    ):
-        if veld in aanname:
-            return soort
-    return "economisch"
-
-
-def historische_verkoopband(historie: Json, soort: str | None) -> Document:
-    # De opgeslagen historie bevat EV/EBITDA en K/W. Alleen EV/EBITDA is een verkoopmaat.
-    band = (
-        _optioneel(historie.get("ev_band"))
-        if soort == "EV/EBITDA" and isinstance(historie, dict)
-        else None
-    )
-    if band is not None and band.get("laag") is not None and band.get("hoog") is not None:
-        return {**band, "status": "bruikbaar"}
-    reden = band.get("reden") if band is not None else None
-    return {
-        "status": "onbeschikbaar" if soort in {"EV/EBITDA", "P/FCFE"} else "niet van toepassing",
-        "redenen": [reden or "Geen historische band in de maat van de verkoopaanname."],
-    }
-
-
 def q_status(koopgrens: Document, p0: Decimal) -> str:
     status = str(koopgrens["status"])
     if status == "bruikbaar":
