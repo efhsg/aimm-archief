@@ -30,9 +30,12 @@ en de bestaande rekenmethoden.
 ## Meetbare acceptatie
 
 - Draai `sh scripts/check.sh main` en de door `sh scripts/verify-select.sh main` geselecteerde tests.
-- Herbereken de [vaste reeks](../../../project/evaluaties/vijf-stappen.md#vergelijking-voor-en-na)
-  met dezelfde aannames, zonder leveranciers, normalisatie of nieuwe agentbeurt. Vergelijk alle
-  bestaande rekenvelden en oordelen exact, inclusief dossiers zonder oordeel.
+- Herbereken de voor deze lus vastgelegde [vaste reeks](../../../project/evaluaties/vijf-stappen.md#vergelijking-voor-en-na)
+  met dezelfde aannames, zonder leveranciers, normalisatie of nieuwe agentbeurt. Gebruik de bestaande
+  gerichte proefgevallen en alle beschikbare dossiers met een nulmeting in de geïsoleerde kopie.
+  Vergelijk alle bestaande rekenvelden en oordelen exact, inclusief dossiers zonder oordeel.
+  Vermeld welke historische dossiers of reeksen ontbreken en waarom. De volledige vergelijking
+  over de vijf stappen blijft onderdeel van [14](../14-application-dun/spec.md).
 - Wijzig in de testkopie de kalender, voeg het ontbrekende rapport toe en herindexeer de tekst.
   Snapshotinvoer, uitkomst en advieswaarschuwing blijven gelijk.
   Accepteer dezelfde cel en weiger een afwijkende schaal. Vergelijk de verplaatste
