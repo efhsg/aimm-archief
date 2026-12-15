@@ -5,6 +5,8 @@ from dataclasses import replace
 from datetime import timedelta
 
 from aimm.evidence.contracts import (
+    CONTRACT_NOTICE,
+    CombinationResult,
     InputDefinition,
     SelectedValues,
     SelectionMeaning,
@@ -106,11 +108,34 @@ def _legacy_value(snapshot: Snapshot, value: SnapshotValue) -> SnapshotValue:
     return value
 
 
+def _legacy_reason(row: CombinationResult) -> CombinationResult:
+    """Vóór spec 60 was alleen de oorspronkelijke toelichting opgeslagen.
+    Decodeer die uitsluitend bij het oude formaat. De status blijft ongewijzigd."""
+    if row.cause is not None or row.status == "beschikbaar":
+        return row
+    if row.concept == "aandelen_uitstaand" and any(
+        "splitsing" in reason.split() for reason in row.reasons
+    ):
+        return replace(row, cause="splitsing")
+    if row.concept == "contractverplichtingen" and CONTRACT_NOTICE in row.reasons:
+        return replace(row, cause="contract")
+    if any(reason.startswith("TTM ontbreekt:") for reason in row.reasons):
+        return replace(row, cause="ttm")
+    return row
+
+
 def recorded(snapshot: Snapshot) -> Snapshot:
     """Lees een oud formaat als een kopie. Geen actuele catalogus of dossier."""
     if snapshot.meaning is not None:
         return snapshot
-    snapshot = replace(snapshot, values=tuple(_legacy_value(snapshot, v) for v in snapshot.values))
+    snapshot = replace(
+        snapshot,
+        values=tuple(_legacy_value(snapshot, v) for v in snapshot.values),
+        completeness=replace(
+            snapshot.completeness,
+            combinations=tuple(_legacy_reason(row) for row in snapshot.completeness.combinations),
+        ),
+    )
     readiness, stale = readiness_for_selection(
         snapshot, _MARKETS, "liquide_middelen", timedelta(days=31)
     )

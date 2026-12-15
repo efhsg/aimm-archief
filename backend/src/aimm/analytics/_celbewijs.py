@@ -17,6 +17,7 @@ from aimm.evidence.contracts import (
 from aimm.figure_proof import (
     check_figure,
     column_dates,
+    in_column,
     market_source_value,
     normalize,
     supports_market_number,
@@ -93,6 +94,8 @@ def _market_cell(
     )
     if line is None or proposal.column not in passage.text:
         return "regellabel, brongetal of kolomkop ontbreekt in de snapshotpassage"
+    if not in_column(passage.text, normalize(line), proposal):
+        return "de cel hoort niet eenduidig bij de gevraagde kolom"
     if "%" not in proof.source_number and re.search(re.escape(proof.source_number) + r"\s*%", line):
         return "neem het procentteken letterlijk over in het brongetal"
     if proposal.scale != 1:

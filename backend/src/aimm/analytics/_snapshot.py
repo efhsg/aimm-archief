@@ -10,7 +10,7 @@ from uuid import UUID
 from pydantic import TypeAdapter
 
 from aimm.analytics._celbewijs import check_snapshot_figure
-from aimm.analytics._run_input import _los_ev_posten_op
+from aimm.analytics._run_input import _los_ev_posten_op, blokkeert_oordeel
 from aimm.analytics.api import Koersomrekening, historische_multiples, koers_in_rekenvaluta
 from aimm.analytics.basislijn import openingsdatum
 from aimm.analytics.contracts import Multiples
@@ -381,8 +381,9 @@ def snapshot_invoer(bron: Snapshot) -> SnapshotInvoer:
     tekorten: dict[str, AnalyseDocument] = {}
     # EV-posten zijn alleen nodig voor een EV/EBITDA-verkoop.
     ev = ev_posten_ontbreken(invoer)
-    for begrip, status in (invoer.gereedheid | dict.fromkeys(ev, "ontbrekend")).items():
-        if status != "ontbrekend" or begrip not in meaning.definitions or begrip == "slotkoers":
+    basis = [k for k, status in invoer.gereedheid.items() if blokkeert_oordeel(k, status)]
+    for begrip in (*basis, *ev):
+        if begrip not in meaning.definitions or begrip == "slotkoers":
             continue
         rij = next(
             (

@@ -189,7 +189,18 @@ def check_figure(  # noqa: PLR0911 — elke controle heeft haar eigen reden
     column = normalize(proposal.column).split()
     if not column or any(word not in flat for word in column):
         return f"kolomkop {proposal.column!r} staat niet op die pagina"
-    if proposal.scale > 1 and not any(
+    if isinstance(concept, InputDefinition):
+        # Een aanvulling moet één schaal bewijzen. Ook schaal 1 is een keuze.
+        scales = {
+            scale
+            for scale, words in SCALE_WORDS.items()
+            if any(_word(word, flat, ignore_case=True) for word in words)
+        }
+        if (scales or {1}) != {proposal.scale}:
+            return f"schaal {proposal.scale} past niet eenduidig bij de snapshotpassage"
+        if not in_column(page, line, proposal):
+            return "de cel hoort niet eenduidig bij de gevraagde kolom"
+    elif proposal.scale > 1 and not any(
         _word(word, flat, ignore_case=True) for word in SCALE_WORDS[proposal.scale]
     ):
         return f"geen schaalwoord voor schaal {proposal.scale} op die pagina"
@@ -207,6 +218,51 @@ def signed_value(number: ShownNumber, scale: int, concept: Concept | InputDefini
     return -value if number.negative and concept.sign != "niet-negatief" else value
 
 
+def _label_pattern(label: str) -> re.Pattern[str]:
+    words = r"(?:\s+\|\s+|\s+)".join(re.escape(word) for word in label.split(" "))
+    return re.compile(r"(?<!\w)" + words + _FOOTNOTE + r"(?![^\W\d_])")
+
+
+_YEAR = re.compile(r"(?<!\d)(?:19|20)\d{2}(?!\d)")
+
+
+def in_column(page: str, line: str, proposal: FigureProposal) -> bool:
+    """Bind de cel op volgorde aan de periodekop in de oorspronkelijke tabel.
+    Een losse kop mag ook onder een enkele rij staan. Bij onvoldoende kolomgrenzen
+    of meerdere mogelijke rijen is de aangewezen cel niet bewezen."""
+    lines = page.splitlines()
+    rows = [i for i, raw in enumerate(lines) if normalize(raw) == line]
+    if len(rows) != 1:
+        return False
+    row = rows[0]
+    label = _label_pattern(normalize(proposal.label)).search(lines[row])
+    if not label:
+        return False
+    tail = lines[row][label.end() :].strip().removeprefix("|").strip()
+    cells = _CELL_BOUNDARY.split(tail)
+    if len(cells) == 1 and shown_number(tail.removesuffix("%")) is None:
+        cells = tail.split()
+    if any(c not in _EMPTY_CELL and shown_number(c.removesuffix("%")) is None for c in cells):
+        return False
+    headers = [raw for raw in lines[:row] if _YEAR.search(raw)]
+    if not headers:
+        headers = [raw for raw in lines[row + 1 :] if _YEAR.search(raw)]
+        if len(headers) != 1:
+            return False
+    header = normalize(headers[-1])
+    years = list(_YEAR.finditer(header))
+    column = normalize(proposal.column)
+    if len(years) != len(cells) or header.count(column) != 1:
+        return False
+    start = header.index(column)
+    indices = [
+        i
+        for i, year in enumerate(years)
+        if start <= year.start() and year.end() <= start + len(column)
+    ]
+    return len(indices) == 1 and _signed(cells[indices[0]]) == _signed(proposal.shown)
+
+
 def _line_with(
     page: str, label: str, shown: str, boundary: re.Pattern[str]
 ) -> tuple[str, ShownNumber, int] | None:
@@ -219,8 +275,7 @@ def _line_with(
     niet op `56`); het teken van de waarde komt uit die cel. Geeft ook het aantal cellen na
     het label met die getaltekst.
     """
-    words = r"(?:\s+\|\s+|\s+)".join(re.escape(word) for word in label.split(" "))
-    head = re.compile(r"(?<!\w)" + words + _FOOTNOTE + r"(?![^\W\d_])")
+    head = _label_pattern(label)
     wanted = _signed(shown)
     for raw in page.splitlines():
         label_at = head.search(raw)
