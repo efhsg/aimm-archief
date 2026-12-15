@@ -36,7 +36,7 @@ from aimm.evidence.contracts import (
     SnapshotSource,
     quote_subunit,
 )
-from aimm.evidence.payload import parse_payload
+from aimm.evidence.payload import parse_esef_payload, parse_payload
 
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _CURRENCY = re.compile(r"[A-Z]{3}")
@@ -1699,7 +1699,7 @@ def net_revenue(
 
 def select_esef(payload: str, expected: str | None = None) -> str:
     """Dezelfde selectie voor nieuwe downloads en al gefilterde historische leveringen."""
-    document = json.loads(payload, parse_float=str)
+    document = parse_esef_payload(payload)
     if not isinstance(document, dict) or not isinstance(document.get("facts"), dict):
         raise InvalidDeliveryError("esef: verwacht een xBRL-JSON-object met facts")
     info = document.get("documentInfo")

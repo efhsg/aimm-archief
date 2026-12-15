@@ -65,7 +65,7 @@ def register_filing(
     }
 
 
-def revenue(value: str, period_end: str, entity: str = LEI) -> bytes:
+def revenue(value: str, period_end: str, entity: str = LEI, *, note: str = "Toelichting") -> bytes:
     """Een xBRL-JSON-bestand met de omzet over het boekjaar tot `period_end` (inclusief) en
     een tekstblok dat pas bij verwerking wegvalt."""
     end = date.fromisoformat(period_end) + timedelta(days=1)
@@ -74,7 +74,7 @@ def revenue(value: str, period_end: str, entity: str = LEI) -> bytes:
     item["dimensions"]["entity"] = f"scheme:{entity}"
     document = json.loads(xbrl(item))
     document["facts"]["tekst"] = {
-        "value": "<p>Toelichting</p>",
+        "value": f"<p>{note}</p>",
         "dimensions": {"concept": "ifrs-full:DisclosureOfRevenueExplanatory", "period": "x"},
     }
     return json.dumps(document).encode()
@@ -367,12 +367,13 @@ def test_vervanging_mislukte_vervanging_en_verschuivend_bereik(
     )
 
 
+@pytest.mark.parametrize("note", ["Toelichting", "Toe\x00lichting"], ids=["normaal", "nul"])
 def test_hervat_esef_uit_opslag_en_weiger_andere_onderneming(
-    runtime: Runtime, test_database_url: str, monkeypatch: pytest.MonkeyPatch
+    runtime: Runtime, test_database_url: str, monkeypatch: pytest.MonkeyPatch, note: str
 ) -> None:
     fake = FakeRegister()
     filing = register_filing("25", "2025-12-28")
-    body = revenue("92352", "2025-12-28")
+    body = revenue("92352", "2025-12-28", note=note)
     fake.add(filing, body)
     ids = _security(runtime)
     source = EsefSource(fake, "http://gleif.test/api/v1", _FILINGS)
@@ -399,7 +400,11 @@ def test_hervat_esef_uit_opslag_en_weiger_andere_onderneming(
     assert _rows(test_database_url) == (0, 1, 0)
     assert _read(runtime, ids) == []
     with runtime.normalization() as local:
-        assert json.loads(local.delivery_payload(delivery_id)) == json.loads(body)
+        stored = json.loads(local.delivery_payload(delivery_id))
+        if "\x00" in note:
+            assert stored == body.decode()
+        else:
+            assert stored == json.loads(body)
     record = resume_locally(test_database_url, delivery_id)
     assert isinstance(record, ReportImport)
     assert record.outcome == "published" and record.report == reference
@@ -410,7 +415,7 @@ def test_hervat_esef_uit_opslag_en_weiger_andere_onderneming(
     assert _read(runtime, ids) == [("25", "2025-12-28", Decimal(92352))]
     assert _outcomes(_import(runtime, fake, ids[0], force=True)) == [("25", "unchanged")]
     assert _rows(test_database_url) == (2, 1, 1)
-    fake.add(filing, revenue("1", "2025-12-28", "OTHER"))
+    fake.add(filing, revenue("1", "2025-12-28", "OTHER", note=note))
     (wrong,) = _import(runtime, fake, ids[0], force=True)
     assert wrong.record is not None and wrong.record.outcome == "failed"
     assert "andere onderneming" in (wrong.record.error or "")
