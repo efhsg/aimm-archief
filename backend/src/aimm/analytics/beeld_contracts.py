@@ -1,6 +1,6 @@
 """Opgeslagen ankers en uitkomsten voor de aannames van een run."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Literal
 
@@ -57,6 +57,7 @@ class Aannamestrook:
     waarschuwingen: tuple[str, ...]
     # Het tegenbewijs van de dragende aanname uit het nieuwste advies; None zonder.
     tegenargument: str | None = None
+    tegenargumenten: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)

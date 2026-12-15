@@ -197,6 +197,9 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
     assert ander.status_code == 404
     with runtime.dossier() as dossier:
         assert dossier.opdrachten is not None and dossier.opdrachten.laatste(run) is None
+    url = basis + "/rapport.pdf"
+    zonder = client.get(url, headers=_HEADERS)
+    assert zonder.status_code == 200
     gestart = client.post(actie, headers=_HEADERS)
     assert gestart.status_code == 202 and gestart.json()["status"] == "bezig", gestart.text
     detail = client.get(basis, headers=_HEADERS).json()
@@ -220,6 +223,10 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
     ]
     pdf = client.get(basis + "/rapport.pdf", headers=_HEADERS)
     assert pdf.status_code == 200, pdf.text
+    assert pdf.content != zonder.content
+    # De pagina zonder advies vroeg pas na de eerste aanbeveling om haar rapport.
+    model = client.get(url, headers=_HEADERS, params={"aanbeveling_id": "geen"})
+    assert model.status_code == 200 and model.content == zonder.content
     schrijver.mislukt = True
     assert client.post(actie, headers=_HEADERS).status_code == 202
     na = client.get(basis, headers=_HEADERS).json()
@@ -246,6 +253,8 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
     _extract(runtime, effect, str(document), ExtractedText("vast", "3", ("Andere tekst",)))
     # Ook het CLI-transport schrijft via dezelfde contractcontrole.
     geldig = copy.deepcopy(schrijver.raw)
+    geldig["uitkomst"] = "VERKOPEN"
+    geldig["dragende_aannames"][0]["tegenbewijs"] = "Versnelling van de groei"
     geldig["onderbouwing"]["kans"]["tekst"] = "Herzien: tweede versie van de kans."
     geldig["onderbouwing"]["volgmoment"] = {
         **copy.deepcopy(geldig["onderbouwing"]["kans"]),
@@ -277,7 +286,14 @@ def test_api_202_404_en_rapport_na_mislukte_herpoging(  # noqa: PLR0915 — opdr
     )
     assert rapport.rapport_pdf(runtime.dossier, effect, run) != pdf.content
     # De pagina las advies A vóór de CLI advies B opsloeg. De download blijft bij A.
-    url = basis + "/rapport.pdf"
+    actueel = client.get(basis, headers=_HEADERS).json()
+    laatste, eerste = actueel["aanbevelingen"]
+    assert (laatste["uitkomst"], eerste["uitkomst"]) == ("VERKOPEN", "HOUDEN")
+    omzet = next(s for s in actueel["aannames"]["stroken"] if s["sleutel"] == "omzet")
+    assert omzet["tegenargumenten"] == {
+        eerste["id"]: "Krimp",
+        laatste["id"]: "Versnelling van de groei",
+    }
     gekozen = client.get(url, headers=_HEADERS, params={"aanbeveling_id": advies["id"]})
     assert gekozen.status_code == 200 and gekozen.content == pdf.content
     assert (

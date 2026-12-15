@@ -212,10 +212,10 @@ def noemt_bron(reden: str | None) -> bool:
     )
 
 
-def tegenargumenten(aanbevelingen: Sequence[Aanbeveling]) -> dict[str, str]:
-    """Het tegenbewijs per strook uit de dragende aannames van het nieuwste advies."""
+def tegenargumenten(advies: Aanbeveling) -> dict[str, str]:
+    """Het tegenbewijs per strook uit de dragende aannames van dit advies."""
     gevonden: dict[str, str] = {}
-    for aanname in aanbevelingen[0].dragende_aannames if aanbevelingen else ():
+    for aanname in advies.dragende_aannames:
         if isinstance(aanname, str) or not aanname.tegenbewijs.strip():
             continue
         tekst = aanname.aanname.lower()
@@ -623,14 +623,25 @@ def aannames_in_beeld(
     aanbevelingen: Sequence[Aanbeveling] = (),
 ) -> AannamesInBeeld:
     """Werkt voor elke rekenversie: wat een oudere run niet bevat, staat als ontbrekend."""
-    tegen = tegenargumenten(aanbevelingen)
+    per_advies = {str(a.id): tegenargumenten(a) for a in aanbevelingen}
+
+    def met_tegenbewijs(strook: Aannamestrook) -> Aannamestrook:
+        teksten = {
+            versie: tegen[strook.sleutel]
+            for versie, tegen in per_advies.items()
+            if strook.sleutel in tegen
+        }
+        return replace(
+            strook,
+            tegenargument=teksten.get(str(aanbevelingen[0].id)) if aanbevelingen else None,
+            tegenargumenten=teksten,
+        )
+
     if run.presentatie is not None:
         beeld = run.presentatie.aannames
         return replace(
             beeld,
-            stroken=tuple(
-                replace(strook, tegenargument=tegen.get(strook.sleutel)) for strook in beeld.stroken
-            ),
+            stroken=tuple(met_tegenbewijs(strook) for strook in beeld.stroken),
         )
     bron = _Bron(run, snapshot, frozenset(basislijnpaden))
     with localcontext(Context(prec=34)):
@@ -638,7 +649,7 @@ def aannames_in_beeld(
         omzet_nu = _getal(_doc(bron.waarden.get("opening")).get("omzet"))
         stroken = sorted(
             (
-                replace(strook, tegenargument=tegen.get(strook.sleutel))
+                met_tegenbewijs(strook)
                 for strook in (
                     _verkoopstrook(bron, tekort),
                     _ebitstrook(bron, tekort),

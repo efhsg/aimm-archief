@@ -465,17 +465,17 @@ function Blocked({ run, onNew }: { run: Analysis; onNew: () => void }) {
   </>;
 }
 
-// Resultaat 1 van ‘oordeel eerst’: de afwijkingstekst van het nieuwste advies als het afwijkt.
-function deviation(run: Analysis): string | null {
-  const advice = run.aanbevelingen[0];
+// Resultaat 1 van ‘oordeel eerst’: de afwijkingstekst van het gekozen advies als het afwijkt.
+function deviation(run: ViewedAnalysis): string | null {
+  const advice = run.advice;
   if (!advice || advice.uitkomst === zoneOf(run.modelzone)) return null;
   return advice.onderbouwing.find((regel) => regel.veld === "afwijking")?.tekst ?? "";
 }
 
-function Outcome({ run, onNew, onAdvice }: { run: Analysis; onNew: () => void; onAdvice: () => void }) {
+function Outcome({ run, onNew, onAdvice }: { run: ViewedAnalysis; onNew: () => void; onAdvice: () => void }) {
   const head = run.samenvatting;
   const zone = zoneOf(run.modelzone);
-  const advice = run.aanbevelingen[0];
+  const advice = run.advice;
   const reason = deviation(run);
   const blocked = blockedZone(run);
   const irr = usable(head.irr);
@@ -634,10 +634,10 @@ function SourceCheck({ run, securityId, onLocked }: { run: Analysis; securityId:
 }
 
 // De prijsladder: alleen opgeslagen waarden; het scherm kiest alleen schaal en plaats.
-function PriceLadder({ run }: { run: Analysis }) {
+function PriceLadder({ run }: { run: ViewedAnalysis }) {
   const head = run.samenvatting;
   const model = zoneOf(run.modelzone);
-  const advice = run.aanbevelingen[0]?.uitkomst;
+  const advice = run.advice?.uitkomst;
   const advised = advice === "KOPEN" || advice === "HOUDEN" || advice === "VERKOPEN" ? advice : null;
   const buy = usable(head.koopgrens);
   const hold = usable(run.houdprijs);
@@ -1500,7 +1500,7 @@ function comparison(run: Analysis, runs: AnalysisSummary[]): string {
 }
 
 function DecisionPanel({ run, securityId, primary, onLocked, onSaved }: {
-  run: Analysis; securityId: string; primary: boolean; onLocked: () => void; onSaved: (decision: Decision) => void;
+  run: ViewedAnalysis; securityId: string; primary: boolean; onLocked: () => void; onSaved: (decision: Decision) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [choice, setChoice] = useState<DecisionInput["keuze"] | "">("");
@@ -1510,7 +1510,7 @@ function DecisionPanel({ run, securityId, primary, onLocked, onSaved }: {
   const [saved, setSaved] = useState<Decision | null>(null);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
-  const shown = run.aanbevelingen[0];
+  const shown = run.advice;
   const decision = run.beslissingen[0];
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -1573,8 +1573,8 @@ function DecisionPanel({ run, securityId, primary, onLocked, onSaved }: {
   </section>;
 }
 
-function AnalysisCard({ run, adviceId, runs, snapshots, newer, created, reselection, securityId, panel, show, onLocked, onCreated, onSaved, onRevise, restart, onRestart, onAdvice }: {
-  run: Analysis; adviceId?: string; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[]; newer: AnalysisSnapshot | undefined;
+function AnalysisCard({ run, runs, snapshots, newer, created, reselection, securityId, panel, show, onLocked, onCreated, onSaved, onRevise, restart, onRestart, onAdvice }: {
+  run: ViewedAnalysis; runs: AnalysisSummary[]; snapshots: AnalysisSnapshot[]; newer: AnalysisSnapshot | undefined;
   created: Created | null; reselection: number; securityId: string; panel: boolean; show: (open: boolean) => void;
   onLocked: () => void; onCreated: (made: Created) => void; onSaved: (decision: Decision) => void; onRevise: (runId: string) => void;
   restart: RestartFailure | null; onRestart: (horizon: Horizon) => void; onAdvice: () => void;
@@ -1582,7 +1582,7 @@ function AnalysisCard({ run, adviceId, runs, snapshots, newer, created, reselect
   const [restarting, setRestarting] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const titleId = useId();
-  const report = useReport(run, securityId, onLocked, adviceId);
+  const report = useReport(run, securityId, onLocked, run.advice?.id);
   useEffect(() => {
     // Wacht bij Terug tot de browser de vorige scrollpositie heeft hersteld.
     const frame = requestAnimationFrame(() => {
@@ -1659,6 +1659,17 @@ function AnalysisCard({ run, adviceId, runs, snapshots, newer, created, reselect
 
 type Order = components["schemas"]["Aanbevelingsopdracht"];
 type Advice = Analysis["aanbevelingen"][number];
+type ViewedAnalysis = Analysis & { advice: Advice | undefined };
+
+function viewAnalysis(run: Analysis, id?: string): ViewedAnalysis {
+  const advice = run.aanbevelingen.find((item) => item.id === id) ?? run.aanbevelingen[0];
+  const picture = run.aannames;
+  if (!picture || !advice || advice === run.aanbevelingen[0]) return { ...run, advice };
+  const stroken = picture.stroken.map((strip) => ({
+    ...strip, tegenargument: strip.tegenargumenten?.[advice.id] ?? null,
+  }));
+  return { ...run, advice, aannames: { ...picture, stroken } };
+}
 
 function adviceName(run: Analysis, id: string): string {
   const i = run.aanbevelingen.findIndex((advice) => advice.id === id);
@@ -1687,8 +1698,8 @@ function failureText(reason: string | null): string {
   return reasonText(text);
 }
 
-function adviceLine(run: Analysis): { badge: string | null; line: string } {
-  const advice = run.aanbevelingen[0];
+function adviceLine(run: ViewedAnalysis): { badge: string | null; line: string } {
+  const advice = run.advice;
   const order = run.aanbevelingsopdracht;
   if (order?.status === "bezig") return { badge: "wordt opgesteld", line: advice ?
     `gestart ${formatDateTime(order.gestart)} · tot het klaar is geldt ${advice.uitkomst} van ${formatDateTime(advice.tijdstip)}` :
@@ -1809,10 +1820,11 @@ function Thesis({ run, advice, setChosen }: { run: Analysis; advice: Advice; set
   </details>;
 }
 
-function AdviceBody({ run, advice, setChosen, securityId, visit, onLocked, onStarted }: {
-  run: Analysis; advice?: Advice; setChosen: (id: string) => void; securityId: string; visit: number; onLocked: () => void; onStarted: (order: Order) => void;
+function AdviceBody({ run, setChosen, securityId, visit, onLocked, onStarted }: {
+  run: ViewedAnalysis; setChosen: (id: string) => void; securityId: string; visit: number; onLocked: () => void; onStarted: (order: Order) => void;
 }) {
   if (run.geen_oordeel) return <p>{run.geen_oordeel}</p>;
+  const advice = run.advice;
   return <>
     <AdviceSummary run={run} advice={advice} />
     <Timeline run={run} />
@@ -1949,13 +1961,12 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
   }, [orderStatus]);
   if (detail === null) return <div className="card card-b"><Loading>Analyse laden…</Loading></div>;
   if ("data" in detail) {
-    const run = detail.data;
+    const run = viewAnalysis(detail.data, chosen?.visit === visit ? chosen.id : undefined);
     const head = run.samenvatting;
     const advice = adviceLine(run);
-    const selected = run.aanbevelingen.find((item) => chosen?.visit === visit && item.id === chosen.id) ?? run.aanbevelingen[0];
     const order = run.aanbevelingsopdracht?.status;
     return <>
-      <AnalysisCard run={run} adviceId={selected?.id} runs={runs} snapshots={snapshots} newer={newer} created={created} reselection={reselection}
+      <AnalysisCard run={run} runs={runs} snapshots={snapshots} newer={newer} created={created} reselection={reselection}
         securityId={securityId} panel={panel} show={show} onLocked={onLocked} onCreated={onCreated} onRevise={onRevise}
         restart={restart} onRestart={onRestart} onAdvice={() => setAdviceAsked((value) => value + 1)}
         onSaved={(decision) => {
@@ -1968,7 +1979,7 @@ function AnalysisRequest({ securityId, name, runId, runs, snapshots, newer, crea
         }} />
       <Fold id={adviceId} title="Advies" line={advice.line} badge={advice.badge} auto={order === "bezig" || order === "mislukt"} reset={visit}
         openOn={adviceAsked}>
-        <AdviceBody run={run} advice={selected} setChosen={(id) => setChosen({ visit, id })} securityId={securityId} visit={visit} onLocked={onLocked}
+        <AdviceBody run={run} setChosen={(id) => setChosen({ visit, id })} securityId={securityId} visit={visit} onLocked={onLocked}
           onStarted={(started) => {
             setDetail((current) => current && "data" in current ?
               { data: { ...current.data, aanbevelingsopdracht: started } } : current);

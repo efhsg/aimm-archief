@@ -3680,7 +3680,7 @@
     "/api/v1/securities/{security_id}/analyses/{run_id}/rapport.pdf": {
       "get": {
         "summary": "Get Report",
-        "description": "Het vijfpagina-rapport van deze analyse als PDF. Leest alleen, zonder netwerk.",
+        "description": "PDF met het gekozen advies, zonder advies bij `geen`, anders met het nieuwste advies.",
         "operationId": "get_report_api_v1_securities__security_id__analyses__run_id__rapport_pdf_get",
         "security": [
           {
@@ -3720,6 +3720,10 @@
                 {
                   "type": "string",
                   "format": "uuid"
+                },
+                {
+                  "const": "geen",
+                  "type": "string"
                 },
                 {
                   "type": "null"
@@ -5120,6 +5124,13 @@
               }
             ],
             "title": "Tegenargument"
+          },
+          "tegenargumenten": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Tegenargumenten"
           }
         },
         "type": "object",

@@ -1,7 +1,7 @@
 """Het vijfpagina-rapport van een opgeslagen analyse (R2): lezen, schema 8 en renderen.
 
 Dit is de enige adapter naar schema 8 van de rapportmodule. De use-case leest run, effect,
-snapshot (`snapshot_id` van de run), de nieuwste aanbeveling, de laatste aanbevelingsopdracht
+snapshot (`snapshot_id` van de run), de gekozen aanbeveling, de laatste aanbevelingsopdracht
 en de citaten met hun documenten in één korte leestransactie, en rendert daarna buiten elke
 transactie. Er wordt niets nagerekend: elke financiële waarde komt uit de opgeslagen run
 (rekenversie 5) of uit het snapshot; deze module rondt alleen af voor weergave, kiest teksten
@@ -9,6 +9,7 @@ en meldt lacunes.
 """
 
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from aimm.analytics.analyse import dagkoers, koersvenster, p0_waarde
@@ -34,13 +35,15 @@ from aimm.securities.contracts import Security
 
 RAPPORT_REKENVERSIE = 5
 
+type Advieskeuze = UUID | Literal["geen"] | None
+
 
 class RapportGeweigerdError(ValueError):
     """Geen rapport voor deze analyse; de melding noemt de oorzaak (HTTP 409)."""
 
 
 def _lees(
-    open_dossier: OpenDossier, effect_id: UUID, run_id: UUID, aanbeveling_id: UUID | None = None
+    open_dossier: OpenDossier, effect_id: UUID, run_id: UUID, aanbeveling_id: Advieskeuze = None
 ) -> Rapportinvoer:
     with open_dossier() as dossier:
         security = dossier.securities.get_security(effect_id)
@@ -53,13 +56,16 @@ def _lees(
         # Eerst de opdracht: legt de adviesopdracht tussen beide lezingen aanbeveling en status
         # `gereed` vast, dan ziet de tweede lezing die aanbeveling al.
         opdracht = dossier.opdrachten.laatste(run.id) if dossier.opdrachten else None
-        aanbevelingen = dossier.equity_intelligence.recommendations(run.id)
+        # Een scherm zonder advies blijft bij de modelzone, ook na een eerste advies.
+        aanbevelingen = (
+            () if aanbeveling_id == "geen" else dossier.equity_intelligence.recommendations(run.id)
+        )
         # Een expliciete versie moet bij deze run horen. Dezelfde versie levert
         # oordeel, onderbouwing en citaatverwijzingen, ook na een latere adviesbeurt.
         gekozen = next(
             (a for a in aanbevelingen if aanbeveling_id is None or a.id == aanbeveling_id), None
         )
-        if aanbeveling_id is not None and gekozen is None:
+        if isinstance(aanbeveling_id, UUID) and gekozen is None:
             raise RapportGeweigerdError("Aanbeveling hoort niet bij deze analyse")
         if opdracht and gekozen and opdracht.aanbeveling_id != gekozen.id:
             opdracht = None
@@ -151,7 +157,7 @@ def volgmoment_van(open_dossier: OpenDossier, effect_id: UUID, run_id: UUID) -> 
 
 
 def rapport_pdf(
-    open_dossier: OpenDossier, effect_id: UUID, run_id: UUID, *, aanbeveling_id: UUID | None = None
+    open_dossier: OpenDossier, effect_id: UUID, run_id: UUID, *, aanbeveling_id: Advieskeuze = None
 ) -> bytes:
     """De PDF van het rapport; RapportGeweigerdError met de oorzaak als er geen rapport kan
     zijn. Leest alleen en doet geen webrequest."""

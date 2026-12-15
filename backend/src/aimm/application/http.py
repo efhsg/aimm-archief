@@ -3174,8 +3174,10 @@ def _analyses_router(runtime: Runtime, access: _Access) -> APIRouter:  # noqa: P
             409: {"description": "Geen rapport; `detail` noemt de oorzaak"},
         },
     )
-    def get_report(security_id: UUID, run_id: UUID, aanbeveling_id: UUID | None = None) -> Response:
-        """Het vijfpagina-rapport van deze analyse als PDF. Leest alleen, zonder netwerk."""
+    def get_report(
+        security_id: UUID, run_id: UUID, aanbeveling_id: rapport.Advieskeuze = None
+    ) -> Response:
+        """PDF met het gekozen advies, zonder advies bij `geen`, anders met het nieuwste advies."""
         try:
             pdf = rapport.rapport_pdf(
                 runtime.dossier, security_id, run_id, aanbeveling_id=aanbeveling_id
