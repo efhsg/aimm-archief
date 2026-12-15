@@ -5,7 +5,6 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
-from functools import partial
 from uuid import UUID, uuid4
 
 from aimm.evidence.api import DeliveryPayloads, DocumentFiles, EvidenceStore
@@ -27,8 +26,6 @@ from aimm.evidence.contracts import (
     SEC_NORMALIZATION_VERSION,
     AiTurn,
     CalculationCurrency,
-    CloseRange,
-    CloseRangeSplitError,
     CompanyDataset,
     Concept,
     ConfirmationOverview,
@@ -81,7 +78,6 @@ from aimm.evidence.contracts import (
     PriceSummary,
     ProviderRequest,
     ProviderResponse,
-    Quote,
     ReportCandidateResult,
     ReportDataset,
     ReportDelivery,
@@ -92,12 +88,9 @@ from aimm.evidence.contracts import (
     ReportSearch,
     RowWait,
     Ruling,
-    SelectedValues,
     Selection,
     Snapshot,
     SnapshotCurrency,
-    SnapshotPassage,
-    SnapshotSource,
     SnapshotValue,
     SourceCheckTarget,
     SourceListings,
@@ -131,8 +124,6 @@ from aimm.normalization.api import (
     actualiteit,
     blocking_split,
     check_observation,
-    close_anchor,
-    close_extremes,
     coverage,
     delivery_extract,
     derive_fiscal_years,
@@ -145,7 +136,6 @@ from aimm.normalization.api import (
     extraction_status,
     figure_key,
     filing_end_dates,
-    find_quote,
     fiscal_observations,
     in_report,
     in_report_window,
@@ -192,7 +182,6 @@ from aimm.normalization.api import (
     supports_dated_market_line,
     supports_market_number,
     text_run,
-    year_end_closes,
 )
 
 _HTTP_OK = 200
@@ -1021,7 +1010,7 @@ class Evidence(StoredEvidence):
             passages={
                 owner: passages
                 for owner in owners
-                if (passages := self._current_passages(owner, selection))
+                if (passages := self.snapshot_passages(owner, selection))
             },
         )
         self.add_selection(selection)
@@ -1065,93 +1054,6 @@ class Evidence(StoredEvidence):
                 listing_id, reference_date - timedelta(days=7), reference_date
             )
         )
-
-    def snapshot_close_listings(self, snapshot: Snapshot) -> tuple[UUID | None, ...] | None:
-        """De notering per bron van de slotkoers op de peildatum, uit de levering die haar
-        aanwijst; None per bron die niet naar een levering wijst, en None zonder slotkoers."""
-        close = next(
-            (
-                value
-                for value in snapshot.values
-                if value.concept == "slotkoers" and value.on_date == snapshot.reference_date
-            ),
-            None,
-        )
-        if close is None:
-            return None
-        listings: list[UUID | None] = []
-        for source in close.sources:
-            try:
-                delivery_id = UUID(source.origin) if source.source == "eodhd" else None
-            except ValueError:
-                delivery_id = None
-            listings.append(
-                None if delivery_id is None else self._store.delivery_listing(delivery_id)
-            )
-        return tuple(listings)
-
-    def snapshot_year_end_closes(
-        self, snapshot: SelectedValues, year_ends: tuple[date, ...]
-    ) -> dict[date, SnapshotSource]:
-        """Kies per boekjaareinde de laatste slotkoers uit precies de P0-levering."""
-        if snapshot.year_end_closes is not None:
-            return {end: source for end, source in snapshot.year_end_closes if end in year_ends}
-        anchor = close_anchor(snapshot)
-        if anchor is None:
-            return {}
-        delivery_id = UUID(anchor.origin)
-        if anchor.price_version is None:
-            revisions = self._store.revisions_with_close(delivery_id, anchor)
-            prices = revisions[0] if revisions else ()
-        else:
-            prices = tuple(reversed(self._store.facts(delivery_id, anchor.price_version).prices))
-        return year_end_closes(anchor, prices, year_ends)
-
-    def close_range(
-        self,
-        value: SnapshotValue,
-        start: date,
-        end: date,
-        convert: Callable[[PriceObservation], Decimal | None] | None = None,
-    ) -> CloseRange | None:
-        """Laagste en hoogste slotkoers na `start` tot en met `end` uit de levering en
-        bronrevisie van deze vastgelegde slotkoers, per dag omgerekend met `convert` als die
-        er is. None als de koers niet uit precies één EODHD-levering komt, het venster geen
-        koersen heeft, een dag niet om te rekenen is of bij een oud snapshot meer dan één
-        bronrevisie van de levering deze koers bevat (de gebruikte revisie is dan niet
-        eenduidig, ook niet bij gelijke uitersten). Gelijke revisies, zoals na een nieuwe
-        normalisatieversie die de koersen niet raakt, tellen als één. Een splitsing in het
-        venster geeft CloseRangeSplitError met de datum."""
-        if len(value.sources) != 1:
-            return None
-        (anchor,) = value.sources
-        if anchor.source != "eodhd" or anchor.on_date is None:
-            return None
-        try:
-            delivery_id = UUID(anchor.origin)
-        except ValueError:
-            return None
-        listing_id = self._store.delivery_listing(delivery_id)
-        if anchor.price_version is None:
-            revisions = tuple(dict.fromkeys(self._store.revisions_with_close(delivery_id, anchor)))
-            if len(revisions) != 1:
-                return None
-            prices = revisions[0]
-            splits = self._import_facts(self._split_import(listing_id)).capital_actions
-        else:
-            prices = self._store.facts(delivery_id, anchor.price_version).prices
-            splits = (
-                ()
-                if anchor.split_revision is None
-                else self._store.facts(*anchor.split_revision).capital_actions
-            )
-        if (split := blocking_split(start, end, splits)) is not None:
-            raise CloseRangeSplitError(f"Splitsing van {split.ex_date} in het koersvenster.")
-        extremes = close_extremes(prices, start, end, convert)
-        if extremes is None:
-            return None
-        low, high = extremes
-        return CloseRange(delivery_id, listing_id, low, high)
 
     def open_document(self, security_id: UUID, document_id: UUID) -> DocumentDownload:
         """Het document van dit aandeel met zijn bytes; een ander aandeel geeft niet-gevonden."""
@@ -1777,23 +1679,6 @@ class Evidence(StoredEvidence):
         citation = self._store.add_citation(uuid4(), document_id, position, now)
         return None if citation is None else citation.id
 
-    def locate(self, quotes: Iterable[Quote]) -> dict[Quote, int | None]:
-        """Per bewaarde tekst waar zij nu staat (`find_quote`), of None ("citaat ontbreekt").
-        Eén query voor de bewaarde posities; alleen bij een tekst die daar niet meer staat,
-        leest Evidence alle passages van dat document, één keer. Alleen lezen."""
-        wanted = set(quotes)
-        here = self._store.passage_texts({(d, p) for d, p, _ in wanted})
-        documents: dict[UUID, tuple[str, ...]] = {}
-
-        def texts(document_id: UUID) -> tuple[str, ...]:
-            if document_id not in documents:
-                documents[document_id] = self._store.passages(document_id)
-            return documents[document_id]
-
-        return {
-            (d, p, q): find_quote(q, p, here.get((d, p)), partial(texts, d)) for d, p, q in wanted
-        }
-
     def observation_locations(
         self, observations: Iterable[ManualObservation]
     ) -> dict[UUID, int | None]:
@@ -1810,64 +1695,6 @@ class Evidence(StoredEvidence):
             else found[o.document_id, o.position, o.quote]
             for o in unique.values()
         }
-
-    def source_locations(self, snapshot: SelectedValues) -> dict[Quote, int | None]:
-        """De vindplaats van elke documentbron met tekst in dit snapshot (`locate`); een bron
-        zonder tekst heeft er geen, ook bij een PDF. Alleen lezen."""
-        return self.locate(
-            (s.document_id, s.position, s.quote)
-            for v in snapshot.values
-            for s in v.sources
-            if s.document_id is not None and s.position is not None and s.quote is not None
-        )
-
-    def snapshot_passages(
-        self, security_id: UUID, snapshot: Snapshot
-    ) -> tuple[SnapshotPassage, ...]:
-        """De vastgelegde context, met de actuele vindplaats alleen voor oude snapshots."""
-        if snapshot.passages is not None:
-            return snapshot.passages.get(security_id, ())
-        return self._current_passages(security_id, snapshot)
-
-    def _current_passages(
-        self, security_id: UUID, snapshot: SelectedValues
-    ) -> tuple[SnapshotPassage, ...]:
-        """De passages waar de citaten van dit snapshot nu staan (`source_locations`), per
-        vindplaats één, met haar volledige tekst en uitleesrevisie (documentketen 4b). Een bron
-        zonder vindplaats, of uit een ingetrokken of ander document, levert geen passage.
-        Alleen lezen."""
-        found = self.source_locations(snapshot)
-        places: dict[tuple[UUID, int], list[str]] = {}
-        for value in snapshot.values:
-            for s in value.sources:
-                if s.document_id is None or s.position is None or s.quote is None:
-                    continue
-                position = found[s.document_id, s.position, s.quote]
-                if position is not None:
-                    quotes = places.setdefault((s.document_id, position), [])
-                    if s.quote not in quotes:
-                        quotes.append(s.quote)
-        texts = self._store.passage_texts(set(places))
-        revisions: dict[UUID, UUID | None] = {}
-        result: list[SnapshotPassage] = []
-        for (document_id, position), quotes in places.items():
-            if document_id not in revisions:
-                stored = self._store.document(security_id, document_id)
-                extraction = None if stored is None else stored[0].extraction
-                revisions[document_id] = (
-                    None
-                    if stored is None or stored[0].withdrawn_at is not None or extraction is None
-                    else extraction.text_run_id
-                )
-            revision = revisions[document_id]
-            text = texts.get((document_id, position))
-            if revision is not None and text is not None:
-                result.append(
-                    SnapshotPassage(
-                        DocumentPassage(document_id, position, text), revision, tuple(quotes)
-                    )
-                )
-        return tuple(result)
 
     def search_passages(
         self,
@@ -1994,19 +1821,6 @@ class Evidence(StoredEvidence):
             years_back(last.trade_date, PRICE_YEARS),
         )
         return replace(current, closes=older + current.closes)
-
-    def _import_facts(self, record: ImportRecord | None) -> NormalizedFacts:
-        if record is None or record.delivery_id is None:
-            return NormalizedFacts()
-        version = record.normalization_version or NORMALIZATION_VERSION
-        return self._store.facts(record.delivery_id, version)
-
-    def _split_import(self, listing_id: UUID | None) -> ImportRecord | None:
-        return (
-            None
-            if listing_id is None
-            else self._store.last_import(listing_id, "splits", successful=True)
-        )
 
     def splits(self, listing_id: UUID) -> SplitDelivery | None:
         """De splitsingen uit de laatste geslaagde splitsingsimport van de notering, of None

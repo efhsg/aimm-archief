@@ -11,7 +11,15 @@ from itertools import pairwise
 from typing import Literal, Protocol
 from uuid import UUID, uuid4
 
-from aimm.evidence.api import DocumentFiles, DocumentText
+from aimm.evidence.api import (
+    DocumentFiles,
+    DocumentText,
+    blocking_split,
+    close_anchor,
+    close_extremes,
+    find_quote,
+    year_end_closes,
+)
 from aimm.evidence.contracts import (
     CONTRACT_NOTICE,
     DOCUMENT_FILENAME_MAX_LENGTH,
@@ -614,17 +622,6 @@ def shares_max_age(dates: tuple[date, ...]) -> int:
     return min(max(gaps, default=0), 365) + SHARES_MARGIN_DAYS
 
 
-def blocking_split(
-    stand: date, reference_date: date, splits: Iterable[CapitalAction]
-) -> CapitalAction | None:
-    """De nieuwste splitsing na de standdatum tot en met de toetsdatum, of None."""
-    return max(
-        (s for s in splits if s.kind == "split" and stand < s.ex_date <= reference_date),
-        key=lambda s: s.ex_date,
-        default=None,
-    )
-
-
 def snapshot_confirmations(
     result: ConfirmationResult, reference_date: date
 ) -> tuple[Confirmation, ...]:
@@ -835,23 +832,6 @@ def ran_at_text(document: Document) -> bool:
 def text_run(document: Document) -> UUID | None:
     """De laatste geslaagde uitleesronde van het document, of None."""
     return None if document.extraction is None else document.extraction.text_run_id
-
-
-def find_quote(
-    quote: str, position: int, here: str | None, texts: Callable[[], Iterable[str]]
-) -> int | None:
-    """De vindplaats van de bewaarde tekst in de huidige passages (documentketen 2b): de
-    bewaarde positie als haar passage (`here`) de tekst bevat, anders de enige passage die
-    haar bevat; anders None. Witruimte telt niet mee (`figures.normalize`); een lege tekst wordt
-    nergens gevonden. `texts` geeft alle passages op volgorde en wordt alleen gelezen als de
-    bewaarde positie de tekst niet meer heeft."""
-    wanted = squash(quote)
-    if not wanted:
-        return None
-    if here is not None and wanted in squash(here):
-        return position
-    found = [i for i, text in enumerate(texts(), start=1) if wanted in squash(text)]
-    return found[0] if len(found) == 1 else None
 
 
 _CURRENCY = re.compile(r"[A-Z]{3}")
@@ -1082,28 +1062,6 @@ def price_summary(
             and (adjusted := _split_adjusted(close, day, last_date, splits)) is not None
         ),
     )
-
-
-def close_extremes(
-    prices: Iterable[PriceObservation],
-    start: date,
-    end: date,
-    convert: Callable[[PriceObservation], Decimal | None] | None = None,
-) -> tuple[ClosingPrice, ClosingPrice] | None:
-    """De laagste en hoogste slotkoers na `start` tot en met `end`; bij gelijke uitersten de
-    recentste handelsdag. None zonder slotkoers in het venster. Met `convert` telt elke dag
-    omgerekend (vóór minimum en maximum); een dag zonder omrekening maakt het bereik None."""
-    in_window = [p for p in prices if p.close is not None and start < p.trade_date <= end]
-    window: list[ClosingPrice] = []
-    for price in sorted(in_window, key=lambda p: p.trade_date, reverse=True):
-        close = price.close if convert is None else convert(price)
-        if close is None:
-            return None
-        window.append(ClosingPrice(price.trade_date, close))
-    if not window:
-        return None
-    # min/max geven bij gelijke waarden het eerste element: de recentste handelsdag.
-    return min(window, key=lambda c: c.close), max(window, key=lambda c: c.close)
 
 
 def dividend_years(
@@ -2254,36 +2212,6 @@ def snapshot_shares(
     return None, problem or (
         f"Geen kwartaalstand op of binnen {max_age} dagen vóór de peildatum; {step}"
     )
-
-
-def close_anchor(snapshot: SelectedValues) -> SnapshotSource | None:
-    return next(
-        (
-            source
-            for value in snapshot.values
-            if value.concept == "slotkoers" and value.on_date == snapshot.reference_date
-            for source in value.sources
-            if source.source == "eodhd" and source.on_date is not None
-        ),
-        None,
-    )
-
-
-def year_end_closes(
-    anchor: SnapshotSource, prices: tuple[PriceObservation, ...], year_ends: tuple[date, ...]
-) -> dict[date, SnapshotSource]:
-    closes = {}
-    for end in year_ends:
-        price = next((item for item in prices if item.trade_date <= end), None)
-        if price is not None and price.close is not None:
-            closes[end] = SnapshotSource(
-                anchor.source,
-                anchor.origin,
-                f"{price.trade_date}.close",
-                price.close,
-                price.trade_date,
-            )
-    return closes
 
 
 def quarter_values(

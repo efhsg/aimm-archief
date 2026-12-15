@@ -1,14 +1,20 @@
 """Opslagcontracten voor dossier, leveringen, selecties en documenten."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime
+from decimal import Decimal
+from functools import partial
 from pathlib import Path
 from typing import BinaryIO, Protocol
 from uuid import UUID, uuid4
 
 from aimm.evidence.contracts import (
+    NORMALIZATION_VERSION,
     AiTurn,
+    CapitalAction,
     Citation,
+    CloseRange,
+    CloseRangeSplitError,
     ClosingPrice,
     DeliveryExtract,
     Document,
@@ -35,13 +41,17 @@ from aimm.evidence.contracts import (
     PendingDelivery,
     PreparedDocument,
     PriceObservation,
+    Quote,
     ReportDataset,
     ReportImport,
     ReportSearch,
+    SelectedValues,
     Selection,
     Snapshot,
     SnapshotMade,
+    SnapshotPassage,
     SnapshotSource,
+    SnapshotValue,
     StoredDataset,
 )
 
@@ -464,6 +474,90 @@ class EvidenceStore(Protocol):
     def latest_report_search(self, security_id: UUID) -> ReportSearch | None: ...
 
 
+def blocking_split(
+    stand: date, reference_date: date, splits: Iterable[CapitalAction]
+) -> CapitalAction | None:
+    """De nieuwste splitsing na de standdatum tot en met de toetsdatum, of None."""
+    return max(
+        (s for s in splits if s.kind == "split" and stand < s.ex_date <= reference_date),
+        key=lambda s: s.ex_date,
+        default=None,
+    )
+
+
+def find_quote(
+    quote: str, position: int, here: str | None, texts: Callable[[], Iterable[str]]
+) -> int | None:
+    """De vindplaats van de bewaarde tekst in de huidige passages (documentketen 2b): de
+    bewaarde positie als haar passage (`here`) de tekst bevat, anders de enige passage die
+    haar bevat; anders None. Witruimte telt niet mee en een lege tekst wordt
+    nergens gevonden. `texts` geeft alle passages op volgorde en wordt alleen gelezen als de
+    bewaarde positie de tekst niet meer heeft."""
+
+    def squash(text: str) -> str:
+        return " ".join(text.split())
+
+    wanted = squash(quote)
+    if not wanted:
+        return None
+    if here is not None and wanted in squash(here):
+        return position
+    found = [i for i, text in enumerate(texts(), start=1) if wanted in squash(text)]
+    return found[0] if len(found) == 1 else None
+
+
+def close_extremes(
+    prices: Iterable[PriceObservation],
+    start: date,
+    end: date,
+    convert: Callable[[PriceObservation], Decimal | None] | None = None,
+) -> tuple[ClosingPrice, ClosingPrice] | None:
+    """De laagste en hoogste slotkoers na `start` tot en met `end`; bij gelijke uitersten de
+    recentste handelsdag. None zonder slotkoers in het venster. Met `convert` telt elke dag
+    omgerekend (vóór minimum en maximum); een dag zonder omrekening maakt het bereik None."""
+    in_window = [p for p in prices if p.close is not None and start < p.trade_date <= end]
+    window: list[ClosingPrice] = []
+    for price in sorted(in_window, key=lambda p: p.trade_date, reverse=True):
+        close = price.close if convert is None else convert(price)
+        if close is None:
+            return None
+        window.append(ClosingPrice(price.trade_date, close))
+    if not window:
+        return None
+    # min/max geven bij gelijke waarden het eerste element: de recentste handelsdag.
+    return min(window, key=lambda c: c.close), max(window, key=lambda c: c.close)
+
+
+def close_anchor(snapshot: SelectedValues) -> SnapshotSource | None:
+    return next(
+        (
+            source
+            for value in snapshot.values
+            if value.concept == "slotkoers" and value.on_date == snapshot.reference_date
+            for source in value.sources
+            if source.source == "eodhd" and source.on_date is not None
+        ),
+        None,
+    )
+
+
+def year_end_closes(
+    anchor: SnapshotSource, prices: tuple[PriceObservation, ...], year_ends: tuple[date, ...]
+) -> dict[date, SnapshotSource]:
+    closes = {}
+    for end in year_ends:
+        price = next((item for item in prices if item.trade_date <= end), None)
+        if price is not None and price.close is not None:
+            closes[end] = SnapshotSource(
+                anchor.source,
+                anchor.origin,
+                f"{price.trade_date}.close",
+                price.close,
+                price.trade_date,
+            )
+    return closes
+
+
 class Evidence:
     """Lokale opslag en ontsluiting. Alle transacties blijven bij de aanroeper."""
 
@@ -537,6 +631,176 @@ class Evidence:
                 f"Snapshot {snapshot_id} hoort bij een andere onderneming dan dit effect"
             )
         return found
+
+    def snapshot_close_listings(self, snapshot: Snapshot) -> tuple[UUID | None, ...] | None:
+        """De notering per bron van de slotkoers op de peildatum, uit de levering die haar
+        aanwijst; None per bron die niet naar een levering wijst, en None zonder slotkoers."""
+        close = next(
+            (
+                value
+                for value in snapshot.values
+                if value.concept == "slotkoers" and value.on_date == snapshot.reference_date
+            ),
+            None,
+        )
+        if close is None:
+            return None
+        listings: list[UUID | None] = []
+        for source in close.sources:
+            try:
+                delivery_id = UUID(source.origin) if source.source == "eodhd" else None
+            except ValueError:
+                delivery_id = None
+            listings.append(
+                None if delivery_id is None else self._store.delivery_listing(delivery_id)
+            )
+        return tuple(listings)
+
+    def snapshot_year_end_closes(
+        self, snapshot: SelectedValues, year_ends: tuple[date, ...]
+    ) -> dict[date, SnapshotSource]:
+        """Kies per boekjaareinde de laatste slotkoers uit precies de P0-levering."""
+        if snapshot.year_end_closes is not None:
+            return {end: source for end, source in snapshot.year_end_closes if end in year_ends}
+        anchor = close_anchor(snapshot)
+        if anchor is None:
+            return {}
+        delivery_id = UUID(anchor.origin)
+        if anchor.price_version is None:
+            revisions = self._store.revisions_with_close(delivery_id, anchor)
+            prices = revisions[0] if revisions else ()
+        else:
+            prices = tuple(reversed(self._store.facts(delivery_id, anchor.price_version).prices))
+        return year_end_closes(anchor, prices, year_ends)
+
+    def close_range(
+        self,
+        value: SnapshotValue,
+        start: date,
+        end: date,
+        convert: Callable[[PriceObservation], Decimal | None] | None = None,
+    ) -> CloseRange | None:
+        """Laagste en hoogste slotkoers na `start` tot en met `end` uit de levering en
+        bronrevisie van deze vastgelegde slotkoers, per dag omgerekend met `convert` als die
+        er is. None als de koers niet uit precies één EODHD-levering komt, het venster geen
+        koersen heeft, een dag niet om te rekenen is of bij een oud snapshot meer dan één
+        bronrevisie van de levering deze koers bevat (de gebruikte revisie is dan niet
+        eenduidig, ook niet bij gelijke uitersten). Gelijke revisies, zoals na een nieuwe
+        normalisatieversie die de koersen niet raakt, tellen als één. Een splitsing in het
+        venster geeft CloseRangeSplitError met de datum."""
+        if len(value.sources) != 1:
+            return None
+        (anchor,) = value.sources
+        if anchor.source != "eodhd" or anchor.on_date is None:
+            return None
+        try:
+            delivery_id = UUID(anchor.origin)
+        except ValueError:
+            return None
+        listing_id = self._store.delivery_listing(delivery_id)
+        if anchor.price_version is None:
+            revisions = tuple(dict.fromkeys(self._store.revisions_with_close(delivery_id, anchor)))
+            if len(revisions) != 1:
+                return None
+            prices = revisions[0]
+            splits = self._import_facts(self._split_import(listing_id)).capital_actions
+        else:
+            prices = self._store.facts(delivery_id, anchor.price_version).prices
+            splits = (
+                ()
+                if anchor.split_revision is None
+                else self._store.facts(*anchor.split_revision).capital_actions
+            )
+        if (split := blocking_split(start, end, splits)) is not None:
+            raise CloseRangeSplitError(f"Splitsing van {split.ex_date} in het koersvenster.")
+        extremes = close_extremes(prices, start, end, convert)
+        if extremes is None:
+            return None
+        low, high = extremes
+        return CloseRange(delivery_id, listing_id, low, high)
+
+    def _import_facts(self, record: ImportRecord | None) -> NormalizedFacts:
+        if record is None or record.delivery_id is None:
+            return NormalizedFacts()
+        version = record.normalization_version or NORMALIZATION_VERSION
+        return self._store.facts(record.delivery_id, version)
+
+    def _split_import(self, listing_id: UUID | None) -> ImportRecord | None:
+        return (
+            None
+            if listing_id is None
+            else self._store.last_import(listing_id, "splits", successful=True)
+        )
+
+    def locate(self, quotes: Iterable[Quote]) -> dict[Quote, int | None]:
+        """Per bewaarde tekst waar zij nu staat (`find_quote`), of None ("citaat ontbreekt").
+        Eén query voor de bewaarde posities; alleen bij een tekst die daar niet meer staat,
+        leest Evidence alle passages van dat document, één keer. Alleen lezen."""
+        wanted = set(quotes)
+        here = self._store.passage_texts({(d, p) for d, p, _ in wanted})
+        documents: dict[UUID, tuple[str, ...]] = {}
+
+        def texts(document_id: UUID) -> tuple[str, ...]:
+            if document_id not in documents:
+                documents[document_id] = self._store.passages(document_id)
+            return documents[document_id]
+
+        return {
+            (d, p, q): find_quote(q, p, here.get((d, p)), partial(texts, d)) for d, p, q in wanted
+        }
+
+    def source_locations(self, snapshot: SelectedValues) -> dict[Quote, int | None]:
+        """De vindplaats van elke documentbron met tekst in dit snapshot (`locate`); een bron
+        zonder tekst heeft er geen, ook bij een PDF. Alleen lezen."""
+        return self.locate(
+            (s.document_id, s.position, s.quote)
+            for v in snapshot.values
+            for s in v.sources
+            if s.document_id is not None and s.position is not None and s.quote is not None
+        )
+
+    def snapshot_passages(
+        self, security_id: UUID, snapshot: Selection | Snapshot
+    ) -> tuple[SnapshotPassage, ...]:
+        """Lees de vastgelegde context van dit effect, ook als die leeg is.
+        Alleen bij de voorbereiding en voor oude snapshots zonder bewaarde context
+        zoeken we de citaten in de huidige, actieve documenten van dit effect.
+        """
+        if snapshot.passages is not None:
+            return snapshot.passages.get(security_id, ())
+
+        found = self.source_locations(snapshot)
+        places: dict[tuple[UUID, int], list[str]] = {}
+        for value in snapshot.values:
+            for s in value.sources:
+                if s.document_id is None or s.position is None or s.quote is None:
+                    continue
+                position = found[s.document_id, s.position, s.quote]
+                if position is not None:
+                    quotes = places.setdefault((s.document_id, position), [])
+                    if s.quote not in quotes:
+                        quotes.append(s.quote)
+        texts = self._store.passage_texts(set(places))
+        revisions: dict[UUID, UUID | None] = {}
+        result: list[SnapshotPassage] = []
+        for (document_id, position), quotes in places.items():
+            if document_id not in revisions:
+                stored = self._store.document(security_id, document_id)
+                extraction = None if stored is None else stored[0].extraction
+                revisions[document_id] = (
+                    None
+                    if stored is None or stored[0].withdrawn_at is not None or extraction is None
+                    else extraction.text_run_id
+                )
+            revision = revisions[document_id]
+            text = texts.get((document_id, position))
+            if revision is not None and text is not None:
+                result.append(
+                    SnapshotPassage(
+                        DocumentPassage(document_id, position, text), revision, tuple(quotes)
+                    )
+                )
+        return tuple(result)
 
 
 class DocumentFiles(Protocol):
