@@ -11,8 +11,13 @@ onder 8.000 tekens.
 
 ## Branches en worktrees
 
-Code via een branch in een worktree die je met de PromptManager-tool maakt en verwijdert;
-alleen `*.md` direct op `main`. Erwin commit code op `main` met `AIMM_OWNER=1`. Een agent zet die
+Alle agents werken de hele specificatiefase op `main`, ook voor bugfixrapporten,
+specreview en verwerking van feedback. Controleer vooraf werkmap en branch, ook in PromptManager.
+Maak alleen bij de start van een implementatie een worktree met eigen branch.
+Gebruik PromptManager voor aanmaken en verwijderen. Meld bij aanmaak of wissel doel, pad
+en branch. Meld bij oplevering waar Erwin kan reviewen en of de wijziging op `main` staat.
+
+Alleen `*.md` direct op `main`. Erwin commit code op `main` met `AIMM_OWNER=1`. Een agent zet die
 marker alleen op zijn letterlijke verzoek. Push alleen `main`.
 
 ## Ontwikkelcyclus
