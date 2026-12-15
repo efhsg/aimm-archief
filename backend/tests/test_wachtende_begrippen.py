@@ -36,6 +36,7 @@ from aimm.evidence.contracts import (
     ReportPeriod,
     ReportSearch,
     RowWait,
+    SecFact,
     SourceListings,
     SourceValue,
 )
@@ -261,19 +262,24 @@ def test_zoeken_en_lezen_volgen_hetzelfde_gat_ook_met_peildatum() -> None:
         assert search.periods == () and search.reason == "niets te zoeken"
 
 
-def test_verplichte_aandelenstand_zonder_kwartaalopening() -> None:
-    evidence = _evidence(None)
-    store = evidence._store
-    assert isinstance(store, Mock)
+def _kwartaalbericht(store: Mock) -> Document:
     document = replace(_pages(_document(), 1), source_type="kwartaalbericht")
-    bedrijf, effect = uuid4(), document.security_id
-    listings = SourceListings(None, uuid4(), "EUR")
-    kwartaal = ReportPeriod("kwartaal", "2026-Q3", date(2026, 7, 1), date(2026, 9, 30))
     store.document.return_value = (document, None)
     store.documents.return_value = [document]
     store.report_search_periods.return_value = {}
     store.start_report_search.side_effect = lambda search: search
     store.passages.return_value = ("Shares outstanding",)
+    return document
+
+
+def test_verplichte_aandelenstand_zonder_kwartaalopening() -> None:
+    evidence = _evidence(None)
+    store = evidence._store
+    assert isinstance(store, Mock)
+    document = _kwartaalbericht(store)
+    bedrijf, effect = uuid4(), document.security_id
+    listings = SourceListings(None, uuid4(), "EUR")
+    kwartaal = ReportPeriod("kwartaal", "2026-Q3", date(2026, 7, 1), date(2026, 9, 30))
     begrip = "aandelen_uitstaand"
 
     def gevraagd(now: datetime = _NOW, periode: ReportPeriod = kwartaal) -> bool:
@@ -300,12 +306,14 @@ def test_verplichte_aandelenstand_zonder_kwartaalopening() -> None:
         begrip, "kwartaal", date(2026, 6, 30), Decimal(100), "aantal", None, "shares"
     )
     grens = _NOW.date() - timedelta(days=120)
-    store.recent_quarter_shares.return_value = ((uuid4(), replace(stand, provider_key=grens)),)
-    assert not gevraagd()
-    store.recent_quarter_shares.return_value = (
-        (uuid4(), replace(stand, provider_key=grens - timedelta(days=1))),
-    )
-    assert gevraagd()
+    for einde, aantal, verwacht in (
+        (grens, 100, False),
+        (grens - timedelta(days=1), 100, True),
+        (kwartaal.end, 0, True),
+    ):
+        rij = replace(stand, provider_key=einde, value=Decimal(aantal))
+        store.recent_quarter_shares.return_value = ((uuid4(), rij),)
+        assert gevraagd() is verwacht
     sec = SourceValue("sec", str(uuid4()), replace(stand, provider_key=kwartaal.end))
     with patch.object(evidence, "_sec_quarter_values", return_value=((sec,), {})):
         assert not gevraagd()
@@ -374,3 +382,55 @@ def test_losse_aandelenstand_blijft_leidend_na_import_voor_hetzelfde_kwartaal() 
     laatste = evidence.make_snapshot(bedrijf, oktober.date(), oktober, listings).snapshot
     (actueel,) = [v for v in laatste.values if v.concept == begrip and v.on_date == oktober.date()]
     assert actueel.sources[0].source == "eodhd" and actueel.notice is None
+
+    # Een onbevestigde nul in Q3 verdringt de nog bruikbare stand uit Q2 niet.
+    store.recent_quarter_shares.return_value = ((uuid4(), replace(leverancier, value=Decimal(0))),)
+    zonder = evidence.make_snapshot(bedrijf, oktober.date(), oktober, listings).snapshot
+    (terugval,) = [v for v in zonder.values if v.concept == begrip and v.on_date == oktober.date()]
+    assert terugval.sources[0].origin == str(q2.id)
+
+
+def test_sec_jaarstand_vult_q4_en_gaat_voor_een_bewaard_kwartaalbericht() -> None:
+    store = _evidence(None)._store
+    assert isinstance(store, Mock)
+    begrip = "aandelen_uitstaand"
+    evidence = Evidence(store, Mock(), obligations={begrip: VERPLICHTING[begrip]})
+    now = datetime(2026, 3, 15, tzinfo=UTC)
+    q4 = ReportPeriod("kwartaal", "2025-Q4", date(2025, 10, 1), date(2025, 12, 31))
+    document = _kwartaalbericht(store)
+    bedrijf, effect = uuid4(), document.security_id
+    listings = SourceListings(None, uuid4(), "EUR")
+    store.report_searches.return_value = [_found(document, q4)]
+    filed = date(2026, 2, 20)
+    fact = SecFact("CommonStockSharesOutstanding", "shares", None, q4.end, Decimal(104))
+    store.delivery_extract.return_value = replace(
+        store.delivery_extract.return_value, sec_filings={(filed, "A"): [fact]}
+    )
+    with patch.object(evidence, "_sec_delivery", return_value=uuid4()):
+        search = evidence.start_report_search(effect, bedrijf, listings, "codex", now, now.date())
+        assert not search.periods and search.reason == "niets te zoeken"
+        request = evidence.figure_request(
+            bedrijf, effect, document.id, uuid4(), listings, now, "Proef"
+        )
+        assert isinstance(request, FigureRequest) and not request.questions and not request.texts
+
+        opgeslagen = replace(
+            _bericht(begrip, Decimal(100)),
+            period_end=q4.end,
+            period_label=q4.label,
+            company_id=bedrijf,
+            document_id=document.id,
+            document_security_id=effect,
+        )
+        store.manual_observations.return_value = [opgeslagen]
+        store.manual_observation.return_value = opgeslagen
+        snapshot = evidence.make_snapshot(bedrijf, now.date(), now, listings).snapshot
+        (waarde,) = [v for v in snapshot.values if v.concept == begrip and v.on_date == now.date()]
+        bron = waarde.sources[0]
+        assert (waarde.value, bron.source, bron.on_date, bron.available_on) == (
+            Decimal(104),
+            "sec",
+            q4.end,
+            filed,
+        )
+        assert "document 100" in str(waarde.notice)

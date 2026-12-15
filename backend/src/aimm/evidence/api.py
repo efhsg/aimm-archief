@@ -98,6 +98,7 @@ from aimm.evidence.completeness import (
     _by_source_order,
     _opening_document,
     _opening_sec,
+    _opening_value_problem,
     check_completeness,
     confirm,
     eodhd_period_links,
@@ -1492,8 +1493,10 @@ def _quarter_shares(
     concept = "aandelen_uitstaand"
     sec = [
         v
-        for v in quarterly
-        if v.observation.concept == concept and current(v.observation.provider_key)
+        for v in (*quarterly, *state.values)
+        if v.source == "sec"
+        and v.observation.concept == concept
+        and current(v.observation.provider_key)
     ]
     documents = [
         o
@@ -3969,6 +3972,9 @@ class Evidence:
             return None, (
                 f"Geen kwartaalstand op of binnen {max_age} dagen vóór de peildatum; {step}"
             )
+        problem = _opening_value_problem(standen[0][1], reference_date, None)
+        if problem is not None:
+            return None, problem
         return standen[0], ""
 
     def snapshots(self, company_id: UUID) -> tuple[Snapshot, ...]:

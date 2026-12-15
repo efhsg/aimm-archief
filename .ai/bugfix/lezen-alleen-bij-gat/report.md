@@ -145,3 +145,19 @@ kwartaal via `_by_source_order`. Een nieuwere kwartaalstand blijft apart van een
 de documentwaarde 104 met haar bron behouden blijft. Bij EODHD 100 verschijnt een
 afwijkingsmelding, bij 103,48 (precies 0,5%) niet. Een EODHD-stand uit Q3 blijft
 leidend als het document alleen Q2 dekt.
+
+### Bruikbaarheid van de aandelenstand
+
+**R3-F1.** Een recente EODHD-rij sloot het gat al voordat het snapshot een
+onbevestigde nul afkeurde. `_snapshot_shares` past nu de bestaande waardetoets
+`_opening_value_problem` toe voor zoeken, lezen en het snapshot.
+`test_verplichte_aandelenstand_zonder_kwartaalopening` toont dat een nul de
+zoekperiode en de leesvraag openlaat. De snapshottest voor losse standen toont
+dat een Q3-nul een nog bruikbare Q2-stand uit een document niet verdringt.
+
+**R3-F2.** `_quarter_shares` las alleen de SEC-kwartaalfeiten. De functie neemt nu
+ook de opgeslagen SEC-jaarstanden mee onder dezelfde ouderdoms-, splitsings- en
+bronregels. `test_sec_jaarstand_vult_q4_en_gaat_voor_een_bewaard_kwartaalbericht`
+toont dat de 10-K-stand van 31 december op 15 maart de zoek- en leesvraag wegneemt.
+Bij een bewaarde documentstand van 100 kiest het snapshot de SEC-stand van 104
+met balansdatum, indieningsdatum en een melding van het verschil.
