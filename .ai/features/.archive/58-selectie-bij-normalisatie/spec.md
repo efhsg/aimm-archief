@@ -6,13 +6,13 @@
 inmiddels is vervangen. Een wijziging in de selectie van koersen of bewijs raakt alleen
 `normalization`.
 
-**Vereiste kwaliteit** — [Architectuur en principes](../../../CLAUDE.md) en
-[testen](../../../.claude/rules/testing.md). Vervolg op [09](../.archive/09-normalisatie-module/spec.md)
-en [07](../.archive/07-evidence-opslag-interfaces/spec.md).
+**Vereiste kwaliteit** — [Architectuur en principes](../../../../CLAUDE.md) en
+[testen](../../../../.claude/rules/testing.md). Vervolg op [09](../09-normalisatie-module/spec.md)
+en [07](../07-evidence-opslag-interfaces/spec.md).
 
 ## Resultaat
 
-- Nu vult [prepare_selection](../../../backend/src/aimm/application/evidence.py) na `SelectionInputs.select`
+- Nu vult [prepare_selection](../../../../backend/src/aimm/application/evidence.py) na `SelectionInputs.select`
   nog jaarultimokoersen, passages en analysecontext aan. Laat `normalization` bepalen welke
   boekjaareinden, koers- en splitsingsrevisies, documenten en citaten bij de peildatum horen.
   De eigenaar ziet bij elk getal dezelfde waarde en herkomst als voorheen.
