@@ -4233,7 +4233,7 @@ class Evidence:
         underpinned = {
             o.document_id for o in active if o.concept == concept and o.period_label in labels
         }
-        dated = self._document_ends(security_id, active)
+        dated = self._document_spans(security_id, active)
         documents = tuple(
             d.id
             for d in self.documents(security_id)
@@ -4242,23 +4242,24 @@ class Evidence:
             and d.extraction is not None
             and d.extraction.has_text
             and d.id not in underpinned
-            and (d.id not in dated or not dated[d.id].isdisjoint(ends))
+            and (d.id not in dated or any(end in ends for _, _, end in dated[d.id]))
         )
         return SourceCheckTarget(tuple((concept, p.label) for p in periods), documents)
 
-    def _document_ends(
+    def _document_spans(
         self, security_id: UUID, active: Iterable[ManualObservation]
-    ) -> dict[UUID, set[date]]:
-        """Per document de periode-einden waarbij het hoort (`source_check_target`): van de
-        perioden waarvoor een zoekrun het vond (`document_periods`) en van zijn actieve
-        waarnemingen. Een document zonder bekende periode staat er niet in."""
-        known: dict[UUID, set[date]] = {
-            document_id: {p.end for p in periods}
+    ) -> dict[UUID, set[tuple[str, date | None, date]]]:
+        """De perioden uit zoekruns en actieve cijfers per document. Een stand heeft
+        wel een periodesoort en balansdatum, maar geen eigen begindatum."""
+        known: dict[UUID, set[tuple[str, date | None, date]]] = {
+            document_id: {(p.kind, p.start, p.end) for p in periods}
             for document_id, periods in self.document_periods(security_id).items()
         }
         for observation in active:
             if not is_text(observation.concept):  # een citaat noemt geen periode (4a)
-                known.setdefault(observation.document_id, set()).add(observation.period_end)
+                known.setdefault(observation.document_id, set()).add(
+                    (observation.period_kind, observation.period_start, observation.period_end)
+                )
         return known
 
     def outdated_figure_documents(self, security_id: UUID) -> tuple[UUID, ...]:
@@ -4408,13 +4409,18 @@ class Evidence:
             status = "geen" if extraction is None else extraction.status
             return f"de tekst van het document is niet uitgelezen (extractie {status})"
         inputs = self._read(company_id, listings, now)
-        ends = self._document_ends(
+        spans = self._document_spans(
             security_id, (o for o in inputs.manual if o.withdrawn_at is None)
         ).get(document_id)
         dates = {
             (concept, period.label): period
             for concept, period in self._document_gaps(inputs, listings, now, now.date())
-            if ends is None or period.end in ends
+            if spans is None
+            or any(
+                end == period.end
+                and (is_stock(concept) or (kind == period.kind and start in (None, period.start)))
+                for kind, start, end in spans
+            )
         }
         by_label = {p.label: p for p in inputs.calendar}
         for concept, label in extra:

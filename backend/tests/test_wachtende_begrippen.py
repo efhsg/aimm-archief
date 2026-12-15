@@ -251,6 +251,18 @@ def test_zoeken_en_lezen_volgen_hetzelfde_gat_ook_met_peildatum() -> None:
     )
     with patch.object(evidence, "_read", return_value=inputs) as read:
         assert not vraag(_found(document, vorig)).questions
+        q4 = ReportPeriod("kwartaal", "2025-Q4", date(2025, 10, 1), _2025.end)
+        assert not vraag(_found(document, q4)).questions
+        assert not vraag(_found(document, replace(_2025, start=q4.start))).questions
+        stand = replace(
+            _bericht("voorraden", Decimal(1), (None, q4.end)),
+            document_id=document.id,
+            period_label=q4.label,
+        )
+        read.return_value = replace(inputs, manual=(stand,))
+        assert not vraag().questions
+        assert [q.period for q in vraag(_found(document)).questions] == [_2025.label]
+        read.return_value = inputs
         search = evidence.start_report_search(effect, bedrijf, listings, "codex", _NOW, _REFERENCE)
         assert search.periods == (_2025,)
         for request in (vraag(_found(document)), vraag()):
@@ -261,6 +273,12 @@ def test_zoeken_en_lezen_volgen_hetzelfde_gat_ook_met_peildatum() -> None:
         assert not vraag(_found(document)).questions
         search = evidence.start_report_search(effect, bedrijf, listings, "codex", _NOW, _REFERENCE)
         assert search.periods == () and search.reason == "niets te zoeken"
+
+    # De balansdatum van Q4 dekt wel de voorraadstand op het jaareinde.
+    evidence = Evidence(store, Mock(), obligations={"voorraden": VERPLICHTING["voorraden"]})
+    with patch.object(evidence, "_read", return_value=inputs):
+        (post,) = vraag(_found(document, q4)).questions
+        assert (post.concept, post.start, post.end) == ("voorraden", None, q4.end)
 
 
 def _kwartaalbericht(store: Mock) -> Document:

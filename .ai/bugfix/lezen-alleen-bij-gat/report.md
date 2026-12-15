@@ -209,3 +209,18 @@ eerst ten onrechte Q2 op. Op 10 oktober blijven zoeken en lezen nu leeg en
 neemt het snapshot de stand van 30 juni met de bijbehorende levering over.
 Bij een grens van 120 dagen telt Q2 op 28 oktober nog mee. Op 29 oktober
 of na een splitsing op 1 juli blijft het gat open.
+
+### Jaaromzet en kwartaalomzet onderscheiden
+
+**R7-F1.** De leesvraag vergeleek alleen einddatums. Daardoor vroeg AIMM een
+document dat uitsluitend voor Q4 2025 was gevonden om de omzet van heel 2025.
+`_document_spans` bewaart nu ook de periodesoort en begindatum uit zoekruns
+en actieve cijfers. Voor een stroom vergelijkt `figure_request` de soort en
+beide periodegrenzen. Bij een opgeslagen stand zonder begindatum geven soort
+en balansdatum de periode aan. Voor een vraag naar een stand en voor de
+expliciete broncontrole blijft de einddatum volstaan.
+
+In `test_zoeken_en_lezen_volgen_hetzelfde_gat_ook_met_peildatum` kwam eerst
+de jaaromzet terug voor Q4. De uitgebreide test controleert dat Q4 en een
+afwijkende begindatum die vraag uitsluiten, dat een extra koppeling aan het
+boekjaar de vraag toelaat en dat Q4 de voorraadstand op 31 december kan leveren.
