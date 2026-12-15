@@ -1,5 +1,7 @@
 # Analyseren op een vast snapshot
 
+**Status:** accepted
+
 **Doel** — Een opgeslagen snapshot, beslisprofiel en expliciete aannames volstaan voor de berekening.
 De uitkomst draagt ook de financiële gegevens voor scherm en rapport.
 
@@ -9,9 +11,9 @@ en de bestaande rekenmethoden.
 
 ## Resultaat
 
-- Gebruik dezelfde vastgelegde invoer voor eerste analyse, herziening en advies. Lees jaarultimo’s,
-  marktgegevens en tekstbegrippen met citaat uit de gekozen snapshotrevisie. Laat het ophalen
-  van volledige passages en de actuele documentenlijst vervallen. Broncontrole blijft een aparte gebruikersactie.
+- Eerste analyse, herziening en advies gebruiken dezelfde snapshotrevisie voor jaarultimo’s,
+  marktgegevens, tekstbegrippen met citaat en paginacontext voor celcontrole zonder hernormalisatie.
+  Haal geen actuele passages of documentenlijst op. Broncontrole blijft een aparte gebruikersactie.
 - Laat `analytics` via één publieke API het rekenwerk van `snapshot_invoer`, `analyse_multiples`,
   `analysis_read` en de financiële afleidingen voor het rapport uitvoeren. Neem koersbereik met
   valutaomrekening, koopstatus, volgprijzen en volgmoment mee. Gebruik bestaande uitkomsten eerst.
@@ -28,8 +30,9 @@ en de bestaande rekenmethoden.
 - Herbereken de [vaste reeks](../../../project/evaluaties/vijf-stappen.md#vergelijking-voor-en-na)
   met dezelfde aannames, zonder leveranciers, normalisatie of nieuwe agentbeurt. Vergelijk alle
   bestaande rekenvelden en oordelen exact, inclusief dossiers zonder oordeel.
-- Wijzig in de testkopie de actuele kalender en tekstindex. De invoer van dezelfde snapshotversie
-  en de berekende uitkomst blijven gelijk. Vergelijk de verplaatste afleidingen met het oude rapport.
+- Wijzig in de testkopie de actuele kalender en herindexeer de tekst. Snapshotinvoer en uitkomst
+  blijven gelijk. Accepteer dezelfde cel en weiger een afwijkende schaal. Vergelijk de verplaatste
+  afleidingen met het oude rapport.
 
 ## Beoordeelbare acceptatie
 
@@ -43,4 +46,4 @@ Oudere runs blijven leesbaar met hun oorspronkelijke betekenis.
 
 ## Acceptatietest eigenaar
 
-Erwin ziet bij de bestaande Diageo-schatting de reden en beide jaren en herkent het eerdere oordeel.
+Erwin herkent in de vaste Diageo-proef de schatting, beide jaren en motivering.
