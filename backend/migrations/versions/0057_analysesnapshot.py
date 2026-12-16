@@ -180,12 +180,14 @@ def _sec_lease(
             and fact.currency == value.currency
             and source.lease_outside_cfo in (None, fact.lease_outside_cfo)
         ):
+            # Ook een opgeslagen dag kon bij strijdige datums uit de laatste rij komen.
             days = {day for day, accession in filings if accession == fact.report_id}
-            if len(days) == 1:
-                return replace(
-                    source, available_on=days.pop(), lease_outside_cfo=fact.lease_outside_cfo
-                )
-    return source
+            return replace(
+                source,
+                available_on=days.pop() if len(days) == 1 else None,
+                lease_outside_cfo=fact.lease_outside_cfo,
+            )
+    return replace(source, available_on=None)
 
 
 def _source(
@@ -222,12 +224,6 @@ def _source(
             source = replace(source, available_on=day)
     if source.lease_outside_cfo is not None:
         return source
-    # Alleen de oude opslag codeerde het type leasebewijs in de vindplaats.
-    if value.concept == "leasebetalingen" and source.source == "sec":
-        if "us-gaap:FinanceLeasePrincipalPayments" in source.source_path:
-            return replace(source, lease_outside_cfo=True)
-        if source.value == 0 and "geen tag voor financiële leases in de 10-K" in source.source_path:
-            return replace(source, lease_outside_cfo=False)
     # De ESEF-mapping valideerde de IFRS-namespace al bij de oorspronkelijke import.
     if source.source == "esef" and lease:
         return replace(source, lease_outside_cfo=True)
@@ -303,11 +299,7 @@ def _complete[T: Selection | Snapshot](
     filings: dict[str, SecFilings] = {}
 
     def complete(value: SnapshotValue, source: SnapshotSource) -> SnapshotSource:
-        if (
-            source.source == "sec"
-            and source.available_on is None
-            and value.concept in {"leasebetalingen", "leaseaflossingen"}
-        ):
+        if source.source == "sec" and value.concept in {"leasebetalingen", "leaseaflossingen"}:
             if source.origin not in filings:
                 filings[source.origin] = _company_facts(session, item, ids, source.origin)
             restored = _sec_lease(item, value, source, filings[source.origin])

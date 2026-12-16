@@ -636,10 +636,12 @@ def _lease_selectie(runtime: Runtime, eodhd: FakeEodhd, geval: str) -> Selection
     for dataset in ("fundamentals", "eod", "splits"):
         assert http.post(f"{base}/eodhd/{dataset}").json()["last_success"]
 
-    filed = "2026-02-28" if geval == "te laat" else "2026-02-17"
+    filed = "2026-02-28" if geval in ("te laat", "strijdig te laat") else "2026-02-17"
     tags = {"Assets": [fact(100000, filed=filed)]}
     if geval == "strijdige datums":
         tags["Assets"].append(fact(100000, filed="2026-02-16"))
+    if geval == "strijdig te laat":
+        tags["Assets"] = [fact(100000, filed="2026-02-16")]
     if geval != "nul":
         tags["FinanceLeasePrincipalPayments"] = [fact(5, start="2025-01-01", filed=filed)]
     payload = companyfacts(**tags).replace('"USD"', '"EUR"').encode()
@@ -664,9 +666,21 @@ def _lease_selectie(runtime: Runtime, eodhd: FakeEodhd, geval: str) -> Selection
     )
 
 
-@pytest.mark.parametrize("geval", ["aflossing", "nul", "te laat", "onbewezen", "strijdige datums"])
+@pytest.mark.parametrize(
+    ("geval", "opgeslagen"),
+    [
+        ("aflossing", None),
+        ("aflossing", date(2026, 2, 17)),
+        ("nul", None),
+        ("te laat", None),
+        ("onbewezen", None),
+        ("strijdige datums", None),
+        ("strijdig te laat", None),
+        ("strijdig te laat", date(2026, 2, 16)),
+    ],
+)
 def test_oude_sec_lease_herstelt_indieningsdag_en_kasbrug(
-    dossier: tuple[Runtime, FakeEodhd], geval: str
+    dossier: tuple[Runtime, FakeEodhd], geval: str, opgeslagen: date | None
 ) -> None:
     runtime, eodhd = dossier
     selected = _lease_selectie(runtime, eodhd, geval)
@@ -677,14 +691,17 @@ def test_oude_sec_lease_herstelt_indieningsdag_en_kasbrug(
     )
     source = lease.sources[0]
     assert source.source == "sec" and source.value == (0 if geval == "nul" else 5)
-    if geval != "strijdige datums":
+    strijdig = geval in ("strijdige datums", "strijdig te laat")
+    if strijdig:
+        assert source.available_on is None
+    else:
         assert source.available_on == date(2026, 2, 28 if geval == "te laat" else 17)
     # Hetzelfde bericht bewijst geen ander bedrag.
     amount = Decimal(6) if geval == "onbewezen" else source.value
     old = replace(
         lease,
         value=amount,
-        sources=(replace(source, value=amount, available_on=None, lease_outside_cfo=None),),
+        sources=(replace(source, value=amount, available_on=opgeslagen, lease_outside_cfo=None),),
     )
     legacy = replace(
         selected,
@@ -708,13 +725,15 @@ def test_oude_sec_lease_herstelt_indieningsdag_en_kasbrug(
             assert selection and selection.freeze() == restored
         bron = snapshot_invoer(state, restored)
     restored_source = restored.values[selected.values.index(lease)].sources[0]
-    bewezen = geval not in ("onbewezen", "strijdige datums")
-    assert restored_source.available_on == (source.available_on if bewezen else None)
+    if geval != "onbewezen":
+        assert restored_source == source
+    else:
+        assert restored_source.available_on is None
     basis = kasbasis(bron).get("2025")
     waarden = bron.historie[-1]["waarden"]
     assert isinstance(waarden, dict) and waarden["operationele_kasstroom"] == 100
     kas = gerealiseerd(waarden, basis)
-    if not bewezen or geval == "te laat":
+    if strijdig or geval in ("te laat", "onbewezen"):
         assert basis is None and kas["waarde"] is None
     else:
         assert isinstance(basis, dict) and basis["leasebetalingen_buiten_cfo"] is (
