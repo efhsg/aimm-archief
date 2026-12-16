@@ -3,11 +3,11 @@
 **Status:** accepted
 
 **Doel** — Wie een aandeel toevoegt, komt zonder omweg bij de eerste analyse. Vóór de start ziet de
-belegger waarop het kwaliteits- en prijsoordeel rust, en wanneer AIMM waarschijnlijk geen oordeel geeft.
+belegger welke gegevens beschikbaar zijn voor het kwaliteits- en prijsoordeel, en wanneer AIMM op basis daarvan waarschijnlijk geen oordeel geeft.
 
 **Vereiste kwaliteit** — De [architectuur en principes](../../../CLAUDE.md), [ui.md](../../../.claude/rules/ui.md)
 en [testen](../../../.claude/rules/testing.md). Geen nieuwe rekenregel, bron, tabel of wachtstap: hergebruik de
-import, de zoekrun, het snapshot, `HorizonChoice`, `FirstAnalysisNorms` en de start van de eerste analyse.
+import, het snapshot, `HorizonChoice`, `FirstAnalysisNorms` en de start van de eerste analyse.
 Ontwerp: [design.md](design.md).
 
 **Aanleiding** (Ahold). Inrichten bood tijdens de import al een snapshot aan zonder oude marktwaarden te melden.
@@ -18,12 +18,15 @@ Ontwerp: [design.md](design.md).
    is geen stap meer: een benodigde waarde die ontbreekt, meldt stap 2.
 2. **Marktgegevens horen bij stap 2.** De stap is pas afgerond als ook die taak een uitkomst heeft. Mislukt een
    onderdeel of ontbreekt een waarde, dan staat herstel voorop en blijft verdergaan mogelijk. Bij een ontbrekende
-   waarde die een document kan leveren, start één knop de bestaande zoekrun.
-3. **Grondslag vóór de start.** Stap 3 toont het laatste kwartaal en volgens de snapshotselectie rente,
+   benodigde waarde noemt stap 2 het begrip en de periode, met een link naar Documenten en "Toch verder".
+   Zoeken en lezen blijven in Documenten. Inrichten heeft geen eigen zoekknop of zoektoestanden.
+3. **Beschikbare grondslag vóór de start.** Stap 3 toont het laatste kwartaal en de nu opgeslagen rente,
    risicopremie en sectorbèta, elk met datum en bron. Stap 3 toont "ontbreekt" bij lege vakken. Is een
    marktwaarde ouder dan haar grens, dan staat dat erbij volgens `market_warnings`, ook als zij net is opgehaald.
-4. **Eerlijk over het oordeel.** Stap 3 meldt ontbrekende verplichte gegevens, verouderde openingscijfers
-   en bedrijven buiten de modelvorm. De bevestiging meldt veroudering volgens
+   Het snapshot mag bij de start verlopen gegevens verversen. Een verschil daardoor is toegestaan. Het snapshot
+   en de analyse tonen wat werkelijk is gebruikt. Vooraf ophalen of vergelijken hoeft niet.
+4. **Eerlijk over het oordeel.** Stap 3 meldt op basis van de opgeslagen gegevens ontbrekende verplichte gegevens,
+   verouderde openingscijfers en bedrijven buiten de modelvorm. De bevestiging meldt veroudering volgens
    `readiness_for_selection` via `ConfirmationOverview.stale`.
 5. **Eén handeling.** De belegger kiest de horizon, ziet zijn normen en start. Via beide bestaande routes maakt
    het scherm het snapshot van vandaag en start daarop de eerste analyse. Lukt alleen het snapshot, dan
@@ -35,9 +38,10 @@ Ontwerp: [design.md](design.md).
 
 - `sh scripts/check.sh main` slaagt, met de tests die `sh scripts/verify-select.sh main` noemt.
 - Een backendproef toont dat de bevestiging verouderde openingscijfers meldt met dezelfde tekst als het snapshot
-  dat daaruit ontstaat, en bij actuele cijfers niets.
-- Verschilt de rente tussen P0-handelsdag en peildatum, dan toont stap 3 per marktwaarde exact dezelfde
-  waarde, datum en bron als het gemaakte snapshot.
+  dat uit dezelfde gegevens ontstaat, en bij actuele cijfers niets.
+- Bij ontbrekende benodigde waarden toont stap 2 het begrip en de periode, een link naar Documenten en "Toch verder".
+- Stap 3 toont per marktwaarde de opgeslagen waarde, datum en bron. Bij verversing tijdens de start tonen het
+  snapshot en de analyse de daadwerkelijk gebruikte gegevens.
 - `sh scripts/verify-invoerbehoud.sh` slaagt met de drie stappen: stap 3 begint pas na de uitkomst van de
   marktgegevens. Per start één snapshotverzoek, dan één analyseverzoek. De analyse gebruikt die snapshot-ID.
 
