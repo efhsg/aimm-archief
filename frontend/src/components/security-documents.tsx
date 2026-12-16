@@ -692,7 +692,10 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
   useEffect(() => {
     // Nog niets gelezen (ook na opnieuw monteren) of een herlezing loopt: een eerder
     // doorgegeven stand geldt niet.
-    const info = { latest: search, starting, failure: searchError ?? searchFailed,
+    const documents = list.status === "ready" ? list.documents : [];
+    const reading = documents.flatMap((item) => !item.withdrawn_at &&
+      (item.extraction?.status === "bezig" || item.figures?.status === "bezig") ? item.periods.map((p) => p.label) : []);
+    const info = { latest: search, starting, revision: runState(documents), reading, failure: searchError ?? searchFailed,
       start: known && !starting && search?.status !== "bezig" ? () => searchClick.current() : undefined };
     if (list.status === "error") reported.current?.({ points: [], failed: true, search: info });
     else if (list.status === "loading" || list.read !== reload || !(searchKnown || searchFailed)) {

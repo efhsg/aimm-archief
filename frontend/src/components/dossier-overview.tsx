@@ -51,7 +51,10 @@ export type CoverageFacts = {
 export type PartReport = {
   points: TodoPoint[]; failed?: boolean; loading?: boolean;
   confirmation?: Confirmation;
-  search?: { latest: ReportSearch | null; starting: boolean; failure: string | null; start?: () => void };
+  search?: {
+    revision: string; reading: string[]; latest: ReportSearch | null;
+    starting: boolean; failure: string | null; start?: () => void;
+  };
   data?: CompanyFacts; coverage?: CoverageFacts;
   coverageError?: { message: string; onRetry: () => void };
   refreshPoint?: TodoPoint;

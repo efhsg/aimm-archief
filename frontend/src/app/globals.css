@@ -1174,6 +1174,11 @@ dd {
   gap: var(--s5);
 }
 
+/* De eenregelige samenvatting van Activiteit moet binnen de zijkolom kunnen krimpen. */
+.overview-setup .overview-side {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 @media (min-width: 1024px) {
   .overview {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);

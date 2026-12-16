@@ -266,6 +266,7 @@ class Evidence(StoredEvidence):
             found.rows,
             self._store.report_searches(security_id),
             self.documents(security_id),
+            extra=((key, label) for key, kind, label in found.document_gaps if kind == "kwartaal"),
         )
 
     def find_document(self, security_id: UUID, sha256: str) -> Document | None:
@@ -853,6 +854,12 @@ class Evidence(StoredEvidence):
             stale=meaning.stale,
             latest_quarter=selection.completeness.latest_quarter,
             quarter_source=quarter_source,
+            document_gaps=tuple(
+                (key, period.kind, period.label)
+                for key, period in self._document_gaps(
+                    inputs.fiscal, fiscal, listings, now, now.date(), state=state
+                )
+            ),
             market=tuple(
                 MarketPreview(
                     v.concept, v.value, v.on_date, v.sources[0].source_path, warnings.get(v.concept)
@@ -1267,17 +1274,19 @@ class Evidence(StoredEvidence):
         """Registreer alleen de status van afgebroken runs, zonder hun waarnemingen te wijzigen."""
         return self._store.fail_abandoned_figure_runs(run_ids, now) if run_ids else 0
 
-    def _document_gaps(
+    def _document_gaps(  # noqa: PLR0913 — hergebruik de al berekende bevestiging
         self,
         sources: FiscalSources,
         inputs: FiscalInputs,
         listings: SourceListings,
         now: datetime,
         day: date,
+        *,
+        state: ConfirmationState | None = None,
     ) -> Iterator[tuple[str, FiscalPeriod | ReportPeriod]]:
         """Dezelfde ontbrekende cijfers voor zoeken en lezen. De peildatumstand van
         aandelen valt buiten het jaaroverzicht en volgt de bronkeuze van het snapshot."""
-        state = inputs.state(self._obligations, now)
+        state = state or inputs.state(self._obligations, now)
         periods = {p.label: p for p in state.calendar}
         for row in open_requirements(state.overview.rows):
             if row.calendar_label is not None:

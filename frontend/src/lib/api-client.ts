@@ -1140,6 +1140,11 @@ export async function getConfirmation(securityId: string, signal: AbortSignal): 
     primary_listing: nullableText(body.primary_listing ?? null), model_scope_reason: nullableText(body.model_scope_reason ?? null),
     stale: nullableText(body.stale ?? null), latest_quarter: nullableText(body.latest_quarter ?? null),
     quarter_source: nullableText(body.quarter_source ?? null), missing_required: list(body.missing_required ?? [], text),
+    document_gaps: list(body.document_gaps ?? [], (entry) => {
+      const item = record(entry);
+      return { concept: text(item.concept), kind: pick(REPORT_PERIOD_KINDS, item.kind), label: text(item.label),
+        wait: item.wait === null ? null : pick(WAIT_KINDS, item.wait), reason: nullableText(item.reason) };
+    }),
     market: list(body.market ?? [], (entry) => {
       const item = record(entry);
       return { concept: text(item.concept), value: text(item.value), on_date: text(item.on_date),
@@ -1241,10 +1246,10 @@ function snapshotsPath(securityId: string): string {
 // Eén poging, geen retry. `created` is false als een snapshot met dezelfde inhoud al
 // bestond (HTTP 200 in plaats van 201); een weigering (422) geeft de melding van de API.
 export async function makeSnapshot(
-  securityId: string, referenceDate: string | null, signal: AbortSignal,
+  securityId: string, referenceDate: string | null, signal: AbortSignal, closeChecked = false,
 ): Promise<{ snapshot: SnapshotInfo; created: boolean }> {
   const response = await request(snapshotsPath(securityId), signal,
-    { method: "POST", body: { reference_date: referenceDate } });
+    { method: "POST", body: { reference_date: referenceDate, ...(closeChecked && { close_checked: true }) } });
   let body: unknown;
   try {
     body = await response.json();

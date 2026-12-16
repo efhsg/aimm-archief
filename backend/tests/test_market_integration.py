@@ -94,6 +94,7 @@ def security(  # noqa: PLR0913 — notering en rekenvaluta blijven expliciet
     *,
     calculation: str | None = None,
     lei: str | None = None,
+    failed_close: bool = False,
 ) -> UUID:
     """Een dossier met notering in `currency` en rekenvaluta `calculation` (standaard
     `currency`) uit een synthetische ESEF-filing; de LEI volgt zonder opgave uit `code`."""
@@ -118,7 +119,7 @@ def security(  # noqa: PLR0913 — notering en rekenvaluta blijven expliciet
         [{"date": d.isoformat(), "close": "12.34"} for d in sorted({P, NOW.date()})]
     ).encode()
     fake = FakeEodhd()
-    fake.answers["eod"] = (200, payload)
+    fake.answers["eod"] = (503, b"") if failed_close else (200, payload)
     imported = use_cases.import_eodhd(
         runtime.securities,
         runtime.normalization,
@@ -129,7 +130,8 @@ def security(  # noqa: PLR0913 — notering en rekenvaluta blijven expliciet
         force=True,
         now=NOW,
     )
-    assert imported.record is not None and imported.record.outcome == "published"
+    assert imported.record is not None
+    assert imported.record.outcome == ("failed" if failed_close else "published")
     return saved.id
 
 
@@ -413,8 +415,9 @@ def _marktwaarden(runtime: Runtime, effect: UUID, dag: date) -> None:
         assert saved.status_code == 201, saved.text
 
 
-def test_bevestiging_gebruikt_de_markt_van_de_handelsdag(runtime: Runtime) -> None:
-    effect = security(runtime, AHOLD, "AD", "EUR")
+@pytest.mark.parametrize("koers", ["aanwezig", "herstel", "mislukt"])
+def test_bevestiging_gebruikt_de_markt_van_de_handelsdag(runtime: Runtime, koers: str) -> None:
+    effect = security(runtime, AHOLD, "AD", "EUR", failed_close=koers != "aanwezig")
     _marktwaarden(runtime, effect, date(2026, 1, 19))
     client = _client(runtime)
     dag = date(2026, 11, 29)
@@ -433,17 +436,44 @@ def test_bevestiging_gebruikt_de_markt_van_de_handelsdag(runtime: Runtime) -> No
     )
     assert nieuw.status_code == 201, nieuw.text
     nu = datetime(2026, 11, 29, 12, tzinfo=UTC)
+    if koers != "aanwezig":
+        zonder = use_cases.confirmation(runtime.securities, runtime.evidence, effect, nu).overview
+        assert next(m.on_date for m in zonder.market if m.concept == "risicovrije_rente") == dag
+        fake = FakeEodhd()
+        vrijdag = (200, _levering({"2026-11-27": "12.34"}))
+        fake.answers["eod"] = vrijdag if koers == "herstel" else (503, b"")
+        runtime.importer = EodhdClient("synthetisch", "http://eodhd.test/api", fake)
+        retry = client.post(base(effect) + "/imports/eodhd/eod", headers=_HEADERS)
+        assert retry.status_code == (200 if koers == "herstel" else 503)
+        fake.answers["eod"] = vrijdag
     overzicht = use_cases.confirmation(runtime.securities, runtime.evidence, effect, nu).overview
-    gemaakt = snapshot(client, effect, dag)
+    if koers == "mislukt":
+        response = client.post(
+            base(effect) + "/snapshots",
+            headers=_HEADERS,
+            json={"reference_date": dag.isoformat(), "close_checked": True},
+        )
+        assert response.status_code == 201, response.text
+        gemaakt = response.json()
+        assert not any(v["concept"] == "slotkoers" for v in gemaakt["values"])
+        # Buiten Inrichten probeert de snapshotroute de koers nog steeds zelf.
+        alsnog = snapshot(client, effect, dag)
+        assert (
+            next(v["on_date"] for v in alsnog["values"] if v["concept"] == "risicovrije_rente")
+            == "2026-01-19"
+        )
+    else:
+        gemaakt = snapshot(client, effect, dag)
     markt = {m.concept: (str(m.value), str(m.on_date), m.source) for m in overzicht.market}
     assert len(markt) == 4
-    assert markt["risicovrije_rente"][1] == "2026-01-19"
+    assert markt["risicovrije_rente"][1] == (str(dag) if koers == "mislukt" else "2026-01-19")
     assert markt == {
         v["concept"]: (v["value"], v["on_date"], v["sources"][0]["source_path"])
         for v in gemaakt["values"]
         if v["concept"] in markt
     }
-    assert any(m.warning for m in overzicht.market)
+    if koers != "mislukt":
+        assert any(m.warning for m in overzicht.market)
 
 
 def _levering(rijen: dict[str, str]) -> bytes:

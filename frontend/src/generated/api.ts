@@ -1903,6 +1903,8 @@ export interface components {
             quarter_source: string | null;
             /** Market */
             market: components["schemas"]["MarketPreview"][];
+            /** Document Gaps */
+            document_gaps: components["schemas"]["DocumentGapResponse"][];
             /** Missing Required */
             missing_required: string[];
         };
@@ -2102,6 +2104,22 @@ export interface components {
             /** Detail */
             detail: string;
             gevolgen: components["schemas"]["VerwijdergevolgenResponse"] | null;
+        };
+        /** DocumentGapResponse */
+        DocumentGapResponse: {
+            /** Concept */
+            concept: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "boekjaar" | "kwartaal";
+            /** Label */
+            label: string;
+            /** Wait */
+            wait: ("ontbreekt" | "afgewezen" | "lezen" | "geen_waarde" | "niet_gezocht") | null;
+            /** Reason */
+            reason: string | null;
         };
         /**
          * DocumentIngetrokkenResponse
@@ -4177,6 +4195,11 @@ export interface components {
         SnapshotRequest: {
             /** Reference Date */
             reference_date?: string | null;
+            /**
+             * Close Checked
+             * @default false
+             */
+            close_checked: boolean;
         };
         /**
          * SnapshotResponse

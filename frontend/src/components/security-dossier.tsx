@@ -315,7 +315,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
       {notes}
       {part("bevestiging", <SecurityConfirmation key={`confirmation-${security.id}`} security={security}
         identity={identityOf(security) + dataRevision + (setupOpen ?
-          `|${documentsActivity}|${reports.documenten?.search?.latest?.finished_at ?? ""}` : "")} visit={confirmationVisit} onLocked={lock}
+          `|${documentsActivity}|${reports.documenten?.search?.latest?.finished_at ?? ""}|${reports.documenten?.search?.revision ?? ""}` : "")} visit={confirmationVisit} onLocked={lock}
         onReport={report.bevestiging} />)}
       {part("snapshots", <SecuritySnapshots key={`snapshots-${security.id}`} securityId={security.id}
         revision={analysisRevision} open={snapshotRequest} onLocked={lock} onLatest={setLatest} onSaved={() => setSnapshotRevision((value) => value + 1)} />)}

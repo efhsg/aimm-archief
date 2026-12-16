@@ -67,8 +67,8 @@ function skipped(part: SetupPart) {
 function SetupProgress({ facts }: { facts: CompanyFacts }) {
   const done = facts.parts.filter((part) => part.state === "klaar");
   return <>
-    {facts.waitingForImport && <p>Er loopt al een import. AIMM gaat verder zodra het importslot vrijkomt.</p>}
     <ul className="setup-progress" aria-label="Voortgang van de import">
+      {facts.waitingForImport && <li>Er loopt al een import. AIMM gaat verder zodra het importslot vrijkomt.</li>}
       {facts.parts.filter((part) => part.state === "bezig").map((part) =>
         <li key={part.key}><span>{part.name} {purpose[part.key]}</span><Badge>bezig</Badge></li>)}
       {!!done.length && <li>{done.length} {done.length === 1 ? "onderdeel" : "onderdelen"} klaar · {done.map((part) => part.name).join(", ")}</li>}
@@ -127,7 +127,7 @@ export function DossierSetup({ reports, security, state, autoStart, onIdentity, 
   const confirmation = reports.bevestiging?.confirmation;
   const search = reports.documenten?.search;
   const [recognizing, setRecognizing] = useState(Boolean(autoStart));
-  const [proceed, setProceed] = useState(false);
+  const [proceed, setProceed] = useState<"refresh" | "refreshing" | "yes" | null>(null);
   const [horizon, setHorizon] = useState<Horizon>(5);
   const [editing, setEditing] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -139,18 +139,26 @@ export function DossierSetup({ reports, security, state, autoStart, onIdentity, 
   const skipSearch = !security.esef_applicable && identity === null;
   const identified = (skipSearch || !!listing) && (identity !== null || savedWithoutEsef);
   const failures = facts?.parts.filter((part) => part.state === "mislukt") ?? [];
+  const closeFailed = failures.some((part) => part.key === "eod");
   const gaps = confirmation?.rows.filter((row) => row.attention !== null) ?? [];
-  const searchable = gaps.filter((row) => row.wait);
+  const searchable = confirmation?.document_gaps ?? [];
+  const quarterly = searchable.some((gap) => gap.kind === "kwartaal");
+  const mixed = quarterly && searchable.some((gap) => gap.kind === "boekjaar");
+  const report = mixed ? "Verslagen" : quarterly ? "Kwartaalbericht" : "Jaarverslag";
   const searching = searchable.length > 0 && (search?.starting || search?.latest?.status === "bezig");
-  const searched = search?.latest?.status === "gereed" && searchable.length > 0 &&
-    searchable.every((row) => row.wait?.kind !== "niet_gezocht" &&
-      search.latest?.periods.some((period) => period.label === row.period_label));
+  const reading = searchable.some((gap) => search?.reading.includes(gap.label));
+  const pending = searchable.filter((gap) => gap.wait === "lezen" || search?.reading.includes(gap.label));
+  const searched = !reading && search?.latest?.status === "gereed" && searchable.length > 0 &&
+    searchable.every((gap) => (gap.wait === "ontbreekt" || gap.wait === "geen_waarde" || gap.wait === "afgewezen") &&
+      search.latest?.periods.some((period) => period.label === gap.label));
   const missing = confirmation?.missing_required.filter((key) => !gaps.some((row) => row.concept === key)) ?? [];
-  const incomplete = failures.length > 0 || gaps.length > 0 || missing.length > 0;
-  if (facts?.running && proceed) setProceed(false);
+  const incomplete = failures.length > 0 || gaps.length > 0 || missing.length > 0 || searchable.length > 0;
+  if (facts?.running && proceed === "yes") setProceed(null);
+  if (facts?.running && proceed === "refresh") setProceed("refreshing");
+  if (!facts?.running && proceed === "refreshing") setProceed("yes");
   const searchFinished = searched && !failures.length && !searching;
-  const current = !identified ? 0 : !facts?.imported || (incomplete && !proceed && !searchFinished) ? 1 : 2;
-  const busy = current === 0 ? recognizing : current === 1 ? facts?.running || searching : starting;
+  const current = !identified ? 0 : !facts?.imported || proceed === "refresh" || (incomplete && proceed !== "yes" && !searchFinished) ? 1 : 2;
+  const busy = current === 0 ? recognizing : current === 1 ? facts?.running || searching || reading : starting;
   const sources: Source[] = [
     { name: "het aandeel", see: "Gegevens", state },
     { name: "Bedrijfsdata", see: "Bedrijfsdata", state: !facts ? (data?.failed ? "failed" : "loading")
@@ -172,7 +180,7 @@ export function DossierSetup({ reports, security, state, autoStart, onIdentity, 
     const { signal } = new AbortController();
     let saved = false;
     try {
-      const { snapshot } = await makeSnapshot(security.id, null, signal);
+      const { snapshot } = await makeSnapshot(security.id, null, signal, closeFailed);
       saved = true;
       await startFirstAnalysis(security.id, horizon, signal, { snapshot_id: snapshot.id });
       onSnapshot(null);
@@ -181,6 +189,16 @@ export function DossierSetup({ reports, security, state, autoStart, onIdentity, 
       if (saved) onSnapshot(errorMessage(error));
       else { setFailure(errorMessage(error)); setStarting(false); }
     }
+  }
+
+  function continueSetup() {
+    focus.current = 3;
+    // Haal de koersherkansing van het snapshot naar voren, zodat de belegger de
+    // rente van de gevonden handelsdag al ziet voordat hij de analyse start.
+    if (closeFailed) {
+      setProceed("refresh");
+      onImport(["eod"]);
+    } else setProceed("yes");
   }
 
   function recovery() {
@@ -192,21 +210,26 @@ export function DossierSetup({ reports, security, state, autoStart, onIdentity, 
       </div>)}
       {confirmation?.model_scope_reason && <p>AIMM kan dit bedrijf niet betrouwbaar waarderen. {confirmation.model_scope_reason}</p>}
       {!!missing.length && <p>Ontbreekt · {missing.map(name).join(", ")}.</p>}
+      {quarterly && <p>Een kwartaalbericht kan de stand op de peildatum leveren · {searchable
+        .filter((gap) => gap.kind === "kwartaal").map((gap) => `${name(gap.concept)} ${gap.label}`).join(", ")}.</p>}
       {!!gaps.length && <p>Benodigde waarden ontbreken of zijn ongeldig · {gaps.map((row) =>
         `${name(row.concept)} ${row.period_label ?? (row.on_date ? formatDate(row.on_date) : "")}`).join(", ")}.{" "}
         <a href="#bevestiging">Naar Bevestiging</a></p>}
       {searchable.length > 0 && <>
         {search?.latest?.status === "mislukt" && <p role="alert">Zoeken mislukt: {search.latest.reason ?? "geen reden bekend"}.</p>}
         {search?.failure && <p role="alert">{search.failure} <a href="#documenten">Naar Documenten</a></p>}
-        {searching ? <SetupTask title="AIMM zoekt het jaarverslag" startedAt={search?.latest?.started_at}>
-          <p>Voor {searchable.map((row) => `${name(row.concept)} ${row.period_label}`).join(", ")}.</p>
-        </SetupTask> : <button type="button" className={!failures.length ? "btn-primary" : undefined}
-          disabled={!search?.start} onClick={search?.start}>Jaarverslag laten zoeken</button>}
+        {searching ? <SetupTask title={mixed ? "AIMM zoekt verslagen" : `AIMM zoekt het ${report.toLowerCase()}`} startedAt={search?.latest?.started_at}>
+          <p>Voor {searchable.map((gap) => `${name(gap.concept)} ${gap.label}`).join(", ")}.</p>
+        </SetupTask> : pending.length ? <p role="status">Document gevonden · {pending.map((gap) =>
+          `${name(gap.concept)} ${gap.label} (${gap.reason ?? "nog niet gelezen"})`).join(", ")}.{" "}
+          <a href="#documenten">Naar Documenten</a></p> : <button type="button" className={!failures.length ? "btn-primary" : undefined}
+          disabled={!search?.start} onClick={search?.start}>{report} laten zoeken</button>}
       </>}
       {!searchable.length && !failures.length && <button className="btn-primary" type="button"
         onClick={() => onImport()}>Bedrijfsdata opnieuw importeren</button>}
       <p>{risk}</p>
-      <button type="button" onClick={() => { focus.current = 3; setProceed(true); }}>Toch verder</button>
+      {closeFailed && <p>Bij doorgaan probeert AIMM nog één keer de koers op te halen voor de grondslag.</p>}
+      <button type="button" onClick={continueSetup}>Toch verder</button>
     </>;
   }
 
@@ -269,7 +292,7 @@ export function DossierSetup({ reports, security, state, autoStart, onIdentity, 
               <> voor <span className="mono">{listing.symbol}</span> {listing.exchange}</>}{esef && " en het ESEF-register"}.</>
               : "Wacht op stap 2."}</p></>;
           } else if (index === 1 && facts?.imported) {
-            content = <>{heading(searching && now ? "bezig" : incomplete ? "onvolledig" : "klaar")}
+            content = <>{heading((searching || reading) && now ? "bezig" : incomplete ? "onvolledig" : "klaar")}
               <p className="muted">Laatste import {facts.lastImport ? formatDateTime(facts.lastImport) : "onbekend"} · <a href="#bedrijfsdata">Naar Bedrijfsdata</a>
                 {facts.parts.filter((part) => part.state === "overgeslagen").map((part) =>
                   <span key={part.key}> · <span>{skipped(part)}</span></span>)}</p>

@@ -243,33 +243,34 @@ async function confirmation(page) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
+const run = (id, status, accepted) => ({
+  id, status, provider: "claude", started_at: now, finished_at: status === "bezig" ? null : now,
+  reason: null, cli_version: null, model: null, accepted: status === "gereed" ? accepted : null,
+  rejected: status === "gereed" ? 0 : null, rejections: [], items: [], redelivered_observation_ids: [],
+});
+const report = (securityId, id, year, figures) => ({
+  id, security_id: securityId, filename: `jaarverslag-${year}.pdf`, media_type: "application/pdf",
+  size_bytes: 1, sha256: year.repeat(16), added_at: `${year}-03-01T10:00:00Z`, source_type: "jaarverslag",
+  source_description: null, withdrawn_at: null, origins: [], gevolgen: unused, figures,
+  periods: [{ kind: "boekjaar", label: year, start: `${year}-01-01`, end: `${year}-12-31` }],
+  extraction: { status: "gereed", extractor: "fixture", extractor_version: "1", item_count: 2,
+    empty_count: 0, reason: null, started_at: now, finished_at: now, has_text: true,
+    text_run_id: "a0000000-0000-4000-8000-000000000001" },
+});
+
 // 3. Herlezen na een release (spec 38): `aimm cijfers bijwerken` leest twee jaarverslagen na
 // elkaar. Tussen beide meet de pagina geen enkele run op `bezig`; daarna start het tweede.
 async function rereading(page) {
   const securityId = "77777777-7777-4777-8777-777777777777";
   const path0 = `/api/v1/securities/${securityId}`;
-  const run = (id, status, accepted) => ({
-    id, status, provider: "claude", started_at: now, finished_at: status === "bezig" ? null : now,
-    reason: null, cli_version: null, model: null, accepted: status === "gereed" ? accepted : null,
-    rejected: status === "gereed" ? 0 : null, rejections: [], items: [], redelivered_observation_ids: [],
-  });
-  const report = (id, year, figures) => ({
-    id, security_id: securityId, filename: `jaarverslag-${year}.pdf`, media_type: "application/pdf",
-    size_bytes: 1, sha256: year.repeat(16), added_at: `${year}-03-01T10:00:00Z`, source_type: "jaarverslag",
-    source_description: null, withdrawn_at: null, origins: [], gevolgen: unused, figures,
-    periods: [{ kind: "boekjaar", label: year, start: `${year}-01-01`, end: `${year}-12-31` }],
-    extraction: { status: "gereed", extractor: "fixture", extractor_version: "1", item_count: 2,
-      empty_count: 0, reason: null, started_at: now, finished_at: now, has_text: true,
-      text_run_id: "a0000000-0000-4000-8000-000000000001" },
-  });
   const first = "88888888-8888-4888-8888-888888888881";
   const second = "88888888-8888-4888-8888-888888888882";
   // Per fase de lijst: eerste bezig, beide gereed (tussenmeting), tweede bezig, beide gereed.
   const phases = [
-    [report(first, "2024", run("a2", "bezig")), report(second, "2025", run("b1", "gereed", 1))],
-    [report(first, "2024", run("a2", "gereed", 2)), report(second, "2025", run("b1", "gereed", 1))],
-    [report(first, "2024", run("a2", "gereed", 2)), report(second, "2025", run("b2", "bezig"))],
-    [report(first, "2024", run("a2", "gereed", 2)), report(second, "2025", run("b2", "gereed", 4))],
+    [report(securityId, first, "2024", run("a2", "bezig")), report(securityId, second, "2025", run("b1", "gereed", 1))],
+    [report(securityId, first, "2024", run("a2", "gereed", 2)), report(securityId, second, "2025", run("b1", "gereed", 1))],
+    [report(securityId, first, "2024", run("a2", "gereed", 2)), report(securityId, second, "2025", run("b2", "bezig"))],
+    [report(securityId, first, "2024", run("a2", "gereed", 2)), report(securityId, second, "2025", run("b2", "gereed", 4))],
   ];
   let phase = 0;
   let busyCalls = 0;
@@ -446,6 +447,10 @@ async function listingChoice(page) {
   const setupPosts = [];
   let marketReady = false;
   let reportSearch = null;
+  let readingReport = false;
+  let quarterOnly = false;
+  const prior = { kind: "boekjaar", label: "2024", start: "2024-01-01", end: "2024-12-31" };
+  const quarter = { kind: "kwartaal", label: "2026-Q3", start: "2026-07-01", end: "2026-09-27" };
   let setupSnapshot = null;
   const releaseCoverageRead = Promise.withResolvers();
   const releaseCoverageRetry = Promise.withResolvers();
@@ -457,6 +462,7 @@ async function listingChoice(page) {
   let retryMarketSummary = false;
   let coverageUnavailable = true;
   let microsoftDividendExpired = false;
+  let closeRetry = null;
   let microsoftSplitFailed = false;
   let microsoftSnapshot = null;
   const firstAnalysisStarts = [];
@@ -478,13 +484,14 @@ async function listingChoice(page) {
   const status = (dataset, id) => {
     const supplement = id === securityId && choiceRound === 0 && dataset === "splits" && splitFailed;
     const stored = supplement || (id === microsoftId && microsoftDividendExpired);
-    const failed = supplement ? !published.has("splits") : stored && dataset === "splits" && microsoftSplitFailed;
+    const failed = supplement ? !published.has("splits") : stored &&
+      ((dataset === "splits" && microsoftSplitFailed) || (dataset === "eod" && closeRetry === "failed"));
     const expired = stored && dataset === "div";
     const record = stored ? {
       id: `${id}-${dataset}`, provider: "eodhd", listing_id: id, provider_code: "MSFT.US",
       dataset, endpoint: dataset, endpoint_version: null, parameters: {}, period_from: null, period_to: null,
       fetched_at: now, http_status: failed ? 503 : 200, request_count: 1, outcome: failed ? "failed" : "published",
-      error: failed ? splitError : null, delivery_id: null, content_hash: null, fact_count: 0,
+      error: failed ? dataset === "eod" ? "Koers niet opgehaald" : splitError : null, delivery_id: null, content_hash: null, fact_count: 0,
       normalization_version: 1,
     } : null;
     return {
@@ -557,6 +564,8 @@ async function listingChoice(page) {
     if (!current) return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
     const ownImports = id === asmlId ? asmlImports : id === microsoftId ? microsoftImports : imports;
     const firstImport = id === securityId && current.isin === matches[0].isin && choiceRound === 0;
+    const shares = quarterOnly && id === microsoftId;
+    const search = reportSearch?.id === id && (firstImport || shares) ? reportSearch : null;
     if (path === `${path0}/activiteit`) {
       const failed = (firstImport && splitFailed && !published.has("splits")) || (id === microsoftId && microsoftSnapshot !== null);
       return route.fulfill({ json: { ...idleActivity, taken: [{
@@ -673,6 +682,9 @@ async function listingChoice(page) {
         }
         await releaseCoverageRetry.promise;
       }
+      const wait = !search ? "niet_gezocht" : readingReport ? "lezen" : "geen_waarde";
+      const reason = readingReport ? shares ? "extractie bezig" : "cijfers worden gelezen" : null;
+      const needsShares = shares && (!search || readingReport);
       const concepts = esefImported ? ["netto_omzet", "bedrijfsresultaat_ifrs", "resultaat_voor_belasting"]
         : ["netto_omzet", "bedrijfsresultaat_ifrs"];
       const rows = fundamentals ? concepts.map((concept, index) => ({
@@ -683,14 +695,21 @@ async function listingChoice(page) {
           disputed: null, observation: null }],
         withdrawn: [], notice: null, checks: [], usable: index !== 1, attention: index === 1 ? "Leg een waarneming vast." : null,
         derived_value: null, derived_currency: null,
-        wait: index === 1 ? { kind: reportSearch ? "ontbreekt" : "niet_gezocht", label: period.label, document_id: null,
+        wait: index === 1 ? { kind: search ? "ontbreekt" : "niet_gezocht", label: period.label, document_id: null,
           source_type: null, document_label: null, position: null, reason: null, read_at: null, candidate: null } : null,
       })) : [];
       return route.fulfill({ json: { calendar: fundamentals ? [{ ...period, source: "eodhd" }] : [],
         model_scope_reason: id === securityId && !current.esef_applicable ? "Bank" : null,
         latest_quarter: "2026-09-30", quarter_source: "EODHD", stale: null,
-        missing_required: fundamentals ? ["bedrijfsresultaat_ifrs"] : [],
-        market: firstImport && marketReady ? [
+        missing_required: fundamentals ? ["bedrijfsresultaat_ifrs"] : needsShares ? ["aandelen_uitstaand"] : [],
+        document_gaps: fundamentals ? [
+          { concept: "bedrijfsresultaat_ifrs", ...period, wait: rows[1].wait.kind, reason: null },
+          { concept: "bedrijfsresultaat_ifrs", ...prior, wait, reason },
+        ] : needsShares ? [{ concept: "aandelen_uitstaand", ...quarter, wait, reason }] : [],
+        market: id === microsoftId && closeRetry ? [
+          { concept: "risicovrije_rente", value: closeRetry === "failed" ? "0.04" : "0.035",
+            on_date: closeRetry === "failed" ? "2026-11-29" : "2026-11-27", source: "ECB", warning: null },
+        ] : firstImport && marketReady ? [
           { concept: "risicovrije_rente", value: "0.035014", on_date: "2025-11-19", source: "ECB",
             warning: "Waarneming van 19-11-2025 verouderd. Grens 9 maanden." },
           { concept: "erp", value: "0.0463", on_date: "2026-11-01", source: "Damodaran", warning: null },
@@ -708,6 +727,7 @@ async function listingChoice(page) {
         return route.fulfill({ status: 409, json: { detail: "Er loopt al een import" } });
       }
       ownImports.push(part);
+      if (id === microsoftId && part === "eod" && closeRetry) closeRetry = "published";
       if (id === securityId && choiceRound === 1 && part === "eod") await releaseManualPrice.promise;
       if (firstImport && part === "eod") await releaseFirstImport.promise;
       if (firstImport && part === "div") await releaseDividend.promise;
@@ -747,15 +767,29 @@ async function listingChoice(page) {
         ? { ...marketTask, status: "mislukt", reden: "AI-login ontbreekt" } : marketTask;
       return route.fulfill({ json: { begrippen: count, feiten: count, verouderd: false, taak: count ? task : null } });
     }
-    if (firstImport && method === "POST" && path === `${path0}/report-searches`) {
+    if ((firstImport || shares) && method === "POST" && path === `${path0}/report-searches`) {
+      readingReport = true;
       reportSearch = { id, started_at: now, finished_at: now, status: "gereed", provider: "codex",
-        reason: null, cli_version: null, model: null, periods: [period], candidates: [] };
+        reason: null, cli_version: null, model: null, periods: shares ? [quarter] : [period, prior], candidates: [] };
       return route.fulfill({ json: reportSearch });
     }
     if (path === `${path0}/report-searches/open-periods` && firstImport) {
       return route.fulfill({ json: [{ ...period, candidate: null }] });
     }
-    if (path === `${path0}/report-searches/latest`) return route.fulfill({ json: null });
+    if (path === `${path0}/report-searches/latest`) return route.fulfill({ json: search });
+    if (path === `${path0}/documents` && search) {
+      const figures = run(id, readingReport ? "bezig" : "gereed", shares ? 1 : 0);
+      const found = report(id, id, "2024", figures);
+      if (shares) {
+        found.periods = [quarter];
+        found.source_type = "kwartaalbericht";
+        if (readingReport) {
+          found.figures = null;
+          found.extraction = { ...found.extraction, status: "bezig", finished_at: null, has_text: false, text_run_id: null };
+        }
+      }
+      return route.fulfill({ json: [found] });
+    }
     if (path === `${path0}/documents` && id === microsoftId && microsoftSplitFailed) {
       return route.fulfill({ status: 503, headers: { "X-Request-ID": "fixture" }, json: { detail: "Documenten tijdelijk niet beschikbaar." } });
     }
@@ -992,6 +1026,12 @@ async function listingChoice(page) {
   await expect(price.locator(".price-path")).toBeVisible(timeout);
   await expect(step(2)).toContainText("onvolledig", timeout);
   await setup.getByRole("button", { name: "Jaarverslag laten zoeken" }).click();
+  await expect(setup).toContainText("cijfers worden gelezen", timeout);
+  await expect(step(2)).toContainText("bezig");
+  await expect(setup.getByRole("button", { name: "Toch verder" })).toBeVisible();
+  await expect(setup.getByRole("button", { name: "Eerste analyse opstellen" })).toHaveCount(0);
+  await expect(setup).not.toContainText("onderbouwde aanname");
+  readingReport = false;
   await expect(step(3)).toContainText("nu", timeout);
   await expect(setup).toContainText("onderbouwde aanname");
   await expect(setup).toContainText("Grens 9 maanden.");
@@ -1177,6 +1217,30 @@ async function listingChoice(page) {
     await secondPage.goto(`${base}/aandelen/${microsoftId}`);
     await expect(microsoftSetup.locator("#setup-step-2")).toContainText("klaar", timeout);
     await expect(refresh.getByRole("link", { name: "Naar Bedrijfsdata" })).toBeVisible(timeout);
+    closeRetry = "failed";
+    await secondPage.reload();
+    await expect(microsoftSetup).toContainText("Koers niet opgehaald", timeout);
+    await microsoftSetup.getByRole("button", { name: "Toch verder" }).click();
+    await expect(microsoftSetup.locator("#setup-step-3")).toContainText("nu", timeout);
+    await expect(microsoftSetup.locator("dd").filter({ hasText: "3,50%" })).toContainText("27 nov 2026 · ECB");
+    closeRetry = null;
+    quarterOnly = true;
+    await secondPage.reload();
+    await expect(microsoftSetup).toContainText("2026-Q3", timeout);
+    await microsoftSetup.getByRole("button", { name: "Kwartaalbericht laten zoeken" }).click();
+    await expect(microsoftSetup).toContainText("extractie bezig");
+    await expect(microsoftSetup.locator("#setup-step-2")).toContainText("bezig");
+    await microsoftSetup.getByRole("button", { name: "Toch verder" }).click();
+    await expect(microsoftSetup.locator("#setup-step-3")).toContainText("nu", timeout);
+    await expect(microsoftSetup).not.toContainText("onderbouwde aanname");
+    await secondPage.reload();
+    await expect(microsoftSetup).toContainText("extractie bezig", timeout);
+    readingReport = false;
+    await expect(microsoftSetup.locator("#setup-step-2")).toContainText("klaar", timeout);
+    await expect(microsoftSetup.locator("#setup-step-3")).toContainText("nu");
+    await expect(microsoftSetup).not.toContainText("onderbouwde aanname");
+    console.log("GESLAAGD grondslag na koersherstel, kwartaalbericht en doorgaan tijdens extractie");
+    quarterOnly = false;
     microsoftSplitFailed = true;
     await secondPage.reload();
     await expect(microsoftSetup.locator("#setup-step-2")).toContainText("onvolledig", timeout);

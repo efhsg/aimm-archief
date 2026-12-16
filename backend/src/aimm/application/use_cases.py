@@ -1987,9 +1987,17 @@ def refresh_snapshot(  # noqa: PLR0913 — expliciete afhankelijkheden van HTTP 
     security_id: UUID,
     reference_date: date | None,
     now: datetime,
+    close_checked: bool = False,
 ) -> SnapshotMade:
     import_before_snapshot(
-        open_securities, open_evidence, lock, provider, sec_fetch, security_id=security_id, now=now
+        open_securities,
+        open_evidence,
+        lock,
+        provider,
+        sec_fetch,
+        security_id=security_id,
+        now=now,
+        close_checked=close_checked,
     )
     # Het vastlegmoment ligt na de afzonderlijke importtransacties.
     return make_snapshot(
@@ -2006,12 +2014,17 @@ def import_before_snapshot(  # noqa: PLR0913 — de afhankelijkheden blijven exp
     *,
     security_id: UUID,
     now: datetime,
+    close_checked: bool = False,
 ) -> None:
     """Importeer vóór "Snapshot maken" alleen verouderde of afwezige `eod`, `fundamentals` en
     `sec` (bugfix snapshot-op-actuele-bedrijfsdata), elk in een eigen transactie. Een import die
     niet kan (geen sleutel, identifier of CIK, of een lopende import) slaat het snapshot niet
     over; een mislukte request staat als import geregistreerd."""
     for dataset in ("eod", "fundamentals"):
+        # Inrichten heeft de koers bij Toch verder al opnieuw geprobeerd, ook als
+        # de leverancier toen geen koers kon geven. Houd de getoonde handelsdag aan.
+        if dataset == "eod" and close_checked:
+            continue
         with suppress(MissingProviderIdentifierError, ImportBusyError):
             import_eodhd(
                 open_securities,

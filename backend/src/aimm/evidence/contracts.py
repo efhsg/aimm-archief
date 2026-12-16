@@ -1814,6 +1814,7 @@ class ConfirmationOverview:
     latest_quarter: date | None = None
     quarter_source: str | None = None
     market: tuple[MarketPreview, ...] = ()
+    document_gaps: tuple[tuple[str, FinancialPeriodKind, str], ...] = ()
 
 
 MarketConversion = Literal[
