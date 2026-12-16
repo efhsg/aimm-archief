@@ -61,6 +61,10 @@ bugfix `marktimport-nieuwste-editie-verouderd`.
 
 ## Acceptatietest eigenaar
 
-Erwin voegt in de acceptatieomgeving een Europees niet-financieel aandeel toe. Hij ziet drie stappen, wacht op de
-marktgegevens, herkent de datum en bron van rente, risicopremie en bèta, en start met één klik de eerste analyse.
-Daarna voegt hij een bank toe en leest vóór de start dat AIMM die niet betrouwbaar kan waarderen.
+**Vóór akkoord, in de acceptatieomgeving.** Die heeft geen AI-login, dus de marktgegevens mislukken daar. Erwin voegt
+een Europees niet-financieel aandeel toe. Hij ziet drie stappen, leest bij stap 2 dat de marktgegevens mislukten en
+opent met **Toch verder** stap 3, waar rente, risicopremie en bèta "ontbreekt" tonen. Daarna voegt hij een bank toe
+en leest vóór de start dat AIMM die niet betrouwbaar kan waarderen. De proef start geen analyse.
+
+**Na de release, op `aimm-dev`.** Erwin voegt een aandeel toe, herkent de datum en bron van rente, risicopremie en
+bèta, en start met één klik de eerste analyse. Deze stap hoort niet bij de proef vóór akkoord.
