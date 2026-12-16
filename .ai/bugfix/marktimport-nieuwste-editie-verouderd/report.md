@@ -114,3 +114,16 @@ De uitgebreide proef `test_marktimport_geldt_op_de_laatste_koersdatum` in
 Met de slotkoers van gisteren blijft de oude rente verouderd, ook als er vandaag een nieuwe
 gedeelde rente is. Zonder slotkoers telt de rente van vandaag. Vóór de wijziging faalde
 het eerste geval. Daarna slaagden beide.
+
+### R2-F1 — Marktstand bij terugkeer naar het tabblad
+
+Bij terugkeer las Activiteit de nieuwste taak, terwijl Bedrijfsdata de stand van de vorige
+afgeronde import behield. Bedrijfsdata vergelijkt nu de starttijd van beide taken. Zodra
+Activiteit een nieuwere taak meldt, leest Bedrijfsdata de marktstand opnieuw. De rente
+verschijnt alleen als de starttijden overeenkomen.
+
+De Chromium-proef `marketRefresh` in `scripts/invoerbehoud.mjs` bootst een afgeronde import
+in een ander tabblad na. Bij vier beschikbare begrippen en dezelfde rente van 10 maart
+verschuift de peildatum van 10 naar 15 december. Vóór de wijziging bleef de rij na terugkeer
+op `actueel` staan. Daarna bleef de rente zichtbaar met `verouderd` en verdween de melding
+‘Alle datasets actueel’.

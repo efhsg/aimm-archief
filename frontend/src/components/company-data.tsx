@@ -252,8 +252,9 @@ function facts(local: Local, skipEsef: boolean, sourceListing: string | null,
   };
 }
 
-export function CompanyData({ security, rente, onLocked, onReport, onChanged, onIdentity, start = null }: {
-  security: Security; rente: string | null; onLocked: () => void; onReport?: (report: PartReport) => void;
+export function CompanyData({ security, rente, marketStarted, onLocked, onReport, onChanged, onIdentity, start = null }: {
+  security: Security; rente: string | null; marketStarted?: string | null;
+  onLocked: () => void; onReport?: (report: PartReport) => void;
   onChanged?: () => void; onIdentity?: () => void; start?: ImportRequest | null;
 }) {
   const [local, setLocal] = useState<Local | null>(null);
@@ -330,10 +331,13 @@ export function CompanyData({ security, rente, onLocked, onReport, onChanged, on
   const waitingForData = waiting && start?.parts.some((part) => part !== "markt") === true;
   const marketBusy = local?.market?.taak?.status === "bezig";
   const marketUnknown = local?.market === null;
+  // Bij terugkeer kan Activiteit al een import uit een ander tabblad tonen.
+  const startedAt = local?.market?.taak?.gestart;
+  const newerMarket = !!local?.market && !!marketStarted && (!startedAt || later(marketStarted, startedAt));
   useEffect(() => {
-    if (!marketBusy && !marketUnknown) return;
+    if (!marketBusy && !marketUnknown && !newerMarket) return;
     const controller = new AbortController();
-    const timer = window.setInterval(() => {
+    function refreshMarket() {
       getMarketImport(security.id, controller.signal).then((market) => {
         if (controller.signal.aborted) return;
         setLocal((old) => old && { ...old, market });
@@ -344,9 +348,11 @@ export function CompanyData({ security, rente, onLocked, onReport, onChanged, on
         if (isUnauthorized(failure)) callbacks.current.onLocked();
         else setMarketError(errorMessage(failure));
       });
-    }, 2000);
+    }
+    if (newerMarket) refreshMarket();
+    const timer = window.setInterval(refreshMarket, 2000);
     return () => { controller.abort(); window.clearInterval(timer); };
-  }, [security.id, marketBusy, marketUnknown]);
+  }, [security.id, marketBusy, marketUnknown, newerMarket]);
 
   useEffect(() => {
     if (reading === "failed") {
@@ -583,7 +589,7 @@ export function CompanyData({ security, rente, onLocked, onReport, onChanged, on
                 {result.reason && <> · {result.reason}</>}</span>}
             </td>
             <td>{notApplicable ? "Alleen voor noteringen in de EU en de EER" : row?.range ?? ""}
-              {part === "markt" && row && rente && <span className="cell-sub">{rente}</span>}
+              {part === "markt" && row && rente && marketStarted === startedAt && <span className="cell-sub">{rente}</span>}
             </td>
             <td>{row?.last ? formatDateTime(row.last) : ""}</td>
             <td className="num" data-label="Feiten">{row?.facts == null ? "" : groupDigits(String(row.facts))}</td>
