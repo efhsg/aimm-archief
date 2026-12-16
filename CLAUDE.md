@@ -21,11 +21,12 @@ Alleen de eigenaar kan uitdrukkelijk een afwijking toestaan.
 1. **Soepel en licht.** Alleen structurele oplossingen. Geen zware contracten, poorten of
    rigide regels: de agents laten Erwins doelen slagen met eigen inzicht. Los een probleem op
    in doel en intentie; een regel alleen als dat de enige oplossing is.
-2. **Prime directive.** De maatstaf is een betrouwbaar kwaliteits- en prijsoordeel, niet
-   volledigheid. Toets elk voorstel: is het permanent (geen handwerk per run), generiek (elk EU-
-   en VS-aandeel; een concreet aandeel is proefgeval), robuust (een vaste regel in de data die
-   afwijking meldt en niets stil overschrijft) en niet groter dan nodig? Stop zodra extra werk
-   geen oordeel meer verandert.
+2. **Prime directive.** Richt opdracht, bouw en review op een betrouwbaar kwaliteits- en
+   prijsoordeel met de beschikbare bronnen. Een casus toont het probleem. Los de gedeelde
+   oorzaak één keer op voor alle EU- en VS-aandelen, zonder handwerk of stille overschrijving.
+   Stop zodra het oordeel voldoende onderbouwd is. Extra dataverzameling of reconstructie
+   van oude gegevens is alleen zinvol bij aantoonbare invloed op een oordeel. Ontbreekt het
+   bewijs, benoem de onzekerheid en beperk alleen het getroffen oordeel.
 
 - **Bewezen methoden.** Elke berekening volgt een bewezen methode met bron, op genormaliseerde en
   herleidbare data; een eigen constructie alleen met reden.
