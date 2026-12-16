@@ -221,9 +221,6 @@ function report(confirmation: Confirmation): PartReport {
     points.push({ key: "gegevens|esef", part: "gegevens", mono: false, what: "Rapportage-identiteit",
       status: "ontbreekt", reason: "Geen ESEF-identifier: deze bron ontbreekt in de bevestiging." });
   }
-  const total = confirmation.rows.length;
-  const count = confirmation.rows.filter((row) => row.usable).length;
-  const attention = confirmation.rows.filter((row) => row.attention !== null).length;
   const coverage: CoverageFacts = {
     years: confirmation.calendar.filter((period) => period.kind === "boekjaar")
       .map(({ label, start, end }) => ({ label, start, end })),
@@ -232,7 +229,7 @@ function report(confirmation: Confirmation): PartReport {
       usable: row.usable,
     }] : []),
   };
-  return { points, coverage, usable: { count, total, attention }, modelScope: confirmation.model_scope_reason ?? null };
+  return { points, coverage, confirmation };
 }
 
 function checkLine(check: FilingCheck): string {
@@ -497,6 +494,7 @@ export function SecurityConfirmation({ security, identity = "", visit = 0, onLoc
             </details>
           )}
         </div>
+        {confirmation.stale && <p><Badge tone="warn">verouderd</Badge> {confirmation.stale.replace(/\d{4}-\d{2}-\d{2}/g, formatDate)}</p>}
         {confirmation.model_scope_reason && <p role="note">{confirmation.model_scope_reason} Geen waarde is
           verplicht; ontbrekende posten zijn geen open punt.</p>}
         {confirmation.primary_listing && <p role="note">Fundamentals van hoofdnotering {confirmation.primary_listing}.</p>}

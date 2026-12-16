@@ -17,6 +17,7 @@ type Saved = (security: Security, message: string) => void;
 type SetupSearch = {
   autoStart: (() => void) | null;
   heading: (badge: string) => ReactNode;
+  onBusy: (busy: boolean) => void;
 };
 
 const regions = new Intl.DisplayNames("nl", { type: "region" });
@@ -139,6 +140,10 @@ export function IdentitySearch({ security, setup, open = false, label = "", onSa
     setup?.autoStart?.();
     void establish();
   });
+  const onBusy = setup?.onBusy;
+  useEffect(() => {
+    onBusy?.(search.status === "establishing" || search.status === "searching" || savingWithoutEsef);
+  }, [onBusy, search.status, savingWithoutEsef]);
   const shouldStart = Boolean(setup && (setup.autoStart || !security.esef_applicable));
   useEffect(() => {
     if (!shouldStart) return;
@@ -200,6 +205,9 @@ export function IdentitySearch({ security, setup, open = false, label = "", onSa
   }
   if (!security.esef_applicable) return <>
     {setup.heading(search.status === "error" ? "mislukt" : "bezig")}
+    {search.status !== "error" && <SetupTask busy title="AIMM herkent de onderneming">
+      <p>Het Europese register geldt hier niet. De jaarcijfers komen van EODHD, waar mogelijk aangevuld met SEC-feiten.</p>
+    </SetupTask>}
     {status}
     {search.status === "error" && <button type="button" className="btn-primary"
       onClick={() => void establish()}>Opnieuw proberen</button>}

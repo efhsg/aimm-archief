@@ -9,7 +9,7 @@ import {
   errorMessage,
   getSnapshot,
   isUnauthorized,
-  type SnapshotInfo,
+  type SnapshotInfo, type Confirmation, type ReportSearch,
 } from "@/lib/api-client";
 
 // De onderdelen van het dossier in de volgorde van de tabbladen; het id is ook de hash.
@@ -50,9 +50,8 @@ export type CoverageFacts = {
 // (Notities) Laatste notitie.
 export type PartReport = {
   points: TodoPoint[]; failed?: boolean; loading?: boolean;
-  usable?: { count: number; total: number; attention: number };
-  // Waarom het aandeel buiten de modelvorm valt (Bevestiging); null daarbinnen.
-  modelScope?: string | null;
+  confirmation?: Confirmation;
+  search?: { latest: ReportSearch | null; starting: boolean; failure: string | null; start?: () => void };
   data?: CompanyFacts; coverage?: CoverageFacts;
   coverageError?: { message: string; onRetry: () => void };
   refreshPoint?: TodoPoint;
@@ -362,11 +361,13 @@ export function DossierOverview({ snapshot, reports, setup: setupCard, activity,
 // De tabbladen van het dossier: links met de hash als adres; het actieve tabblad volgt
 // `active`. Op een telefoon scrolt de rij zelf horizontaal en schuift het actieve tabblad
 // in beeld, zonder de pagina te verschuiven.
-export function DossierTabs({ reports, failedParts, stalePoint, active, onClick, ref }: {
-  reports: Reports; failedParts: Part[]; stalePoint: TodoPoint | null;
+export function DossierTabs({ reports, setupParts, failedParts, stalePoint, active, onClick, ref }: {
+  reports: Reports; setupParts: Part[]; failedParts: Part[]; stalePoint: TodoPoint | null;
   active: Part; onClick: (event: MouseEvent<HTMLElement>) => void; ref?: Ref<HTMLElement>;
 }) {
-  const attentionParts = [...failedParts, ...allPoints(reports).map((point) => point.part)];
+  const attentionParts = [...failedParts, ...allPoints(reports).map((point) => point.part)]
+    .filter((part) => !setupParts.includes(part));
+  if (setupParts.includes("bedrijfsdata") && sourceState(reports.bedrijfsdata) === "ready" && reports.bedrijfsdata?.refreshPoint) attentionParts.push("bedrijfsdata");
   if (stalePoint) attentionParts.push(stalePoint.part);
   const list = useRef<HTMLUListElement>(null);
   // Bij een wissel en bij elke andere maat van de rij of een tabblad: een andere breedte

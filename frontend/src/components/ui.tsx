@@ -142,6 +142,7 @@ export function SetupTask({ title, busy = false, startedAt, children }: {
       </div>
       {startedAt && <time className="muted" dateTime={startedAt}>gestart {formatTime(startedAt)}</time>}
     </div>
+    {busy && <p>Jij hoeft nu niets te doen. Laat deze pagina open tot de import klaar is.</p>}
     {children}
   </div>;
 }
@@ -152,6 +153,10 @@ export function formatDate(value: string): string {
   const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   const date = day ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])) : new Date(value);
   return date.toLocaleDateString("nl-NL", { dateStyle: "medium" });
+}
+
+export function formatQuarter(end: string): string {
+  return `K${Math.ceil(Number(end.slice(5, 7)) / 3)} ${end.slice(0, 4)}`;
 }
 
 // Een periode, "30 dec 2024 – 28 dec 2025": twee datums via formatDate, met een halve kastlijn.

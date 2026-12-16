@@ -1895,6 +1895,16 @@ export interface components {
             model_scope_reason?: string | null;
             /** Primary Listing */
             primary_listing?: string | null;
+            /** Stale */
+            stale: string | null;
+            /** Latest Quarter */
+            latest_quarter: string | null;
+            /** Quarter Source */
+            quarter_source: string | null;
+            /** Market */
+            market: components["schemas"]["MarketPreview"][];
+            /** Missing Required */
+            missing_required: string[];
         };
         /**
          * ConfirmationRowResponse
@@ -2695,6 +2705,8 @@ export interface components {
             horizon: 1 | 2 | 3 | 5;
             /** Vertrekpunt Id */
             vertrekpunt_id?: string | null;
+            /** Snapshot Id */
+            snapshot_id?: string | null;
         };
         /** FiscalPeriodResponse */
         FiscalPeriodResponse: {
@@ -2993,6 +3005,22 @@ export interface components {
              * @default []
              */
             provider_identifiers: components["schemas"]["ProviderIdentifierRequest"][];
+        };
+        /** MarketPreview */
+        MarketPreview: {
+            /** Concept */
+            concept: string;
+            /** Value */
+            value: string;
+            /**
+             * On Date
+             * Format: date
+             */
+            on_date: string;
+            /** Source */
+            source: string;
+            /** Warning */
+            warning: string | null;
         };
         /**
          * MarketSummary

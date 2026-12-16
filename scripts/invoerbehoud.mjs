@@ -442,6 +442,11 @@ async function listingChoice(page) {
   const releaseFundamentals = Promise.withResolvers();
   const releaseMarketRetry = Promise.withResolvers();
   const releaseEsef = Promise.withResolvers();
+  const releaseMarket = Promise.withResolvers();
+  const setupPosts = [];
+  let marketReady = false;
+  let reportSearch = null;
+  let setupSnapshot = null;
   const releaseCoverageRead = Promise.withResolvers();
   const releaseCoverageRetry = Promise.withResolvers();
   const releaseManualPrice = Promise.withResolvers();
@@ -543,6 +548,9 @@ async function listingChoice(page) {
       dossier = created;
       return route.fulfill({ status: 201, json: dossier });
     }
+    if (path === "/api/v1/beslisprofiel") return route.fulfill({ json: {
+      q: "0.10", houdgrens: "0.05", verliesbudget: "0.02", concentratiegrens: "0.10",
+    } });
     const id = path.split("/")[4];
     const path0 = `/api/v1/securities/${id}`;
     const current = id === securityId ? dossier : overlapDossiers.get(id);
@@ -614,6 +622,23 @@ async function listingChoice(page) {
         snapshot: null, jaren: [], cyclus: null, gemiddelden: null, waardering: null, waarderingsbasis: null, analyses: [],
       } });
     }
+    if (firstImport && path === `${path0}/snapshots`) {
+      if (method === "POST") {
+        setupPosts.push(["snapshot", request.postDataJSON()]);
+        setupSnapshot = { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", reference_date: today, catalog_version: 1,
+          outcome: "onvolledig", deviations: 1, recorded_at: now, values: [], completeness: [], source_rule: null };
+        return route.fulfill({ status: 201, json: setupSnapshot });
+      }
+      return route.fulfill({ json: setupSnapshot ? [setupSnapshot] : [] });
+    }
+    if (firstImport && path === `${path0}/snapshots/${setupSnapshot?.id}`) return route.fulfill({ json: setupSnapshot });
+    if (firstImport && path === `${path0}/eerste-analyse`) {
+      if (method === "POST") {
+        setupPosts.push(["analyse", request.postDataJSON()]);
+        return route.fulfill({ status: 503, json: { detail: "Analyse tijdelijk niet beschikbaar." } });
+      }
+      return route.fulfill({ json: { snapshot_id: setupSnapshot?.id ?? null, peildatum: today, opdracht: null } });
+    }
     if (path === `${path0}/eerste-analyse` && method === "GET") {
       const order = id === microsoftId && microsoftFirst ? firstOrder(id, microsoftFirst) : null;
       return route.fulfill({ json: { snapshot_id: id === microsoftId ? microsoftSnapshot?.id ?? null : null, peildatum: today,
@@ -658,8 +683,19 @@ async function listingChoice(page) {
           disputed: null, observation: null }],
         withdrawn: [], notice: null, checks: [], usable: index !== 1, attention: index === 1 ? "Leg een waarneming vast." : null,
         derived_value: null, derived_currency: null,
+        wait: index === 1 ? { kind: reportSearch ? "ontbreekt" : "niet_gezocht", label: period.label, document_id: null,
+          source_type: null, document_label: null, position: null, reason: null, read_at: null, candidate: null } : null,
       })) : [];
       return route.fulfill({ json: { calendar: fundamentals ? [{ ...period, source: "eodhd" }] : [],
+        model_scope_reason: id === securityId && !current.esef_applicable ? "Bank" : null,
+        latest_quarter: "2026-09-30", quarter_source: "EODHD", stale: null,
+        missing_required: fundamentals ? ["bedrijfsresultaat_ifrs"] : [],
+        market: firstImport && marketReady ? [
+          { concept: "risicovrije_rente", value: "0.035014", on_date: "2025-11-19", source: "ECB",
+            warning: "Waarneming van 19-11-2025 verouderd. Grens 9 maanden." },
+          { concept: "erp", value: "0.0463", on_date: "2026-11-01", source: "Damodaran", warning: null },
+          { concept: "ongeleverde_sectorbeta", value: "0.87", on_date: "2026-01-09", source: "Sectoren", warning: null },
+        ] : [],
         missing_sources: esef ? [] : ["esef"], gaps: [], source_rule: "esef-leidend-1", checks: [], rows } });
     }
     if (path === `${path0}/reports`) {
@@ -694,14 +730,27 @@ async function listingChoice(page) {
       }] } });
       return route.fulfill({ json: status(part, id) });
     }
+    const marketTask = { id, effect_id: id, gestart: now, peildatum: today,
+      status: firstImport && !marketReady ? "bezig" : "actueel", reden: null };
+    if (firstImport && path === `${path0}/marktimports/${id}`) {
+      await releaseMarket.promise;
+      marketReady = true;
+      return route.fulfill({ json: { ...marketTask, status: "geslaagd" } });
+    }
     if (path === `${path0}/marktimports`) {
       if (method === "POST") {
         ownImports.push("markt");
-        return route.fulfill({ json: { id, effect_id: id, gestart: now,
-          peildatum: today, status: "actueel", reden: null } });
+        return route.fulfill({ json: marketTask });
       }
       const count = ownImports.includes("markt") ? 4 : 0;
-      return route.fulfill({ json: { begrippen: count, feiten: count, verouderd: false, taak: null } });
+      const task = id === microsoftId && microsoftSplitFailed
+        ? { ...marketTask, status: "mislukt", reden: "AI-login ontbreekt" } : marketTask;
+      return route.fulfill({ json: { begrippen: count, feiten: count, verouderd: false, taak: count ? task : null } });
+    }
+    if (firstImport && method === "POST" && path === `${path0}/report-searches`) {
+      reportSearch = { id, started_at: now, finished_at: now, status: "gereed", provider: "codex",
+        reason: null, cli_version: null, model: null, periods: [period], candidates: [] };
+      return route.fulfill({ json: reportSearch });
     }
     if (path === `${path0}/report-searches/open-periods` && firstImport) {
       return route.fulfill({ json: [{ ...period, candidate: null }] });
@@ -861,7 +910,7 @@ async function listingChoice(page) {
     const progress = setup.getByRole("list", { name: "Voortgang van de import" });
     await expect(progress.getByRole("listitem").filter({ hasText: "Koersen" })).toContainText("bezig", timeout);
     const importStatus = setup.getByRole("status").filter({ hasText: "AIMM importeert" });
-    await expect(importStatus).toContainText("AIMM importeert 0 van 6 onderdelen");
+    await expect(importStatus).toContainText("AIMM importeert 0 van 7 onderdelen");
     await expect(importStatus.locator("time")).toContainText(/^gestart /);
     await expect(activityButton).toHaveAttribute("aria-expanded", "false");
     await activityButton.click();
@@ -910,7 +959,15 @@ async function listingChoice(page) {
     releaseEsef.resolve();
     releaseCoverageRead.resolve();
     releaseCoverageRetry.resolve();
+    await expect(progress.getByRole("listitem").filter({ hasText: "Marktgegevens" })).toContainText("bezig", timeout);
+    await expect(setup.locator(".setup-title")).toHaveCount(3);
+    await expect(step(2)).toContainText("bezig");
+    await expect(step(3).locator("..")).toContainText("Wacht op stap 2.");
+    await expect(setup.getByLabel("Horizon")).toHaveCount(0);
+    await expect(main.locator('.dossier-tabs :is([href="#gegevens"], [href="#bevestiging"]) .nav-count')).toHaveCount(0);
+    expect(setupPosts).toEqual([]);
   } finally {
+    releaseMarket.resolve();
     releaseIdentity.resolve();
     releaseFirstImport.resolve();
     releaseDividend.resolve();
@@ -921,11 +978,11 @@ async function listingChoice(page) {
     releaseCoverageRead.resolve();
     releaseCoverageRetry.resolve();
   }
-  await expect(step(3)).toContainText("nu", timeout);
+  await expect(step(2)).toContainText("onvolledig", timeout);
   await expect(setup.getByRole("link", { name: "Naar Bevestiging" })).toBeVisible();
   await expect(setup.getByText(`${company} · LEI ${lei}`)).toBeVisible(timeout);
   await expect.poll(() => imports, timeout).toEqual(["eod", "div", "fundamentals", "sec", "esef", "markt"]);
-  await expect(setup.getByText("SEC-feiten overgeslagen · geen CIK")).toBeVisible(timeout);
+  await expect(setup.getByText("SEC-feiten overgeslagen · geen Amerikaanse registratie")).toBeVisible(timeout);
   await expect(step(2)).toContainText("onvolledig");
   await expect(setup.getByRole("alert")).toContainText("Splitsingen mislukt:");
   await expect(todo.getByRole("link", { name: "Naar Bedrijfsdata" })).toHaveCount(0);
@@ -933,10 +990,35 @@ async function listingChoice(page) {
   await expect.poll(() => imports, timeout).toEqual(["eod", "div", "fundamentals", "sec", "esef", "markt", "splits"]);
   await expect(price.getByText(/Splitsingen bijwerken mislukt/)).toHaveCount(0, timeout);
   await expect(price.locator(".price-path")).toBeVisible(timeout);
-  await expect(step(2)).toContainText("klaar", timeout);
+  await expect(step(2)).toContainText("onvolledig", timeout);
+  await setup.getByRole("button", { name: "Jaarverslag laten zoeken" }).click();
+  await expect(step(3)).toContainText("nu", timeout);
+  await expect(setup).toContainText("onderbouwde aanname");
+  await expect(setup).toContainText("Grens 9 maanden.");
+  for (const [label, value, source] of [["Rente", "3,5014%", "ECB"], ["Risicopremie", "4,63%", "Damodaran"], ["Bèta sector", "0,87", "Sectoren"]]) {
+    const cell = setup.getByText(label, { exact: true }).locator("..");
+    await expect(cell).toContainText(value);
+    await expect(cell).toContainText(source);
+  }
+  for (const colorScheme of ["dark", "light"]) {
+    await page.emulateMedia({ colorScheme });
+    for (const width of [1280, 375]) {
+      await page.setViewportSize({ width, height: 900 });
+      await noHorizontalScroll();
+    }
+  }
   await expect(activityButton).toHaveAttribute("aria-expanded", "false");
   await expect(todo.getByRole("link", { name: "Naar Documenten" })).toBeVisible(timeout);
   expect(await top(todo)).toBeLessThan(await top(activityCard));
+  await setup.getByLabel("Horizon").selectOption("2");
+  await expect(setup).toContainText("verkoopwaarde");
+  await expect(setup.getByRole("button", { name: "Wijzigen" })).toBeVisible(timeout);
+  expect(setupPosts).toEqual([]);
+  await setup.getByRole("button", { name: "Eerste analyse opstellen" }).click();
+  await expect(setup).toHaveCount(0, timeout);
+  await expect(main.getByRole("button", { name: "Eerste analyse opstellen" })).toBeVisible(timeout);
+  expect(setupPosts).toEqual([["snapshot", { reference_date: null }], ["analyse", { horizon: 2, snapshot_id: setupSnapshot.id }]]);
+  console.log("GESLAAGD Inrichten: marktuitkomst, zoekrun, bron en grens, één snapshot en één opdracht met die ID, herstel via Overzicht");
   const europeanDossier = structuredClone(dossier);
   expect(establishments).toEqual(["NL0000000016"]);
   expect(saves).toEqual(["XFRA"]);
@@ -962,6 +1044,8 @@ async function listingChoice(page) {
   }
   await expect(step(3)).toContainText("nu", timeout);
   await expect(step(1)).toContainText("klaar", timeout);
+  await expect(setup).toContainText("AIMM kan dit bedrijf niet betrouwbaar waarderen. Bank");
+  await expect(setup.getByRole("button", { name: "Toch opstellen, met deze beperking" })).toBeVisible();
   await expect(setup.getByText(/^Zonder ESEF: ESEF geldt alleen voor de EU en de EER\./)).toBeVisible(timeout);
   await expect.poll(() => imports, timeout).toEqual([...datasets, "sec", "markt"]);
   await expect(todo).toHaveCount(0, timeout);
@@ -987,7 +1071,7 @@ async function listingChoice(page) {
     await manualData.getByRole("row", { name: /^Koersen/ }).getByRole("button", { name: "Importeren", exact: true }).click();
     await expect.poll(() => imports, timeout).toEqual(["eod"]);
     await tabs.getByRole("link", { name: "Overzicht" }).click();
-    await expect(setup.locator('[aria-current="step"]')).toContainText("Rapportage-identiteit bevestigen");
+    await expect(setup.locator('[aria-current="step"]')).toContainText("Onderneming herkennen");
     const importStep = step(2).locator("..");
     await expect(step(2)).toContainText("bezig");
     const progress = importStep.getByRole("list", { name: "Voortgang van de import" });
@@ -1101,6 +1185,10 @@ async function listingChoice(page) {
     await expect(refresh).toBeVisible(timeout);
     await expect(microsoftTodo.getByText(/Ontbreekt: Splitsingen/)).toHaveCount(0);
 
+    await expect(microsoftSetup).toContainText("Marktgegevens mislukt: AI-login ontbreekt");
+    await expect(microsoftSetup.getByRole("button", { name: "Marktgegevens opnieuw proberen" })).toBeVisible();
+    await microsoftSetup.getByRole("button", { name: "Toch verder" }).click();
+    await expect(microsoftSetup.locator("dd").filter({ hasText: "ontbreekt" })).toHaveCount(3);
     microsoftSplitFailed = false;
     microsoftSnapshot = { id: microsoftId, reference_date: today, catalog_version: 1, outcome: "onvolledig",
       deviations: 0, recorded_at: now, values: [], source_rule: null, calculation_currency: null, completeness: [] };

@@ -685,16 +685,20 @@ export function SecurityDocuments({ securityId, open = null, visit = 0, onLocked
   const reported = useRef(onReport);
   useEffect(() => { reported.current = onReport; }, [onReport]);
   const searchState = useReportSearch(securityId, () => locked.current(), () => setReload((value) => value + 1), activityRevision);
-  const { search, loaded: searchKnown, readError: searchFailed } = searchState;
+  const { search, loaded: searchKnown, known, starting, error: searchError, readError: searchFailed } = searchState;
+  const searchClick = useRef(searchState.click);
+  useEffect(() => { searchClick.current = searchState.click; }, [searchState.click]);
 
   useEffect(() => {
     // Nog niets gelezen (ook na opnieuw monteren) of een herlezing loopt: een eerder
     // doorgegeven stand geldt niet.
-    if (list.status === "error") reported.current?.({ points: [], failed: true });
+    const info = { latest: search, starting, failure: searchError ?? searchFailed,
+      start: known && !starting && search?.status !== "bezig" ? () => searchClick.current() : undefined };
+    if (list.status === "error") reported.current?.({ points: [], failed: true, search: info });
     else if (list.status === "loading" || list.read !== reload || !(searchKnown || searchFailed)) {
-      reported.current?.({ points: [], loading: true });
-    } else reported.current?.(report(list.documents, list.open, search));
-  }, [list, reload, search, searchKnown, searchFailed]);
+      reported.current?.({ points: [], loading: true, search: info });
+    } else reported.current?.({ ...report(list.documents, list.open, search), search: info });
+  }, [list, reload, search, searchKnown, searchFailed, known, starting, searchError]);
 
   // Na een geslaagde eerste lading blijft de lijst staan als een verversing mislukt; de
   // volgende poging volgt na het gewone verversingsinterval.

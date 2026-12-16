@@ -7043,6 +7043,54 @@
               }
             ],
             "title": "Primary Listing"
+          },
+          "stale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale"
+          },
+          "latest_quarter": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Quarter"
+          },
+          "quarter_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quarter Source"
+          },
+          "market": {
+            "items": {
+              "$ref": "#/components/schemas/MarketPreview"
+            },
+            "type": "array",
+            "title": "Market"
+          },
+          "missing_required": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Required"
           }
         },
         "type": "object",
@@ -7052,7 +7100,12 @@
           "gaps",
           "rows",
           "source_rule",
-          "checks"
+          "checks",
+          "stale",
+          "latest_quarter",
+          "quarter_source",
+          "market",
+          "missing_required"
         ],
         "title": "ConfirmationResponse",
         "description": "De bevestiging voor het dossier, alleen uit lokale gegevens. `missing_sources` zijn de\nbronnen zonder geldige identifier; `gaps` de vereiste perioden die de kalender mist;\n`source_rule` de toegepaste bronregel en `checks` alle controles van de geselecteerde\nESEF-filings. `model_scope_reason` zegt waarom het aandeel buiten de modelvorm valt;\n`primary_listing` is de hoofdnotering waarvan de actuele fundamentals komen, als die\nafwijkt van de gekozen notering."
@@ -9202,6 +9255,18 @@
               }
             ],
             "title": "Vertrekpunt Id"
+          },
+          "snapshot_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Id"
           }
         },
         "additionalProperties": false,
@@ -10043,6 +10108,47 @@
           "quote_unit"
         ],
         "title": "ListingRequest"
+      },
+      "MarketPreview": {
+        "properties": {
+          "concept": {
+            "type": "string",
+            "title": "Concept"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "on_date": {
+            "type": "string",
+            "format": "date",
+            "title": "On Date"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          }
+        },
+        "type": "object",
+        "required": [
+          "concept",
+          "value",
+          "on_date",
+          "source",
+          "warning"
+        ],
+        "title": "MarketPreview"
       },
       "MarketSummary": {
         "properties": {

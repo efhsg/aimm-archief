@@ -413,6 +413,39 @@ def _marktwaarden(runtime: Runtime, effect: UUID, dag: date) -> None:
         assert saved.status_code == 201, saved.text
 
 
+def test_bevestiging_gebruikt_de_markt_van_de_handelsdag(runtime: Runtime) -> None:
+    effect = security(runtime, AHOLD, "AD", "EUR")
+    _marktwaarden(runtime, effect, date(2026, 1, 19))
+    client = _client(runtime)
+    dag = date(2026, 11, 29)
+    document = _upload(client, effect, b"Nieuwe rente 4 procent.")
+    nieuw = client.post(
+        base(effect) + "/observations",
+        headers=_HEADERS,
+        json={
+            "concept": "risicovrije_rente",
+            "period": str(dag),
+            "value": "0.04",
+            "document_id": document,
+            "position": 1,
+            "reason": "Rente na de slotkoers",
+        },
+    )
+    assert nieuw.status_code == 201, nieuw.text
+    nu = datetime(2026, 11, 29, 12, tzinfo=UTC)
+    overzicht = use_cases.confirmation(runtime.securities, runtime.evidence, effect, nu).overview
+    gemaakt = snapshot(client, effect, dag)
+    markt = {m.concept: (str(m.value), str(m.on_date), m.source) for m in overzicht.market}
+    assert len(markt) == 4
+    assert markt["risicovrije_rente"][1] == "2026-01-19"
+    assert markt == {
+        v["concept"]: (v["value"], v["on_date"], v["sources"][0]["source_path"])
+        for v in gemaakt["values"]
+        if v["concept"] in markt
+    }
+    assert any(m.warning for m in overzicht.market)
+
+
 def _levering(rijen: dict[str, str]) -> bytes:
     return json.dumps([{"date": d, "close": c} for d, c in rijen.items()]).encode()
 
