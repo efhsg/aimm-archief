@@ -127,3 +127,13 @@ in een ander tabblad na. Bij vier beschikbare begrippen en dezelfde rente van 10
 verschuift de peildatum van 10 naar 15 december. Vóór de wijziging bleef de rij na terugkeer
 op `actueel` staan. Daarna bleef de rente zichtbaar met `verouderd` en verdween de melding
 ‘Alle datasets actueel’.
+
+### Browserproef na de notitiebronnen
+
+`noteSources` en `marketRefresh` gebruikten hetzelfde dossier-ID. Daardoor wijzigde alleen
+het fragment van de URL en hield Chromium de gegevens van Bronnentest in beeld.
+`marketRefresh` heeft nu een eigen dossier-ID, zodat de browser Ahold laadt. Binnen die
+proef blijft het dossier open tijdens de wisseling van peildatum.
+
+De volledige Chromium-reeks in `scripts/invoerbehoud.mjs` slaagde op de webbuild uit deze
+werkboom, met de marktproef direct na de notitiebronnen.

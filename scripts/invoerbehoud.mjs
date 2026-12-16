@@ -1230,7 +1230,7 @@ async function noteSources(page) {
 
 // 7. Een tweede tabblad rondt een marktimport af zonder dat het eerste de tussenstand ziet.
 async function marketRefresh(page) {
-  const id = "77777777-7777-4777-8777-777777777777";
+  const id = "adadadad-adad-4dad-8dad-adadadadadad";
   const path = `/api/v1/securities/${id}`;
   const company = { ...security(id, "Ahold"), esef_applicable: false, without_esef_on: now };
   company.listings[0].provider_identifiers.push({ id, provider: "eodhd", code: "AD.AS", valid_from: "2025-01-01", valid_until: null });
