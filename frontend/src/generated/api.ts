@@ -1849,6 +1849,8 @@ export interface components {
         CompanyDataResponse: {
             /** Datasets */
             datasets: components["schemas"]["DatasetStatus"][];
+            /** Snapshot Refresh */
+            snapshot_refresh: (("eod" | "div" | "splits" | "fundamentals") | "sec")[];
             /** Import Available */
             import_available: boolean;
         };
@@ -4196,10 +4198,10 @@ export interface components {
             /** Reference Date */
             reference_date?: string | null;
             /**
-             * Close Checked
+             * Prepared
              * @default false
              */
-            close_checked: boolean;
+            prepared: boolean;
         };
         /**
          * SnapshotResponse

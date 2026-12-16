@@ -630,11 +630,13 @@ function parseDatasetStatus(value: unknown): DatasetStatus {
 }
 
 // Alleen lokaal opgeslagen bedrijfsdata; de API roept hiervoor nooit de leverancier aan.
-export async function getCompanyData(securityId: string, signal: AbortSignal): Promise<DatasetStatus[]> {
-  const body = await requestJson(
-    `/api/v1/securities/${encodeURIComponent(securityId)}/company-data`, signal);
-  if (!isRecord(body) || !Array.isArray(body.datasets)) throw unexpected();
-  return body.datasets.map(parseDatasetStatus);
+export async function getCompanyData(
+  securityId: string, signal: AbortSignal,
+): Promise<components["schemas"]["CompanyDataResponse"]> {
+  const body = record(await requestJson(`${securityPath(securityId)}/company-data`, signal));
+  if (typeof body.import_available !== "boolean") throw unexpected();
+  return { datasets: list(body.datasets, parseDatasetStatus), import_available: body.import_available,
+    snapshot_refresh: list(body.snapshot_refresh, (item) => pick(DATASETS, item)) };
 }
 
 // Koers en dividend van één notering (redesign D); alleen lokale gegevens, zonder leverancier.
@@ -1246,10 +1248,11 @@ function snapshotsPath(securityId: string): string {
 // Eén poging, geen retry. `created` is false als een snapshot met dezelfde inhoud al
 // bestond (HTTP 200 in plaats van 201); een weigering (422) geeft de melding van de API.
 export async function makeSnapshot(
-  securityId: string, referenceDate: string | null, signal: AbortSignal, closeChecked = false,
+  securityId: string, referenceDate: string | null, signal: AbortSignal,
+  options?: Pick<components["schemas"]["SnapshotRequest"], "prepared">,
 ): Promise<{ snapshot: SnapshotInfo; created: boolean }> {
   const response = await request(snapshotsPath(securityId), signal,
-    { method: "POST", body: { reference_date: referenceDate, ...(closeChecked && { close_checked: true }) } });
+    { method: "POST", body: { reference_date: referenceDate, ...options } });
   let body: unknown;
   try {
     body = await response.json();
@@ -1584,12 +1587,6 @@ export type ReportsImport = components["schemas"]["ReportsImportResponse"];
 type ReportPeriod = Pick<components["schemas"]["FinancialObservation"], "provider_key" | "period_start" | "report_id">;
 export type ReportsStatus = Pick<components["schemas"]["ReportsStatus"], "imports" | "attempts" | "current_until"> &
   { financials: ReportPeriod[] };
-
-export async function getImportAvailability(securityId: string, signal: AbortSignal): Promise<boolean> {
-  const body = record(await requestJson(`${securityPath(securityId)}/company-data`, signal));
-  if (typeof body.import_available !== "boolean") throw unexpected();
-  return body.import_available;
-}
 
 function parseReportReference(value: unknown): ReportImport["report"] {
   const item = record(value);

@@ -113,6 +113,7 @@ from aimm.evidence.contracts import (
     CalendarGap,
     CapitalAction,
     CombinationResult,
+    CompanyDataset,
     CompletenessOutcome,
     Dataset,
     DatasetStatus,
@@ -396,6 +397,7 @@ class CompanyDataResponse(BaseModel):
     """Per notering en dataset de actualiteit en de laatste geslaagde en mislukte import."""
 
     datasets: list[DatasetStatus]
+    snapshot_refresh: list[CompanyDataset]
     import_available: bool
 
 
@@ -974,7 +976,7 @@ class SnapshotRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     reference_date: date | None = None
-    close_checked: bool = False
+    prepared: bool = False
 
 
 class SnapshotSummaryResponse(BaseModel):
@@ -1948,12 +1950,16 @@ def _company_data_router(runtime: Runtime, access: _Access) -> APIRouter:  # noq
     @router.get("/company-data")
     def company_data(security_id: UUID) -> CompanyDataResponse:
         try:
-            statuses = use_cases.company_data(
+            statuses, refresh = use_cases.company_data(
                 runtime.securities, runtime.evidence, security_id, datetime.now(UTC)
             )
         except SecurityNotFoundError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
-        return CompanyDataResponse(datasets=statuses, import_available=runtime.importer is not None)
+        return CompanyDataResponse(
+            datasets=statuses,
+            snapshot_refresh=refresh,
+            import_available=runtime.importer is not None,
+        )
 
     @router.post("/imports/eodhd/{dataset}")
     def import_eodhd(security_id: UUID, dataset: Dataset) -> DatasetStatus:
@@ -2872,7 +2878,7 @@ def _snapshot_router(runtime: Runtime, access: _Access) -> APIRouter:
                 runtime.importer,
                 runtime.sec_company_facts.fetch,
                 reference_date=body.reference_date,
-                close_checked=body.close_checked,
+                prepared=body.prepared,
                 security_id=security_id,
                 now=datetime.now(UTC),
             )

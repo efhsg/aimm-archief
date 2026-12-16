@@ -59,6 +59,7 @@ from aimm.evidence.contracts import (
     AiTurn,
     AiTurnKind,
     AiUsage,
+    CompanyDataset,
     ConfirmationOverview,
     ConfirmationResult,
     Dataset,
@@ -837,8 +838,8 @@ def company_reports(
 
 def company_data(
     open_securities: OpenSecurities, open_evidence: OpenEvidence, security_id: UUID, now: datetime
-) -> list[DatasetStatus]:
-    """Per notering en dataset de actualiteit; alleen lokale gegevens."""
+) -> tuple[list[DatasetStatus], list[CompanyDataset]]:
+    """Lokale actualiteit en de te vernieuwen snapshotbronnen van de gekozen notering."""
     with open_securities() as securities:
         security = securities.get_security(security_id)
     with open_evidence() as evidence:
@@ -847,7 +848,12 @@ def company_data(
         cik = evidence.sec_cik(listings)
         if listings.eodhd is not None and cik is not None:
             statuses.append(evidence.status(listings.eodhd, "sec", now, provider_code=cik))
-        return statuses
+        outdated = {
+            status.dataset
+            for status in statuses
+            if status.listing_id == listings.eodhd and status.freshness != "current"
+        }
+        return statuses, [dataset for dataset in SNAPSHOT_DATASETS if dataset in outdated]
 
 
 def company_dataset(  # noqa: PLR0913 — de afhankelijkheden blijven expliciet
@@ -1977,6 +1983,10 @@ def withdraw_observation(
 # --- Snapshot (F2.9): alleen lokaal -------------------------------------------------------
 
 
+# De volgorde geldt ook voor Inrichten. Fundamentals kan de CIK voor SEC leveren.
+SNAPSHOT_DATASETS: tuple[CompanyDataset, ...] = ("eod", "fundamentals", "sec")
+
+
 def refresh_snapshot(  # noqa: PLR0913 — expliciete afhankelijkheden van HTTP en CLI
     open_securities: OpenSecurities,
     open_evidence: OpenEvidence,
@@ -1987,18 +1997,19 @@ def refresh_snapshot(  # noqa: PLR0913 — expliciete afhankelijkheden van HTTP 
     security_id: UUID,
     reference_date: date | None,
     now: datetime,
-    close_checked: bool = False,
+    prepared: bool = False,
 ) -> SnapshotMade:
-    import_before_snapshot(
-        open_securities,
-        open_evidence,
-        lock,
-        provider,
-        sec_fetch,
-        security_id=security_id,
-        now=now,
-        close_checked=close_checked,
-    )
+    # Inrichten heeft de import al vóór het tonen van de grondslag afgehandeld.
+    if not prepared:
+        import_before_snapshot(
+            open_securities,
+            open_evidence,
+            lock,
+            provider,
+            sec_fetch,
+            security_id=security_id,
+            now=now,
+        )
     # Het vastlegmoment ligt na de afzonderlijke importtransacties.
     return make_snapshot(
         open_securities, open_evidence, security_id, reference_date, datetime.now(UTC)
@@ -2014,38 +2025,34 @@ def import_before_snapshot(  # noqa: PLR0913 — de afhankelijkheden blijven exp
     *,
     security_id: UUID,
     now: datetime,
-    close_checked: bool = False,
 ) -> None:
     """Importeer vóór "Snapshot maken" alleen verouderde of afwezige `eod`, `fundamentals` en
     `sec` (bugfix snapshot-op-actuele-bedrijfsdata), elk in een eigen transactie. Een import die
     niet kan (geen sleutel, identifier of CIK, of een lopende import) slaat het snapshot niet
     over; een mislukte request staat als import geregistreerd."""
-    for dataset in ("eod", "fundamentals"):
-        # Inrichten heeft de koers bij Toch verder al opnieuw geprobeerd, ook als
-        # de leverancier toen geen koers kon geven. Houd de getoonde handelsdag aan.
-        if dataset == "eod" and close_checked:
-            continue
+    for dataset in SNAPSHOT_DATASETS:
         with suppress(MissingProviderIdentifierError, ImportBusyError):
-            import_eodhd(
-                open_securities,
-                open_evidence,
-                lock,
-                provider,
-                security_id=security_id,
-                dataset=dataset,
-                force=False,
-                now=now,
-            )
-    with suppress(ImportBusyError):
-        import_sec_facts(
-            open_securities,
-            open_evidence,
-            lock,
-            sec_fetch,
-            security_id=security_id,
-            now=now,
-            force=False,
-        )
+            if dataset == "sec":
+                import_sec_facts(
+                    open_securities,
+                    open_evidence,
+                    lock,
+                    sec_fetch,
+                    security_id=security_id,
+                    now=now,
+                    force=False,
+                )
+            else:
+                import_eodhd(
+                    open_securities,
+                    open_evidence,
+                    lock,
+                    provider,
+                    security_id=security_id,
+                    dataset=dataset,
+                    force=False,
+                    now=now,
+                )
 
 
 @contextmanager

@@ -6931,6 +6931,27 @@
             "type": "array",
             "title": "Datasets"
           },
+          "snapshot_refresh": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "eod",
+                    "div",
+                    "splits",
+                    "fundamentals"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "sec"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Snapshot Refresh"
+          },
           "import_available": {
             "type": "boolean",
             "title": "Import Available"
@@ -6939,6 +6960,7 @@
         "type": "object",
         "required": [
           "datasets",
+          "snapshot_refresh",
           "import_available"
         ],
         "title": "CompanyDataResponse",
@@ -13243,9 +13265,9 @@
             ],
             "title": "Reference Date"
           },
-          "close_checked": {
+          "prepared": {
             "type": "boolean",
-            "title": "Close Checked",
+            "title": "Prepared",
             "default": false
           }
         },

@@ -5,7 +5,7 @@ import type { PartReport, TodoPoint } from "@/components/dossier-overview";
 import type { CompanyFacts, SetupPart } from "@/components/dossier-setup";
 import { Badge, Loading, formatDate, formatDateTime, formatPeriod, groupDigits } from "@/components/ui";
 import {
-  ApiError, errorMessage, getCompanyData, getImportAvailability, getReports, getMarketImport, getMarketImportTask, startMarketImport, importDataset,
+  ApiError, errorMessage, getCompanyData, getReports, getMarketImport, getMarketImportTask, startMarketImport, importDataset,
   importReports, importSecFacts, isUnauthorized, type DatasetStatus, type ReportsStatus, type Security, type MarketImportState,
 } from "@/lib/api-client";
 
@@ -25,7 +25,7 @@ type Outcome = "geslaagd" | "actueel" | "deels mislukt" | "mislukt" | "geblokkee
   "overgeslagen" | "niet uitgevoerd" | "Importeren…" | "Wacht op importslot" | "Uitkomst onbekend";
 type ImportProgress = { parts: readonly Part[]; handled: number; startedAt: string };
 type Result = { outcome: Outcome; reason?: string; needsRead?: boolean; taskId?: string };
-type Local = { datasets: DatasetStatus[]; available: boolean; reports: ReportsStatus | null; market: MarketImportState | null };
+type Local = Awaited<ReturnType<typeof getCompanyData>> & { reports: ReportsStatus | null; market: MarketImportState | null };
 
 async function importWithRetry<T>(
   send: () => Promise<T>, wait: AbortSignal | undefined, onWait: () => void,
@@ -174,10 +174,11 @@ function tasks(local: Local, security: Security, eodhd: string | null, sourceLis
         : "Kies in Inrichten de onderneming of ga verder zonder ESEF." });
   }
   const open = local.datasets.filter((d) => d.dataset !== "sec" && d.listing_id === sourceListing && d.freshness !== "current");
-  const allDatasets = datasetPoint(open, local.available);
+  const allDatasets = datasetPoint(open, local.import_available);
   if (allDatasets) todo.push(allDatasets);
-  // Een verlopen dataset heeft al een geslaagde import en blijft ook tijdens Inrichten een taak.
-  return { points: todo, refreshPoint: datasetPoint(open.filter((d) => d.freshness === "stale"), local.available) };
+  // Tijdens Inrichten toont stap 2 de verlopen bronnen van het snapshot al.
+  const remaining = open.filter((d) => d.freshness === "stale" && !local.snapshot_refresh.includes(d.dataset));
+  return { points: todo, refreshPoint: datasetPoint(remaining, local.import_available) };
 }
 
 function datasetPoint(open: DatasetStatus[], available: boolean): TodoPoint | undefined {
@@ -255,7 +256,7 @@ function facts(local: Local, setup: boolean, skipEsef: boolean, sourceListing: s
   const running = waiting || (busy && counted.some((part) => progress?.parts.includes(part))) ||
     parts.some((part) => part.state === "bezig");
   return {
-    keyMissing: !local.available, lastImport: times.at(-1) ?? null, parts, running,
+    refresh: local.snapshot_refresh, keyMissing: !local.import_available, lastImport: times.at(-1) ?? null, parts, running,
     waitingForImport, startedAt: busy ? progress?.startedAt ?? null : local.market?.taak?.gestart ?? null,
     imported: !running && parts.every((part) =>
       part.state === "klaar" || part.state === "mislukt" || part.state === "overgeslagen"),
@@ -306,8 +307,8 @@ export function CompanyData({ security, setup, rente, marketStarted, onLocked, o
   const setReading = (value: "reading" | "read" | "failed") => setReadState({ request, value });
 
   async function read(signal: AbortSignal): Promise<Local> {
-    const [datasets, available, reports, market] = await Promise.all([
-      getCompanyData(security.id, signal), getImportAvailability(security.id, signal),
+    const [company, reports, market] = await Promise.all([
+      getCompanyData(security.id, signal),
       esef ? getReports(security.id, signal) : Promise.resolve(null),
       getMarketImport(security.id, signal).then((market) => {
         if (!signal.aborted) setMarketError(null);
@@ -318,7 +319,7 @@ export function CompanyData({ security, setup, rente, marketStarted, onLocked, o
         return null;
       }),
     ]);
-    return { datasets, available, reports, market };
+    return { ...company, reports, market };
   }
   useEffect(() => {
     const controller = new AbortController();
@@ -397,7 +398,7 @@ export function CompanyData({ security, setup, rente, marketStarted, onLocked, o
     if (part === "sec") return;
     if (!eodhd) return "Geen geldige EODHD-identifier";
     if (part === "markt") return;
-    if (!local?.available && !targeted) return "EODHD-sleutel ontbreekt in de API";
+    if (!local?.import_available && !targeted) return "EODHD-sleutel ontbreekt in de API";
   }
 
   // Na een leesfout is de stand onbekend: het overzicht toont dan geen oude stappen of punten.
@@ -427,13 +428,14 @@ export function CompanyData({ security, setup, rente, marketStarted, onLocked, o
   // `request`: het verzoek van buiten dat deze import start.
   async function run(requestedParts: readonly Part[], request?: ImportRequest) {
     if (pending.current || !local) return;
-    const parts = esefExcluded ? requestedParts.filter((part) => part !== "esef") : requestedParts;
+    const parts = requestedParts.filter((part) => !esefExcluded || part !== "esef");
     pending.current = true;
     if (request) setStarted(request.seq);
     const wait = request?.retryOnBusy ? new AbortController() : null;
     importWait.current = wait;
     const startedAt = new Date().toISOString();
-    setBusy(true); setError(null); setProgress({ parts, handled: 0, startedAt });
+    const progressFor = (handled: number) => ({ parts: [...parts], handled, startedAt });
+    setBusy(true); setError(null); setProgress(progressFor(0));
     const initial = Object.fromEntries(PARTS.map((p) => [p, parts.includes(p)
       ? { outcome: "niet uitgevoerd" as const } : results[p]]));
     setResults(initial);
@@ -444,13 +446,13 @@ export function CompanyData({ security, setup, rente, marketStarted, onLocked, o
     try {
       for (const part of parts) {
         if (part === "splits" && supplemented) {
-          setProgress({ parts, handled: ++count, startedAt });
+          setProgress(progressFor(++count));
           continue;
         }
         const reason = blocked(part, parts.length === 1);
         if (reason) {
           setResults((old) => ({ ...old, [part]: { outcome: "geblokkeerd", reason } }));
-          setProgress({ parts, handled: ++count, startedAt }); continue;
+          setProgress(progressFor(++count)); continue;
         }
         const showWaiting = () => setResults((old) => old[part]?.outcome === "Wacht op importslot"
           ? old : { ...old, [part]: { outcome: "Wacht op importslot" } });
@@ -499,7 +501,7 @@ export function CompanyData({ security, setup, rente, marketStarted, onLocked, o
                 ? "actueel" : "geslaagd", reason: failed ? status.last_failure?.error ?? undefined : undefined };
           }
           setResults((old) => ({ ...old, [part]: result }));
-          setProgress({ parts, handled: ++count, startedAt });
+          setProgress(progressFor(++count));
           // De import staat vast; andere kaarten lezen opnieuw, ook als de statuslezing hierna faalt.
           callbacks.current.onChanged?.();
         } catch (failure) {
@@ -512,7 +514,7 @@ export function CompanyData({ security, setup, rente, marketStarted, onLocked, o
           const failed: Result = { outcome: uncertain ? "Uitkomst onbekend" : "mislukt",
             reason: errorMessage(failure), needsRead: uncertain || (failure instanceof ApiError && failure.status === 409) };
           setResults((old) => ({ ...old, [part]: failed }));
-          setProgress({ parts, handled: ++count, startedAt });
+          setProgress(progressFor(++count));
           if (uncertain) { await reread(part); break; }
           if (failure instanceof ApiError && [404, 409].includes(failure.status ?? 0)) break;
           // Onafhankelijke leveranciersfouten houden andere onderdelen niet tegen.
@@ -522,6 +524,9 @@ export function CompanyData({ security, setup, rente, marketStarted, onLocked, o
         try {
           const before = splits(current);
           current = await read(new AbortController().signal);
+          // Bij herstel kan de nieuwe CIK voor het eerst om SEC-feiten vragen.
+          if (setup && request && part === "fundamentals" && !parts.includes("sec") &&
+            current.snapshot_refresh.includes("sec")) parts.push("sec");
           // Koersen kan Splitsingen al hebben uitgevoerd, ook als die aanvulling mislukte.
           if (part === "eod") {
             const after = splits(current);

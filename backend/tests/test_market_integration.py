@@ -451,7 +451,7 @@ def test_bevestiging_gebruikt_de_markt_van_de_handelsdag(runtime: Runtime, koers
         response = client.post(
             base(effect) + "/snapshots",
             headers=_HEADERS,
-            json={"reference_date": dag.isoformat(), "close_checked": True},
+            json={"reference_date": dag.isoformat(), "prepared": True},
         )
         assert response.status_code == 201, response.text
         gemaakt = response.json()
@@ -474,6 +474,98 @@ def test_bevestiging_gebruikt_de_markt_van_de_handelsdag(runtime: Runtime, koers
     }
     if koers != "mislukt":
         assert any(m.warning for m in overzicht.market)
+
+
+def test_heropening_verlopen_donderdagkoers_geeft_vrijdagmarkt(runtime: Runtime) -> None:
+    effect = _security(runtime, AHOLD, ("eodhd", "VRZN.AS"))
+    _calendar(runtime, effect)
+    client = _client(runtime)
+    url = base(effect)
+    fake = FakeEodhd()
+    runtime.importer = EodhdClient("synthetisch", "http://eodhd.test/api", fake)
+    nu = datetime(2026, 11, 29, 12, tzinfo=UTC)
+    fake.answers["eod"] = (200, _levering({"2026-11-26": "12.34"}))
+    with patch("aimm.sources.adapters.eodhd.datetime", wraps=datetime) as klok:
+        klok.now.return_value = datetime(2026, 11, 26, 18, tzinfo=UTC)
+        assert client.post(url + "/imports/eodhd/eod", headers=_HEADERS).status_code == 200
+    _marktwaarden(runtime, effect, nu.date())
+    document = _upload(client, effect, b"Vrijdagrente 4 procent.")
+    nieuw = client.post(
+        url + "/observations",
+        headers=_HEADERS,
+        json={
+            "concept": "risicovrije_rente",
+            "period": "2026-11-27",
+            "value": "0.04",
+            "document_id": document,
+            "position": 1,
+            "reason": "Rente van vrijdag",
+        },
+    )
+    assert nieuw.status_code == 201, nieuw.text
+    with patch("aimm.application.http.datetime", wraps=datetime) as klok:
+        klok.now.return_value = nu
+        data = client.get(url + "/company-data", headers=_HEADERS).json()
+        assert "eod" in data["snapshot_refresh"]
+        koers = next(d for d in data["datasets"] if d["dataset"] == "eod")
+        assert koers["freshness"] == "stale" and koers["last_success"] and not koers["last_failure"]
+        oud = client.get(url + "/confirmation", headers=_HEADERS).json()["market"]
+        assert (
+            next(m["on_date"] for m in oud if m["concept"] == "risicovrije_rente") == "2026-11-19"
+        )
+        fake.answers["eod"] = (200, _levering({"2026-11-27": "13.00"}))
+        assert client.post(url + "/imports/eodhd/eod", headers=_HEADERS).status_code == 200
+        bijgewerkt = client.get(url + "/company-data", headers=_HEADERS).json()
+        assert "eod" not in bijgewerkt["snapshot_refresh"]
+        markt = client.get(url + "/confirmation", headers=_HEADERS).json()["market"]
+    assert next(m["on_date"] for m in markt if m["concept"] == "risicovrije_rente") == "2026-11-27"
+    fake.urls.clear()
+    gemaakt = client.post(
+        url + "/snapshots",
+        headers=_HEADERS,
+        json={"reference_date": nu.date().isoformat(), "prepared": True},
+    )
+    assert gemaakt.status_code == 201, gemaakt.text
+    assert not fake.urls
+    getoond = {m["concept"]: (m["value"], m["on_date"], m["source"]) for m in markt}
+    assert len(getoond) == 4
+    assert getoond == {
+        v["concept"]: (v["value"], v["on_date"], v["sources"][0]["source_path"])
+        for v in gemaakt.json()["values"]
+        if v["concept"] in getoond
+    }
+
+
+def test_herstel_fundamentals_toont_bank_voor_snapshot(runtime: Runtime) -> None:
+    effect = _security(runtime, AHOLD, ("eodhd", "VRZN.AS"))
+    _calendar(runtime, effect)
+    url = base(effect)
+    client = _client(runtime)
+    fake = FakeEodhd()
+    runtime.importer = EodhdClient("synthetisch", "http://eodhd.test/api", fake)
+    fake.answers["fundamentals"] = (503, b"")
+    route = url + "/imports/eodhd/fundamentals"
+    assert client.post(route, headers=_HEADERS).status_code == 503
+    assert client.get(url + "/confirmation", headers=_HEADERS).json()["model_scope_reason"] is None
+    data = client.get(url + "/company-data", headers=_HEADERS).json()
+    assert "fundamentals" in data["snapshot_refresh"]
+    payload = fundamentals_payload(["2025-12-29"], [])
+    payload["General"]["GicGroup"] = "Banks"
+    fake.answers["fundamentals"] = (200, json.dumps(payload).encode())
+    assert client.post(route, headers=_HEADERS).status_code == 200
+    assert (
+        "fundamentals"
+        not in client.get(url + "/company-data", headers=_HEADERS).json()["snapshot_refresh"]
+    )
+    reden = client.get(url + "/confirmation", headers=_HEADERS).json()["model_scope_reason"]
+    assert reden and "Bank" in reden
+    fake.urls.clear()
+    gemaakt = client.post(
+        url + "/snapshots", headers=_HEADERS, json={"reference_date": None, "prepared": True}
+    )
+    assert gemaakt.status_code == 201, gemaakt.text
+    assert gemaakt.json()["model_scope_reason"] == reden
+    assert not fake.urls
 
 
 def _levering(rijen: dict[str, str]) -> bytes:
