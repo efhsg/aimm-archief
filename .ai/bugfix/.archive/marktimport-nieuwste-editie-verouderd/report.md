@@ -4,11 +4,11 @@
 **Doel:** heeft de marktimport de nieuwste gevonden editie, dan is zij klaar, ook als die editie ouder is dan haar
 grens. Erwin ziet dan een verouderde waarde met datum en grens, geen mislukking. Zoekbeurten zonder kans op een
 andere uitkomst vervallen. Ahold is proefgeval; de regel geldt voor elk marktbegrip en elke valuta.
-**Vereiste kwaliteit:** de [principes](../../../CLAUDE.md#principes); KISS en YAGNI. Geen nieuwe status, tabel, bron
+**Vereiste kwaliteit:** de [principes](../../../../CLAUDE.md#principes); KISS en YAGNI. Geen nieuwe status, tabel, bron
 of ouderdomsgrens. Bestaande mechanismen: `_begrippen` (`application/marktgegevens.py`),
 `market_concepts_to_refresh` en `record_market_update` (`application/evidence.py`), en `market_warnings`
 (`normalization/market.py`). Dit maakt
-[marktgegevens niet verouderd](../.archive/marktgegevens-niet-verouderd/report.md) af, punt 3: "geen poort, wel een
+[marktgegevens niet verouderd](../marktgegevens-niet-verouderd/report.md) af, punt 3: "geen poort, wel een
 melding".
 **Vastgelegd:** 16 december 2026, na de eerste marktimport van Ahold op `aimm-dev` (besluit Erwin: "Alleen
 bugfixrapport"). Vereenvoudigd na lus 587: de eis om een afgewezen editie open te houden gaf in zes reviews telkens
@@ -54,7 +54,7 @@ begrip waarvan de uitgever later publiceert dan de grens toelaat.
 
 ## Acceptatie
 
-- Breid de bestaande [marktimportproeven](../../../backend/tests/test_marktgegevens_integration.py) uit, zonder
+- Breid de bestaande [marktimportproeven](../../../../backend/tests/test_marktgegevens_integration.py) uit, zonder
   echte beurt of netwerk:
   - normaal geval: zonder opgeslagen waarden levert beurt 1 alle begrippen, met een EUR-rente en risicopremie ouder
     dan 9 maanden. Er is precies één beurt, de taak is `geslaagd` en de melding "verouderd" staat bij beide;
@@ -137,3 +137,59 @@ proef blijft het dossier open tijdens de wisseling van peildatum.
 
 De volledige Chromium-reeks in `scripts/invoerbehoud.mjs` slaagde op de webbuild uit deze
 werkboom, met de marktproef direct na de notitiebronnen.
+
+<!-- promptmanager-loop-run-trace run=592 -->
+### Runspoor looprun #592
+
+Dit runspoor vat het opgeslagen bewijs van looprun #592 in PromptManager samen. Het detailbewijs staat bij die run in PromptManager, met het runnummer als sleutel, voor zover bewaard en toegankelijk. Het spoor bevat geen controlelogs, prompts of streamuitvoer, bevat geen nieuw AI-oordeel en beoordeelt of wijzigt eerdere tekst in dit verslag niet.
+
+#### Run
+
+- Runnummer: 592
+- Keten: `Bugfix`
+- Branch: `delivery/run-592-marktimport-nieuwste-editie-verouderd` (bronbranch `main`)
+- Gecontroleerde versie van de geaccepteerde release: inhoud `97bd7ac86568`, spec `476ec37c2794`
+
+#### Release
+
+- Releasecommit: `2680a9804af1`
+- Mergecommit: `4549e6cf7367`
+- Gedeployde commit: `4549e6cf7367`
+- Back-upverwijzing: `[pad weggelaten] (hostpad van de Docker Engine)`
+- Eerdere releases, afwijzingen en terugdraaiingen in deze run: geen
+
+#### Controles
+
+- Testdienst gedraaid: `sh scripts/check.sh`, `sh scripts/verify-invoerbehoud.sh`
+- Testdienst hergebruikt van item #10003 (basis `4eb6f7f51f9c`): `tests/test_aanbevelingsopdracht_integration.py`, `tests/test_activiteit.py`, `tests/test_boekjaren_integration.py`, `tests/test_document_delete_integration.py`, `tests/test_document_text_integration.py`, `tests/test_document_url_integration.py`, `tests/test_document_volledig_verwijderen_integration.py`, `tests/test_documentcijfers_integration.py`, `tests/test_documents_integration.py`, `tests/test_eerste_analyse_integration.py`, `tests/test_esef_import_integration.py`, `tests/test_esef_leidend_integration.py`, `tests/test_evidence_integration.py`, `tests/test_identity_integration.py`, `tests/test_import_http_integration.py`, `tests/test_keuze_snapshot_integration.py`, `tests/test_market_integration.py`, `tests/test_marktgegevens_integration.py`, `tests/test_marktinvoer_integration.py`, `tests/test_nieuwe_analyse_integration.py`, `tests/test_opening_peildatum.py`, `tests/test_reporting_identity_integration.py`, `tests/test_runopslag_integration.py`, `tests/test_sec_feiten_integration.py`, `tests/test_security_delete_integration.py`, `tests/test_seed_integration.py`, `tests/test_snapshot_analyse_verwijderen_integration.py`, `tests/test_snapshot_http_integration.py`, `tests/test_waarneming_integration.py`
+- Opdracht `sh scripts/check.sh 4eb6f7f51f9cfd5114a8a7e809510a77d753bd2e`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `97bd7ac86568`, spec `476ec37c2794`
+- Opdracht `sh scripts/verify-invoerbehoud.sh`: uitkomst green, exitstatus 0, gecontroleerde versie inhoud `97bd7ac86568`, spec `476ec37c2794`
+- Eerdere controlerondes: 3
+
+#### Hoofdbranch
+
+- Hoofdbranch `2e4ca02ad594` samengevoegd vóór de review: merge `63c6e0492830`
+- Controles op het samengevoegde resultaat (item #10003): uitkomst red
+
+#### Reviews
+
+- Reviewronde 1: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel FAIL, score 8, gecontroleerde versie inhoud `f44d9f462741`, spec `476ec37c2794`, bevindingen: 1
+  - hoog: Bij een laatste lokale slotkoers van 15 december en een nieuwere gedeelde rentewaarneming van 16 december bepaalt stand de actualiteit met now.date(), terwijl Activiteit de verouderde rente op taak.peildatum levert (activiteit.py:207-230 en security-dossier.tsx:194,316), waardoor Bedrijfsdata bij v…
+  - Tegelijk met de controles (item #9986): controles green in 140 s, review in 42 s
+- Reviewronde 2: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel FAIL, score 8, gecontroleerde versie inhoud `71525b4ca11b`, spec `476ec37c2794`, bevindingen: 1
+  - hoog: Als Erwin Ahold met een actuele rente op peildatum 10 december open laat staan en in een tweede tabblad de marktimport op peildatum 15 december afrondt, vernieuwt het eerste tabblad bij terugkeer alleen Activiteit en blijft Bedrijfsdata de rente van 10 maart als actueel tonen doordat de eerder gela…
+  - Tegelijk met de controles (item #9993): controles green in 46 s, review in 54 s
+- Reviewronde 3: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel PASS, score 9, gecontroleerde versie inhoud `7ef668feb3c5`, spec `476ec37c2794`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #10003): controles red in 75 s, review in 36 s
+- Reviewronde 4: rol `Bugfix: Review`, provider `codex`, model aangevraagd `gpt-6.3-astra`, uitgevoerd gpt-6.3-astra, oordeel PASS, score 9, gecontroleerde versie inhoud `97bd7ac86568`, spec `476ec37c2794`, bevindingen: geen bevindingen
+  - Tegelijk met de controles (item #10010): controles green in 100 s, review in 25 s
+
+#### Acceptatieproeven
+
+- Versie `2680a9804af1`: AFKEUREN
+
+#### Eigenaarsbesluiten
+
+- 2026-12-16 02:22:57: release geaccepteerd
+
+Onveilig detail, zoals een geheime waarde of een absoluut lokaal pad, is weggelaten.
