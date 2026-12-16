@@ -11,7 +11,8 @@ of ouderdomsgrens. Bestaande mechanismen: `_begrippen` (`application/marktgegeve
 [marktgegevens niet verouderd](../.archive/marktgegevens-niet-verouderd/report.md) af, punt 3: "geen poort, wel een
 melding".
 **Vastgelegd:** 16 december 2026, na de eerste marktimport van Ahold op `aimm-dev` (besluit Erwin: "Alleen
-bugfixrapport").
+bugfixrapport"). Vereenvoudigd na lus 587: de eis om een afgewezen editie open te houden gaf in zes reviews telkens
+een nieuw randgeval.
 
 ## Symptoom
 
@@ -39,18 +40,17 @@ begrip waarvan de uitgever later publiceert dan de grens toelaat.
 
 ## Gewenst gedrag
 
-1. **Eén zoekbeurt per verouderd begrip.** Levert de eerste geslaagde zoekbeurt niets, dezelfde of een oudere
-   editie, dan volstaat de bestaande bruikbare waarde. Een in deze import vastgelegde waarde volstaat meteen.
-2. **Maximaal drie beurten in totaal.** Herhaal bij een ontbrekend begrip of een mislukte beurt. Herhaal ook
-   voor een nieuwere editie die op bron of citaat is afgewezen. Die blijft met afwijsreden open tot herstel,
-   ook als een herstelbeurt niets of een oudere editie oplevert.
-3. **Marktbegrippen.** Alleen wat na punt 2 openblijft, leidt tot `deels mislukt` of `mislukt`. Anders geldt
-   `geslaagd` als iets is vastgelegd en anders `actueel`. De verwerking van wisselkoersfouten blijft gelijk.
-   De melding
-   "Waarneming van … verouderd. Grens 9 maanden." blijft in Activiteit en snapshot staan.
-4. **Wat Erwin daarna ziet:** bij Ahold staat "Marktgegevens aanvullen" op `klaar`, met bij rente en risicopremie
-   dat de waarneming van 10 maart 2026 verouderd is. Inrichten en Activiteit tonen geen fout en geen knop
-   **Opnieuw proberen**.
+1. **Is er een bruikbare waarde, dan volstaat één geslaagde zoekbeurt.** Een nieuwere editie met geldige bron wordt
+   vastgelegd. Anders blijft de bestaande waarde gelden, ook als de agent niets leverde of zijn voorstel is
+   afgewezen. Een waarde die deze import net vastlegde, volstaat meteen. Afwijzingen bij een bruikbare waarde
+   gaan niet mee naar een volgende beurt.
+2. **Alleen een ontbrekende waarde of een mislukte beurt krijgt een volgende beurt**, samen hooguit drie.
+3. De taak is alleen `deels mislukt` of `mislukt` als een begrip ontbreekt of geen beurt voor dat begrip slaagde.
+   Anders geldt intern `geslaagd` bij opslag en `actueel` zonder opslag.
+   De verwerking van wisselkoersfouten blijft gelijk. De melding "Waarneming van … verouderd. Grens 9 maanden."
+   blijft in Activiteit en snapshot staan.
+4. Bij Ahold staat "Marktgegevens aanvullen" op `klaar`. Inrichten en Activiteit tonen geen fout of knop
+   **Opnieuw proberen**. Bedrijfsdata noemt verouderde marktwaarden nergens actueel.
 
 ## Acceptatie
 
@@ -58,8 +58,10 @@ begrip waarvan de uitgever later publiceert dan de grens toelaat.
   echte beurt of netwerk:
   - normaal geval: zonder opgeslagen waarden levert beurt 1 alle begrippen, met een EUR-rente en risicopremie ouder
     dan 9 maanden. Er is precies één beurt, de taak is `geslaagd` en de melding "verouderd" staat bij beide;
-  - faalgeval: bij een verouderde waarde strandt een nieuwere editie op het citaat. Beurt 2 levert niets, beurt 3
-    een oudere editie. De taak is `mislukt` of `deels mislukt` met de citaatfout.
+  - afgewezen editie: bij een verouderde waarde strandt een nieuwere editie op het citaat. Er is één beurt, de taak
+    is `actueel` en de oude waarde blijft met de melding "verouderd" gelden;
+  - faalgeval: een ontbrekend begrip krijgt drie beurten zonder geldige waarde. De taak is `mislukt` of
+    `deels mislukt` met de laatste reden.
 - `sh scripts/check.sh main` slaagt, net als de tests die `sh scripts/verify-select.sh main` noemt.
 
 ## Beschermde invarianten
@@ -71,11 +73,14 @@ begrip waarvan de uitgever later publiceert dan de grens toelaat.
 
 ## Buiten deze opdracht
 
-- Alle redenen per beurt bewaren: dat had deze uitkomst niet voorkomen.
+- Afwijzingen over beurten heen bijhouden of bewaren. Strandt een nieuwere editie op haar citaat, dan volgt de
+  volgende poging bij de volgende import. Dat nadeel is aanvaard (besluit Erwin, 16 december 2026).
+- Nieuwe voorzieningen voor gelijktijdige imports, of voor een waarde die tijdens het zoeken wordt ingetrokken. De
+  bestaande vergrendeling en hercontrole blijven.
 - Een andere bron of grens voor rente en risicopremie in EUR.
-- De tekst "niet vernieuwd" in spec 65 en op het canvas; die corrigeren we daar.
 
 ## Acceptatietest eigenaar
 
-Erwin opent in de acceptatieomgeving **Ahold → Bedrijfsdata**, importeert Marktgegevens en ziet in Activiteit
-`klaar` met de melding dat rente en risicopremie van 10 maart 2026 verouderd zijn.
+Erwin importeert in de acceptatieomgeving bij **Ahold → Bedrijfsdata** Marktgegevens. Activiteit toont `klaar`
+en meldt dat rente en risicopremie van 10 maart 2026 verouderd zijn. Bedrijfsdata toont bij Marktgegevens
+geen `actueel` en in de statusregel geen "Alle datasets actueel".
