@@ -3008,6 +3008,8 @@ export interface components {
             begrippen: number;
             /** Feiten */
             feiten: number;
+            /** Verouderd */
+            verouderd: boolean;
             taak: components["schemas"]["MarktImportTaak"] | null;
         };
         /** MarktImportTaak */

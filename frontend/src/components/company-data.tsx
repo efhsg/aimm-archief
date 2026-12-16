@@ -142,7 +142,7 @@ function rowsOf(local: Local, sourceListing: string | null, esefExcluded: boolea
     fundamentals: datasetRow(find("fundamentals")),
     sec: sec ? { ...datasetRow(sec), range: sec.last_success ? (sec.last_success.fact_count ? "10-K-feiten" : "geen 10-K") : "Nog niet geïmporteerd" } : null,
     esef: esefExcluded ? null : esefRow(local.reports), markt: local.market && {
-      freshness: local.market.begrippen === MARKET_CONCEPT_COUNT ? "current" : "missing",
+      freshness: local.market.begrippen !== MARKET_CONCEPT_COUNT ? "missing" : local.market.verouderd ? "stale" : "current",
       range: `${local.market.begrippen} van ${MARKET_CONCEPT_COUNT} begrippen`, facts: local.market.feiten,
       last: local.market.taak?.gestart ?? null, until: null, failure: null,
     } };
@@ -535,6 +535,8 @@ export function CompanyData({ security, rente, onLocked, onReport, onChanged, on
   // De laadregel: tijdens een (her)lezing en na een leesfout toont de tabel geen opgeslagen stand,
   // alleen de datasets met hun handelingen en de uitkomsten van deze sessie.
   const rows = local && reading === "read" ? rowsOf(local, eodhdListing, esefExcluded) : null;
+  const outcomeText = (part: Part, outcome: string) =>
+    part === "markt" && outcome === "actueel" && rows?.markt?.freshness !== "current" ? "klaar" : outcome;
   return <section aria-label="Bedrijfsdata" className="card">
     <div className="card-h"><h3>Bedrijfsdata</h3>
       {local && <button disabled={busy || marketBusy || allBlocked || PARTS.some((p) => results[p]?.needsRead)}
@@ -552,7 +554,7 @@ export function CompanyData({ security, rente, onLocked, onReport, onChanged, on
       {!busy && progress && <p>{complete ? "De afgesproken import is afgerond." :
         "De import is niet volledig afgerond; bekijk de uitkomsten per onderdeel."}</p>}
       {!busy && progress && <p aria-label="Samenvatting import">
-        {progress.parts.map((part) => `${part === "esef" ? "ESEF" : part}: ${results[part]?.outcome ?? "niet uitgevoerd"}`).join(" · ")}
+        {progress.parts.map((part) => `${part === "esef" ? "ESEF" : part}: ${results[part] ? outcomeText(part, results[part].outcome) : "niet uitgevoerd"}`).join(" · ")}
       </p>}
       {retry.length > 0 && <button disabled={busy} onClick={() => void run(retry)}>
         Mislukte onderdelen opnieuw proberen: {retry.join(", ")}</button>}
@@ -577,7 +579,7 @@ export function CompanyData({ security, rente, onLocked, onReport, onChanged, on
               {shownCause && <span className="cell-sub">{shownCause}</span>}
               {part === "markt" && marketError && <span role="alert" className="cell-sub">Status Marktgegevens onbekend: {marketError}</span>}
               {row?.failure && <span className="cell-sub">{row.failure}</span>}
-              {result && <span role="status" className="cell-sub">{result.outcome}
+              {result && <span role="status" className="cell-sub">{outcomeText(part, result.outcome)}
                 {result.reason && <> · {result.reason}</>}</span>}
             </td>
             <td>{notApplicable ? "Alleen voor noteringen in de EU en de EER" : row?.range ?? ""}

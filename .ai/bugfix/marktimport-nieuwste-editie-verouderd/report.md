@@ -84,3 +84,20 @@ begrip waarvan de uitgever later publiceert dan de grens toelaat.
 Erwin importeert in de acceptatieomgeving bij **Ahold → Bedrijfsdata** Marktgegevens. Activiteit toont `klaar`
 en meldt dat rente en risicopremie van 10 maart 2026 verouderd zijn. Bedrijfsdata toont bij Marktgegevens
 geen `actueel` en in de statusregel geen "Alle datasets actueel".
+
+## Reparatie
+
+De import gebruikte na elke zoekbeurt dezelfde selectie als bij de start. Daardoor bleven ook
+bruikbare, verouderde waarden op de zoeklijst. Bedrijfsdata bepaalde de actualiteit alleen
+aan de hand van het aantal beschikbare begrippen.
+
+Na een geslaagde beurt vraagt de import alleen nog ontbrekende begrippen. Bij een mislukte
+beurt blijven de openstaande begrippen op de lijst. Een volgende import zoekt ook weer naar
+verouderde waarden. Bedrijfsdata gebruikt de bestaande ouderdomsmeldingen voor de badge en
+de statusregel en toont bij verouderde waarden de interne uitkomst `actueel` als `klaar`.
+
+In `backend/tests/test_marktgegevens_integration.py` leverde de proef met vier waarden en
+twee verouderde EUR-waarnemingen vóór de reparatie `deels mislukt` op. De proef controleert
+nu één beurt, `geslaagd` en beide meldingen met datum en grens. De USD-proef controleert
+bij een afgewezen citaat één beurt, `actueel`, behoud van de oude rente en vernieuwing bij
+de volgende import. De faalproef controleert na drie beurten ook de reden per ontbrekend begrip.

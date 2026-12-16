@@ -86,6 +86,7 @@ class MarktOmgeving(Omgeving):
         eur = CalculationCurrency("EUR", "2025")
         self.evidence.calculation_currency = lambda listings, day: eur  # type: ignore[method-assign]
         self.dossier.evidence.calculation_currency.return_value = eur
+        self.dossier.evidence.market_values.side_effect = self.evidence.market_values
         self.dossier.evidence.missing_market_concepts.side_effect = (
             self.evidence.missing_market_concepts
         )

@@ -22,6 +22,7 @@ class MarktImportTaak:
 class MarktImportStand:
     begrippen: int
     feiten: int
+    verouderd: bool
     taak: MarktImportTaak | None
 
 

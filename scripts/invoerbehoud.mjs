@@ -75,7 +75,7 @@ async function notes(page) {
     if (path === `${path0}/documents`) return route.fulfill({ json: [busy] });
     if (path === `${path0}/report-searches/open-periods`) return route.fulfill({ json: [] });
     if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
-    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
+    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, verouderd: false, taak: null } });
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
 
@@ -189,7 +189,7 @@ async function confirmation(page) {
     if (path === `${path0}/confirmation`) return failing
       ? route.fulfill({ status: 503, json: { detail: "Niet beschikbaar" } })
       : route.fulfill({ json: data });
-    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
+    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, verouderd: false, taak: null } });
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
 
@@ -289,7 +289,7 @@ async function rereading(page) {
     }
     if (path === `${path0}/notes` || path === `${path0}/report-searches/open-periods`) return route.fulfill({ json: [] });
     if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
-    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
+    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, verouderd: false, taak: null } });
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
 
@@ -358,7 +358,7 @@ async function rereadText(page) {
     }
     if (path === `${path0}/notes` || path === `${path0}/report-searches/open-periods`) return route.fulfill({ json: [] });
     if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
-    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
+    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, verouderd: false, taak: null } });
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
 
@@ -700,7 +700,7 @@ async function listingChoice(page) {
           peildatum: today, status: "actueel", reden: null } });
       }
       const count = ownImports.includes("markt") ? 4 : 0;
-      return route.fulfill({ json: { begrippen: count, feiten: count, taak: null } });
+      return route.fulfill({ json: { begrippen: count, feiten: count, verouderd: false, taak: null } });
     }
     if (path === `${path0}/report-searches/open-periods` && firstImport) {
       return route.fulfill({ json: [{ ...period, candidate: null }] });
@@ -1185,7 +1185,7 @@ async function noteSources(page) {
     }
     if (path === `${path0}/documents` || path === `${path0}/report-searches/open-periods`) return route.fulfill({ json: [] });
     if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
-    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
+    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, verouderd: false, taak: null } });
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
 
