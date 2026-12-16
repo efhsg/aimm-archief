@@ -111,9 +111,7 @@ def _snapshots(dossier: Dossier, security: Security) -> tuple[AnalyseSnapshot, .
     vastgelegd = {snapshot.id: snapshot.recorded_at for snapshot in snapshots}
     grens = vastgelegd.get(runs[0].snapshot_id) if runs else None
     toegelaten = [
-        snapshot
-        for snapshot in snapshots
-        if slotkoersweigering(dossier, security, snapshot) is None
+        snapshot for snapshot in snapshots if slotkoersweigering(security, snapshot) is None
     ]
     return tuple(
         AnalyseSnapshot(

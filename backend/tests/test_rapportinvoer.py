@@ -12,6 +12,7 @@ import pytest
 from test_marktinvoer import EINDE, PROFIEL, P, aannames
 from test_marktinvoer import snapshot as markt_snapshot
 
+from aimm.analytics.kasbrug import gerealiseerd
 from aimm.analytics.rapportinvoer import INDEXLABEL, aanvulling
 from aimm.analytics.run_contracts import Document, RunMade, SnapshotGetal, SnapshotInvoer
 from aimm.analytics.run_output import alle_normen, bereken_run
@@ -36,6 +37,7 @@ def waarde(  # noqa: PLR0913 — begrip, bedrag en vindplaats van één proefwaa
     datum: date | None = None,
     bron: str = "esef",
     pad: str = "",
+    buiten: bool | None = None,
     beschikbaar: date | None = date(2026, 3, 1),
 ) -> SnapshotGetal:
     return use_cases._analysewaarde(
@@ -54,6 +56,7 @@ def waarde(  # noqa: PLR0913 — begrip, bedrag en vindplaats van één proefwaa
                     pad or begrip,
                     D(bedrag),
                     available_on=beschikbaar,
+                    lease_outside_cfo=buiten,
                 ),
             ),
             False,
@@ -84,7 +87,13 @@ def ahold(
             ),
             waarde("betaald_dividend", "1070000000", beschikbaar=beschikbaar),
             waarde("aandelen_uitstaand", "900000000", periode=None, datum=EINDE),
-            waarde("leasebetalingen", "1944000000", pad=lease, beschikbaar=lease_beschikbaar),
+            waarde(
+                "leasebetalingen",
+                "1944000000",
+                pad=lease,
+                beschikbaar=lease_beschikbaar,
+                buiten=True if lease == ESEF_LEASE else None,
+            ),
         ),
     )
 
@@ -188,6 +197,11 @@ LAAT = date(2026, 12, 1)
         (("eodhd", EODHD_LEASE, None), ("esef", ESEF_CFO, None), (True, "IFRS 16.50(a)")),
         # US GAAP: de SEC-nulpost bewijst leases in CFO, ook bij een CFO uit EODHD.
         (("sec", SEC_NUL, None), ("eodhd", "operatingCashFlow", None), (False, "ASC 842-20")),
+        (
+            ("sec", "Andere tekst", None),
+            ("eodhd", "operatingCashFlow", None),
+            (False, "ASC 842-20"),
+        ),
         # Een getagde leasepost gaat voor op de standaard.
         (("esef", ESEF_LEASE, None), ("esef", ESEF_CFO, None), (True, ESEF_LEASE)),
         # Alleen EODHD of bewijs na de koersdatum laat het jaar open.
@@ -209,7 +223,14 @@ def test_kasbasis_uit_de_verslaggevingsstandaard(
         waarden=(
             *(v for v in ahold().waarden if v.begrip != "leasebetalingen"),
             *(
-                waarde(begrip, bedrag, bron=bron, pad=pad, beschikbaar=dag or date(2026, 3, 1))
+                waarde(
+                    begrip,
+                    bedrag,
+                    bron=bron,
+                    pad=pad,
+                    beschikbaar=dag or date(2026, 3, 1),
+                    buiten={"sec": False, "esef": True}.get(bron),
+                )
                 for begrip, bedrag, (bron, pad, dag) in posten
             ),
         ),
@@ -221,6 +242,13 @@ def test_kasbasis_uit_de_verslaggevingsstandaard(
     jaar = cast(Document, cast(Document, gevuld)["2025"])
     assert jaar["leasebetalingen_buiten_cfo"] is verwacht[0]
     assert verwacht[1] in str(jaar["vindplaats"])
+    kas: Document = {
+        "operationele_kasstroom": 100,
+        "capex_totaal": 10,
+        "betaalde_rente_buiten_cfo": 2,
+        "leasebetalingen": 7,
+    }
+    assert gerealiseerd(kas, jaar)["waarde"] == (81 if verwacht[0] else 88)
 
 
 def test_aanvraag_gelijk_aan_run_zonder_aanvulling_geeft_een_nieuwe_run() -> None:

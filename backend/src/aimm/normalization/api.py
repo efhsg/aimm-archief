@@ -1771,6 +1771,7 @@ class FiscalSources:
                     replace(
                         fact,
                         provider_key=period.end,
+                        filed_on=filed.get(fact.report_id) if fact.report_id else None,
                         period_start=None if fact.period_start is None else period.start,
                     ),
                 )
@@ -2314,7 +2315,6 @@ class SelectionInputs:
             r.report.source_id: r.report.registered_at.astimezone(LOKALE_ZONE).date()
             for r in self.reports
         }
-        filed = {acc: d for d, acc in self.fiscal.sec.sec_filings}
         documents = {
             document_id: published or added.astimezone(LOKALE_ZONE).date()
             for document_id, (added, published) in self.document_dates.items()
@@ -2326,10 +2326,7 @@ class SelectionInputs:
             if source.source == "document":
                 sleutel = _document_key(source)
                 return None if sleutel is None else documents.get(sleutel)
-            if source.source != "sec":
-                return None
-            accession = source.source_path.split(" · ", 1)[0].removeprefix("10-K ")
-            return filed.get(accession)
+            return source.available_on
 
         return tuple(
             replace(v, sources=tuple(replace(s, available_on=day(s)) for s in v.sources))

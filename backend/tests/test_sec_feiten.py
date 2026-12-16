@@ -115,6 +115,9 @@ def test_ongemapt_bewijs_van_aanwezigheid_blokkeert_een_nul(
     assert {row.concept: row.value for row in rows} == expected | {"betaalde_rente_buiten_cfo": 0}
     assert all(f"10-K {ACCESSION}" in row.source_path for row in rows)
     for row in rows:
+        if row.concept == "leasebetalingen":
+            assert row.lease_outside_cfo is ("FinanceLeasePrincipalPayments" in tags)
+    for row in rows:
         if row.concept == "minderheidsbelangen" and row.value:
             tag = "MinorityInterest" if "MinorityInterest" in tags else VIE_MINORITY
             assert row.source_path == f"10-K {ACCESSION} · us-gaap:{tag} · {YEAR.end}"

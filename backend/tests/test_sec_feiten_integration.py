@@ -236,6 +236,13 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
         and v.period.label == "2025"
         and v.concept in ("leasebetalingen", "leaseaflossingen")
     } == {"leasebetalingen": Decimal(345_000_000), "leaseaflossingen": Decimal(345_000_000)}
+    leasebron = next(
+        v.sources[0]
+        for v in selected.values
+        if v.concept == "leasebetalingen" and v.period and v.period.label == "2025"
+    )
+    assert leasebron.lease_outside_cfo is (None if use_schedule else True)
+    assert leasebron.available_on == (date(2025, 2, 20) if use_schedule else date(2026, 2, 17))
     after = snapshot()  # SEC is actueel: geen nieuwe request
     assert after["outcome"] == "volledig"
     assert all(

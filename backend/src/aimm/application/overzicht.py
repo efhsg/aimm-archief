@@ -153,7 +153,7 @@ def _feiten(
         (
             s
             for s in dossier.evidence.snapshots(security.company_id)
-            if slotkoersweigering(dossier, security, s) is None
+            if slotkoersweigering(security, s) is None
         ),
         key=lambda s: s.recorded_at,
         reverse=True,

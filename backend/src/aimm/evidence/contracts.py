@@ -64,7 +64,8 @@ SEC_NORMALIZATION_VERSION = 5
 # Versie 9 (bugfix valuta-als-woord-en-omzet-zonder-accijns): netto-omzet zonder accijns.
 # Versie 10 (spec 55): totale capex en nettowinst uit ESEF.
 # Versie 11 (bugfix werkkapitaal-contractverplichtingen): kortlopende contractverplichtingen.
-REPORT_NORMALIZATION_VERSION = 11
+# Versie 12: bruto inkoop naast de netto kasstroom.
+REPORT_NORMALIZATION_VERSION = 12
 # De melding van het snapshot als ESEF of de 10-K contractverplichtingen tagt zonder
 # kortlopend totaal (bugfix werkkapitaal-contractverplichtingen).
 CONTRACT_NOTICE = "contractverplichtingen getagd, maar niet als kortlopend totaal"
@@ -241,6 +242,10 @@ class FinancialObservation:
     source_path: str
     period_start: date | None = None
     report_id: str | None = None
+    gross_buyback: Decimal | None = None
+    # SEC-jaarfeiten worden bij selectie uit de gedateerde filings bepaald.
+    lease_outside_cfo: bool | None = None
+    filed_on: date | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1867,6 +1872,8 @@ class SnapshotSource:
     # De P0 wijst naar precies één genormaliseerde reeks en bijbehorende splitsingen.
     price_version: int | None = None
     split_revision: tuple[UUID, int] | None = None
+    lease_outside_cfo: bool | None = None
+    gross_buyback: Decimal | None = None
 
 
 ValueUse = Literal["analyse", "groeivergelijking", "uitgesloten"]

@@ -306,9 +306,8 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
         run = dossier.analytics.voor_effect(effect)[0]
         nieuw = dossier.evidence.snapshot(oud.company_id, run.snapshot_id)
         assert nieuw.reference_date == day
-        assert dossier.evidence.snapshot_close_listings(
-            nieuw
-        ) == dossier.evidence.snapshot_close_listings(oud)
+        assert nieuw.analysis and oud.analysis
+        assert nieuw.analysis.listing_id == oud.analysis.listing_id
         assert str(nieuw.id) == opdracht["snapshot_id"] and nieuw.id != oud.id
         assert dossier.evidence.snapshot(oud.company_id, oud.id) == oud
         assert next(v.value for v in nieuw.values if v.concept == "netto_omzet") == Decimal(

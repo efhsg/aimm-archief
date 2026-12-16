@@ -25,6 +25,7 @@ from aimm.analytics.basislijn import (
     ttm_periode,
 )
 from aimm.analytics.contracts import Datum, EvEbitdaVerkoop, Invoer
+from aimm.analytics.decision import _getal
 from aimm.analytics.leesbehoefte import leest
 from aimm.analytics.marktinvoer import OntbrekendeMarktinvoerError, markt_uit_snapshot
 from aimm.analytics.rapportinvoer import valutaverschil
@@ -864,34 +865,34 @@ def _los_ev_posten_op(
     return ontbreekt
 
 
-# De snapshotpost die een jaaruitkering staaft, met het deel van de vindplaats dat een bron
-# moet noemen. Bruto inkoop staaft alleen een rapportage die de bruto aankoop eigen aandelen
-# afzonderlijk tagt; een netto post zonder die tag (EODHD) staaft haar niet. Uitgifte heeft
-# geen snapshotpost met de geleverde aandelen en hun koers (A.13) en blijft ongedateerd.
-_BRUTO_INKOOP = "PaymentsToAcquireOrRedeemEntitysShares"
-_UITKERINGSPOSTEN = {
-    "dividend": ("betaald_dividend", ""),
-    "inkoop": ("inkoop_eigen_aandelen", _BRUTO_INKOOP),
-}
+_UITKERINGSPOSTEN = {"dividend": "betaald_dividend", "inkoop": "inkoop_eigen_aandelen"}
 
 
-def _uitkeringsdag(
-    snapshot: SnapshotInvoer, begrip: str, vindplaats: str, periode: Json
-) -> date | None:
-    """De vroegste bewezen openbaarmaking van de post over het opgegeven boekjaar, uit een
-    bron waarvan de vindplaats `vindplaats` noemt, of None."""
+def _uitkeringsdag(snapshot: SnapshotInvoer, begrip: str, rij: Document) -> date | None:
+    """De vroegste publicatie van het boekjaar. Alleen bruto inkoop vereist
+    hetzelfde bedrag in dezelfde valuta. Dividend is omgerekend per aandeel."""
+    periode = rij.get("periode")
     if not isinstance(periode, str) or not re.fullmatch(r"(FY)?\d{4}", periode.strip()):
         return None
     leest(begrip, "alle_boekjaren")
     jaar = snapshot.zoek(begrip, periode=periode.strip().removeprefix("FY"))
-    bronnen = jaar[0].herkomst.get("bronnen") if len(jaar) == 1 else None
+    if len(jaar) != 1 or not jaar[0].periode or jaar[0].periode.get("kind") != "boekjaar":
+        return None
+    bedrag = None
+    if begrip == "inkoop_eigen_aandelen":
+        if not rij.get("valuta") or rij["valuta"] != jaar[0].herkomst.get("valuta"):
+            return None
+        bedrag = _getal(rij.get("bedrag"))
+        if bedrag is None:
+            return None
+    bronnen = jaar[0].herkomst.get("bronnen")
     return min(
         (
             date.fromisoformat(dag)
             for bron in (bronnen if isinstance(bronnen, list) else [])
             if isinstance(bron, dict)
             and isinstance(dag := bron.get("beschikbaar"), str)
-            and vindplaats in str(bron.get("vindplaats"))
+            and (bedrag is None or bron.get("bruto_inkoop") == bedrag)
         ),
         default=None,
     )
@@ -910,7 +911,7 @@ def _dateer_uitkeringen(uitkeringen: Json, snapshot: SnapshotInvoer) -> Json:
         if isinstance(invoer, dict):
             rij = {veld: waarde for veld, waarde in invoer.items() if veld != "peildatum"}
             post = _UITKERINGSPOSTEN.get(naam)
-            dag = None if post is None else _uitkeringsdag(snapshot, *post, rij.get("periode"))
+            dag = None if post is None else _uitkeringsdag(snapshot, post, rij)
             gedateerd[naam] = rij if dag is None else {**rij, "peildatum": dag.isoformat()}
     return gedateerd
 

@@ -173,7 +173,11 @@ def bron() -> Snapshot:
             True,
         )
         if v.begrip == "slotkoers":
-            waarde = replace(waarde, unit="bedrag_per_aandeel")
+            waarde = replace(
+                waarde,
+                unit="bedrag_per_aandeel",
+                sources=(replace(waarde.sources[0], source="eodhd", origin=str(uuid4())),),
+            )
         elif v.begrip == "aandelen_uitstaand":
             waarde = replace(waarde, unit="aantal")
         elif v.begrip == "bruto_schuld_totaal":
@@ -207,13 +211,16 @@ class Omgeving:
     def __init__(self) -> None:
         self.snapshot = bron()
         self.effect = uuid4()
+        self.listing = uuid4()
         self.doc = uuid4()
         self.runs: list[Run] = []
         self.opdracht: EersteAnalyseOpdracht | None = None
         self.actief = False
         self.dossier = MagicMock(spec=Dossier)
         self.dossier.securities.get_security.return_value = MagicMock(
-            id=self.effect, company_id=self.snapshot.company_id
+            id=self.effect,
+            company_id=self.snapshot.company_id,
+            listings=(MagicMock(id=self.listing),),
         )
         self.dossier.securities.get_security.return_value.configure_mock(
             name="Proef NV", symbol="PRF", exchange="XAMS"
@@ -224,6 +231,7 @@ class Omgeving:
                 self.effect,
                 DocumentActualiteit("onbekend"),
                 {self.doc: SnapshotDocument("proefrapport.txt")},
+                listing_id=self.listing,
             ),
         )
         self.dossier.evidence.snapshots.return_value = (self.snapshot,)
@@ -715,6 +723,11 @@ def test_eerste_analyse_noemt_splitsing_bij_ontbrekende_peildatumstand(geval: st
             replace(
                 v,
                 on_date=peildatum,
+                sources=(replace(v.sources[0], on_date=peildatum),),
+            )
+            if v.concept == "slotkoers"
+            else replace(
+                v,
                 sources=(
                     *v.sources,
                     SnapshotSource(
@@ -726,7 +739,7 @@ def test_eerste_analyse_noemt_splitsing_bij_ontbrekende_peildatumstand(geval: st
                     ),
                 ),
             )
-            if v.concept == "slotkoers"
+            if v.concept == "netto_omzet"
             else v
             for v in env.snapshot.values
             if v.concept != "aandelen_uitstaand"
@@ -1483,6 +1496,7 @@ def test_celcontrole_gebruikt_vastgelegde_pagina_en_schaal(monkeypatch: pytest.M
             s.values,
             replace(s.completeness, combinations=(rij,)),
             passages={env.effect: passages},
+            analysis=s.analysis,
         ),
         CONCEPTS,
         MARKET_KEYS,
@@ -2410,7 +2424,12 @@ def test_kern_vult_rapportinvoer_tot_in_het_rapport(monkeypatch: pytest.MonkeyPa
     env.snapshot = replace(
         env.snapshot,
         values=tuple(
-            replace(v, sources=tuple(replace(s, source_path=tag) for s in v.sources))
+            replace(
+                v,
+                sources=tuple(
+                    replace(s, source_path=tag, lease_outside_cfo=True) for s in v.sources
+                ),
+            )
             if v.concept == "leasebetalingen"
             else v
             for v in env.snapshot.values
@@ -2612,7 +2631,13 @@ def test_herziening_bewaart_de_kasbasis_uit_het_eigen_snapshot() -> None:
     env.snapshot = replace(
         env.snapshot,
         values=tuple(
-            replace(v, sources=tuple(replace(s, source="esef", source_path=cfo) for s in v.sources))
+            replace(
+                v,
+                sources=tuple(
+                    replace(s, source="esef", source_path=cfo, lease_outside_cfo=True)
+                    for s in v.sources
+                ),
+            )
             if v.concept == "operationele_kasstroom" and v.period is not None
             else v
             for v in env.snapshot.values

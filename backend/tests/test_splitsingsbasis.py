@@ -172,12 +172,14 @@ def test_googl_jaarstand_en_multiples(
         _NOW,
     )
     store.manual_observations.return_value = (doc,)
-    snapshot = evidence.prepare_selection(company, _DAY, _NOW, listings).freeze()
+    snapshot = evidence.prepare_selection(
+        company, _DAY, _NOW, listings, security_id=uuid4()
+    ).freeze()
     shares = tuple(v for v in snapshot.values if v.concept == doc.concept and v.on_date == _END)
     store.last_import.side_effect = AssertionError("Analyse leest de vastgelegde P0-levering")
     stored = StoredEvidence(store)
     assert stored.snapshot_year_end_closes(snapshot, (_END,))[_END].value == Decimal("2897.04")
-    assert stored.snapshot_close_listings(snapshot) == (listings.eodhd,)
+    assert snapshot.analysis and snapshot.analysis.listing_id == listings.eodhd
     analysis = snapshot_invoer(Dossier(MagicMock(), evidence, MagicMock(), MagicMock()), snapshot)
     (year,) = analysis.historie
     assert cast(Document, year["koers"])["slotkoers"] == Decimal("2897.04")

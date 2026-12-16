@@ -55,7 +55,6 @@ class MarktOmgeving(Omgeving):
         self.dossier.marktimports.start.side_effect = self.start_taak
         self.dossier.marktimports.laatste.side_effect = lambda _: self.taak
         self.dossier.marktimports.bewaar.side_effect = self.bewaar_taak
-        self.listing = uuid4()
         self.security = self.dossier.securities.get_security.return_value
         self.security.company_name, self.security.isin = "Proefbedrijf", "NL0011794037"
         self.security.listings = (
@@ -93,7 +92,6 @@ class MarktOmgeving(Omgeving):
         self.dossier.evidence.market_concepts_to_refresh.side_effect = (
             self.evidence.market_concepts_to_refresh
         )
-        self.dossier.evidence.snapshot_close_listings.return_value = (self.listing,)
         self.dossier.evidence.snapshot_close.return_value = None
         self.dossier.evidence.market_company_context.return_value = {
             "land_van_vestiging": "Netherlands",

@@ -8,15 +8,19 @@ een ouder boekjaar en een nieuwe analyse die op de oude openingsdatum blijft sta
 """
 
 import json
+import sys
 from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Context, Decimal, localcontext
+from types import FrameType
 from typing import cast
 from uuid import UUID, uuid4
 
 import pytest
+from alembic.script import ScriptDirectory
 from pydantic import TypeAdapter
+from sqlalchemy import text
 from test_basislijn import boekjaar
 from test_eerste_analyse import Omgeving
 from test_eerste_analyse import bron as proefsnapshot
@@ -872,7 +876,7 @@ def test_nieuwe_analyse_herkiest_automatische_omzet_en_behoudt_expliciete_omzet(
 
 @pytest.mark.integration
 @pytest.mark.parametrize("zonder_kas", [False, True])
-def test_ttm_van_eodhd_tot_bewaard_snapshot_en_run(
+def test_ttm_van_eodhd_tot_bewaard_snapshot_en_run(  # noqa: PLR0915 — één keten met nulmeting
     runtime: Runtime,
     capsys: pytest.CaptureFixture[str],
     zonder_kas: bool,
@@ -925,7 +929,28 @@ def test_ttm_van_eodhd_tot_bewaard_snapshot_en_run(
     monkeypatch.setattr("aimm.normalization.api.MARKET_KEYS", frozenset())
     monkeypatch.setattr("aimm.normalization.api.with_meaning", None)
     bron = use_cases.freeze_selection(runtime.evidence, selectie.company_id, selectie.id).snapshot
-    run = use_cases.analyse_run(runtime.dossier, data, effect_id=effect, snapshot_id=bron.id).run
+    if zonder_kas:
+        _oud_snapshot_aanvullen(runtime, bron.id)
+        assert (
+            use_cases.freeze_selection(runtime.evidence, selectie.company_id, selectie.id).snapshot
+            == bron
+        )
+    assert bron.analysis
+    for listing in (None, uuid4()):
+        vreemd = replace(bron, analysis=replace(bron.analysis, listing_id=listing))
+        with runtime.dossier() as dossier, pytest.raises(ValueError, match="slotkoers"):
+            use_cases.maak_run(dossier, security, vreemd, None, data)
+    vorig = sys.getprofile()
+    try:
+        sys.setprofile(_alleen_snapshot)
+        run = use_cases.analyse_run(
+            runtime.dossier, data, effect_id=effect, snapshot_id=bron.id
+        ).run
+        with runtime.dossier() as dossier:
+            gelezen = dossier.evidence.snapshot(bron.company_id, bron.id)
+            assert snapshot_invoer(dossier, gelezen, security) == basis
+    finally:
+        sys.setprofile(vorig)
     assert bron.meaning == selectie.meaning
     assert run.opgeloste_invoer == nul.opgeloste_invoer
     assert run.uitvoer == nul.uitvoer
@@ -938,6 +963,54 @@ def test_ttm_van_eodhd_tot_bewaard_snapshot_en_run(
         assert snapshot_invoer(dossier, bron, security) == basis
     assert bron.completeness.latest_quarter == KWARTAAL
     _controleer_ttm(bewaard, zonder_kas)
+
+
+def _alleen_snapshot(frame: FrameType, event: str, arg: object) -> None:
+    if event != "call":
+        return
+    module = frame.f_globals.get("__name__", "")
+    naam = frame.f_code.co_qualname
+    if (
+        module.startswith(
+            (
+                "aimm.normalization",
+                "aimm.ai.",
+                "aimm.sources.adapters",
+                "aimm.evidence.adapters.files",
+                "httpx.",
+                "subprocess",
+            )
+        )
+        or (module == "socket" and naam == "create_connection")
+        or (
+            naam.startswith(("PostgresDeliveryPayloads.", "PostgresEvidenceStore."))
+            and naam not in {"PostgresEvidenceStore.snapshot", "PostgresEvidenceStore.__init__"}
+        )
+    ):
+        pytest.fail(f"Analyse buiten snapshot: {module}.{naam}")
+
+
+def _oud_snapshot_aanvullen(runtime: Runtime, key: UUID) -> None:
+    revision = ScriptDirectory("migrations").get_revision("0057")
+    assert revision
+    with runtime._sessions.begin() as session:
+        session.execute(
+            text("""
+            UPDATE evidence.snapshots SET completeness=(completeness
+            #- '{analysis,listing_id}' #- '{analysis,prices}') - 'year_end_closes'
+            WHERE id=:id
+        """),
+            {"id": key},
+        )
+        session.execute(
+            text("""
+            UPDATE evidence.selections SET content=(content
+            #- '{analysis,listing_id}' #- '{analysis,prices}') - 'year_end_closes'
+            WHERE id=:id
+        """),
+            {"id": key},
+        )
+        revision.module.backfill(session)
 
 
 def _andere_marge(
@@ -1006,17 +1079,18 @@ _NETTO = "Financials.Cash_Flow.yearly.2025-12-28.salePurchaseOfStock"
 
 
 @pytest.mark.parametrize(
-    ("beschikbaar", "periode", "inkooppad", "reden"),
+    ("beschikbaar", "periode", "inkooppad", "bewijs", "reden"),
     [
-        (date(2026, 11, 27), "FY2025", _BRUTO, None),
-        (date(2026, 11, 27), "FY2025", _NETTO, None),
-        (P, "FY2025", _BRUTO, "uiterlijk op de koersdatum"),
-        (None, "FY2025", _BRUTO, "uiterlijk op de koersdatum"),
-        (date(2026, 3, 1), "TTM", _BRUTO, "jaarperiode"),
+        (date(2026, 11, 27), "FY2025", _BRUTO, True, None),
+        (date(2026, 11, 27), "FY2025", "Herbenoemde kaspost", True, None),
+        (date(2026, 11, 27), "FY2025", _NETTO, False, None),
+        (P, "FY2025", _BRUTO, True, "uiterlijk op de koersdatum"),
+        (None, "FY2025", _BRUTO, True, "uiterlijk op de koersdatum"),
+        (date(2026, 3, 1), "TTM", _BRUTO, True, "jaarperiode"),
     ],
 )
 def test_jaaruitkering_krijgt_de_bewezen_beschikbaarheid_uit_het_snapshot(
-    beschikbaar: date | None, periode: str, inkooppad: str, reden: str | None
+    beschikbaar: date | None, periode: str, inkooppad: str, bewijs: bool, reden: str | None
 ) -> None:
     """AF-11: snapshot op T, P0 op T-1. De bewezen beschikbaarheid van betaald dividend
     vervangt agentdatum T, ook naast een ongedateerde jaarultimostand. Bruto inkoop krijgt
@@ -1036,7 +1110,18 @@ def test_jaaruitkering_krijgt_de_bewezen_beschikbaarheid_uit_het_snapshot(
                 "aantal" if begrip == "aandelen_uitstaand" else "bedrag",
                 None if begrip == "aandelen_uitstaand" else "EUR",
                 "bevestigd",
-                (SnapshotSource("esef", "R1", pad or begrip, D(bedrag), available_on=dag),),
+                (
+                    SnapshotSource(
+                        "esef",
+                        "R1",
+                        pad or begrip,
+                        D(bedrag),
+                        available_on=dag,
+                        gross_buyback=D(60)
+                        if bewijs and begrip == "inkoop_eigen_aandelen"
+                        else None,
+                    ),
+                ),
                 False,
             )
         )
@@ -1078,11 +1163,21 @@ def test_jaaruitkering_krijgt_de_bewezen_beschikbaarheid_uit_het_snapshot(
     geleverd = cast(Document, uitkering["uitgifte"])
     assert geleverd["status"] == "niet van toepassing" and "peildatum" not in geleverd
     bruto = cast(Document, uitkering["inkoop"])
-    if reden is None and inkooppad == _BRUTO:
+    if reden is None and bewijs:
         assert (bruto["status"], bruto["peildatum"]) == ("bruikbaar", "2026-11-27")
+        assert bruto["waarde"] == D(".6")
+        for veld, ander in (("bedrag", 61), ("valuta", "USD"), ("periode", "2024")):
+            gewijzigd = deepcopy(invoer)
+            posten = cast(Document, cast(Document, gewijzigd["uitkeringen"])["waarde"])
+            cast(Document, posten["inkoop"])[veld] = ander
+            resultaat = cast(
+                Document, bereken_run(*los_op(gewijzigd, bron, PROFIEL))["uitkeringsrendement"]
+            )
+            onbewezen = cast(Document, resultaat["inkoop"])
+            assert onbewezen["status"] == "niet van toepassing" and "peildatum" not in onbewezen
     else:
         assert bruto["status"] == "niet van toepassing"
-        assert ("peildatum" in bruto) is (inkooppad == _BRUTO and beschikbaar == P)
+        assert ("peildatum" in bruto) is (bewijs and beschikbaar == P)
     if reden is None:
         assert uitkomst["status"] == "bruikbaar" and uitkomst["waarde"] == D(10)
         assert uitkomst["peildatum"] == "2026-11-27"

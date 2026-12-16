@@ -7,7 +7,7 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from uuid import UUID, uuid4
 
-from aimm.evidence.api import DeliveryPayloads, DocumentFiles, EvidenceStore, close_anchor
+from aimm.evidence.api import DeliveryPayloads, DocumentFiles, EvidenceStore
 from aimm.evidence.api import Evidence as StoredEvidence
 from aimm.evidence.contracts import (
     DATASETS,
@@ -24,7 +24,6 @@ from aimm.evidence.contracts import (
     REPORT_SEARCH_REASON_MAX_LENGTH,
     SEC_NORMALIZATION_VERSION,
     AiTurn,
-    AnalysisContext,
     CalculationCurrency,
     CompanyDataset,
     Concept,
@@ -89,7 +88,6 @@ from aimm.evidence.contracts import (
     RowWait,
     Ruling,
     Selection,
-    Snapshot,
     SnapshotValue,
     SourceCheckTarget,
     SourceListings,
@@ -140,7 +138,6 @@ from aimm.normalization.api import (
     is_stock,
     is_text,
     latest_dividend,
-    market_context,
     market_observations,
     market_rows,
     market_source_value,
@@ -990,22 +987,6 @@ class Evidence(StoredEvidence):
             () if security_id is None else self.documents(security_id),
             () if security_id is None else self._store.report_searches(security_id),
         )
-
-    def marktcontext(self, bron: Snapshot, context: AnalysisContext) -> AnalysisContext:
-        """Lees voor oude snapshots uitsluitend de vastgelegde revisies."""
-        anchor = close_anchor(bron)
-        if anchor and anchor.price_version is not None and anchor.on_date:
-            delivery = UUID(anchor.origin)
-            return market_context(
-                context,
-                anchor.on_date,
-                self._store.delivery_listing(delivery),
-                self._store.facts(delivery, anchor.price_version).prices,
-                ()
-                if anchor.split_revision is None
-                else self._store.facts(*anchor.split_revision).capital_actions,
-            )
-        return context
 
     def _quarter_shares(
         self, listing_id: UUID, day: date

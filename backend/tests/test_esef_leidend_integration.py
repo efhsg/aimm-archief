@@ -18,6 +18,7 @@ from typing import Any, NoReturn
 from uuid import UUID, uuid4
 
 import pytest
+from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from test_esef_import_integration import FakeRegister, register_filing
@@ -317,11 +318,28 @@ def test_selectie_zonder_snapshot_blijft_leesbaar_na_vervanging(
     runtime: Runtime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     security_id, register = _setup(runtime)
+    register.add(
+        register_filing("25", "2025-12-28"),
+        _filing(
+            "60",
+            _Y2024,
+            fact("PaymentsToAcquireOrRedeemEntitysShares", "60", _Y2025),
+            fact("ProceedsFromIssuingShares", "10", _Y2025),
+        ),
+    )
+    _import_esef(runtime, register, security_id)
     day = date(2026, 3, 31)
     calls = _block_network(monkeypatch)
     first = use_cases.prepare_selection(
         runtime.securities, runtime.normalization, security_id, day, _NOW
     )
+    inkoop = next(
+        v
+        for v in first.values
+        if v.concept == "inkoop_eigen_aandelen" and v.period and v.period.label == "2025"
+    )
+    assert (inkoop.value, inkoop.sources[0].gross_buyback) == (Decimal(50), Decimal(60))
+    assert inkoop.sources[0].available_on
     assert first.reference_date == day and len(first.delivery_ids) == 2
     assert first.calendar and first.currency and first.currency.calculation.currency == "EUR"
     (revenue,) = [v for v in first.values if _is_revenue_2025(v)]
@@ -341,6 +359,26 @@ def test_selectie_zonder_snapshot_blijft_leesbaar_na_vervanging(
     repeated = use_cases.freeze_selection(runtime.evidence, first.company_id, first.id)
     assert made.created and not repeated.created
     assert made.snapshot == repeated.snapshot == first.freeze()
+    # De latere versie van dezelfde filing bevat geen inkoop. Herstel uit de oude levering.
+    revision = ScriptDirectory("migrations").get_revision("0057")
+    assert revision
+    with runtime._sessions.begin() as session:
+        path = [str(first.values.index(inkoop)), "sources", "0", "gross_buyback"]
+        session.execute(
+            text(
+                "UPDATE evidence.snapshots SET snapshot_values=snapshot_values #- :path "
+                "WHERE id=:key"
+            ),
+            {"key": first.id, "path": path},
+        )
+        session.execute(
+            text("UPDATE evidence.selections SET content=content #- :path WHERE id=:key"),
+            {"key": first.id, "path": ["values", *path]},
+        )
+        revision.module.backfill(session)
+    with runtime.evidence() as evidence:
+        assert evidence.selection(first.company_id, first.id) == first
+        assert evidence.snapshot(first.company_id, first.id) == first.freeze()
     assert (
         use_cases.freeze_selection(runtime.evidence, second.company_id, second.id).snapshot
         == second.freeze()

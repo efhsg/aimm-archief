@@ -1006,6 +1006,10 @@ def sec_financials(
                 path,
                 None if stock else year.start,
                 report_id,
+                # ASC 842-20-45-5. Een aflossingsschema bewijst geen betaling.
+                lease_outside_cfo=principal is not None
+                if mapping.concept == "leasebetalingen" and schedule is None
+                else None,
             )
         )
     found.extend(_sec_debt_observation(balance_filing, year, currency))
@@ -1407,6 +1411,7 @@ def _combine(
         source_path=f"{first.report_id} {path}" if first.report_id is not None else path,
         period_start=first.start,
         report_id=first.report_id,
+        gross_buyback=first.value if mapping.concept == "inkoop_eigen_aandelen" else None,
     )
 
 

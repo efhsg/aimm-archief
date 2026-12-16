@@ -18,14 +18,6 @@ from aimm.analytics.run_contracts import (
     omhulling,
 )
 
-# De bronclassificatie die leasebetalingen buiten CFO plaatst: de financieringsregel van het
-# kasstroomoverzicht (ESEF) of de aflossing van financieringsleases (SEC).
-FINANCIERINGSTAGS = (
-    "PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities",
-    "FinanceLeasePrincipalPayments",
-)
-# De vindplaats van de SEC-nulpost voor `leasebetalingen` (Evidence, `_SEC_ZEROS`).
-_SEC_GEEN_FINANCIELE_LEASES = "geen tag voor financiële leases in de 10-K"
 INDEXLABEL = (
     "Impliciet langetermijnrendement van de index · beperkt vergelijkbaar met de scenario-IRR"
 )
@@ -94,54 +86,32 @@ def _slotkoers(snapshot: SnapshotInvoer) -> SnapshotGetal | None:
     return koers[0] if len(koers) == 1 else None
 
 
-# Bewijs uit de verslaggevingsstandaard, na een getagde leasepost: onder IFRS staat de
-# aflossing van leases altijd in de financieringskasstroom (IFRS 16.50(a)); een 10-K zonder
-# financiële leases heeft alleen operationele leasebetalingen in CFO (ASC 842-20-45-5).
-STANDAARDBEWIJS = (
-    ("operationele_kasstroom", "esef", "ifrs-full:", True, "IFRS 16.50(a)"),
-    ("leasebetalingen", "sec", _SEC_GEEN_FINANCIELE_LEASES, False, "ASC 842-20-45-5"),
-)
-
-
 def kasbasis(snapshot: SnapshotInvoer) -> Document:
-    """Per boekjaar: of leasebetalingen buiten CFO staan, uit bewijs dat uiterlijk op de
-    koersdatum van P0 beschikbaar was. Een leasepost met de financieringsclassificatie gaat
-    voor; anders beslist de standaard (`STANDAARDBEWIJS`). Zonder tijdig bewijs (zoals bij
-    alleen EODHD) blijft het jaar open."""
+    """De tijdige financieringspost gaat voor op de verslaggevingsstandaard."""
     koers = _slotkoers(snapshot)
-    koersdatum = None if koers is None else str(koers.handelsdatum or koers.datum)
-
-    def tijdig(b: Document) -> bool:
-        dag = b.get("beschikbaar")
-        return isinstance(dag, str) and koersdatum is not None and dag <= koersdatum
-
-    regels = (
-        *(("leasebetalingen", None, tag, True, None) for tag in FINANCIERINGSTAGS),
-        *STANDAARDBEWIJS,
-    )
+    if koers is None or not (dag := koers.handelsdatum or koers.datum):
+        return {}
     uitkomst: Document = {}
-    for begrip, bronnaam, kenmerk, buiten_cfo, standaard in regels:
+    for begrip, buiten, standaard in (
+        ("leasebetalingen", True, ""),
+        ("operationele_kasstroom", True, "IFRS 16.50(a) · "),
+        ("leasebetalingen", False, "ASC 842-20-45-5 · "),
+    ):
         for post in _boekjaren(snapshot, begrip):
             label = str(cast(Document, post.periode).get("label"))
-            bron = next(
-                (
-                    b
-                    for b in _bronnen(post)
-                    if bronnaam in (None, b.get("bron"))
-                    and kenmerk in str(b.get("vindplaats"))
-                    and tijdig(b)
-                ),
-                None,
-            )
-            if bron is not None and label not in uitkomst:
-                vindplaats = f"{bron.get('bron')}: {bron.get('vindplaats')}"
-                uitkomst[label] = {
-                    "leasebetalingen_buiten_cfo": buiten_cfo,
-                    "vindplaats": vindplaats
-                    if standaard is None
-                    else f"{standaard} · {vindplaats}",
-                    "snapshotwaarden": [_verwijzing(post)],
-                }
+            for bron in _bronnen(post):
+                beschikbaar = bron.get("beschikbaar")
+                if (
+                    bron.get("leasebetalingen_buiten_cfo") is buiten
+                    and isinstance(beschikbaar, str)
+                    and beschikbaar <= dag.isoformat()
+                    and label not in uitkomst
+                ):
+                    uitkomst[label] = {
+                        "leasebetalingen_buiten_cfo": buiten,
+                        "vindplaats": f"{standaard}{bron.get('bron')}: {bron.get('vindplaats')}",
+                        "snapshotwaarden": [_verwijzing(post)],
+                    }
     return uitkomst
 
 

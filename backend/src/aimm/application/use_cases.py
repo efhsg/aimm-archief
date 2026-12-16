@@ -59,7 +59,6 @@ from aimm.evidence.contracts import (
     AiTurn,
     AiTurnKind,
     AiUsage,
-    AnalysisContext,
     ConfirmationOverview,
     ConfirmationResult,
     Dataset,
@@ -2145,22 +2144,11 @@ koers_omgerekend = analyse.koers_omgerekend
 p0_weigering = analyse.p0_weigering
 
 
-def met_historische_koersen(dossier: Dossier, bron: Snapshot, effect_id: UUID) -> Snapshot:
-    """Bij oude snapshots alleen de door P0 aangewezen revisie, nooit de laatste."""
-    if bron.analysis is None:
-        anchor = close_anchor(bron)
-        if anchor and anchor.price_version is not None:
-            context = AnalysisContext(effect_id, DocumentActualiteit("onbekend"), {})
-            bron = replace(bron, analysis=dossier.evidence.marktcontext(bron, context))
-    return bron
-
-
 def snapshot_invoer(
     dossier: Dossier, bron: Snapshot, security: Security | None = None
 ) -> SnapshotInvoer:
     if security is None:
         return analyse.snapshot_invoer(bron)
-    bron = met_historische_koersen(dossier, bron, security.id)
     return replace(
         analyse.snapshot_invoer(bron),
         notering=(security.name, security.symbol, security.exchange),
@@ -2207,7 +2195,7 @@ def maak_run(  # noqa: PLR0913 — de aanvraag blijft expliciet
     slotkoers, lees het snapshot als invoer en laat Analytics de run bewaren. Zonder aannames
     is de run de snapshotvariant van `ouder`, met eventueel eigen kansen, normen en reden.
     Een weigering is een ValueError en slaat niets op; de aanroeper houdt de transactie."""
-    weigering = slotkoersweigering(dossier, security, bron)
+    weigering = slotkoersweigering(security, bron)
     if weigering is not None:
         raise ValueError(weigering)
     invoer = snapshot_invoer(dossier, bron, security)
@@ -2226,18 +2214,33 @@ def maak_run(  # noqa: PLR0913 — de aanvraag blijft expliciet
     )
 
 
-def slotkoersweigering(dossier: Dossier, security: Security, bron: Snapshot) -> str | None:
-    """Waarom het snapshot geen nieuwe analyse van dit aandeel draagt, of None.
-
-    De slotkoers op de peildatum moet uit een levering komen waarvan Evidence de notering
-    kent, en die notering moet bij dit aandeel horen (Securities)."""
-    noteringen = dossier.evidence.snapshot_close_listings(bron)
-    if noteringen is None:
+def slotkoersweigering(security: Security, bron: Snapshot) -> str | None:
+    """Toets de vastgelegde P0-notering aan de identiteit uit Securities."""
+    koersen = [
+        v
+        for v in bron.analysis_values
+        if v.concept == "slotkoers" and v.on_date == bron.reference_date
+    ]
+    if not koersen:
         return "slotkoers: het snapshot heeft geen slotkoers op de peildatum"
-    if not noteringen or None in noteringen:
+    context = bron.analysis
+    anchor = close_anchor(bron)
+    if (
+        len(koersen) != 1
+        or len(koersen[0].sources) != 1
+        or anchor is None
+        or anchor != koersen[0].sources[0]
+        or context is None
+        or context.listing_id is None
+    ):
         return "slotkoers: de notering van de slotkoers is niet herleidbaar"
-    eigen = {listing.id for listing in security.listings}
-    if any(notering not in eigen for notering in noteringen):
+    try:
+        UUID(anchor.origin)
+    except ValueError:
+        return "slotkoers: de notering van de slotkoers is niet herleidbaar"
+    if context.security_id != security.id or context.listing_id not in {
+        n.id for n in security.listings
+    }:
         return "slotkoers: de koers hoort bij een notering van een ander aandeel"
     weigering = p0_weigering(bron)
     return None if weigering is None else f"slotkoers: {weigering}"
