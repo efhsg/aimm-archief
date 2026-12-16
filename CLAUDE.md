@@ -9,7 +9,9 @@ gegevens uit publieke bronnen **halen**, **normaliseren**, lokaal **opslaan**, *
 **rapporteren**.
 
 Elke stap heeft één eigen module met één taak en één publieke API. Afhankelijkheden lopen
-via interfaces. Een module is los vervangbaar. Een gebruikershandeling mag stappen na elkaar
+via interfaces. Een module is los vervangbaar. Elke inhoudelijke beslissing heeft één eigenaar.
+Verandert de beslisregel, dan volstaat aanpassing bij die eigenaar en werkt de uitkomst
+door in alle volgende stappen. Een gebruikershandeling mag stappen na elkaar
 starten. Een stap start zelf geen andere stap en wacht er ook niet op.
 
 Dit is de enige bron voor deze architectuur. Zij gaat voor op elke opdracht, ook op
@@ -18,21 +20,20 @@ Alleen de eigenaar kan uitdrukkelijk een afwijking toestaan.
 
 ## Principes
 
-1. **Soepel en licht.** Alleen structurele oplossingen. Geen zware contracten, poorten of
-   rigide regels: de agents laten Erwins doelen slagen met eigen inzicht. Los een probleem op
-   in doel en intentie; een regel alleen als dat de enige oplossing is.
-2. **Prime directive.** Richt opdracht, bouw en review op een betrouwbaar kwaliteits- en
-   prijsoordeel met de beschikbare bronnen. Een casus toont het probleem. Los de gedeelde
-   oorzaak één keer op voor alle EU- en VS-aandelen, zonder handwerk of stille overschrijving.
-   Stop zodra het oordeel voldoende onderbouwd is. Extra dataverzameling of reconstructie
-   van oude gegevens is alleen zinvol bij aantoonbare invloed op een oordeel. Ontbreekt het
-   bewijs, benoem de onzekerheid en beperk alleen het getroffen oordeel.
+**Prime directive.** Erwin kan het kwaliteits- en prijsoordeel vertrouwen en herleiden
+tot de beschikbare bronnen. Opdracht, bouw en review dienen dat doel. Verzamel of
+reconstrueer alleen meer gegevens als dat aantoonbaar verschil maakt voor het oordeel.
+Bij onzekerheid blijft zichtbaar wat ontbreekt en welke conclusies wel standhouden.
 
-- **Bewezen methoden.** Elke berekening volgt een bewezen methode met bron, op genormaliseerde en
-  herleidbare data; een eigen constructie alleen met reden.
-- **KISS, YAGNI, DRY:** eerst wat kan weg.
-- **Geen knellende poorten.** Ook een stap in AIMM meldt wat ontbreekt en gaat door waar hij kan.
-- **Kijken, denken, doen:** eerst nagaan wat er is, dan de kleinste stap, dan uitvoeren.
+**Soepel en licht.** Agents gebruiken hun eigen inzicht. Een casus legt een gedeelde
+oorzaak bloot. De kleinste duurzame oplossing werkt voor EU- en VS-aandelen zonder
+handwerk of stille overschrijving. Scherp bij terugkerende fouten eerst het doel aan.
+Een extra regel is het laatste middel.
+
+**Bewezen methoden.** Berekeningen gebruiken genormaliseerde gegevens en een onderbouwde
+methode met bron. Motiveer een eigen methode.
+
+**KISS, YAGNI, DRY.** Kijken, denken, doen. Wat kan weg?
 
 Toetsen: `/toets-principes`.
 
