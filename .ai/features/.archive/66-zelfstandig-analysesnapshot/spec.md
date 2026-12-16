@@ -6,9 +6,9 @@
 bronbestanden of beschikbare normalisatie. Bij gelijke aannames, beslisprofiel en
 rekenversie blijven de uitkomsten gelijk.
 
-**Vereiste kwaliteit** — [Architectuur](../../../CLAUDE.md), [testen](../../../.claude/rules/testing.md)
-en [financiële definities](../../../project/aimm_canonical_validatie.md).
-Behoud de bestaande rekenmethoden. Vervolg op [spec 60](../.archive/60-zelfstandig-snapshot/spec.md).
+**Vereiste kwaliteit** — [Architectuur](../../../../CLAUDE.md), [testen](../../../../.claude/rules/testing.md)
+en [financiële definities](../../../../project/aimm_canonical_validatie.md).
+Behoud de bestaande rekenmethoden. Vervolg op [spec 60](../60-zelfstandig-snapshot/spec.md).
 
 ## Resultaat
 
@@ -28,14 +28,14 @@ Behoud de bestaande rekenmethoden. Vervolg op [spec 60](../.archive/60-zelfstand
 ## Meetbare acceptatie
 
 - Draai `sh scripts/check.sh main` en de door `sh scripts/verify-select.sh main` geselecteerde tests.
-- Breid de bestaande [ketenproef](../../../backend/tests/test_opening_peildatum.py)
+- Breid de bestaande [ketenproef](../../../../backend/tests/test_opening_peildatum.py)
   uit met isolatieproeven. Herbereken na teruglezen
   via `analyse_run` met vaste aannames. Laat toegang tot leveringen,
   onderliggende feitenreeksen, documenten buiten het snapshot, normalisatie, netwerk
   of agent de proef falen. Vergelijk feiten, tekorten, herkomst, volledige rekenuitvoer
   en oordelen exact met de nulmeting. Test ook een ouder snapshot na aanvulling.
 - Weiger een vreemde of onbewezen notering. Varieer bij gelijk bewijs uitsluitend
-  de weergavetekst van de [SEC-leasebron](../../../backend/tests/test_rapportinvoer.py)
+  de weergavetekst van de [SEC-leasebron](../../../../backend/tests/test_rapportinvoer.py)
   en de ESEF-inkoopbron. Kasbasis, kasstroom, beschikbaarheidsdatum, inkooprendement
   en waarschuwingen blijven gelijk. Onbewezen of te late informatie blijft onbruikbaar,
   ook bij een afwijkend inkoopbedrag zonder eigen bewijs (jaaruitkeringsproef).
