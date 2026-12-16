@@ -5,8 +5,8 @@
 **Doel** — Wie een aandeel toevoegt, komt zonder omweg bij de eerste analyse. Vóór de start ziet de
 belegger welke gegevens beschikbaar zijn voor het kwaliteits- en prijsoordeel, en wanneer AIMM op basis daarvan waarschijnlijk geen oordeel geeft.
 
-**Vereiste kwaliteit** — De [architectuur en principes](../../../CLAUDE.md), [ui.md](../../../.claude/rules/ui.md)
-en [testen](../../../.claude/rules/testing.md). Geen nieuwe rekenregel, bron, tabel of wachtstap: hergebruik de
+**Vereiste kwaliteit** — De [architectuur en principes](../../../../CLAUDE.md), [ui.md](../../../../.claude/rules/ui.md)
+en [testen](../../../../.claude/rules/testing.md). Geen nieuwe rekenregel, bron, tabel of wachtstap: hergebruik de
 import, het snapshot, `HorizonChoice`, `FirstAnalysisNorms` en de start van de eerste analyse.
 Ontwerp: [design.md](design.md).
 

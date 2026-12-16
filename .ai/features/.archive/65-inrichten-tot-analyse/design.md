@@ -1,7 +1,7 @@
 # Design inrichten tot en met de eerste analyse
 
-Bij verschil wint de [spec](spec.md); [ui.md](../../../.claude/rules/ui.md) wint voor tokens en componenten. Dit
-ontwerp volgt op [inrichten duidelijk](../.archive/54-inrichten-duidelijk/design.md); de rail en het taakblok blijven.
+Bij verschil wint de [spec](spec.md); [ui.md](../../../../.claude/rules/ui.md) wint voor tokens en componenten. Dit
+ontwerp volgt op [inrichten duidelijk](../54-inrichten-duidelijk/design.md); de rail en het taakblok blijven.
 
 Canvas, rij "Inrichten tot en met de eerste analyse":
 [stap 1](https://claude.ai/artifact/5gZoemjcD8w54wAckSPjqr#artboard-Inrichten-analyse-1-herkennen),
