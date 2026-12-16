@@ -1912,7 +1912,7 @@ def market_context(
     day: date,
     listing: UUID | None,
     prices: tuple[PriceObservation, ...],
-    splits: tuple[CapitalAction, ...],
+    splits: tuple[CapitalAction, ...] | None,
 ) -> AnalysisContext:
     start = years_back(day, 1)
     return replace(

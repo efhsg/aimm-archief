@@ -2068,7 +2068,7 @@ class AnalysisContext:
     freshness: DocumentActualiteit
     documents: dict[UUID, SnapshotDocument]
     prices: tuple[PriceObservation, ...] = ()
-    splits: tuple[CapitalAction, ...] = ()
+    splits: tuple[CapitalAction, ...] | None = ()
     listing_id: UUID | None = None
 
 

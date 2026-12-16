@@ -37,6 +37,29 @@ down_revision = "0056"
 _log = logging.getLogger(__name__)
 
 
+def _historical_deliveries(session: Session, snapshot: Snapshot) -> tuple[UUID, ...]:
+    """Vóór 0054 ontbrak de selectie. Sluit latere imports van dezelfde filing uit."""
+    if not any(
+        v.concept == "inkoop_eigen_aandelen"
+        and any(s.source == "esef" and s.gross_buyback is None for s in v.sources)
+        for v in snapshot.values
+    ):
+        return ()
+    return tuple(
+        session.scalars(
+            sa.text("""
+            SELECT DISTINCT i.delivery_id FROM evidence.imports i
+            JOIN securities.listings l ON l.id=i.listing_id
+            JOIN securities.securities s ON s.id=l.security_id
+            WHERE s.company_id=:company AND i.dataset='esef'
+            AND i.outcome IN ('published','unchanged')
+            AND i.fetched_at<=:recorded AND i.recorded_at<=:recorded
+        """),
+            {"company": snapshot.company_id, "recorded": snapshot.recorded_at},
+        )
+    )
+
+
 def _gross(
     session: Session, ids: tuple[UUID, ...], value: SnapshotValue, source: SnapshotSource
 ) -> Decimal | None:
@@ -45,12 +68,12 @@ def _gross(
         return None
     # Zonder aftrek was de afzonderlijke aankooppost zelf het saldo.
     if (
-        "ifrs-full:PaymentsToAcquireOrRedeemEntitysShares " in source.source_path
+        ":PaymentsToAcquireOrRedeemEntitysShares " in source.source_path
         and " - " not in source.source_path
     ):
         return source.value
     # De oude ESEF-mapping bewaarde alleen het saldo. Gebruik uitsluitend
-    # de oorspronkelijke filing uit de selectie met exact dezelfde nettopost.
+    # één historische filing met exact dezelfde nettopost.
     deliveries = session.scalars(
         sa.text("""
         SELECT DISTINCT delivery_id FROM evidence.financial_observations
@@ -109,15 +132,8 @@ def _source(
             return replace(source, lease_outside_cfo=True)
         if source.value == 0 and "geen tag voor financiële leases in de 10-K" in source.source_path:
             return replace(source, lease_outside_cfo=False)
-    tags = {
-        "operationele_kasstroom": "ifrs-full:CashFlowsFromUsedInOperatingActivities",
-        "leasebetalingen": "ifrs-full:PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities",
-    }
-    if (
-        source.source == "esef"
-        and value.concept in tags
-        and tags[value.concept] in source.source_path
-    ):
+    # De ESEF-mapping valideerde de IFRS-namespace al bij de oorspronkelijke import.
+    if source.source == "esef" and value.concept in {"operationele_kasstroom", "leasebetalingen"}:
         return replace(source, lease_outside_cfo=True)
     return source
 
@@ -166,7 +182,14 @@ def _market[T: Selection | Snapshot](session: Session, item: T) -> T:  # noqa: P
         identity.listing_id,
     ):
         return item
-    splits = store.facts(*anchor.split_revision).capital_actions if anchor.split_revision else ()
+    # Alleen een versiegebonden koers onderscheidt geen splitsingen van onbekende historie.
+    if anchor.split_revision and store.delivery_published(*anchor.split_revision):
+        splits = store.facts(*anchor.split_revision).capital_actions
+    elif anchor.split_revision is None and anchor.price_version is not None:
+        splits = ()
+    else:
+        splits = None
+        _log.warning("Splitsingshistorie ontbreekt voor %s", item.id)
     context = market_context(context, anchor.on_date, identity.listing_id, prices, splits)
     closes = item.year_end_closes
     if closes is None:
@@ -212,7 +235,8 @@ def backfill(session: Session) -> None:
             and not snapshot.analysis
         ):
             original = replace(snapshot, analysis=selection.analysis)
-        result = _complete(session, original, selection.delivery_ids if selection else ())
+        ids = selection.delivery_ids if selection else _historical_deliveries(session, snapshot)
+        result = _complete(session, original, ids)
         if result == snapshot:
             continue
         data = json.loads(row.completeness)

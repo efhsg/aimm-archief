@@ -11,6 +11,7 @@ blijft, en een oud snapshot dat bij lezen verandert.
 import socket
 import urllib.request
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -384,3 +385,61 @@ def test_selectie_zonder_snapshot_blijft_leesbaar_na_vervanging(
         == second.freeze()
     )
     assert calls == []
+
+
+def test_snapshot_zonder_selectierij_herstelt_ifrs_bewijs_uit_eigen_filing(
+    runtime: Runtime,
+) -> None:
+    security_id, register = _setup(runtime)
+
+    def importeer(inkoop: str, uitgifte: str) -> None:
+        filing = _filing(
+            "60",
+            _Y2024,
+            fact("PaymentsToAcquireOrRedeemEntitysShares", inkoop, _Y2025),
+            fact("ProceedsFromIssuingShares", uitgifte, _Y2025),
+            fact("PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities", "7", _Y2025),
+            fact("CashFlowsFromUsedInOperatingActivities", "90", _Y2025),
+        ).replace(b'"ifrs-full', b'"ifrs')
+        register.add(register_filing("25", "2025-12-28"), filing)
+        _import_esef(runtime, register, security_id)
+
+    importeer("60", "10")
+    selected = use_cases.prepare_selection(
+        runtime.securities, runtime.normalization, security_id, date(2026, 3, 31), datetime.now(UTC)
+    )
+    sources = {
+        v.concept: v.sources[0]
+        for v in selected.values
+        if v.period and v.period.label == "2025" and v.sources
+    }
+    for concept in ("leasebetalingen", "operationele_kasstroom"):
+        assert "ifrs:" in sources[concept].source_path
+        assert sources[concept].lease_outside_cfo
+    assert sources["inkoop_eigen_aandelen"].value == 50
+    assert sources["inkoop_eigen_aandelen"].gross_buyback == 60
+    expected = replace(selected, id=uuid4())
+    legacy = replace(
+        expected,
+        values=tuple(
+            replace(
+                v,
+                sources=tuple(
+                    replace(s, gross_buyback=None, lease_outside_cfo=None) for s in v.sources
+                ),
+            )
+            for v in expected.values
+        ),
+    )
+    with runtime.evidence() as evidence:
+        assert evidence.freeze_selection(legacy).created
+        assert evidence.selection(legacy.company_id, legacy.id) is None
+
+    # Zelfde filing, valuta, periode en netto bedrag, pas later geïmporteerd.
+    importeer("70", "20")
+    revision = ScriptDirectory("migrations").get_revision("0057")
+    assert revision
+    with runtime._sessions.begin() as session:
+        revision.module.backfill(session)
+    with runtime.evidence() as evidence:
+        assert evidence.snapshot(legacy.company_id, legacy.id) == expected.freeze()
