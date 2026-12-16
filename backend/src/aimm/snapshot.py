@@ -1,6 +1,6 @@
 """Vastgelegde betekenis en de leesregels van snapshots van vóór spec 60."""
 
-from collections.abc import Collection
+from collections.abc import Collection, Iterator
 from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
@@ -21,23 +21,24 @@ from aimm.evidence.contracts import (
 )
 
 
-def readiness_for_selection(
-    selection: SelectedValues, markets: Collection[str], opening: date | None, margin: timedelta
-) -> tuple[dict[str, str], str | None]:
-    usable = selection.analysis_values
-    origins = {(v.concept, v.period, v.on_date): v.origin for v in usable}
-    readiness = {}
+def required_availability(selection: SelectedValues) -> Iterator[tuple[CombinationResult, str]]:
+    """Beschikbaarheid per verplichte combinatie, met behoud van periode en peildatum."""
+    origins = {(v.concept, v.period, v.on_date): v.origin for v in selection.analysis_values}
     for row in selection.completeness.combinations:
         if row.obligation != "V":
             continue
         origin = origins.get((row.concept, row.period, row.on_date))
-        readiness[row.concept] = (
-            "ontbrekend"
-            if row.status != "beschikbaar" or origin is None
-            else "berekening"
-            if origin == "afgeleid"
-            else "feit"
-        )
+        if row.status != "beschikbaar" or origin is None:
+            yield row, "ontbrekend"
+        else:
+            yield row, "berekening" if origin == "afgeleid" else "feit"
+
+
+def readiness_for_selection(
+    selection: SelectedValues, markets: Collection[str], opening: date | None, margin: timedelta
+) -> tuple[dict[str, str], str | None]:
+    usable = selection.analysis_values
+    readiness = {row.concept: status for row, status in required_availability(selection)}
     for key in sorted(markets):
         readiness[key] = next(
             (

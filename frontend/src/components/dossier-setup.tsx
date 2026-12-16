@@ -81,12 +81,13 @@ function SetupProgress({ facts }: { facts: CompanyFacts }) {
 }
 
 const labels = { risicovrije_rente: "Rente", erp: "Risicopremie", ongeleverde_sectorbeta: "Bèta sector" };
-const name = (key: string) => conceptName(key) ?? key;
+const name = (key: string) => key === "wisselkoers" ? "Wisselkoers" : conceptName(key) ?? key;
 const risk = "Je kunt verder. De kans is groot dat AIMM dan geen oordeel geeft.";
 
 function Basis({ confirmation }: { confirmation: Confirmation }) {
   const day = confirmation.latest_quarter;
   const missing = new Set(confirmation.missing_required.map((item) => item.concept));
+  const tradeDate = confirmation.missing_required.find((item) => item.concept === "wisselkoers")?.on_date;
   return <>
     <div className="title-line"><h4>Nu opgeslagen</h4><a href="#bedrijfsdata">Bekijken</a></div>
     <p>Bij de start kan AIMM verlopen gegevens bijwerken. Het snapshot en de analyse tonen de gebruikte gegevens.</p>
@@ -106,6 +107,7 @@ function Basis({ confirmation }: { confirmation: Confirmation }) {
     </dl>
     {confirmation.market.filter((item) => item.warning).map((item) =>
       <p key={item.concept}><Badge tone="warn">verouderd</Badge> {name(item.concept)} · {item.warning}</p>)}
+    {tradeDate && <p>Zonder wisselkoers voor de handelsdag {formatDate(tradeDate)} kan AIMM geen prijsoordeel geven.</p>}
     {missing.size > 0 && <p>Verplichte gegevens ontbreken · {[...missing].map(name).join(", ")}.</p>}
     {confirmation.model_scope_reason && <p><Badge tone="warn">buiten de modelvorm</Badge>{" "}
       AIMM kan dit bedrijf niet betrouwbaar waarderen. {confirmation.model_scope_reason}</p>}
@@ -191,6 +193,9 @@ export function DossierSetup({ reports, security, state, autoStart, onIdentity, 
       {missing.length > 0 && <>
         <p>Benodigde waarden ontbreken of zijn ongeldig.</p>
         <ul>{[...periods].map(([key, labels]) => <li key={key}>{name(key)} · {labels.join(", ")}</li>)}</ul>
+        {periods.has("wisselkoers") && !failures.some((part) => part.key === "markt") &&
+          <button type="button" className={failures.length ? undefined : "btn-primary"}
+            onClick={() => onImport(["markt"])}>Marktgegevens opnieuw proberen</button>}
         <a href="#documenten">Naar Documenten</a>
       </>}
       <p>{risk}</p>
@@ -206,7 +211,7 @@ export function DossierSetup({ reports, security, state, autoStart, onIdentity, 
       {view.stale && <div>
         <p><Badge tone="warn">verouderd</Badge> {view.stale.replace(/\d{4}-\d{2}-\d{2}/g, formatDate)}.
           Zonder actuele openingscijfers volgt geen oordeel.</p>
-        <button type="button" disabled={starting} className={limited ? undefined : "btn-primary"}
+        <button type="button" disabled={editing || starting} className={limited ? undefined : "btn-primary"}
           onClick={() => onImport()}>Bedrijfsdata opnieuw importeren</button>
       </div>}
       <h4>Jouw keuze</h4>

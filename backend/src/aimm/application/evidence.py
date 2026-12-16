@@ -181,6 +181,7 @@ from aimm.normalization.api import (
     supports_market_number,
     text_run,
 )
+from aimm.snapshot import required_availability
 
 _HTTP_OK = 200
 # De normalisatieversie waaronder een levering haar afleiding (`DeliveryExtract`) draagt.
@@ -842,21 +843,21 @@ class Evidence(StoredEvidence):
         market, market_missing = market_values(
             inputs.market, fiscal.calculation.currency, now.date()
         )
-        usable = {(v.concept, v.period, v.on_date) for v in selection.analysis_values}
         missing = [
             MissingRequirement(
                 row.concept,
                 row.period.label if row.period else None,
                 row.on_date,
             )
-            for row in selection.completeness.combinations
-            if row.obligation == "V"
-            and row.concept not in MARKET_KEYS
-            and (
-                row.status != "beschikbaar" or (row.concept, row.period, row.on_date) not in usable
-            )
+            for row, status in required_availability(selection)
+            if status == "ontbrekend" and row.concept not in MARKET_KEYS
         ]
         missing.extend(MissingRequirement(r.concept, None, now.date()) for r in market_missing)
+        currency = selection.currency
+        if currency and currency.pair and currency.factors:
+            close = currency.factors.close
+            if close and close.trade_date and close.factor is None:
+                missing.append(MissingRequirement("wisselkoers", None, close.trade_date))
         warnings = market_warnings(market, fiscal.calculation.currency, now.date())
         fundamentals = inputs.fiscal.fundamentals
         primary = (

@@ -2009,7 +2009,7 @@ class SelectionInputs:
     ]
 
     def select(self, selection_id: UUID) -> Selection:
-        selection, _ = self.preview(selection_id)
+        selection, _ = self._base_selection(selection_id)
         cited = {
             s.document_id
             for v in selection.values
@@ -2064,7 +2064,11 @@ class SelectionInputs:
         )
 
     def preview(self, selection_id: UUID) -> tuple[Selection, str | None]:
-        """De selectie vóór verrijking met citaten en koersen, met de kwartaalbron."""
+        """De opgeslagen grondslag met de prijsfactor van P0, zonder dossier en historie."""
+        selection, quarter_source = self._base_selection(selection_id)
+        return with_price_factors(selection), quarter_source
+
+    def _base_selection(self, selection_id: UUID) -> tuple[Selection, str | None]:
         company_id, now, state = self.company_id, self.now, self.basis.state
         snapshot_splits = self.basis.splits
         reference_date, splits = snapshot_splits.reference_date, snapshot_splits.actions

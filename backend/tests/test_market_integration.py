@@ -166,6 +166,8 @@ def test_valutabron_gedeeld_beschermd_en_behouden_na_dossierverwijdering(  # noq
         calculation="USD",
         lei="724500TEST0000000003",
     )
+    overzicht = use_cases.confirmation(runtime.securities, runtime.evidence, first, NOW).overview
+    assert not any(m.concept == "wisselkoers" for m in overzicht.missing_required)
     calls = _block_network(monkeypatch)
     url = "https://bron.example/rente"
     uploaded = client.post(
@@ -716,6 +718,11 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # no
                 security_id=effect, now=_IMPORT,
             )  # fmt: skip
         assert fx_import and fx_import.outcome == "published" and fx_import.delivery_id
+        overzicht = use_cases.confirmation(
+            runtime.securities, runtime.evidence, effect, _IMPORT.replace(day=dag.day)
+        ).overview
+        ontbrekend = [m.on_date for m in overzicht.missing_required if m.concept == "wisselkoers"]
+        assert ontbrekend == ([] if koers else [date(2026, 11, 20)])
         snapshot = use_cases.make_snapshot(
             runtime.securities, runtime.normalization, effect, dag, _IMPORT
         ).snapshot

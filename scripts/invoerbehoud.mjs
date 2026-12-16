@@ -445,7 +445,8 @@ async function listingChoice(page) {
   const releaseMarket = Promise.withResolvers();
   const setupPosts = [];
   let marketReady = false;
-  let sharesMissing = false;
+  let microsoftMissing = [];
+  let microsoftStale = null;
   let setupSnapshot = null;
   const releaseCoverageRead = Promise.withResolvers();
   const releaseCoverageRetry = Promise.withResolvers();
@@ -548,7 +549,7 @@ async function listingChoice(page) {
       dossier = created;
       return route.fulfill({ status: 201, json: dossier });
     }
-    if (path === "/api/v1/beslisprofiel") return route.fulfill({ json: {
+    if (path === "/api/v1/beslisprofiel") return route.fulfill({ json: method === "PUT" ? request.postDataJSON() : {
       q: "0.10", houdgrens: "0.05", verliesbudget: "0.02", concentratiegrens: "0.10",
     } });
     const id = path.split("/")[4];
@@ -687,9 +688,9 @@ async function listingChoice(page) {
       })) : [];
       return route.fulfill({ json: { calendar: fundamentals ? [{ ...period, source: "eodhd" }] : [],
         model_scope_reason: id === securityId && !current.esef_applicable ? "Bank" : null,
-        latest_quarter: "2026-09-30", quarter_source: "EODHD", stale: null,
+        latest_quarter: "2026-09-30", quarter_source: "EODHD", stale: id === microsoftId ? microsoftStale : null,
         missing_required: fundamentals ? [{ concept: "bedrijfsresultaat_ifrs", period_label: period.label, on_date: null }]
-          : id === microsoftId && sharesMissing ? [{ concept: "aandelen_uitstaand", period_label: null, on_date: "2026-12-04" }] : [],
+          : id === microsoftId ? microsoftMissing : [],
         market: firstImport && marketReady ? [
           { concept: "risicovrije_rente", value: "0.035014", on_date: "2025-11-19", source: "ECB",
             warning: "Waarneming van 19-11-2025 verouderd. Grens 9 maanden." },
@@ -1176,7 +1177,7 @@ async function listingChoice(page) {
     await secondPage.goto(`${base}/aandelen/${microsoftId}`);
     await expect(microsoftSetup.locator("#setup-step-2")).toContainText("klaar", timeout);
     await expect(refresh.getByRole("link", { name: "Naar Bedrijfsdata" })).toBeVisible(timeout);
-    sharesMissing = true;
+    microsoftMissing = [{ concept: "aandelen_uitstaand", period_label: null, on_date: "2026-12-04" }];
     await secondPage.reload();
     await expect(microsoftSetup).toContainText("Uitstaande aandelen · 4 dec 2026", timeout);
     await expect(microsoftSetup.getByRole("link", { name: "Naar Documenten" })).toHaveAttribute("href", "#documenten");
@@ -1184,7 +1185,37 @@ async function listingChoice(page) {
     await microsoftSetup.getByRole("button", { name: "Toch verder" }).click();
     await expect(microsoftSetup.locator("#setup-step-3")).toContainText("nu", timeout);
     await expect(microsoftSetup).toContainText("Verplichte gegevens ontbreken · Uitstaande aandelen");
-    sharesMissing = false;
+    microsoftMissing = [{ concept: "wisselkoers", period_label: null, on_date: "2026-11-20" }];
+    await secondPage.reload();
+    await expect(microsoftSetup.locator("#setup-step-2")).toContainText("onvolledig", timeout);
+    await expect(microsoftSetup).toContainText("Wisselkoers · 20 nov 2026");
+    const beforeRetry = [...microsoftImports];
+    await microsoftSetup.getByRole("button", { name: "Marktgegevens opnieuw proberen" }).click();
+    await expect.poll(() => microsoftImports, timeout).toEqual([...beforeRetry, "markt"]);
+    await microsoftSetup.getByRole("button", { name: "Toch verder" }).click();
+    await expect(microsoftSetup).toContainText("handelsdag 20 nov 2026", timeout);
+    await expect(microsoftSetup).toContainText("geen prijsoordeel");
+    expect(microsoftImports).toEqual([...beforeRetry, "markt"]);
+
+    microsoftMissing = [];
+    microsoftStale = "opening 2026-06-30 verouderd, verslagkwartaal tot 2026-09-30 bekend";
+    await secondPage.reload();
+    const reimport = microsoftSetup.getByRole("button", { name: "Bedrijfsdata opnieuw importeren" });
+    await expect(reimport).toBeEnabled(timeout);
+    for (const action of ["Annuleren", "Standaard bewaren"]) {
+      await microsoftSetup.getByRole("button", { name: "Wijzigen" }).click();
+      const norm = microsoftSetup.getByRole("textbox", { name: "Koopnorm q (%)" });
+      await norm.fill("12,5");
+      await expect(reimport).toBeDisabled();
+      await reimport.evaluate((button) => button.click());
+      await expect(norm).toHaveValue("12,5");
+      await microsoftSetup.getByRole("button", { name: action }).click();
+      await expect(reimport).toBeEnabled(timeout);
+      await expect(microsoftSetup).toContainText(action === "Annuleren" ? "koopnorm q 10,00%" : "koopnorm q 12,50%");
+    }
+    expect(microsoftImports).toEqual([...beforeRetry, "markt"]);
+    console.log("GESLAAGD wisselkoers op de handelsdag, koopnorm behouden en herstel na annuleren en bewaren");
+    microsoftStale = null;
     microsoftSplitFailed = true;
     await secondPage.reload();
     await expect(microsoftSetup.locator("#setup-step-2")).toContainText("onvolledig", timeout);
