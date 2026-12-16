@@ -148,13 +148,17 @@ def test_novo_dividendjaar_op_basis_van_laatste_koersdag() -> None:
     assert dividend_years(actions[1:], _NOW.date(), (breuk, split), split.ex_date)[0].amount == 3
 
 
-@pytest.mark.parametrize("filed", ["2022-02-02", "2022-07-18", None])
+@pytest.mark.parametrize(
+    "filed,conflict",
+    [("2022-02-02", False), ("2022-07-18", False), (None, False), ("2022-07-18", True)],
+)
 def test_googl_jaarstand_en_multiples(
     googl: tuple[Evidence, MagicMock, SourceListings],
     filed: str | None,
+    conflict: bool,
 ) -> None:
     evidence, store, listings = googl
-    _year_sources(store, filed)
+    _year_sources(store, filed, conflict)
     company = uuid4()
     doc = ManualObservation(
         uuid4(),
@@ -209,7 +213,7 @@ def test_googl_jaarstand_en_multiples(
         assert year_kw["status"] == "onbeschikbaar" and str(_SPLIT) in str(year_kw["redenen"])
 
 
-def _year_sources(store: MagicMock, filed: str | None) -> None:
+def _year_sources(store: MagicMock, filed: str | None, conflict: bool) -> None:
     payload = fundamentals_payload([str(_END)], [])
     payload["General"]["CIK"] = "1652044"
     payload["Financials"]["Balance_Sheet"]["yearly"][str(_END)]["totalAssets"] = 100_000
@@ -230,7 +234,11 @@ def _year_sources(store: MagicMock, filed: str | None) -> None:
         provider_code="0001652044",
     )
     filings = {"units": {"shares": [fact(662_121_000, end=str(_END), filed=filed)]}}
-    companyfacts = json.dumps({"facts": {"us-gaap": {"CommonStockSharesOutstanding": filings}}})
+    tags = {"CommonStockSharesOutstanding": filings}
+    if conflict:
+        # Een eerdere datum voor dezelfde 10-K mag de splitsing niet verbergen.
+        tags["Assets"] = {"units": {"USD": [fact(100_000, end=str(_END), filed="2022-02-02")]}}
+    companyfacts = json.dumps({"facts": {"us-gaap": tags}})
     current_facts = store.facts.side_effect
     store.financial_candidates.side_effect = lambda _, dataset: (
         ((eodhd, _NOW),) if dataset == "fundamentals" else ((sec, _NOW),) if filed else ()

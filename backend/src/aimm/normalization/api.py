@@ -1711,7 +1711,12 @@ class FiscalSources:
         snapshot_splits: SplitHistory | None = None,
     ) -> tuple[tuple[FiscalPeriod, ...], list[SourceValue]]:
         filings = self.sec.sec_filings
-        filed = {accession: day for day, accession in filings}
+        # Elke sleutel is een uniek paar (indieningsdag, accession). Alleen één
+        # dag voor dezelfde 10-K bewijst wanneer de posten beschikbaar waren.
+        dates: dict[str, list[date]] = {}
+        for day, accession in filings:
+            dates.setdefault(accession, []).append(day)
+        filed = {key: days[0] for key, days in dates.items() if len(days) == 1}
         links = {
             link.period: link.provider_key
             for link in eodhd_period_links(calendar, {("boekjaar", end) for end in eodhd_years})
@@ -1750,8 +1755,9 @@ class FiscalSources:
                     for fact in facts
                     if fact.concept != "aandelen_uitstaand"
                     or fact.report_id is None
+                    # Een splitsing vóór een van de mogelijke datums kan de stand raken.
                     or not snapshot_splits.blocks(
-                        fact.provider_key, filed[fact.report_id], balance_date
+                        fact.provider_key, max(dates[fact.report_id]), balance_date
                     )
                 ]
             period = year
