@@ -2896,6 +2896,7 @@ __all__ = [
     "same_figure",
     "sec_delivery",
     "sec_extract",
+    "sec_financials",
     "select_close",
     "select_esef",
     "select_quarter_shares",

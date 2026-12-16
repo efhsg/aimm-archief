@@ -24,7 +24,9 @@ from aimm.evidence.api import close_anchor
 from aimm.evidence.contracts import (
     AnalysisContext,
     DocumentActualiteit,
+    FiscalPeriod,
     InvalidDeliveryError,
+    SecFilings,
     Selection,
     Snapshot,
     SnapshotSource,
@@ -32,7 +34,14 @@ from aimm.evidence.contracts import (
     snapshot_boekjaren,
 )
 from aimm.lokale_tijd import LOKALE_ZONE
-from aimm.normalization.api import market_context, normalize, select_esef, year_end_closes
+from aimm.normalization.api import (
+    delivery_extract,
+    market_context,
+    normalize,
+    sec_financials,
+    select_esef,
+    year_end_closes,
+)
 
 revision = "0057"
 down_revision = "0056"
@@ -127,6 +136,56 @@ def _gross(
         and f.report_id in (None, source.origin)
     }
     return amounts.pop() if len(amounts) == 1 else None
+
+
+def _company_facts(
+    session: Session, item: Selection | Snapshot, ids: tuple[UUID, ...] | None, origin: str
+) -> SecFilings:
+    # SEC bewaart de levering zelf als oorsprong, ook vóór de selectietabel.
+    try:
+        delivery = UUID(origin)
+    except ValueError:
+        return {}
+    if ids is not None and delivery not in ids:
+        return {}
+    payload = session.scalar(
+        sa.text("""
+            SELECT d.payload::text FROM evidence.deliveries d
+            JOIN securities.listings l ON l.id=d.listing_id
+            JOIN securities.securities s ON s.id=l.security_id
+            WHERE d.id=:delivery AND d.dataset='sec' AND s.company_id=:company
+        """),
+        {"delivery": delivery, "company": item.company_id},
+    )
+    return delivery_extract("sec", payload, None).sec_filings if payload else {}
+
+
+def _sec_lease(
+    item: Selection | Snapshot, value: SnapshotValue, source: SnapshotSource, filings: SecFilings
+) -> SnapshotSource:
+    period = value.period
+    if not period or period.kind != "boekjaar" or not filings:
+        return source
+    year = next(
+        (y for y in item.calendar or () if y.period == period),
+        FiscalPeriod("boekjaar", period.label, period.start, period.end, ""),
+    )
+    # De oude vindplaats bevat het 10-K-nummer en de precieze feitperiode.
+    # Gebruik dezelfde jaarselectie als bij de oorspronkelijke normalisatie.
+    for fact in sec_financials(filings, year, year.eodhd_key or year.end, value.currency):
+        if (
+            fact.concept == value.concept
+            and fact.source_path == source.source_path
+            and fact.value == source.value
+            and fact.currency == value.currency
+            and source.lease_outside_cfo in (None, fact.lease_outside_cfo)
+        ):
+            days = {day for day, accession in filings if accession == fact.report_id}
+            if len(days) == 1:
+                return replace(
+                    source, available_on=days.pop(), lease_outside_cfo=fact.lease_outside_cfo
+                )
+    return source
 
 
 def _source(
@@ -241,11 +300,30 @@ def _complete[T: Selection | Snapshot](
     item = _market(session, item)
     if close_anchor(item) and (not item.analysis or item.analysis.listing_id is None):
         _log.warning("Onbewezen historische slotkoersnotering voor %s", item.id)
+    filings: dict[str, SecFilings] = {}
+
+    def complete(value: SnapshotValue, source: SnapshotSource) -> SnapshotSource:
+        if (
+            source.source == "sec"
+            and source.available_on is None
+            and value.concept in {"leasebetalingen", "leaseaflossingen"}
+        ):
+            if source.origin not in filings:
+                filings[source.origin] = _company_facts(session, item, ids, source.origin)
+            restored = _sec_lease(item, value, source, filings[source.origin])
+            if restored.available_on is None:
+                _log.warning(
+                    "Indieningsdag van SEC-leasebewijs ontbreekt voor %s, %s",
+                    source.origin,
+                    value.period,
+                )
+            return restored
+        return _source(session, item, ids, value, source)
+
     return replace(
         item,
         values=tuple(
-            replace(v, sources=tuple(_source(session, item, ids, v, s) for s in v.sources))
-            for v in item.values
+            replace(v, sources=tuple(complete(v, s) for s in v.sources)) for v in item.values
         ),
     )
 
