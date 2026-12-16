@@ -24,13 +24,12 @@ Ontwerp: [design.md](design.md).
    marktwaarde ouder dan haar grens, dan staat dat erbij volgens `market_warnings`, ook als zij net is opgehaald.
 4. **Eerlijk over het oordeel.** Stap 3 meldt ontbrekende verplichte gegevens, verouderde openingscijfers
    en bedrijven buiten de modelvorm. De bevestiging meldt veroudering volgens
-   `readiness_for_selection` via `ConfirmationOverview.stale`. Zonder P0 in de rekenvaluta toont stap 3
-   de bestaande weigeringsreden en meldt dat de analyse vóór de eerste AI-beurt stopt.
+   `readiness_for_selection` via `ConfirmationOverview.stale`.
 5. **Eén handeling.** De belegger kiest de horizon, ziet zijn normen en start. Via beide bestaande routes maakt
    het scherm het snapshot van vandaag en start daarop de eerste analyse. Lukt alleen het snapshot, dan
-   neemt de bestaande kaart voor de eerste analyse het over. Alleen een snapshot maken blijft mogelijk.
+   neemt de bestaande kaart voor de eerste analyse het over.
 6. **Rust.** Zolang een stap van Inrichten loopt of nog moet komen, tonen de tabbladen geen teller voor wat die
-   stap nog regelt; dezelfde regel als Te doen. De koerskaart toont de legenda van de analyse pas als er een is.
+   stap nog regelt; dezelfde regel als Te doen.
 
 ## Meetbare acceptatie
 
@@ -56,8 +55,11 @@ donker, scrolt de pagina niet horizontaal. `ui.md` en de README beschrijven de n
 
 ## Buiten deze opdracht
 
-Importeren terwijl de pagina dicht is. Dat een verouderde nieuwste editie geen mislukte import meer is, regelt
-bugfix `marktimport-nieuwste-editie-verouderd`.
+- Importeren terwijl de pagina dicht is.
+- Een link voor alleen een snapshot (tabblad Snapshots kan dit al) en een andere legenda bij de koers. Het canvas
+  toont beide nog wel.
+- Dat een verouderde nieuwste editie geen mislukte import meer is: geleverd met bugfix
+  `marktimport-nieuwste-editie-verouderd`.
 
 ## Acceptatietest eigenaar
 

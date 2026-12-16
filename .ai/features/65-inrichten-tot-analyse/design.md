@@ -34,7 +34,7 @@ Twee groepen onder elkaar:
   grens. Stap 2 blijft dan `klaar`: de waarde is opgehaald, alleen oud.
 - **Jouw keuze**: links **Horizon** met de bestaande waarschuwing bij 1 of 2 jaar; rechts de koopnorm met
   **Wijzigen** en "Bepaalt of het aandeel bij jou past, niet of het duur is." Daaronder de primaire knop
-  **Eerste analyse opstellen** en de link **Alleen een snapshot maken**.
+  **Eerste analyse opstellen**.
 
 De koers staat niet in deze stap; de koerskaart toont hem al. Na de start neemt de bestaande voortgang het over.
 
@@ -52,5 +52,5 @@ De koers staat niet in deze stap; de koerskaart toont hem al. Na de start neemt 
 | Openingscijfers verouderd | Welk kwartaal al bekend is; zonder die cijfers geen oordeel | Bedrijfsdata opnieuw importeren |
 | Buiten de modelvorm | "AIMM kan dit bedrijf niet betrouwbaar waarderen." met de bestaande reden | geen primaire; **Toch opstellen, met deze beperking** |
 
-Bij een gat opent **Toch verder** stap 3 met beide groepen. Zonder P0 in de rekenvaluta geldt
-resultaat 4. Anders staat er "Je kunt verder. De kans is groot dat AIMM dan geen oordeel geeft."
+Bij een gat opent **Toch verder** stap 3 met beide groepen. Er staat "Je kunt verder. De kans is groot dat AIMM dan
+geen oordeel geeft."
