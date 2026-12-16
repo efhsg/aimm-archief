@@ -94,7 +94,6 @@ def test_leaseaflossing_vereist_eenduidige_indieningsdag(tijdig: bool, lease_eer
         market=(),
         fiscal=fiscal,
         document_dates={},
-        reports=(),
         obligations={},
         listing_id=listing,
         security_id=None,

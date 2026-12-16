@@ -958,9 +958,6 @@ class Evidence(StoredEvidence):
             market=market,
             fiscal=fiscal,
             document_dates=dates,
-            reports=()
-            if listings.esef is None
-            else self._store.report_imports(listings.esef, "esef"),
             obligations=self._obligations,
             listing_id=listing,
             security_id=security_id,

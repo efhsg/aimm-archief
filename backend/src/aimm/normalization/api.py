@@ -2000,7 +2000,6 @@ class SelectionInputs:
     market: tuple[ManualObservation, ...]
     fiscal: FiscalSources
     document_dates: Mapping[UUID, tuple[datetime, date | None]]
-    reports: Iterable[ReportImport]
     obligations: Mapping[str, PeriodRequirement]
     listing_id: UUID | None
     security_id: UUID | None
@@ -2319,7 +2318,7 @@ class SelectionInputs:
         EODHD blijft zonder. Alleen lokaal."""
         esef = {
             r.report.source_id: r.report.registered_at.astimezone(LOKALE_ZONE).date()
-            for r in self.reports
+            for r in (() if self.fiscal.esef is None else self.fiscal.esef.imports)
         }
         documents = {
             document_id: published or added.astimezone(LOKALE_ZONE).date()

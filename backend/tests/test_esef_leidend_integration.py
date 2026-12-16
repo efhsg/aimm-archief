@@ -86,14 +86,20 @@ def _filing(cost_2024: str, cost_period: str = _Y2024, *extra: dict[str, Any]) -
 
 
 def _import_esef(
-    runtime: Runtime, register: FakeRegister, security_id: UUID, now: datetime = _NOW
+    runtime: Runtime,
+    register: FakeRegister,
+    security_id: UUID,
+    now: datetime = _NOW,
+    *,
+    failed: bool = False,
 ) -> None:
     outcomes = use_cases.import_reports(
         runtime.securities, runtime.normalization, runtime.import_lock,
         EsefSource(register, "http://gleif.test/api/v1", "http://filings.test"),
         security_id=security_id, force=True, report_id=None, now=now,
     )  # fmt: skip
-    assert [o.failed for o in outcomes] == [False]  # een misvormde kostprijs breekt de import niet
+    assert [o.failed for o in outcomes] == [failed]
+    assert outcomes[0].record is not None
 
 
 def _setup(runtime: Runtime) -> tuple[UUID, FakeRegister]:
@@ -487,6 +493,72 @@ def test_snapshot_zonder_selectierij_herstelt_ifrs_bewijs_uit_eigen_filing(
     )
     assert restored == replace(expected.freeze(), values=verwacht)
     _controleer_beschikbaarheid(restored, bewijs == "tijdig")
+
+
+@pytest.mark.parametrize("tijdig, fout_eerst", [(False, False), (False, True), (True, False)])
+def test_mislukte_herimport_dateert_geen_inkoop(
+    runtime: Runtime, tijdig: bool, fout_eerst: bool
+) -> None:
+    security_id, register = _setup(runtime)
+    filing = _filing(
+        "60",
+        _Y2024,
+        fact("PaymentsToAcquireOrRedeemEntitysShares", "60", _Y2025),
+        fact("ProceedsFromIssuingShares", "10", _Y2025),
+        fact("PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities", "7", _Y2025),
+        fact("CashFlowsFromUsedInOperatingActivities", "90", _Y2025),
+    )
+    vroeg, laat = date(2026, 11, 26), date(2026, 11, 28)
+    juist, fout = (vroeg, laat) if tijdig else (laat, vroeg)
+    for mislukt in (fout_eerst, not fout_eerst):
+        dag = fout if mislukt else juist
+        register.add(
+            register_filing("25", "2025-12-28", f"{dag} 10:00:00", errors=int(mislukt)), filing
+        )
+        _import_esef(runtime, register, security_id, datetime.now(UTC), failed=mislukt)
+
+    nieuw = use_cases.prepare_selection(
+        runtime.securities, runtime.normalization, security_id, laat, datetime.now(UTC)
+    )
+    inkoop = next(
+        v
+        for v in nieuw.values
+        if v.concept == "inkoop_eigen_aandelen" and v.period and v.period.label == "2025"
+    )
+    assert (inkoop.currency, inkoop.sources[0].gross_buyback) == ("EUR", Decimal(60))
+    assert inkoop.sources[0].available_on == juist
+    _controleer_beschikbaarheid(nieuw.freeze(), tijdig)
+
+    # Ook een eerder opgeslagen foutieve dag moet bij de migratie verdwijnen.
+    oud = replace(
+        nieuw,
+        id=uuid4(),
+        values=tuple(
+            replace(
+                v,
+                sources=tuple(
+                    replace(s, available_on=fout)
+                    if s.source == "esef"
+                    and (s.gross_buyback is not None or s.lease_outside_cfo is not None)
+                    else s
+                    for s in v.sources
+                ),
+            )
+            for v in nieuw.values
+        ),
+    )
+    with runtime.evidence() as evidence:
+        evidence.add_selection(oud)
+        assert evidence.freeze_selection(oud).created
+    revision = ScriptDirectory("migrations").get_revision("0057")
+    assert revision
+    with runtime._sessions.begin() as session:
+        revision.module.backfill(session)
+    with runtime.evidence() as evidence:
+        hersteld = evidence.snapshot(oud.company_id, oud.id)
+        assert evidence.selection(oud.company_id, oud.id) == replace(nieuw, id=oud.id)
+    assert hersteld == replace(nieuw.freeze(), id=oud.id)
+    _controleer_beschikbaarheid(hersteld, tijdig)
 
 
 def _controleer_beschikbaarheid(snapshot: Snapshot, tijdig: bool) -> None:

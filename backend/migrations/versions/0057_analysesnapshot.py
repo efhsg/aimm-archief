@@ -68,24 +68,26 @@ def _revision(
     period = value.period
     if not period or period.kind != "boekjaar":
         return None, None
-    # Vóór 0054 ontbrak de selectie. Zoek dan alleen binnen de destijds bekende
-    # revisies van de onderneming. Een latere import mag ook geen datum leveren.
+    # Een selectierij bewijst de oorspronkelijke levering met haar eigen ophaaltijd.
+    # Vóór 0054 begrenst alleen het vastlegmoment de revisies van de onderneming.
     rows = session.execute(
         sa.text("""
             SELECT DISTINCT f.delivery_id, i.parameters->>'registered_at' AS registration
             FROM evidence.financial_observations f
+            JOIN evidence.deliveries d ON d.id=f.delivery_id
             JOIN securities.listings l ON l.id=f.listing_id
             JOIN securities.securities s ON s.id=l.security_id
-            LEFT JOIN evidence.imports i ON i.delivery_id=f.delivery_id
+            JOIN evidence.imports i ON i.delivery_id=f.delivery_id
                 AND i.normalization_version=f.normalization_version
                 AND i.dataset='esef' AND i.outcome IN ('published','unchanged')
                 AND i.parameters->>'source_id'=:report
-                AND i.fetched_at<=:recorded AND i.recorded_at<=:recorded
             WHERE s.company_id=:company AND f.report_id=:report
             AND f.concept=:concept AND f.period_kind='boekjaar'
             AND f.period_start=:start AND f.provider_key=:end
             AND f.currency=:currency AND f.value=:amount
-            AND (f.delivery_id=ANY(:ids) OR (:legacy AND i.id IS NOT NULL))
+            AND (:legacy OR f.delivery_id=ANY(:ids))
+            AND ((i.fetched_at<=:recorded AND i.recorded_at<=:recorded)
+                OR (NOT :legacy AND i.fetched_at=d.fetched_at))
         """),
         dict(
             ids=list(ids or ()),
@@ -199,11 +201,7 @@ def _source(
 ) -> SnapshotSource:
     buyback = value.concept == "inkoop_eigen_aandelen"
     lease = value.concept in {"operationele_kasstroom", "leasebetalingen"}
-    if (
-        source.source == "esef"
-        and (buyback or lease)
-        and (source.available_on is None or (buyback and source.gross_buyback is None))
-    ):
+    if source.source == "esef" and (buyback or lease):
         delivery, day = _revision(session, item, ids, value, source)
         if buyback:
             gross = _gross(session, delivery, value, source)
@@ -211,17 +209,16 @@ def _source(
                 _log.warning(
                     "Bruto inkoop niet herleidbaar voor filing %s, %s", source.origin, value.period
                 )
-                return source
+                return replace(source, available_on=None)
             source = replace(source, gross_buyback=gross)
-        if source.available_on is None:
-            if day is None:
-                _log.warning(
-                    "Registratiedag ontbreekt voor %s, %s, %s",
-                    source.origin,
-                    value.concept,
-                    value.period,
-                )
-            source = replace(source, available_on=day)
+        if day is None:
+            _log.warning(
+                "Registratiedag ontbreekt voor %s, %s, %s",
+                source.origin,
+                value.concept,
+                value.period,
+            )
+        source = replace(source, available_on=day)
     if source.lease_outside_cfo is not None:
         return source
     # De ESEF-mapping valideerde de IFRS-namespace al bij de oorspronkelijke import.

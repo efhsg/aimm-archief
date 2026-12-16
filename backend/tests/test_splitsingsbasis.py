@@ -370,7 +370,6 @@ def test_selectie_koppelt_jaarultimo_en_citaat_aan_de_gekozen_revisies() -> None
         market=(),
         fiscal=fiscal,
         document_dates={},
-        reports=(),
         obligations={},
         listing_id=listing,
         security_id=doc.security_id,
