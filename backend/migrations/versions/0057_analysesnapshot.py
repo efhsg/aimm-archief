@@ -3,6 +3,7 @@
 import json
 import logging
 from dataclasses import replace
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -30,6 +31,7 @@ from aimm.evidence.contracts import (
     SnapshotValue,
     snapshot_boekjaren,
 )
+from aimm.lokale_tijd import LOKALE_ZONE
 from aimm.normalization.api import market_context, normalize, select_esef, year_end_closes
 
 revision = "0057"
@@ -37,52 +39,51 @@ down_revision = "0056"
 _log = logging.getLogger(__name__)
 
 
-def _historical_deliveries(session: Session, snapshot: Snapshot) -> tuple[UUID, ...]:
-    """Vóór 0054 ontbrak de selectie. Sluit latere imports van dezelfde filing uit."""
-    if not any(
-        v.concept == "inkoop_eigen_aandelen"
-        and any(s.source == "esef" and s.gross_buyback is None for s in v.sources)
-        for v in snapshot.values
-    ):
-        return ()
-    return tuple(
-        session.scalars(
-            sa.text("""
-            SELECT DISTINCT i.delivery_id FROM evidence.imports i
-            JOIN securities.listings l ON l.id=i.listing_id
-            JOIN securities.securities s ON s.id=l.security_id
-            WHERE s.company_id=:company AND i.dataset='esef'
-            AND i.outcome IN ('published','unchanged')
-            AND i.fetched_at<=:recorded AND i.recorded_at<=:recorded
-        """),
-            {"company": snapshot.company_id, "recorded": snapshot.recorded_at},
-        )
-    )
+def _registration(raw: str | None) -> date | None:
+    if not raw:
+        return None
+    try:
+        registered = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    return registered.astimezone(LOKALE_ZONE).date() if registered.tzinfo else None
 
 
-def _gross(
-    session: Session, ids: tuple[UUID, ...], value: SnapshotValue, source: SnapshotSource
-) -> Decimal | None:
+def _revision(
+    session: Session,
+    item: Selection | Snapshot,
+    ids: tuple[UUID, ...] | None,
+    value: SnapshotValue,
+    source: SnapshotSource,
+) -> tuple[UUID | None, date | None]:
     period = value.period
     if not period or period.kind != "boekjaar":
-        return None
-    # Zonder aftrek was de afzonderlijke aankooppost zelf het saldo.
-    if (
-        ":PaymentsToAcquireOrRedeemEntitysShares " in source.source_path
-        and " - " not in source.source_path
-    ):
-        return source.value
-    # De oude ESEF-mapping bewaarde alleen het saldo. Gebruik uitsluitend
-    # één historische filing met exact dezelfde nettopost.
-    deliveries = session.scalars(
+        return None, None
+    # Vóór 0054 ontbrak de selectie. Zoek dan alleen binnen de destijds bekende
+    # revisies van de onderneming. Een latere import mag ook geen datum leveren.
+    rows = session.execute(
         sa.text("""
-        SELECT DISTINCT delivery_id FROM evidence.financial_observations
-        WHERE delivery_id = ANY(:ids) AND concept='inkoop_eigen_aandelen'
-        AND report_id=:report AND period_start=:start AND provider_key=:end
-        AND currency=:currency AND value=:amount
-    """),
+            SELECT DISTINCT f.delivery_id, i.parameters->>'registered_at' AS registration
+            FROM evidence.financial_observations f
+            JOIN securities.listings l ON l.id=f.listing_id
+            JOIN securities.securities s ON s.id=l.security_id
+            LEFT JOIN evidence.imports i ON i.delivery_id=f.delivery_id
+                AND i.normalization_version=f.normalization_version
+                AND i.dataset='esef' AND i.outcome IN ('published','unchanged')
+                AND i.parameters->>'source_id'=:report
+                AND i.fetched_at<=:recorded AND i.recorded_at<=:recorded
+            WHERE s.company_id=:company AND f.report_id=:report
+            AND f.concept=:concept AND f.period_kind='boekjaar'
+            AND f.period_start=:start AND f.provider_key=:end
+            AND f.currency=:currency AND f.value=:amount
+            AND (f.delivery_id=ANY(:ids) OR (:legacy AND i.id IS NOT NULL))
+        """),
         dict(
-            ids=list(ids),
+            ids=list(ids or ()),
+            legacy=ids is None,
+            company=item.company_id,
+            recorded=item.recorded_at,
+            concept=value.concept,
             report=source.origin,
             start=period.start,
             end=period.end,
@@ -90,9 +91,27 @@ def _gross(
             amount=source.value,
         ),
     ).all()
-    if len(deliveries) != 1:
+    if len({r.delivery_id for r in rows}) != 1:
+        return None, None
+    dates = {_registration(r.registration) for r in rows}
+    return rows[0].delivery_id, dates.pop() if len(dates) == 1 else None
+
+
+def _gross(
+    session: Session, delivery: UUID | None, value: SnapshotValue, source: SnapshotSource
+) -> Decimal | None:
+    period = value.period
+    if not period or period.kind != "boekjaar":
         return None
-    payload = PostgresDeliveryPayloads(session).delivery_payload(deliveries[0])
+    if delivery is None:
+        # Zonder aftrek was de afzonderlijke aankooppost zelf het saldo.
+        if (
+            ":PaymentsToAcquireOrRedeemEntitysShares " in source.source_path
+            and " - " not in source.source_path
+        ):
+            return source.value
+        return None
+    payload = PostgresDeliveryPayloads(session).delivery_payload(delivery)
     try:
         facts = normalize("esef", select_esef(payload), "").financials
     except InvalidDeliveryError:
@@ -111,19 +130,37 @@ def _gross(
 
 
 def _source(
-    session: Session, ids: tuple[UUID, ...], value: SnapshotValue, source: SnapshotSource
+    session: Session,
+    item: Selection | Snapshot,
+    ids: tuple[UUID, ...] | None,
+    value: SnapshotValue,
+    source: SnapshotSource,
 ) -> SnapshotSource:
+    buyback = value.concept == "inkoop_eigen_aandelen"
+    lease = value.concept in {"operationele_kasstroom", "leasebetalingen"}
     if (
-        value.concept == "inkoop_eigen_aandelen"
-        and source.source == "esef"
-        and source.gross_buyback is None
+        source.source == "esef"
+        and (buyback or lease)
+        and (source.available_on is None or (buyback and source.gross_buyback is None))
     ):
-        gross = _gross(session, ids, value, source)
-        if gross is None:
-            _log.warning(
-                "Bruto inkoop niet herleidbaar voor filing %s, %s", source.origin, value.period
-            )
-        return replace(source, gross_buyback=gross)
+        delivery, day = _revision(session, item, ids, value, source)
+        if buyback:
+            gross = _gross(session, delivery, value, source)
+            if gross is None or source.gross_buyback not in (None, gross):
+                _log.warning(
+                    "Bruto inkoop niet herleidbaar voor filing %s, %s", source.origin, value.period
+                )
+                return source
+            source = replace(source, gross_buyback=gross)
+        if source.available_on is None:
+            if day is None:
+                _log.warning(
+                    "Registratiedag ontbreekt voor %s, %s, %s",
+                    source.origin,
+                    value.concept,
+                    value.period,
+                )
+            source = replace(source, available_on=day)
     if source.lease_outside_cfo is not None:
         return source
     # Alleen de oude opslag codeerde het type leasebewijs in de vindplaats.
@@ -133,7 +170,7 @@ def _source(
         if source.value == 0 and "geen tag voor financiële leases in de 10-K" in source.source_path:
             return replace(source, lease_outside_cfo=False)
     # De ESEF-mapping valideerde de IFRS-namespace al bij de oorspronkelijke import.
-    if source.source == "esef" and value.concept in {"operationele_kasstroom", "leasebetalingen"}:
+    if source.source == "esef" and lease:
         return replace(source, lease_outside_cfo=True)
     return source
 
@@ -198,14 +235,16 @@ def _market[T: Selection | Snapshot](session: Session, item: T) -> T:  # noqa: P
     return replace(item, analysis=context, year_end_closes=closes)
 
 
-def _complete[T: Selection | Snapshot](session: Session, item: T, ids: tuple[UUID, ...]) -> T:
+def _complete[T: Selection | Snapshot](
+    session: Session, item: T, ids: tuple[UUID, ...] | None
+) -> T:
     item = _market(session, item)
     if close_anchor(item) and (not item.analysis or item.analysis.listing_id is None):
         _log.warning("Onbewezen historische slotkoersnotering voor %s", item.id)
     return replace(
         item,
         values=tuple(
-            replace(v, sources=tuple(_source(session, ids, v, s) for s in v.sources))
+            replace(v, sources=tuple(_source(session, item, ids, v, s) for s in v.sources))
             for v in item.values
         ),
     )
@@ -235,7 +274,7 @@ def backfill(session: Session) -> None:
             and not snapshot.analysis
         ):
             original = replace(snapshot, analysis=selection.analysis)
-        ids = selection.delivery_ids if selection else _historical_deliveries(session, snapshot)
+        ids = selection.delivery_ids if selection else None
         result = _complete(session, original, ids)
         if result == snapshot:
             continue
