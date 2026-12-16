@@ -16,6 +16,7 @@
 // 6. Bronverwijzingen in een notitie (documentketen 2b): na het opslaan geen link tot de server
 //    de vindplaats bevestigt; 'Opgeslagen' verschijnt samen met de vindplaats of 'citaat
 //    ontbreekt'. Mislukt die opvraag, dan blijven de bronnen zonder link.
+// 7. Na een marktimport in een ander tabblad horen rente en marktstand bij dezelfde taak.
 // Draait in de e2e-image in het stacknetwerk, via stdin:
 //   docker compose run --rm -T --no-deps e2e node --input-type=module -
 // Uitvoer: "GESLAAGD <proef>" per proef, of "MISLUKT <fout>" met "MAIN" en "PNG <base64>".
@@ -75,7 +76,7 @@ async function notes(page) {
     if (path === `${path0}/documents`) return route.fulfill({ json: [busy] });
     if (path === `${path0}/report-searches/open-periods`) return route.fulfill({ json: [] });
     if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
-    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
+    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, verouderd: false, taak: null } });
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
 
@@ -189,7 +190,7 @@ async function confirmation(page) {
     if (path === `${path0}/confirmation`) return failing
       ? route.fulfill({ status: 503, json: { detail: "Niet beschikbaar" } })
       : route.fulfill({ json: data });
-    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
+    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, verouderd: false, taak: null } });
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
 
@@ -289,7 +290,7 @@ async function rereading(page) {
     }
     if (path === `${path0}/notes` || path === `${path0}/report-searches/open-periods`) return route.fulfill({ json: [] });
     if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
-    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
+    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, verouderd: false, taak: null } });
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
 
@@ -358,7 +359,7 @@ async function rereadText(page) {
     }
     if (path === `${path0}/notes` || path === `${path0}/report-searches/open-periods`) return route.fulfill({ json: [] });
     if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
-    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
+    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, verouderd: false, taak: null } });
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
 
@@ -700,7 +701,7 @@ async function listingChoice(page) {
           peildatum: today, status: "actueel", reden: null } });
       }
       const count = ownImports.includes("markt") ? 4 : 0;
-      return route.fulfill({ json: { begrippen: count, feiten: count, taak: null } });
+      return route.fulfill({ json: { begrippen: count, feiten: count, verouderd: false, taak: null } });
     }
     if (path === `${path0}/report-searches/open-periods` && firstImport) {
       return route.fulfill({ json: [{ ...period, candidate: null }] });
@@ -1185,7 +1186,7 @@ async function noteSources(page) {
     }
     if (path === `${path0}/documents` || path === `${path0}/report-searches/open-periods`) return route.fulfill({ json: [] });
     if (path === `${path0}/company-data`) return route.fulfill({ json: { datasets: [], import_available: false } });
-    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, taak: null } });
+    if (path.endsWith("/marktimports")) return route.fulfill({ json: { begrippen: 0, feiten: 0, verouderd: false, taak: null } });
     return route.fulfill({ status: 404, json: { detail: "Onverwachte fixture-route" } });
   });
 
@@ -1227,6 +1228,46 @@ async function noteSources(page) {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 }
 
+// 7. Een tweede tabblad rondt een marktimport af zonder dat het eerste de tussenstand ziet.
+async function marketRefresh(page) {
+  const id = "adadadad-adad-4dad-8dad-adadadadadad";
+  const path = `/api/v1/securities/${id}`;
+  const company = { ...security(id, "Ahold"), esef_applicable: false, without_esef_on: now };
+  company.listings[0].provider_identifiers.push({ id, provider: "eodhd", code: "AD.AS", valid_from: "2025-01-01", valid_until: null });
+  const datasets = ["eod", "div", "splits", "fundamentals"].map(dataset => ({
+    dataset, listing_id: id, freshness: "current", last_success: null, last_failure: null,
+    current_until: null, stored_from: null, stored_until: null,
+  }));
+  let day = "2026-12-10";
+  await page.route("**/api/v1/**", route => {
+    const url = new URL(route.request().url()).pathname;
+    const gestart = day + "T12:00:00Z";
+    if (url === path) return route.fulfill({ json: company });
+    if (url === path + "/company-data") return route.fulfill({ json: { datasets, import_available: true } });
+    if (url === path + "/activiteit") return route.fulfill({ json: { ...idleActivity, taken: [{
+      soort: "Marktgegevens aanvullen", status: "klaar", gestart, datasets: [],
+      marktwaarde: { begrip: "risicovrije_rente", waarde: "0.0326", eenheid: "fractie", bron: "ValueTrust", peildatum: "2026-03-10" },
+    }] } });
+    if (url === path + "/marktimports") return route.fulfill({ json: {
+      begrippen: 4, feiten: 4, verouderd: day === "2026-12-15",
+      taak: { id: day, effect_id: id, gestart, peildatum: day, status: "actueel", reden: null },
+    } });
+    return route.fulfill({ status: 404, json: { detail: "Onbekende route" } });
+  });
+  await page.goto(`${base}/aandelen/${id}#bedrijfsdata`);
+  const row = page.getByRole("row").filter({ hasText: "Marktgegevens" });
+  await expect(row).toContainText("ValueTrust", timeout);
+  await expect(row).toContainText("actueel");
+  await expect(page.getByText("Alle datasets actueel", { exact: false })).toBeVisible();
+  day = "2026-12-15";
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(row).toContainText("verouderd", timeout);
+  await expect(row).toContainText("ValueTrust");
+  await expect(row).not.toContainText("actueel");
+  await expect(page.getByText("Alle datasets actueel", { exact: false })).toHaveCount(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+}
+
 const browser = await chromium.launch({ args });
 const page = await (await browser.newContext()).newPage();
 try {
@@ -1240,6 +1281,8 @@ try {
   console.log("GESLAAGD lezer: bewaarde tekst bij een mislukte poging, nieuwe tekst na een geslaagde ronde");
   await noteSources(page);
   console.log("GESLAAGD notitiebronnen: geen link tot de server de vindplaats na het opslaan bevestigt");
+  await marketRefresh(page);
+  console.log("GESLAAGD marktstand na terugkeer uit een ander tabblad");
   await listingChoice(page);
   console.log("GESLAAGD nieuw aandeel en inrichten: beursfilter, gekozen notering, MIC, automatisch vaststellen en bronnen importeren");
 } catch (error) {

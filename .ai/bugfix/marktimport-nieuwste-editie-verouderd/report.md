@@ -84,3 +84,56 @@ begrip waarvan de uitgever later publiceert dan de grens toelaat.
 Erwin importeert in de acceptatieomgeving bij **Ahold → Bedrijfsdata** Marktgegevens. Activiteit toont `klaar`
 en meldt dat rente en risicopremie van 10 maart 2026 verouderd zijn. Bedrijfsdata toont bij Marktgegevens
 geen `actueel` en in de statusregel geen "Alle datasets actueel".
+
+## Reparatie
+
+De import gebruikte na elke zoekbeurt dezelfde selectie als bij de start. Daardoor bleven ook
+bruikbare, verouderde waarden op de zoeklijst. Bedrijfsdata bepaalde de actualiteit alleen
+aan de hand van het aantal beschikbare begrippen.
+
+Na een geslaagde beurt vraagt de import alleen nog ontbrekende begrippen. Bij een mislukte
+beurt blijven de openstaande begrippen op de lijst. Een volgende import zoekt ook weer naar
+verouderde waarden. Bedrijfsdata gebruikt de bestaande ouderdomsmeldingen voor de badge en
+de statusregel en toont bij verouderde waarden de interne uitkomst `actueel` als `klaar`.
+
+In `backend/tests/test_marktgegevens_integration.py` leverde de proef met vier waarden en
+twee verouderde EUR-waarnemingen vóór de reparatie `deels mislukt` op. De proef controleert
+nu één beurt, `geslaagd` en beide meldingen met datum en grens. De USD-proef controleert
+bij een afgewezen citaat één beurt, `actueel`, behoud van de oude rente en vernieuwing bij
+de volgende import. De faalproef controleert na drie beurten ook de reden per ontbrekend begrip.
+
+### R1-F1 — Peildatum van de getoonde rente
+
+Bedrijfsdata beoordeelde de marktwaarden op de leesdatum, terwijl Activiteit de rente op de
+peildatum van de importtaak toonde. Een gedeelde rente van een dag later kon daardoor de
+waarschuwing voor de getoonde rente wegnemen. `stand` gebruikt nu voor dekking en ouderdom
+dezelfde taakpeildatum als Activiteit. Zonder taak blijft de leesdatum gelden.
+
+De uitgebreide proef `test_marktimport_geldt_op_de_laatste_koersdatum` in
+`backend/tests/test_marktgegevens.py` toont bij vier beschikbare begrippen het verschil.
+Met de slotkoers van gisteren blijft de oude rente verouderd, ook als er vandaag een nieuwe
+gedeelde rente is. Zonder slotkoers telt de rente van vandaag. Vóór de wijziging faalde
+het eerste geval. Daarna slaagden beide.
+
+### R2-F1 — Marktstand bij terugkeer naar het tabblad
+
+Bij terugkeer las Activiteit de nieuwste taak, terwijl Bedrijfsdata de stand van de vorige
+afgeronde import behield. Bedrijfsdata vergelijkt nu de starttijd van beide taken. Zodra
+Activiteit een nieuwere taak meldt, leest Bedrijfsdata de marktstand opnieuw. De rente
+verschijnt alleen als de starttijden overeenkomen.
+
+De Chromium-proef `marketRefresh` in `scripts/invoerbehoud.mjs` bootst een afgeronde import
+in een ander tabblad na. Bij vier beschikbare begrippen en dezelfde rente van 10 maart
+verschuift de peildatum van 10 naar 15 december. Vóór de wijziging bleef de rij na terugkeer
+op `actueel` staan. Daarna bleef de rente zichtbaar met `verouderd` en verdween de melding
+‘Alle datasets actueel’.
+
+### Browserproef na de notitiebronnen
+
+`noteSources` en `marketRefresh` gebruikten hetzelfde dossier-ID. Daardoor wijzigde alleen
+het fragment van de URL en hield Chromium de gegevens van Bronnentest in beeld.
+`marketRefresh` heeft nu een eigen dossier-ID, zodat de browser Ahold laadt. Binnen die
+proef blijft het dossier open tijdens de wisseling van peildatum.
+
+De volledige Chromium-reeks in `scripts/invoerbehoud.mjs` slaagde op de webbuild uit deze
+werkboom, met de marktproef direct na de notitiebronnen.

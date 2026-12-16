@@ -86,6 +86,7 @@ class MarktOmgeving(Omgeving):
         eur = CalculationCurrency("EUR", "2025")
         self.evidence.calculation_currency = lambda listings, day: eur  # type: ignore[method-assign]
         self.dossier.evidence.calculation_currency.return_value = eur
+        self.dossier.evidence.market_values.side_effect = self.evidence.market_values
         self.dossier.evidence.missing_market_concepts.side_effect = (
             self.evidence.missing_market_concepts
         )
@@ -632,8 +633,20 @@ def test_marktimport_geldt_op_de_laatste_koersdatum(
     env = MarktOmgeving(monkeypatch)
     koers = None if koersdag is None else (uuid4(), MagicMock(trade_date=koersdag))
     env.dossier.evidence.snapshot_close.return_value = koers
+    # De gedeelde rente van vandaag mag de verouderde rente op de koersdag niet maskeren.
+    env.observations = [
+        market(period_end=P - timedelta(days=280)),
+        market(period_end=P, value=Decimal("0.04")),
+        market(concept="erp"),
+        market(concept="wettelijk_belastingtarief", validity="onderneming"),
+        market(concept="ongeleverde_sectorbeta", validity="onderneming"),
+    ]
     taak, _ = marktgegevens.start(env.open, env.effect)
     assert taak.peildatum == (koersdag or P)
+    env.bewaar_taak(replace(taak, status="actueel"))
+    stand = marktgegevens.stand(env.open, env.effect)
+    assert stand.begrippen == 4
+    assert stand.verouderd == (koersdag is not None)
 
 
 @pytest.mark.parametrize(

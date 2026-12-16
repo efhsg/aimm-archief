@@ -86,6 +86,7 @@ class MarktZoeker:
 
     def __init__(self) -> None:
         self.vragen: list[dict[str, Any]] = []
+        self.publicatiedagen: dict[str, date] = {}
 
     def read_json(self, schema: dict[str, object], text: str) -> HeadlessReading:
         context = json.loads(text.split("\n", 1)[1])
@@ -96,9 +97,10 @@ class MarktZoeker:
                     {
                         "begrip": c["begrip"],
                         "waarde": WAARDEN[c["begrip"]],
-                        "publicatiedag": (
+                        "publicatiedag": self.publicatiedagen.get(
+                            c["begrip"],
                             date.fromisoformat(context["P_uiterste_publicatiedag"])
-                            - timedelta(days=1)
+                            - timedelta(days=1),
                         ).isoformat(),
                         "bron_url": "https://bron.example/" + c["begrip"],
                         "brongetal": BRONGETAL[c["begrip"]],
@@ -250,7 +252,7 @@ def test_import_bewijs_snapshot_en_eerste_analyse(  # noqa: PLR0912, PLR0915 —
             "Wettelijk belastingtarief",
             "Ongeleverde sectorbèta zonder kascorrectie",
         ]
-        assert all(f"{naam}:" in taak["reden"] for naam in namen)
+        assert all(f"{naam}: Geen passage met het brongetal" in taak["reden"] for naam in namen)
         assert client.post(path, headers=_HEADERS).status_code == 202
         opdracht = client.get(path, headers=_HEADERS).json()["opdracht"]
         assert opdracht["status"] == "gereed", opdracht
@@ -390,7 +392,7 @@ def test_usd_rente_vernieuwen_met_behoud_van_snapshotwaarde(
     runtime.marktbronnen = replace(runtime.marktbronnen, web=web, zoeker=zoeker)
     taak = client.post(pad + "/marktimports", headers=_HEADERS).json()
     assert taak["status"] == ("bezig" if verouderd else "actueel")
-    assert bool(zoeker.vragen) == verouderd
+    assert len(zoeker.vragen) == int(verouderd)
     for vraag in zoeker.vragen:
         assert [c["begrip"] for c in vraag["begrippen"]] == [rente]
 
@@ -406,7 +408,10 @@ def test_usd_rente_vernieuwen_met_behoud_van_snapshotwaarde(
     [markt] = [t for t in activiteit["taken"] if t["soort"] == "Marktgegevens aanvullen"]
     if verouderd:
         assert melding in markt["gevolg"] and "ontbre" not in markt["gevolg"]
-        assert "Geen bronrij" in markt["reden"]
+        assert web.calls == [url]
+        assert markt["status"] == "klaar" and not markt["reden"]
+        stand = client.get(pad + "/marktimports", headers=_HEADERS).json()
+        assert stand["taak"]["status"] == "actueel" and stand["verouderd"]
         html = (
             f"<table><tr><th>Instruments</th><th>{publicatiedag:%Y<br>%b<br>%d}</th>"
             f"<th>{nieuwere_datum:%Y<br>%b<br>%d}</th></tr>"
@@ -476,6 +481,8 @@ def test_import_zonder_fundamentals_of_sleutel(runtime: Runtime) -> None:
         text = BRONCONTEXT.get(key, key) + ": " + BRONGETAL[key]
         web.serve("https://bron.example/" + key, text.encode(), "text/plain")
     runtime.marktbronnen = replace(runtime.marktbronnen, zoeker=zoeker, web=web)
+    publicatiedag = NOW.date() - timedelta(days=280)
+    zoeker.publicatiedagen = {"risicovrije_rente": publicatiedag, "erp": publicatiedag}
     assert runtime.importer is None
     with _client(runtime) as client:
         path = base(effect) + "/marktimports"
@@ -483,6 +490,13 @@ def test_import_zonder_fundamentals_of_sleutel(runtime: Runtime) -> None:
         state = client.get(path, headers=_HEADERS).json()
         assert state["taak"]["status"] == "geslaagd", state
         assert state["begrippen"] == state["feiten"] == 4
+        assert state["verouderd"]
+        activiteit = client.get(base(effect) + "/activiteit", headers=_HEADERS).json()
+        [markt] = [t for t in activiteit["taken"] if t["soort"] == "Marktgegevens aanvullen"]
+        assert markt["status"] == "klaar" and not markt["reden"]
+        melding = f"Waarneming van {publicatiedag:%d-%m-%Y} verouderd. Grens 9 maanden."
+        for naam in ("Risicovrije rente", "Aandelenrisicopremie"):
+            assert f"{naam}. {melding}" in markt["gevolg"]
     assert len(zoeker.vragen) == 1 and len(web.calls) == 4
     assert all(c["land_van_vestiging"] is None for c in zoeker.vragen[0]["begrippen"])
 

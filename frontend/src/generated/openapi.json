@@ -10071,6 +10071,10 @@
             "type": "integer",
             "title": "Feiten"
           },
+          "verouderd": {
+            "type": "boolean",
+            "title": "Verouderd"
+          },
           "taak": {
             "anyOf": [
               {
@@ -10086,6 +10090,7 @@
         "required": [
           "begrippen",
           "feiten",
+          "verouderd",
           "taak"
         ],
         "title": "MarktImportStand"

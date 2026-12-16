@@ -254,7 +254,7 @@ def _vastleggen(  # noqa: PLR0913, PLR0917 — bron, begrip en peildatum blijven
     peildatum: date,
     listings: SourceListings,
     rekenvaluta: str | None,
-) -> bool:
+) -> None:
     effect_id = security.id
     if voorstel.publicatiedag > peildatum:
         raise ValueError("Publicatiedag ligt na de peildatum")
@@ -264,7 +264,7 @@ def _vastleggen(  # noqa: PLR0913, PLR0917 — bron, begrip en peildatum blijven
             c.key
             for c in evidence.market_concepts_to_refresh(security.company_id, listings, peildatum)
         }:
-            return False
+            return
     try:
         added = use_cases.add_document_from_url(
             bronnen.securities,
@@ -345,11 +345,8 @@ def _vastleggen(  # noqa: PLR0913, PLR0917 — bron, begrip en peildatum blijven
         + proof.conversion.replace("_", " "),
     )
     with bronnen.evidence() as evidence:
-        return (
-            evidence.record_market_update(
-                security.company_id, effect_id, observation, datetime.now(UTC), listings, peildatum
-            )
-            is not None
+        evidence.record_market_update(
+            security.company_id, effect_id, observation, datetime.now(UTC), listings, peildatum
         )
 
 
@@ -362,11 +359,14 @@ def stand(open_dossier: use_cases.OpenDossier, effect_id: UUID) -> MarktImportSt
             raise ValueError("Importtaakopslag ontbreekt")
         # Een eindstatus wordt pas na alle waarnemingen gecommit. Lees de dekking daarna.
         taak = dossier.marktimports.laatste(effect_id)
-        missing = dossier.evidence.missing_market_concepts(
-            security.company_id, listings, now.date()
+        # Bedrijfsdata toont de rente uit Activiteit op de peildatum van deze taak.
+        peildatum = taak.peildatum if taak else now.date()
+        _, missing, warnings = dossier.evidence.market_values(
+            security.company_id, listings, peildatum
         )
         count = sum(is_market_concept(concept.key) for concept in concepts()) - len(missing)
-        return MarktImportStand(count, count, taak)
+        verouderd = any(is_market_concept(key) for key in warnings)
+        return MarktImportStand(count, count, verouderd, taak)
 
 
 def taak(
@@ -497,9 +497,12 @@ def _begrippen(
                 fout = "Ongeldige JSON voor marktgegevens"
         # Een ander dossier kan tijdens de zoekbeurt gedeelde valutawaarden aanvullen.
         with open_dossier() as dossier:
-            gevraagd = dossier.evidence.market_concepts_to_refresh(
+            openstaand = dossier.evidence.market_concepts_to_refresh(
                 security.company_id, listings, day
             )
+        resterend = tuple(c for c in gevraagd if c in openstaand)
+        bijgewerkt |= len(resterend) < len(gevraagd)
+        gevraagd = resterend
         for concept in gevraagd:
             voorstel = voorstellen.get(concept.key)
             if fout or voorstel is None:
@@ -512,31 +515,27 @@ def _begrippen(
                 )
                 # Van de laatste controle tot en met de commit, buiten de leestransacties.
                 with bronnen.begrip_lock(scope):
-                    bijgewerkt |= _vastleggen(
-                        bronnen, security, voorstel, concept, day, listings, rekenvaluta
-                    )
+                    _vastleggen(bronnen, security, voorstel, concept, day, listings, rekenvaluta)
+                    # Ook als een ander dossier de waarde onder dezelfde lock al opsloeg.
+                    bijgewerkt = True
             except ValueError as error:
                 weigeringen[concept.key] = str(error)
                 afgewezen[concept.key] = voorstel
-        with open_dossier() as dossier:
-            gevraagd = dossier.evidence.market_concepts_to_refresh(
-                security.company_id, listings, day
-            )
+        # Na een geslaagde zoekbeurt volstaat ook een verouderde waarneming.
+        if not fout:
+            with open_dossier() as dossier:
+                gevraagd = dossier.evidence.missing_market_concepts(
+                    security.company_id, listings, day
+                )
         if not gevraagd:
-            break
-    reden = None
-    if gevraagd:
-        namen = {concept.key: concept.name for concept in concepts()}
-        reden = "; ".join(
-            f"{namen[c.key]}: {weigeringen.get(c.key, 'Geen actuele waarde met bron geleverd')}"
-            for c in gevraagd
-        )
+            return replace(taak, status="geslaagd" if bijgewerkt else "actueel")
+    namen = {concept.key: concept.name for concept in concepts()}
+    reden = "; ".join(
+        f"{namen[c.key]}: {weigeringen.get(c.key, 'Geen actuele waarde met bron geleverd')}"
+        for c in gevraagd
+    )
     return replace(
         taak,
-        status="geslaagd"
-        if not gevraagd
-        else "deels mislukt"
-        if bijgewerkt or len(gevraagd) < aantal_voor
-        else "mislukt",
+        status="deels mislukt" if bijgewerkt or len(gevraagd) < aantal_voor else "mislukt",
         reden=reden,
     )

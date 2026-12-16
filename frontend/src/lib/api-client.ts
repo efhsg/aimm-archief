@@ -1735,8 +1735,8 @@ function parseMarketImportTask(value: unknown): MarketImportTask {
 
 export async function getMarketImport(securityId: string, signal: AbortSignal): Promise<MarketImportState> {
   const item = record(await requestJson(marketImportPath(securityId), signal));
-  if (typeof item.begrippen !== "number" || typeof item.feiten !== "number") throw unexpected();
-  return { begrippen: item.begrippen, feiten: item.feiten,
+  if (typeof item.begrippen !== "number" || typeof item.feiten !== "number" || typeof item.verouderd !== "boolean") throw unexpected();
+  return { begrippen: item.begrippen, feiten: item.feiten, verouderd: item.verouderd,
     taak: item.taak === null ? null : parseMarketImportTask(item.taak) };
 }
 

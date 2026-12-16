@@ -191,7 +191,8 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
   const activity = useActivityRead(readActivity, activityBusy, {
     locked: locked || state.status !== "ready", securityId: id, onLocked: lock, localBusy: localCompany?.running,
   });
-  const rente = activity.data?.taken.find((task) => task.soort === "Marktgegevens aanvullen")?.marktwaarde;
+  const marketActivity = activity.data?.taken.find((task) => task.soort === "Marktgegevens aanvullen");
+  const rente = marketActivity?.marktwaarde;
   const documentsActivity = activity.data?.taken.filter((task) =>
     task.soort === "Documenten lezen" || task.soort === "Documenten zoeken")
     .map((task) => `${task.gestart}|${task.status}`).join(";") ?? "";
@@ -313,6 +314,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
         snapshotRevision={snapshotRevision} reselection={analysisReselection} onLocked={lock}
         onDeleted={analysisChanged} onFirstCompleted={analysisChanged} onChanged={analysisChanged} />)}
       {part("bedrijfsdata", <CompanyData key={`data-${security.id}`} security={security} onLocked={lock}
+        marketStarted={marketActivity?.gestart}
         rente={rente?.begrip === "risicovrije_rente" ? formatMarketValue(rente) : null}
         onReport={report.bedrijfsdata} onChanged={() => setDataRevision((value) => value + 1)} start={importRequest}
         onIdentity={() => setIdentityOpen(true)} />)}
