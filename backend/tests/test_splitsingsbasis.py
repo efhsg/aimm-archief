@@ -9,11 +9,14 @@ from unittest.mock import MagicMock
 from uuid import uuid4
 
 import pytest
+from alembic.script import ScriptDirectory
+from pydantic import TypeAdapter
 from test_evidence_normalization import fundamentals_payload
 from test_sec_feiten import fact
 from test_tekstbegrippen import _citaat
 from test_wachtende_begrippen import _document
 
+from aimm.analytics.analyse import koersbereik
 from aimm.analytics.run_contracts import Document
 from aimm.analytics.run_output import _historie
 from aimm.application.evidence import Evidence
@@ -30,6 +33,7 @@ from aimm.evidence.contracts import (
     ManualObservation,
     NormalizedFacts,
     ReportPeriod,
+    Snapshot,
     SnapshotMade,
     SourceListings,
 )
@@ -144,13 +148,17 @@ def test_novo_dividendjaar_op_basis_van_laatste_koersdag() -> None:
     assert dividend_years(actions[1:], _NOW.date(), (breuk, split), split.ex_date)[0].amount == 3
 
 
-@pytest.mark.parametrize("filed", ["2022-02-02", "2022-07-18", None])
+@pytest.mark.parametrize(
+    "filed,conflict",
+    [("2022-02-02", False), ("2022-07-18", False), (None, False), ("2022-07-18", True)],
+)
 def test_googl_jaarstand_en_multiples(
     googl: tuple[Evidence, MagicMock, SourceListings],
     filed: str | None,
+    conflict: bool,
 ) -> None:
     evidence, store, listings = googl
-    _year_sources(store, filed)
+    _year_sources(store, filed, conflict)
     company = uuid4()
     doc = ManualObservation(
         uuid4(),
@@ -172,12 +180,14 @@ def test_googl_jaarstand_en_multiples(
         _NOW,
     )
     store.manual_observations.return_value = (doc,)
-    snapshot = evidence.prepare_selection(company, _DAY, _NOW, listings).freeze()
+    snapshot = evidence.prepare_selection(
+        company, _DAY, _NOW, listings, security_id=uuid4()
+    ).freeze()
     shares = tuple(v for v in snapshot.values if v.concept == doc.concept and v.on_date == _END)
     store.last_import.side_effect = AssertionError("Analyse leest de vastgelegde P0-levering")
     stored = StoredEvidence(store)
     assert stored.snapshot_year_end_closes(snapshot, (_END,))[_END].value == Decimal("2897.04")
-    assert stored.snapshot_close_listings(snapshot) == (listings.eodhd,)
+    assert snapshot.analysis and snapshot.analysis.listing_id == listings.eodhd
     analysis = snapshot_invoer(Dossier(MagicMock(), evidence, MagicMock(), MagicMock()), snapshot)
     (year,) = analysis.historie
     assert cast(Document, year["koers"])["slotkoers"] == Decimal("2897.04")
@@ -203,7 +213,7 @@ def test_googl_jaarstand_en_multiples(
         assert year_kw["status"] == "onbeschikbaar" and str(_SPLIT) in str(year_kw["redenen"])
 
 
-def _year_sources(store: MagicMock, filed: str | None) -> None:
+def _year_sources(store: MagicMock, filed: str | None, conflict: bool) -> None:
     payload = fundamentals_payload([str(_END)], [])
     payload["General"]["CIK"] = "1652044"
     payload["Financials"]["Balance_Sheet"]["yearly"][str(_END)]["totalAssets"] = 100_000
@@ -224,7 +234,11 @@ def _year_sources(store: MagicMock, filed: str | None) -> None:
         provider_code="0001652044",
     )
     filings = {"units": {"shares": [fact(662_121_000, end=str(_END), filed=filed)]}}
-    companyfacts = json.dumps({"facts": {"us-gaap": {"CommonStockSharesOutstanding": filings}}})
+    tags = {"CommonStockSharesOutstanding": filings}
+    if conflict:
+        # Een eerdere datum voor dezelfde 10-K mag de splitsing niet verbergen.
+        tags["Assets"] = {"units": {"USD": [fact(100_000, end=str(_END), filed="2022-02-02")]}}
+    companyfacts = json.dumps({"facts": {"us-gaap": tags}})
     current_facts = store.facts.side_effect
     store.financial_candidates.side_effect = lambda _, dataset: (
         ((eodhd, _NOW),) if dataset == "fundamentals" else ((sec, _NOW),) if filed else ()
@@ -356,7 +370,6 @@ def test_selectie_koppelt_jaarultimo_en_citaat_aan_de_gekozen_revisies() -> None
         market=(),
         fiscal=fiscal,
         document_dates={},
-        reports=(),
         obligations={},
         listing_id=listing,
         security_id=doc.security_id,
@@ -380,3 +393,38 @@ def test_selectie_koppelt_jaarultimo_en_citaat_aan_de_gekozen_revisies() -> None
     (citation,) = selection.passages[doc.security_id]
     assert citation.revision == revision and citation.passage.position == 2
     assert citation.quotes == ("Sales outlook",)
+
+
+def test_oude_googl_koers_zonder_splitsingsrevisie_geeft_geen_bereik(
+    googl: tuple[Evidence, MagicMock, SourceListings], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    preparation, store, listings = googl
+    snapshot = preparation.prepare_selection(uuid4(), _DAY, _NOW, listings).freeze()
+    close = next(v for v in snapshot.values if v.concept == "slotkoers")
+    anchor = replace(close.sources[0], price_version=None, split_revision=None)
+    legacy = replace(
+        snapshot, values=(replace(close, sources=(anchor,)),), year_end_closes=None, currency=None
+    )
+    store.revisions_with_close.return_value = (_PRICES.prices[1:],)
+    revision = ScriptDirectory("migrations").get_revision("0057")
+    assert revision
+    session = MagicMock()
+    identity = session.execute.return_value.one_or_none.return_value
+    identity.listing_id = listings.eodhd
+    identity.security_id = uuid4()
+    monkeypatch.setattr(revision.module, "PostgresEvidenceStore", lambda _: store)
+    restored = revision.module._market(session, legacy)
+    codec = TypeAdapter(Snapshot)
+    frozen = codec.validate_json(codec.dump_json(restored))
+    assert frozen.analysis and frozen.analysis.listing_id == listings.eodhd
+    assert {p.close for p in frozen.analysis.prices} >= {Decimal("2227.07"), Decimal(110)}
+    run = MagicMock(
+        presentatie=None,
+        effect_id=identity.security_id,
+        opgeloste_invoer={
+            "herkomst": {"p0": {"verwijzing": {"snapshot": "slotkoers", "datum": str(_DAY)}}},
+            "waarden": {"peildatum": {"jaar": 2022, "maand": 8, "dag": 1}},
+        },
+    )
+    bereik, reden = koersbereik(run, frozen)
+    assert bereik is None and reden and "splitsing" in reden

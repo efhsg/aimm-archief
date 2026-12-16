@@ -11,26 +11,38 @@ blijft, en een oud snapshot dat bij lezen verandert.
 import socket
 import urllib.request
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import Any, NoReturn, cast
 from uuid import UUID, uuid4
 
 import pytest
+from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from test_esef_import_integration import FakeRegister, register_filing
 from test_esef_normalization import LEI, fact, xbrl
 from test_evidence_integration import FakeEodhd
 from test_keuze_snapshot_integration import _fundamentals
+from test_marktinvoer import PROFIEL
+from test_marktinvoer import snapshot as markt_snapshot
+from test_rapportinvoer import basis
 from test_security_identity import AHOLD
 from test_waarneming_integration import _HEADERS, _cli, _client, _scalar, _security, _upload
 
+from aimm.analytics._aannames_beeld import GEEN_INKOOP
+from aimm.analytics.analyse import aannames_in_beeld
+from aimm.analytics.api import CALCULATION_VERSION
+from aimm.analytics.rapportinvoer import kasbasis
+from aimm.analytics.run_contracts import Document, Run
+from aimm.analytics.run_output import bereken_run
+from aimm.analytics.runs import los_op
 from aimm.application import use_cases
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
-from aimm.evidence.contracts import SnapshotValue
+from aimm.evidence.contracts import Snapshot, SnapshotValue
 from aimm.sources.adapters.eodhd import EodhdClient
 from aimm.sources.adapters.esef import EsefSource
 
@@ -73,13 +85,21 @@ def _filing(cost_2024: str, cost_period: str = _Y2024, *extra: dict[str, Any]) -
     ).encode()
 
 
-def _import_esef(runtime: Runtime, register: FakeRegister, security_id: UUID) -> None:
+def _import_esef(
+    runtime: Runtime,
+    register: FakeRegister,
+    security_id: UUID,
+    now: datetime = _NOW,
+    *,
+    failed: bool = False,
+) -> None:
     outcomes = use_cases.import_reports(
         runtime.securities, runtime.normalization, runtime.import_lock,
         EsefSource(register, "http://gleif.test/api/v1", "http://filings.test"),
-        security_id=security_id, force=True, report_id=None, now=_NOW,
+        security_id=security_id, force=True, report_id=None, now=now,
     )  # fmt: skip
-    assert [o.failed for o in outcomes] == [False]  # een misvormde kostprijs breekt de import niet
+    assert [o.failed for o in outcomes] == [failed]
+    assert outcomes[0].record is not None
 
 
 def _setup(runtime: Runtime) -> tuple[UUID, FakeRegister]:
@@ -317,11 +337,28 @@ def test_selectie_zonder_snapshot_blijft_leesbaar_na_vervanging(
     runtime: Runtime, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     security_id, register = _setup(runtime)
+    register.add(
+        register_filing("25", "2025-12-28"),
+        _filing(
+            "60",
+            _Y2024,
+            fact("PaymentsToAcquireOrRedeemEntitysShares", "60", _Y2025),
+            fact("ProceedsFromIssuingShares", "10", _Y2025),
+        ),
+    )
+    _import_esef(runtime, register, security_id)
     day = date(2026, 3, 31)
     calls = _block_network(monkeypatch)
     first = use_cases.prepare_selection(
         runtime.securities, runtime.normalization, security_id, day, _NOW
     )
+    inkoop = next(
+        v
+        for v in first.values
+        if v.concept == "inkoop_eigen_aandelen" and v.period and v.period.label == "2025"
+    )
+    assert (inkoop.value, inkoop.sources[0].gross_buyback) == (Decimal(50), Decimal(60))
+    assert inkoop.sources[0].available_on
     assert first.reference_date == day and len(first.delivery_ids) == 2
     assert first.calendar and first.currency and first.currency.calculation.currency == "EUR"
     (revenue,) = [v for v in first.values if _is_revenue_2025(v)]
@@ -341,8 +378,226 @@ def test_selectie_zonder_snapshot_blijft_leesbaar_na_vervanging(
     repeated = use_cases.freeze_selection(runtime.evidence, first.company_id, first.id)
     assert made.created and not repeated.created
     assert made.snapshot == repeated.snapshot == first.freeze()
+    # De latere versie van dezelfde filing bevat geen inkoop. Herstel uit de oude levering.
+    revision = ScriptDirectory("migrations").get_revision("0057")
+    assert revision
+    with runtime._sessions.begin() as session:
+        path = [str(first.values.index(inkoop)), "sources", "0", "gross_buyback"]
+        session.execute(
+            text(
+                "UPDATE evidence.snapshots SET snapshot_values=snapshot_values #- :path "
+                "WHERE id=:key"
+            ),
+            {"key": first.id, "path": path},
+        )
+        session.execute(
+            text("UPDATE evidence.selections SET content=content #- :path WHERE id=:key"),
+            {"key": first.id, "path": ["values", *path]},
+        )
+        revision.module.backfill(session)
+    with runtime.evidence() as evidence:
+        assert evidence.selection(first.company_id, first.id) == first
+        assert evidence.snapshot(first.company_id, first.id) == first.freeze()
     assert (
         use_cases.freeze_selection(runtime.evidence, second.company_id, second.id).snapshot
         == second.freeze()
     )
     assert calls == []
+
+
+@pytest.mark.parametrize("bewijs", ["tijdig", "te laat", "onbekend"])
+def test_snapshot_zonder_selectierij_herstelt_ifrs_bewijs_uit_eigen_filing(
+    runtime: Runtime,
+    bewijs: str,
+) -> None:
+    security_id, register = _setup(runtime)
+
+    def importeer(inkoop: str, uitgifte: str) -> None:
+        filing = _filing(
+            "60",
+            _Y2024,
+            fact("PaymentsToAcquireOrRedeemEntitysShares", inkoop, _Y2025),
+            fact("ProceedsFromIssuingShares", uitgifte, _Y2025),
+            fact("PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities", "7", _Y2025),
+            fact("CashFlowsFromUsedInOperatingActivities", "90", _Y2025),
+        ).replace(b'"ifrs-full', b'"ifrs')
+        # 23.30 UTC is lokaal de dag ná de koers van 27 november.
+        added = "2026-11-27 23:30:00" if bewijs == "te laat" else "2026-03-02 10:00:00"
+        register.add(register_filing("25", "2025-12-28", added), filing)
+        _import_esef(runtime, register, security_id, datetime.now(UTC))
+
+    importeer("60", "10")
+    selected = use_cases.prepare_selection(
+        runtime.securities,
+        runtime.normalization,
+        security_id,
+        date(2026, 11, 28),
+        datetime.now(UTC),
+    )
+    sources = {
+        v.concept: v.sources[0]
+        for v in selected.values
+        if v.period and v.period.label == "2025" and v.sources
+    }
+    for concept in ("leasebetalingen", "operationele_kasstroom"):
+        assert "ifrs:" in sources[concept].source_path
+        assert sources[concept].lease_outside_cfo
+    assert sources["inkoop_eigen_aandelen"].value == 50
+    assert sources["inkoop_eigen_aandelen"].gross_buyback == 60
+    expected = replace(selected, id=uuid4())
+    legacy = replace(
+        expected,
+        values=tuple(
+            replace(
+                v,
+                sources=tuple(
+                    replace(s, gross_buyback=None, lease_outside_cfo=None, available_on=None)
+                    if s.source == "esef"
+                    and (s.gross_buyback is not None or s.lease_outside_cfo is not None)
+                    else s
+                    for s in v.sources
+                ),
+            )
+            for v in expected.values
+        ),
+    )
+    with runtime.evidence() as evidence:
+        assert evidence.freeze_selection(legacy).created
+        assert evidence.selection(legacy.company_id, legacy.id) is None
+
+    # Zelfde filing, valuta, periode en netto bedrag, pas later geïmporteerd.
+    importeer("70", "20")
+    revision = ScriptDirectory("migrations").get_revision("0057")
+    assert revision
+    with runtime._sessions.begin() as session:
+        if bewijs == "onbekend":
+            session.execute(
+                text(
+                    "UPDATE evidence.imports SET parameters=parameters - 'registered_at' "
+                    "WHERE dataset='esef' AND delivery_id=ANY(:ids)"
+                ),
+                {"ids": list(selected.delivery_ids)},
+            )
+        revision.module.backfill(session)
+    with runtime.evidence() as evidence:
+        restored = evidence.snapshot(legacy.company_id, legacy.id)
+    # Dezelfde kasstroom over 2024 komt ook voor in de eerste versie van _setup,
+    # met een andere registratiedag. Alleen de posten over 2025 zijn eenduidig.
+    verwacht = tuple(
+        replace(v, sources=tuple(replace(s, available_on=None) for s in v.sources))
+        if v.concept in {"leasebetalingen", "operationele_kasstroom", "inkoop_eigen_aandelen"}
+        and v.period
+        and (v.period.label == "2024" or bewijs == "onbekend")
+        else v
+        for v in expected.values
+    )
+    assert restored == replace(expected.freeze(), values=verwacht)
+    _controleer_beschikbaarheid(restored, bewijs == "tijdig")
+
+
+@pytest.mark.parametrize("tijdig, fout_eerst", [(False, False), (False, True), (True, False)])
+def test_mislukte_herimport_dateert_geen_inkoop(
+    runtime: Runtime, tijdig: bool, fout_eerst: bool
+) -> None:
+    security_id, register = _setup(runtime)
+    filing = _filing(
+        "60",
+        _Y2024,
+        fact("PaymentsToAcquireOrRedeemEntitysShares", "60", _Y2025),
+        fact("ProceedsFromIssuingShares", "10", _Y2025),
+        fact("PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities", "7", _Y2025),
+        fact("CashFlowsFromUsedInOperatingActivities", "90", _Y2025),
+    )
+    vroeg, laat = date(2026, 11, 26), date(2026, 11, 28)
+    juist, fout = (vroeg, laat) if tijdig else (laat, vroeg)
+    for mislukt in (fout_eerst, not fout_eerst):
+        dag = fout if mislukt else juist
+        register.add(
+            register_filing("25", "2025-12-28", f"{dag} 10:00:00", errors=int(mislukt)), filing
+        )
+        _import_esef(runtime, register, security_id, datetime.now(UTC), failed=mislukt)
+
+    nieuw = use_cases.prepare_selection(
+        runtime.securities, runtime.normalization, security_id, laat, datetime.now(UTC)
+    )
+    inkoop = next(
+        v
+        for v in nieuw.values
+        if v.concept == "inkoop_eigen_aandelen" and v.period and v.period.label == "2025"
+    )
+    assert (inkoop.currency, inkoop.sources[0].gross_buyback) == ("EUR", Decimal(60))
+    assert inkoop.sources[0].available_on == juist
+    _controleer_beschikbaarheid(nieuw.freeze(), tijdig)
+
+    # Ook een eerder opgeslagen foutieve dag moet bij de migratie verdwijnen.
+    oud = replace(
+        nieuw,
+        id=uuid4(),
+        values=tuple(
+            replace(
+                v,
+                sources=tuple(
+                    replace(s, available_on=fout)
+                    if s.source == "esef"
+                    and (s.gross_buyback is not None or s.lease_outside_cfo is not None)
+                    else s
+                    for s in v.sources
+                ),
+            )
+            for v in nieuw.values
+        ),
+    )
+    with runtime.evidence() as evidence:
+        evidence.add_selection(oud)
+        assert evidence.freeze_selection(oud).created
+    revision = ScriptDirectory("migrations").get_revision("0057")
+    assert revision
+    with runtime._sessions.begin() as session:
+        revision.module.backfill(session)
+    with runtime.evidence() as evidence:
+        hersteld = evidence.snapshot(oud.company_id, oud.id)
+        assert evidence.selection(oud.company_id, oud.id) == replace(nieuw, id=oud.id)
+    assert hersteld == replace(nieuw.freeze(), id=oud.id)
+    _controleer_beschikbaarheid(hersteld, tijdig)
+
+
+def _controleer_beschikbaarheid(snapshot: Snapshot, tijdig: bool) -> None:
+    markt = markt_snapshot()
+    posten = tuple(
+        use_cases._analysewaarde(v)
+        for v in snapshot.analysis_values
+        if v.concept in {"leasebetalingen", "operationele_kasstroom", "inkoop_eigen_aandelen"}
+    )
+    bron = replace(markt, waarden=(*markt.waarden, *posten))
+    assert ("2025" in kasbasis(bron)) == tijdig
+    invoer = basis()
+    invoer["uitkeringen"] = {
+        "waarde": {
+            "inkoop": {
+                "bedrag": 60,
+                "valuta": "EUR",
+                "periode": "2025",
+                "grondslag": "gerealiseerd",
+                "bron": "Jaarverslag 2025",
+            }
+        },
+        "reden": "Inkoop vóór aftrek van uitgifte",
+    }
+    rekeninvoer, opgelost = los_op(invoer, bron, PROFIEL)
+    uitvoer = bereken_run(rekeninvoer, opgelost)
+    inkoop = cast(Document, cast(Document, uitvoer["uitkeringsrendement"])["inkoop"])
+    assert inkoop["waarde"] == (Decimal("0.6") if tijdig else None)
+    run = Run(
+        uuid4(),
+        uuid4(),
+        snapshot.id,
+        None,
+        invoer,
+        opgelost,
+        uitvoer,
+        CALCULATION_VERSION,
+        "3.0",
+        "",
+        _NOW,
+    )
+    assert (GEEN_INKOOP in aannames_in_beeld(run, snapshot, set()).overige_waarschuwingen) == tijdig

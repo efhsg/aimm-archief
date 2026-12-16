@@ -644,30 +644,6 @@ class Evidence:
             )
         return found
 
-    def snapshot_close_listings(self, snapshot: Snapshot) -> tuple[UUID | None, ...] | None:
-        """De notering per bron van de slotkoers op de peildatum, uit de levering die haar
-        aanwijst; None per bron die niet naar een levering wijst, en None zonder slotkoers."""
-        close = next(
-            (
-                value
-                for value in snapshot.values
-                if value.concept == "slotkoers" and value.on_date == snapshot.reference_date
-            ),
-            None,
-        )
-        if close is None:
-            return None
-        listings: list[UUID | None] = []
-        for source in close.sources:
-            try:
-                delivery_id = UUID(source.origin) if source.source == "eodhd" else None
-            except ValueError:
-                delivery_id = None
-            listings.append(
-                None if delivery_id is None else self._store.delivery_listing(delivery_id)
-            )
-        return tuple(listings)
-
     def snapshot_year_end_closes(
         self, snapshot: SelectedValues, year_ends: tuple[date, ...]
     ) -> dict[date, SnapshotSource]:

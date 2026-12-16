@@ -58,6 +58,12 @@ def _analysewaarde(waarde: SnapshotValue, opening: OpeningChoice | None = None) 
             "vindplaats": bron.source_path,
             "waarde": bron.value,
             "datum": None if bron.on_date is None else bron.on_date.isoformat(),
+            **(
+                {"leasebetalingen_buiten_cfo": bron.lease_outside_cfo}
+                if bron.lease_outside_cfo is not None
+                else {}
+            ),
+            **({"bruto_inkoop": bron.gross_buyback} if bron.gross_buyback is not None else {}),
             **({"beschikbaar": bron.available_on.isoformat()} if bron.available_on else {}),
         }
         for bron in waarde.sources

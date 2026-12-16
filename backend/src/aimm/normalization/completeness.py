@@ -1565,7 +1565,12 @@ def _opening_sec(
             "bevestigd",
             (
                 SnapshotSource(
-                    "sec", candidate.origin, row.source_path, row.value, row.provider_key
+                    "sec",
+                    candidate.origin,
+                    row.source_path,
+                    row.value,
+                    row.provider_key,
+                    available_on=row.filed_on,
                 ),
             ),
             document_confirmed=False,
@@ -2275,7 +2280,17 @@ def _snapshot_source(value: SourceValue) -> SnapshotSource:
     row = value.observation
     dated = value.source == "eodhd" and row.concept == "aandelen_uitstaand"
     return SnapshotSource(
-        value.source, value.origin, row.source_path, row.value, row.provider_key if dated else None
+        value.source,
+        value.origin,
+        row.source_path,
+        row.value,
+        row.provider_key if dated else None,
+        available_on=row.filed_on,
+        # IFRS 16.50(a), ook als alleen de operationele kasstroom is getagd.
+        lease_outside_cfo=True
+        if value.source == "esef" and row.concept in {"leasebetalingen", "operationele_kasstroom"}
+        else row.lease_outside_cfo,
+        gross_buyback=row.gross_buyback,
     )
 
 

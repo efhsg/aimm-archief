@@ -1711,7 +1711,12 @@ class FiscalSources:
         snapshot_splits: SplitHistory | None = None,
     ) -> tuple[tuple[FiscalPeriod, ...], list[SourceValue]]:
         filings = self.sec.sec_filings
-        filed = {accession: day for day, accession in filings}
+        # Elke sleutel is een uniek paar (indieningsdag, accession). Alleen één
+        # dag voor dezelfde 10-K bewijst wanneer de posten beschikbaar waren.
+        dates: dict[str, list[date]] = {}
+        for day, accession in filings:
+            dates.setdefault(accession, []).append(day)
+        filed = {key: days[0] for key, days in dates.items() if len(days) == 1}
         links = {
             link.period: link.provider_key
             for link in eodhd_period_links(calendar, {("boekjaar", end) for end in eodhd_years})
@@ -1750,8 +1755,9 @@ class FiscalSources:
                     for fact in facts
                     if fact.concept != "aandelen_uitstaand"
                     or fact.report_id is None
+                    # Een splitsing vóór een van de mogelijke datums kan de stand raken.
                     or not snapshot_splits.blocks(
-                        fact.provider_key, filed[fact.report_id], balance_date
+                        fact.provider_key, max(dates[fact.report_id]), balance_date
                     )
                 ]
             period = year
@@ -1771,6 +1777,7 @@ class FiscalSources:
                     replace(
                         fact,
                         provider_key=period.end,
+                        filed_on=filed.get(fact.report_id) if fact.report_id else None,
                         period_start=None if fact.period_start is None else period.start,
                     ),
                 )
@@ -1911,7 +1918,7 @@ def market_context(
     day: date,
     listing: UUID | None,
     prices: tuple[PriceObservation, ...],
-    splits: tuple[CapitalAction, ...],
+    splits: tuple[CapitalAction, ...] | None,
 ) -> AnalysisContext:
     start = years_back(day, 1)
     return replace(
@@ -1993,7 +2000,6 @@ class SelectionInputs:
     market: tuple[ManualObservation, ...]
     fiscal: FiscalSources
     document_dates: Mapping[UUID, tuple[datetime, date | None]]
-    reports: Iterable[ReportImport]
     obligations: Mapping[str, PeriodRequirement]
     listing_id: UUID | None
     security_id: UUID | None
@@ -2312,9 +2318,8 @@ class SelectionInputs:
         EODHD blijft zonder. Alleen lokaal."""
         esef = {
             r.report.source_id: r.report.registered_at.astimezone(LOKALE_ZONE).date()
-            for r in self.reports
+            for r in (() if self.fiscal.esef is None else self.fiscal.esef.imports)
         }
-        filed = {acc: d for d, acc in self.fiscal.sec.sec_filings}
         documents = {
             document_id: published or added.astimezone(LOKALE_ZONE).date()
             for document_id, (added, published) in self.document_dates.items()
@@ -2326,10 +2331,7 @@ class SelectionInputs:
             if source.source == "document":
                 sleutel = _document_key(source)
                 return None if sleutel is None else documents.get(sleutel)
-            if source.source != "sec":
-                return None
-            accession = source.source_path.split(" · ", 1)[0].removeprefix("10-K ")
-            return filed.get(accession)
+            return source.available_on
 
         return tuple(
             replace(v, sources=tuple(replace(s, available_on=day(s)) for s in v.sources))
@@ -2899,6 +2901,7 @@ __all__ = [
     "same_figure",
     "sec_delivery",
     "sec_extract",
+    "sec_financials",
     "select_close",
     "select_esef",
     "select_quarter_shares",

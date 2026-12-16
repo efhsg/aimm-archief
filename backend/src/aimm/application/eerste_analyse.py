@@ -169,7 +169,9 @@ def _invoer(
         snapshot = dossier.evidence.snapshot(security.company_id, opdracht.snapshot_id)
         # Zonder P0 in de rekenvaluta geen AI-beurt (besluit valuta, punt 5); die melding
         # gaat vóór ontbrekende marktgegevens.
-        weigering = use_cases.p0_weigering(snapshot)
+        weigering = use_cases.p0_weigering(snapshot) or use_cases.slotkoersweigering(
+            security, snapshot
+        )
         if weigering is not None:
             raise ValueError(weigering)
         ouder = None if vertrekpunt_id is None else dossier.analytics.toon(vertrekpunt_id)
@@ -226,7 +228,7 @@ def _bewaar_run(  # noqa: PLR0913, PLR0917 — gebruik dezelfde invoer als de vo
     if invoer.bron is None:
         raise ValueError("Snapshot ontbreekt")
     security = dossier.securities.get_security(opdracht.effect_id)
-    weigering = use_cases.slotkoersweigering(dossier, security, invoer.bron)
+    weigering = use_cases.slotkoersweigering(security, invoer.bron)
     if weigering:
         raise ValueError(weigering)
     made = dossier.analytics.maak(

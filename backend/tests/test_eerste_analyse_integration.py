@@ -41,6 +41,8 @@ from aimm.application.eerste_analyse_contracts import EersteAnalyseOpdracht
 from aimm.application.prompts import prompt
 from aimm.evidence.adapters.postgres import PostgresEvidenceStore
 from aimm.evidence.contracts import (
+    AnalysisContext,
+    DocumentActualiteit,
     HeadlessReading,
     ImportTarget,
     ObservationInput,
@@ -116,7 +118,13 @@ def voorbereid(
     # Rekenvaluta EUR uit ESEF, zodat de marktwaarden een rekenvaluta hebben.
     _calendar(runtime, effect, lei)
     listings = SourceListings(security.listings[0].id, None, "EUR")
-    snapshot = replace(bron(), company_id=company)
+    snapshot = replace(
+        bron(),
+        company_id=company,
+        analysis=AnalysisContext(
+            effect, DocumentActualiteit("onbekend"), {}, listing_id=security.listings[0].id
+        ),
+    )
     # De slotkoers op de peildatum wijst naar een EODHD-levering van deze notering
     # (`slotkoersweigering`); een levering zonder koersen laat de rest van de invoer gelijk.
     levering = uuid4()

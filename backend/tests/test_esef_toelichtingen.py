@@ -99,6 +99,10 @@ def test_netto_inkoop_is_inkoop_min_getagde_uitgifte() -> None:
     assert alone == {
         Y2025: (Decimal(1008000000), f"ifrs-full:PaymentsToAcquireOrRedeemEntitysShares {YEAR}")
     }
+    facts = normalize("esef", xbrl(purchase, fact("ProceedsFromIssuingShares", "8000000")), "EUR")
+    assert next(
+        f.gross_buyback for f in facts.financials if f.concept == "inkoop_eigen_aandelen"
+    ) == Decimal(1008000000)
     assert issued[Y2025] == (
         Decimal(1000000000),
         f"ifrs-full:PaymentsToAcquireOrRedeemEntitysShares {YEAR} - "

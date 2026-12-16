@@ -9129,6 +9129,40 @@
               }
             ],
             "title": "Report Id"
+          },
+          "gross_buyback": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gross Buyback"
+          },
+          "lease_outside_cfo": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lease Outside Cfo"
+          },
+          "filed_on": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filed On"
           }
         },
         "type": "object",

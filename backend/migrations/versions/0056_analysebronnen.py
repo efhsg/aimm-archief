@@ -23,9 +23,13 @@ from aimm.analytics.runs import json_tekst
 from aimm.application.analysis_decisions import adviescitaten
 from aimm.application.bootstrap import dossier_in_sessie
 from aimm.application.config import load_settings
-from aimm.application.use_cases import Dossier, met_historische_koersen
+from aimm.application.use_cases import Dossier
 from aimm.equity_intelligence.contracts import DragendeAanname, Onderbouwingsregel
 from aimm.evidence.adapters.files import LocalDocumentFiles
+from aimm.evidence.adapters.postgres import PostgresEvidenceStore
+from aimm.evidence.api import close_anchor
+from aimm.evidence.contracts import AnalysisContext, DocumentActualiteit
+from aimm.normalization.api import market_context
 from aimm.securities.contracts import SecurityNotFoundError
 from aimm.snapshot import recorded
 
@@ -43,8 +47,21 @@ def _aanvullen(session: Session, dossier: Dossier, run_id: UUID) -> None:
     run = dossier.analytics.toon(run_id)
     effect = dossier.securities.get_security(run.effect_id)
     snapshot = dossier.evidence.snapshot(effect.company_id, run.snapshot_id)
-    if run.presentatie is None:
-        snapshot = met_historische_koersen(dossier, snapshot, run.effect_id)
+    if run.presentatie is None and snapshot.analysis is None:
+        anchor = close_anchor(snapshot)
+        if anchor and anchor.price_version is not None and anchor.on_date:
+            delivery = UUID(anchor.origin)
+            store = PostgresEvidenceStore(session)
+            context = market_context(
+                AnalysisContext(run.effect_id, DocumentActualiteit("onbekend"), {}),
+                anchor.on_date,
+                store.delivery_listing(delivery),
+                store.facts(delivery, anchor.price_version).prices,
+                ()
+                if anchor.split_revision is None
+                else store.facts(*anchor.split_revision).capital_actions,
+            )
+            snapshot = replace(snapshot, analysis=context)
     beeld = volggegevens(run, recorded(snapshot))
     if run.presentatie is None:
         if beeld.bereik and beeld.bereik.listing_id not in {n.id for n in effect.listings}:

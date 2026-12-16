@@ -1,12 +1,30 @@
 """10-K-selectie en bewijs voor afwezige posten uit een ingekorte Company Facts-levering."""
 
 import json
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from uuid import uuid4
 
 import pytest
 
-from aimm.evidence.contracts import FinancialObservation, FiscalPeriod, SourceValue
+from aimm.analytics.analyse import snapshot_invoer
+from aimm.analytics.rapportinvoer import kasbasis
+from aimm.evidence.contracts import (
+    DeliveryExtract,
+    FinancialObservation,
+    FiscalPeriod,
+    NormalizedFacts,
+    SourceListings,
+    SourceValue,
+)
+from aimm.normalization.api import (
+    FiscalSources,
+    SelectionDocuments,
+    SelectionInputs,
+    normalize,
+    quote_currency,
+    sec_extract,
+)
 from aimm.normalization.completeness import confirm
 from aimm.normalization.mapping import sec_contract_signal, sec_filings, sec_financials
 
@@ -42,6 +60,51 @@ def companyfacts(**tags: list[dict[str, object]]) -> str:
     return json.dumps(
         {"facts": {"us-gaap": {tag: {"units": {"USD": rows}} for tag, rows in tags.items()}}}
     )
+
+
+@pytest.mark.parametrize("tijdig,lease_eerst", [(False, True), (False, False), (True, True)])
+def test_leaseaflossing_vereist_eenduidige_indieningsdag(tijdig: bool, lease_eerst: bool) -> None:
+    assets = {"Assets": [fact(100, filed="2026-02-16")]}
+    lease = {
+        "FinanceLeasePrincipalPayments": [
+            fact(5, start="2025-01-01", filed="2026-02-16" if tijdig else "2026-02-28")
+        ]
+    }
+    tags = lease | assets if lease_eerst else assets | lease
+    fiscal = FiscalSources(
+        None,
+        None,
+        NormalizedFacts(),
+        DeliveryExtract(year_currencies={YEAR.end: "USD"}),
+        {},
+        uuid4(),
+        sec_extract(companyfacts(**tags)),
+    )
+    prices = normalize("eod", '[{"date":"2026-02-27","close":50}]', "USD")
+    day = date(2026, 3, 1)
+    basis = fiscal.selection_basis(day, (), {}, (), lambda *_: prices)
+    listing = uuid4()
+    inputs = SelectionInputs(
+        company_id=uuid4(),
+        now=datetime(2026, 3, 1, tzinfo=UTC),
+        basis=basis,
+        currency=quote_currency(SourceListings(None, listing, "USD"), basis.state.calculation),
+        closes=((uuid4(), prices.prices[0], 1),),
+        shares=(),
+        market=(),
+        fiscal=fiscal,
+        document_dates={},
+        obligations={},
+        listing_id=listing,
+        security_id=None,
+        facts=lambda *_: prices,
+        load_documents=lambda *_: SelectionDocuments({}, {}, lambda _: ()),
+    )
+    snapshot = inputs.select(uuid4()).freeze()
+    (source,) = next(v.sources for v in snapshot.values if v.concept == "leasebetalingen")
+    assert source.value == 5 and source.lease_outside_cfo is True
+    assert source.available_on == (date(2026, 2, 16) if tijdig else None)
+    assert ("2025" in kasbasis(snapshot_invoer(snapshot))) == tijdig
 
 
 def test_nieuwste_10k_en_eerste_passende_tag_tellen() -> None:
@@ -114,6 +177,9 @@ def test_ongemapt_bewijs_van_aanwezigheid_blokkeert_een_nul(
 
     assert {row.concept: row.value for row in rows} == expected | {"betaalde_rente_buiten_cfo": 0}
     assert all(f"10-K {ACCESSION}" in row.source_path for row in rows)
+    for row in rows:
+        if row.concept == "leasebetalingen":
+            assert row.lease_outside_cfo is ("FinanceLeasePrincipalPayments" in tags)
     for row in rows:
         if row.concept == "minderheidsbelangen" and row.value:
             tag = "MinorityInterest" if "MinorityInterest" in tags else VIE_MINORITY

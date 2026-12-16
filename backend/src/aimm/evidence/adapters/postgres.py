@@ -619,6 +619,16 @@ def _value_json(value: SnapshotValue) -> dict[str, object]:
                     if source.split_revision
                     else {}
                 ),
+                **(
+                    {"lease_outside_cfo": source.lease_outside_cfo}
+                    if source.lease_outside_cfo is not None
+                    else {}
+                ),
+                **(
+                    {"gross_buyback": str(source.gross_buyback)}
+                    if source.gross_buyback is not None
+                    else {}
+                ),
                 **({"quote": source.quote} if source.quote is not None else {}),
             }
             for source in value.sources
@@ -807,6 +817,10 @@ def _snapshot_value_from(value: Any) -> SnapshotValue:
                 source.get("price_version"),
                 (UUID(source["split_revision"][0]), source["split_revision"][1])
                 if source.get("split_revision")
+                else None,
+                lease_outside_cfo=source.get("lease_outside_cfo"),
+                gross_buyback=Decimal(source["gross_buyback"])
+                if source.get("gross_buyback") is not None
                 else None,
             )
             for source in value["sources"]
@@ -1208,6 +1222,13 @@ _CLOSES = TypeAdapter(tuple[tuple[date, SnapshotSource], ...])
 _PENDING = TypeAdapter(PendingDelivery)
 
 
+def _closes_json(closes: tuple[tuple[date, SnapshotSource], ...]) -> object:
+    # Jaarultimokoersen hebben geen kasstroomvelden. Houd hun inhoudshash stabiel.
+    return _CLOSES.dump_python(
+        closes, mode="json", exclude={"__all__": {1: {"lease_outside_cfo", "gross_buyback"}}}
+    )
+
+
 class PostgresEvidenceStore:
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -1483,14 +1504,19 @@ class PostgresEvidenceStore:
                 ],
             )
         if facts.financials:
+            # Ook bruikbaar voor oude schema's zonder afzonderlijk brutobedrag.
+            gross = any(f.gross_buyback is not None for f in facts.financials)
+            column = ", gross_buyback" if gross else ""
+            parameter = ", :gross_buyback" if gross else ""
             self._session.execute(
                 text(
-                    "INSERT INTO evidence.financial_observations (delivery_id, "
+                    "INSERT INTO evidence.financial_observations (delivery_id, "  # noqa: S608 — vaste kolommen
                     "normalization_version, position, listing_id, concept, period_kind, "
                     "provider_key, value, unit, currency, source_path, period_start, "
-                    "report_id) VALUES (:delivery_id, :version, :position, :listing_id, "
+                    f"report_id{column}) VALUES (:delivery_id, :version, "
+                    ":position, :listing_id, "
                     ":concept, :period_kind, :provider_key, :value, :unit, :currency, "
-                    ":source_path, :period_start, :report_id)"
+                    f":source_path, :period_start, :report_id{parameter})"
                 ),
                 [
                     base
@@ -1505,6 +1531,7 @@ class PostgresEvidenceStore:
                         "source_path": f.source_path,
                         "period_start": f.period_start,
                         "report_id": f.report_id,
+                        "gross_buyback": f.gross_buyback,
                     }
                     for position, f in enumerate(facts.financials)
                 ],
@@ -1834,8 +1861,7 @@ class PostgresEvidenceStore:
         financials: list[FinancialObservation] = []
         for row in self._session.execute(
             text(
-                "SELECT concept, period_kind, provider_key, value, unit, currency, source_path, "
-                "period_start, report_id FROM evidence.financial_observations "
+                "SELECT * FROM evidence.financial_observations "
                 "WHERE delivery_id = :delivery_id AND normalization_version = :version "
                 "ORDER BY position"
             ),
@@ -1856,6 +1882,8 @@ class PostgresEvidenceStore:
                     source_path=row.source_path,
                     period_start=row.period_start,
                     report_id=row.report_id,
+                    # Migratie 0056 leest koersreeksen vóór deze kolom bestaat.
+                    gross_buyback=row._mapping.get("gross_buyback"),
                 )
             )
         return NormalizedFacts(
@@ -2862,9 +2890,7 @@ class PostgresEvidenceStore:
         if snapshot.model_scope_reason is not None:
             completeness["model_scope_reason"] = snapshot.model_scope_reason
         if snapshot.year_end_closes is not None:
-            completeness["year_end_closes"] = _CLOSES.dump_python(
-                snapshot.year_end_closes, mode="json"
-            )
+            completeness["year_end_closes"] = _closes_json(snapshot.year_end_closes)
         if snapshot.calendar is not None:
             completeness["calendar"] = _CALENDAR.dump_python(snapshot.calendar, mode="json")
         if snapshot.analysis is not None:

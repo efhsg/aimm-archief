@@ -11,6 +11,7 @@ from unittest.mock import patch
 from uuid import UUID
 
 import pytest
+from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
 from rapport_fixture import rapportinvoer, schema8
 from sqlalchemy import create_engine, text
@@ -528,27 +529,32 @@ def test_wisselkoers_draagt_p0_jaarkoers_en_nieuwe_analyse_in_rekenvaluta(  # no
     )
     assert koersbereik(replace(ouder, presentatie=None), legacy_snapshot) == (oud, None)
     # Een ouder snapshot heeft de koersrevisie, maar nog geen ingebedde koersreeks.
-    with monkeypatch.context() as legacy:
-        legacy.setattr(Evidence, "snapshot", lambda *_: replace(bron, analysis=None))
-        response_variant = client.post(
-            f"/api/v1/securities/{effect}/analyses",
-            headers=_HEADERS,
-            json={
-                "ouder_id": str(ouder.id),
-                "snapshot_id": str(eerste),
-                "normen": {"q": "0.11"},
-                "reden": "Andere koopnorm op hetzelfde snapshot",
-            },
+    revision = ScriptDirectory("migrations").get_revision("0057")
+    assert revision
+    with runtime._sessions.begin() as session:
+        session.execute(
+            text(
+                "UPDATE evidence.snapshots SET completeness=completeness - 'analysis' WHERE id=:key"
+            ),
+            {"key": eerste},
         )
-        assert response_variant.status_code == 201, response_variant.text
-        with runtime.dossier() as dossier:
-            op_variant = dossier.analytics.toon(UUID(response_variant.json()["id"]))
-            assert op_variant.ouder_id == ouder.id
-            assert op_variant.presentatie and op_variant.presentatie.bereik == oud
-        assert (
-            rapport_usecase._lees(runtime.dossier, effect, op_variant.id).invoer().koersbereik
-            == oud
-        )
+        revision.module.backfill(session)
+    response_variant = client.post(
+        f"/api/v1/securities/{effect}/analyses",
+        headers=_HEADERS,
+        json={
+            "ouder_id": str(ouder.id),
+            "snapshot_id": str(eerste),
+            "normen": {"q": "0.11"},
+            "reden": "Andere koopnorm op hetzelfde snapshot",
+        },
+    )
+    assert response_variant.status_code == 201, response_variant.text
+    with runtime.dossier() as dossier:
+        op_variant = dossier.analytics.toon(UUID(response_variant.json()["id"]))
+        assert op_variant.ouder_id == ouder.id
+        assert op_variant.presentatie and op_variant.presentatie.bereik == oud
+    assert rapport_usecase._lees(runtime.dossier, effect, op_variant.id).invoer().koersbereik == oud
     rapport = schema8(replace(rapportinvoer(), run=ouder, snapshot=bron, aanbeveling=None))
     tegel = rapport["business_page"]["price_quality_data"]["tiles"][0]
     assert tegel["label"] == "KOERS P0 · M"

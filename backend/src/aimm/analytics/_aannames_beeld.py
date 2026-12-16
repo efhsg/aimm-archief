@@ -25,6 +25,7 @@ from aimm.analytics.beeld_contracts import (
 from aimm.analytics.run_contracts import Document, Json, Run
 from aimm.equity_intelligence.contracts import Aanbeveling
 from aimm.evidence.contracts import Snapshot
+from aimm.run_document import _koersdatum
 from aimm.snapshot import legacy_revenue, recorded
 
 # Omzet en groei in jaar 5 en de groeilijnen 1-5 lezen de opgeslagen modeljaren, los van H.
@@ -48,9 +49,6 @@ GELIJKE_INVESTERINGEN = "gelijke investeringsratio bij verschillende groei"
 GEEN_INKOOP = "geen aandeleninkoop in de scenario's bij bruto-inkoop in de boekjaren"
 _GEMENGD = "Gemengde maten voor multipleverkoop."
 _GEEN_MULTIPLE = "Geen gewogen scenario met multipleverkoop buiten het stresspad."
-# Bruto inkoop staat alleen als afzonderlijke post in de rapportage (zoals `_BRUTO_INKOOP` in
-# de runinvoer); de EODHD-nettopost `salePurchaseOfStock` is geen bruto-inkoop.
-_BRUTO_INKOOP = "PaymentsToAcquireOrRedeemEntitysShares"
 # Een reden noemt een bron als ze naar het snapshot, een boekjaar, een document of een
 # leverancier verwijst; een expliciete ontkenning ('geen bedrijfsfeit uit het snapshot') niet.
 _BRON_IN_REDEN = re.compile(
@@ -609,8 +607,13 @@ def _overige(bron: _Bron) -> tuple[tuple[OverigeAanname, ...], tuple[str, ...]]:
         v.concept == "inkoop_eigen_aandelen"
         and v.period is not None
         and v.period.kind == "boekjaar"
-        and v.value > 0
-        and any(_BRUTO_INKOOP in s.source_path for s in v.sources)
+        and any(
+            s.gross_buyback is not None
+            and s.gross_buyback > 0
+            and s.available_on is not None
+            and s.available_on <= _koersdatum(bron.waarden)
+            for s in v.sources
+        )
         for v in recorded(bron.snapshot).analysis_values
     )
     waarschuwing = (GEEN_INKOOP,) if inkoop_in_boekjaren and not inkoop_in_model else ()

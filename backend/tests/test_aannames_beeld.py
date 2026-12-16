@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, cast
 from uuid import uuid4
@@ -227,9 +227,23 @@ def _groei(run: Run) -> None:
 _INKOOP = SnapshotValue(
     "inkoop_eigen_aandelen",
     ReportingPeriod("boekjaar", "2025", date(2025, 1, 1), date(2025, 12, 31)),
-    None, D(500), "bedrag", "EUR", "bevestigd",
-    (SnapshotSource("sec", "10-K", "PaymentsToAcquireOrRedeemEntitysShares", D(500)),), False,
-)  # fmt: skip
+    None,
+    D(500),
+    "bedrag",
+    "EUR",
+    "bevestigd",
+    (
+        SnapshotSource(
+            "esef",
+            "R1",
+            "inkoop",
+            D(500),
+            gross_buyback=D(500),
+            available_on=SNAPSHOT.reference_date,
+        ),
+    ),
+    False,
+)
 
 
 _NETTO_INKOOP = replace(
@@ -265,6 +279,18 @@ def test_waarschuwing_wel_en_niet(teken: str, strook: str | None, wel: Any, niet
             else next(s for s in beeldrun.stroken if s.sleutel == strook).waarschuwingen
         )
         assert (teken in tekens) == aanwezig, (teken, aanwezig)
+        if teken == beeld.GEEN_INKOOP and aanwezig:
+            for dag in (SNAPSHOT.reference_date, SNAPSHOT.reference_date + timedelta(days=1), None):
+                bron = replace(
+                    inkoop.sources[0],
+                    source_path="PaymentsToAcquireOrRedeemEntitysShares",
+                    available_on=dag,
+                )
+                ander = replace(
+                    snapshot, values=(*SNAPSHOT.values, replace(inkoop, sources=(bron,)))
+                )
+                signalen = aannames_in_beeld(run, ander, set()).overige_waarschuwingen
+                assert (teken in signalen) == (dag == SNAPSHOT.reference_date)
 
 
 _ALLE_BOVEN = (".12", ".12", ".12", ".12")

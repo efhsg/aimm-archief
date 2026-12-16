@@ -2678,6 +2678,12 @@ export interface components {
             period_start?: string | null;
             /** Report Id */
             report_id?: string | null;
+            /** Gross Buyback */
+            gross_buyback?: string | null;
+            /** Lease Outside Cfo */
+            lease_outside_cfo?: boolean | null;
+            /** Filed On */
+            filed_on?: string | null;
         };
         /** FirstAnalysisRequest */
         FirstAnalysisRequest: {

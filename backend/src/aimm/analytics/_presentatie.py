@@ -14,6 +14,7 @@ from aimm.analytics.run_contracts import Document, Json, Presentatie, Run, Volgg
 from aimm.analytics.run_output import curve_heeft_verkoopmaatstaf
 from aimm.evidence.api import blocking_split, close_extremes
 from aimm.evidence.contracts import (
+    AnalysisContext,
     CloseRange,
     FiscalPeriod,
     PriceObservation,
@@ -88,6 +89,14 @@ def dagkoers(snapshot: Snapshot, prijs: PriceObservation, redenen: list[str]) ->
     return gevonden[0].waarde
 
 
+def _splitsingsreden(context: AnalysisContext, begin: date, eind: date) -> str | None:
+    if context.splits is None:
+        return "De historische splitsingsgegevens voor het koersbereik ontbreken."
+    if split := blocking_split(begin, eind, context.splits):
+        return f"Splitsing van {split.ex_date} in het koersvenster."
+    return None
+
+
 def koersbereik(run: Run, snapshot: Snapshot) -> tuple[CloseRange | None, str | None]:
     if run.presentatie is not None:
         return run.presentatie.bereik, run.presentatie.bereik_reden
@@ -101,8 +110,8 @@ def koersbereik(run: Run, snapshot: Snapshot) -> tuple[CloseRange | None, str | 
     begin, eind = koersvenster(run)
     if bron.source != "eodhd" or bron.on_date != eind or waarde.on_date != snapshot.reference_date:
         return None, None
-    if split := blocking_split(begin, eind, context.splits):
-        return None, f"Splitsing van {split.ex_date} in het koersvenster."
+    if reden := _splitsingsreden(context, begin, eind):
+        return None, reden
     redenen: list[str] = []
     punten = close_extremes(
         context.prices, begin, eind, lambda prijs: dagkoers(snapshot, prijs, redenen)

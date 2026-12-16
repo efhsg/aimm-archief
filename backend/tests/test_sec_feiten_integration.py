@@ -3,13 +3,15 @@
 import json
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
+from alembic.script import ScriptDirectory
 from test_evidence_integration import FakeEodhd, _security
 from test_evidence_normalization import fundamentals_payload
 from test_import_http_integration import _SECRET, client
@@ -24,12 +26,15 @@ from test_sec_feiten import (
     previous_fact,
 )
 
+from aimm.analytics.kasbrug import gerealiseerd
+from aimm.analytics.rapportinvoer import kasbasis
 from aimm.application.bootstrap import Runtime
 from aimm.application.config import Settings
 from aimm.application.evidence import Evidence
 from aimm.application.use_cases import (
     create_security,
     get_security,
+    import_sec_facts,
     make_snapshot,
     prepare_selection,
     snapshot_invoer,
@@ -42,6 +47,7 @@ from aimm.evidence.contracts import (
     ImportTarget,
     ProviderRequest,
     ProviderResponse,
+    Selection,
     Snapshot,
     SourceListings,
 )
@@ -236,6 +242,13 @@ def test_sec_vult_fiserv_aan_tot_een_volledig_snapshot(  # noqa: PLR0915 — é�
         and v.period.label == "2025"
         and v.concept in ("leasebetalingen", "leaseaflossingen")
     } == {"leasebetalingen": Decimal(345_000_000), "leaseaflossingen": Decimal(345_000_000)}
+    leasebron = next(
+        v.sources[0]
+        for v in selected.values
+        if v.concept == "leasebetalingen" and v.period and v.period.label == "2025"
+    )
+    assert leasebron.lease_outside_cfo is (None if use_schedule else True)
+    assert leasebron.available_on == (date(2025, 2, 20) if use_schedule else date(2026, 2, 17))
     after = snapshot()  # SEC is actueel: geen nieuwe request
     assert after["outcome"] == "volledig"
     assert all(
@@ -608,3 +621,122 @@ def test_revisies_bepalen_identiteit_jaar_en_kwartaal(
         assert evidence.market_company_context(listing)["sector"] == first
     assert snapshot() == old
     assert not eodhd.urls
+
+
+def _lease_selectie(runtime: Runtime, eodhd: FakeEodhd, geval: str) -> Selection:
+    http = client(runtime)
+    security_id = _security(runtime)
+    base = f"/api/v1/securities/{security_id}/imports"
+    data = json.loads(_fundamentals(cik="798354", inventory=None))
+    data["Financials"]["Cash_Flow"]["yearly"]["2025-12-31"].update(
+        totalCashFromOperatingActivities=100, capitalExpenditures=10
+    )
+    eodhd.answers["fundamentals"] = (200, json.dumps(data).encode())
+    eodhd.answers["eod"] = (200, b'[{"date":"2026-02-27","close":50}]')
+    for dataset in ("fundamentals", "eod", "splits"):
+        assert http.post(f"{base}/eodhd/{dataset}").json()["last_success"]
+
+    filed = "2026-02-28" if geval in ("te laat", "strijdig te laat") else "2026-02-17"
+    tags = {"Assets": [fact(100000, filed=filed)]}
+    if geval == "strijdige datums":
+        tags["Assets"].append(fact(100000, filed="2026-02-16"))
+    if geval == "strijdig te laat":
+        tags["Assets"] = [fact(100000, filed="2026-02-16")]
+    if geval != "nul":
+        tags["FinanceLeasePrincipalPayments"] = [fact(5, start="2025-01-01", filed=filed)]
+    payload = companyfacts(**tags).replace('"USD"', '"EUR"').encode()
+
+    def fetch(_request: ProviderRequest) -> ProviderResponse:
+        return ProviderResponse(datetime.now(UTC), 200, payload, 1)
+
+    assert import_sec_facts(
+        runtime.securities,
+        runtime.normalization,
+        runtime.import_lock,
+        fetch,
+        security_id=security_id,
+        now=datetime.now(UTC),
+    )
+    return prepare_selection(
+        runtime.securities,
+        runtime.normalization,
+        security_id,
+        date.fromisoformat(_DATE),
+        datetime.now(UTC),
+    )
+
+
+@pytest.mark.parametrize(
+    ("geval", "opgeslagen"),
+    [
+        ("aflossing", None),
+        ("aflossing", date(2026, 2, 17)),
+        ("nul", None),
+        ("te laat", None),
+        ("onbewezen", None),
+        ("strijdige datums", None),
+        ("strijdig te laat", None),
+        ("strijdig te laat", date(2026, 2, 16)),
+    ],
+)
+def test_oude_sec_lease_herstelt_indieningsdag_en_kasbrug(
+    dossier: tuple[Runtime, FakeEodhd], geval: str, opgeslagen: date | None
+) -> None:
+    runtime, eodhd = dossier
+    selected = _lease_selectie(runtime, eodhd, geval)
+    lease = next(
+        v
+        for v in selected.values
+        if v.concept == "leasebetalingen" and v.period and v.period.label == "2025"
+    )
+    source = lease.sources[0]
+    assert source.source == "sec" and source.value == (0 if geval == "nul" else 5)
+    strijdig = geval in ("strijdige datums", "strijdig te laat")
+    if strijdig:
+        assert source.available_on is None
+    else:
+        assert source.available_on == date(2026, 2, 28 if geval == "te laat" else 17)
+    # Hetzelfde bericht bewijst geen ander bedrag.
+    amount = Decimal(6) if geval == "onbewezen" else source.value
+    old = replace(
+        lease,
+        value=amount,
+        sources=(replace(source, value=amount, available_on=opgeslagen, lease_outside_cfo=None),),
+    )
+    legacy = replace(
+        selected,
+        id=uuid4(),
+        calendar=() if geval == "aflossing" else selected.calendar,
+        values=tuple(old if v == lease else v for v in selected.values),
+    )
+    with runtime.evidence() as evidence:
+        if geval != "aflossing":
+            evidence.add_selection(legacy)
+        assert evidence.freeze_selection(legacy).created
+
+    revision = ScriptDirectory("migrations").get_revision("0057")
+    assert revision
+    with runtime._sessions.begin() as session:
+        revision.module.backfill(session)
+    with runtime.dossier() as state:
+        restored = state.evidence.snapshot(legacy.company_id, legacy.id)
+        if geval != "aflossing":
+            selection = state.evidence.selection(legacy.company_id, legacy.id)
+            assert selection and selection.freeze() == restored
+        bron = snapshot_invoer(state, restored)
+    restored_source = restored.values[selected.values.index(lease)].sources[0]
+    if geval != "onbewezen":
+        assert restored_source == source
+    else:
+        assert restored_source.available_on is None
+    basis = kasbasis(bron).get("2025")
+    waarden = bron.historie[-1]["waarden"]
+    assert isinstance(waarden, dict) and waarden["operationele_kasstroom"] == 100
+    kas = gerealiseerd(waarden, basis)
+    if strijdig or geval in ("te laat", "onbewezen"):
+        assert basis is None and kas["waarde"] is None
+    else:
+        assert isinstance(basis, dict) and basis["leasebetalingen_buiten_cfo"] is (
+            geval == "aflossing"
+        )
+        assert kas["waarde"] == (85 if geval == "aflossing" else 90)
