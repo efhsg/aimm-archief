@@ -2101,7 +2101,7 @@ function FirstProgress({ state, name }: { state: FirstAnalysisState; name: strin
   </>;
 }
 
-function HorizonChoice({ horizon, disabled, onChange }: { horizon: Horizon; disabled: boolean; onChange: (value: Horizon) => void }) {
+export function HorizonChoice({ horizon, disabled, onChange }: { horizon: Horizon; disabled: boolean; onChange: (value: Horizon) => void }) {
   const id = useId();
   return <div className="first-horizon">
     <label htmlFor={id}>Horizon</label>
@@ -2379,7 +2379,7 @@ export function SecurityAnalyses({ securityId, name, runId, active, snapshotRevi
     firstRequest.current = controller;
     setStarting(true); setStartFailure(null); setRevision(null); setRestartFailure(null);
     try {
-      const { order, peildatum } = await startFirstAnalysis(securityId, horizon, controller.signal, vertrekpunt);
+      const { order, peildatum } = await startFirstAnalysis(securityId, horizon, controller.signal, { vertrekpunt_id: vertrekpunt });
       firstInProgress.current = order.status === "bezig";
       // De nieuwe opdracht heeft nog geen stappen of schatting. Haar snapshot en peildatum komen
       // uit de start zelf, ook als een ander tabblad intussen een nieuwer snapshot opsloeg.

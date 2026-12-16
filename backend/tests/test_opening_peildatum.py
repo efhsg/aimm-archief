@@ -910,6 +910,9 @@ def test_ttm_van_eodhd_tot_bewaard_snapshot_en_run(  # noqa: PLR0915 — één k
     assert exitstatus == 0, fout
     peil = date(2026, 11, 2)
     nu = datetime(2026, 11, 3, 12, tzinfo=UTC)
+    overzicht = use_cases.confirmation(
+        runtime.securities, runtime.evidence, effect, nu.replace(day=peil.day)
+    ).overview
     selectie = use_cases.prepare_selection(
         runtime.securities, runtime.normalization, effect, peil, nu
     )
@@ -961,7 +964,9 @@ def test_ttm_van_eodhd_tot_bewaard_snapshot_en_run(  # noqa: PLR0915 — één k
         assert dossier.analytics.herhaal(run.id) == ()
         assert dossier.evidence.snapshot(bron.company_id, bron.id) == bron
         assert snapshot_invoer(dossier, bron, security) == basis
-    assert bron.completeness.latest_quarter == KWARTAAL
+    assert bron.completeness.latest_quarter == overzicht.latest_quarter == KWARTAAL
+    assert bron.meaning and overzicht.stale == bron.meaning.stale
+    assert bool(overzicht.stale) == zonder_kas
     _controleer_ttm(bewaard, zonder_kas)
 
 

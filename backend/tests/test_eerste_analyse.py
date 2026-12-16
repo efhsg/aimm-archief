@@ -626,6 +626,20 @@ def test_verwijderd_veld_ontbreekt_in_de_opgeslagen_aannames() -> None:
     assert cast(Document, env.runs[0].opgeloste_invoer["waarden"])["q"] == PROFIEL.q
 
 
+def test_inrichten_start_op_het_zojuist_teruggegeven_snapshot() -> None:
+    env = Omgeving()
+    later = replace(
+        env.snapshot, id=uuid4(), recorded_at=env.snapshot.recorded_at + timedelta(days=1)
+    )
+    env.dossier.evidence.snapshots.return_value = (later, env.snapshot)
+    with pytest.raises(ValueError, match="Ongeldig snapshot"):
+        eerste_analyse.start_met_peildatum(env.open, env.effect, "codex", snapshot_id=uuid4())
+    opdracht, _ = eerste_analyse.start_met_peildatum(
+        env.open, env.effect, "codex", snapshot_id=env.snapshot.id
+    )
+    assert opdracht.snapshot_id == env.snapshot.id
+
+
 def test_nieuwste_snapshot_en_geen_actualiteitspoort() -> None:
     env = Omgeving()
     ouder = replace(

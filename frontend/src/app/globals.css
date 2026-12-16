@@ -1174,6 +1174,11 @@ dd {
   gap: var(--s5);
 }
 
+/* De eenregelige samenvatting van Activiteit moet binnen de zijkolom kunnen krimpen. */
+.overview-setup .overview-side {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 @media (min-width: 1024px) {
   .overview {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
@@ -1853,7 +1858,7 @@ dd {
   list-style: none;
 }
 
-/* Rail, tekst en op brede schermen de primaire knop naast de tekst. */
+/* Rail en tekst met de handelingen bij de stap. */
 .setup-steps > li {
   position: relative;
   display: grid;
@@ -1881,20 +1886,6 @@ dd {
 
 .setup-steps > .setup-done:not(:last-child)::before {
   background: var(--ok);
-}
-
-.setup-steps > li > .btn {
-  grid-column: 2;
-  align-self: center;
-}
-
-@media (min-width: 640px) {
-  .setup-steps > li:has(> .btn) {
-    grid-template-columns: 28px minmax(0, 1fr) auto;
-  }
-  .setup-steps > li > .btn {
-    grid-column: 3;
-  }
 }
 
 .setup-steps .step {
@@ -2026,8 +2017,56 @@ fieldset.plain {
 }
 
 .setup-task .setup-progress {
-  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   margin-bottom: 0;
+}
+
+.setup-basis,
+.setup-choice {
+  display: grid;
+  gap: var(--s3);
+  margin: var(--s2) 0 var(--s4);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.setup-basis > div {
+  padding: var(--s2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: var(--fs-2);
+}
+
+.setup-basis dd {
+  margin: 0;
+}
+
+.setup-basis strong {
+  display: block;
+  margin: var(--s1) 0;
+  font-size: var(--fs-4);
+}
+
+.setup-choice .first-horizon {
+  align-content: start;
+  justify-items: start;
+  margin: 0;
+}
+
+.setup-choice > div {
+  min-width: 0;
+}
+
+@media (min-width: 900px) {
+  .setup-basis {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .setup-choice {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Kandidaten in drie kolommen: lange namen en de LEI breken, zodat de tabel op 375 px past. */

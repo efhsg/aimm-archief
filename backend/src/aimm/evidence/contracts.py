@@ -1789,6 +1789,22 @@ class RowWait:
 
 
 @dataclass(frozen=True, slots=True)
+class MissingRequirement:
+    concept: str
+    period_label: str | None
+    on_date: date | None
+
+
+@dataclass(frozen=True, slots=True)
+class MarketPreview:
+    concept: str
+    value: Decimal
+    on_date: date
+    source: str
+    warning: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class ConfirmationOverview:
     """`checks` zijn alle controles van de geselecteerde ESEF-filings;
     `model_scope_reason` zegt waarom het aandeel buiten de modelvorm valt;
@@ -1802,6 +1818,10 @@ class ConfirmationOverview:
     primary_listing: str | None = None
     readiness: dict[str, str] = field(default_factory=dict)
     stale: str | None = None
+    latest_quarter: date | None = None
+    quarter_source: str | None = None
+    market: tuple[MarketPreview, ...] = ()
+    missing_required: tuple[MissingRequirement, ...] = ()
 
 
 MarketConversion = Literal[

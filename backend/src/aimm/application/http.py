@@ -140,8 +140,10 @@ from aimm.evidence.contracts import (
     InvalidSearchQueryError,
     InvalidSnapshotError,
     ManualObservation,
+    MarketPreview,
     MarketSummary,
     MissingProviderIdentifierError,
+    MissingRequirement,
     ObservationInput,
     OpenPeriod,
     OverviewRow,
@@ -923,6 +925,11 @@ class ConfirmationResponse(BaseModel):
     checks: list[FilingCheck]
     model_scope_reason: str | None = None
     primary_listing: str | None = None
+    stale: str | None
+    latest_quarter: date | None
+    quarter_source: str | None
+    market: list[MarketPreview]
+    missing_required: list[MissingRequirement]
 
 
 class ObservationRequest(BaseModel):
@@ -2750,6 +2757,11 @@ def _confirmation_router(runtime: Runtime, access: _Access) -> APIRouter:
             checks=list(view.overview.checks),
             model_scope_reason=view.overview.model_scope_reason,
             primary_listing=view.overview.primary_listing,
+            stale=view.overview.stale,
+            latest_quarter=view.overview.latest_quarter,
+            quarter_source=view.overview.quarter_source,
+            market=list(view.overview.market),
+            missing_required=list(view.overview.missing_required),
         )
 
     @router.post("/observations", status_code=201, responses=refused)
@@ -3397,6 +3409,7 @@ class FirstAnalysisRequest(BaseModel):
     horizon: Horizon = 5
     # Een getoonde analyse als vertrekpunt: de opdracht herziet haar aannames, met haar horizon.
     vertrekpunt_id: UUID | None = None
+    snapshot_id: UUID | None = None
 
     @field_validator("horizon", mode="before")
     @classmethod
@@ -3446,6 +3459,7 @@ def _eerste_analyse_router(runtime: Runtime, access: _Access) -> APIRouter:
                 runtime.adviesschrijver.provider,
                 5 if body is None else body.horizon,
                 vertrekpunt_id,
+                snapshot_id=None if body is None else body.snapshot_id,
             )
         except SecurityNotFoundError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None

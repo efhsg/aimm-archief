@@ -630,11 +630,12 @@ function parseDatasetStatus(value: unknown): DatasetStatus {
 }
 
 // Alleen lokaal opgeslagen bedrijfsdata; de API roept hiervoor nooit de leverancier aan.
-export async function getCompanyData(securityId: string, signal: AbortSignal): Promise<DatasetStatus[]> {
-  const body = await requestJson(
-    `/api/v1/securities/${encodeURIComponent(securityId)}/company-data`, signal);
-  if (!isRecord(body) || !Array.isArray(body.datasets)) throw unexpected();
-  return body.datasets.map(parseDatasetStatus);
+export async function getCompanyData(
+  securityId: string, signal: AbortSignal,
+): Promise<components["schemas"]["CompanyDataResponse"]> {
+  const body = record(await requestJson(`${securityPath(securityId)}/company-data`, signal));
+  if (typeof body.import_available !== "boolean") throw unexpected();
+  return { datasets: list(body.datasets, parseDatasetStatus), import_available: body.import_available };
 }
 
 // Koers en dividend van één notering (redesign D); alleen lokale gegevens, zonder leverancier.
@@ -1137,7 +1138,18 @@ export async function getConfirmation(securityId: string, signal: AbortSignal): 
   return { calendar: list(body.calendar, parseFiscalPeriod), missing_sources: list(body.missing_sources, text),
     gaps: list(body.gaps, parseGap), rows: list(body.rows, parseRow),
     source_rule: text(body.source_rule), checks: list(body.checks, parseCheck),
-    primary_listing: nullableText(body.primary_listing ?? null) };
+    primary_listing: nullableText(body.primary_listing ?? null), model_scope_reason: nullableText(body.model_scope_reason ?? null),
+    stale: nullableText(body.stale ?? null), latest_quarter: nullableText(body.latest_quarter ?? null),
+    quarter_source: nullableText(body.quarter_source ?? null),
+    missing_required: list(body.missing_required ?? [], (entry) => {
+      const item = record(entry);
+      return { concept: text(item.concept), period_label: nullableText(item.period_label), on_date: nullableText(item.on_date) };
+    }),
+    market: list(body.market ?? [], (entry) => {
+      const item = record(entry);
+      return { concept: text(item.concept), value: text(item.value), on_date: text(item.on_date),
+        source: text(item.source), warning: nullableText(item.warning) };
+    }) };
 }
 
 // Eén poging, geen retry; een weigering (422) geeft de melding van de API.
@@ -1234,7 +1246,7 @@ function snapshotsPath(securityId: string): string {
 // Eén poging, geen retry. `created` is false als een snapshot met dezelfde inhoud al
 // bestond (HTTP 200 in plaats van 201); een weigering (422) geeft de melding van de API.
 export async function makeSnapshot(
-  securityId: string, referenceDate: string, signal: AbortSignal,
+  securityId: string, referenceDate: string | null, signal: AbortSignal,
 ): Promise<{ snapshot: SnapshotInfo; created: boolean }> {
   const response = await request(snapshotsPath(securityId), signal,
     { method: "POST", body: { reference_date: referenceDate } });
@@ -1573,12 +1585,6 @@ type ReportPeriod = Pick<components["schemas"]["FinancialObservation"], "provide
 export type ReportsStatus = Pick<components["schemas"]["ReportsStatus"], "imports" | "attempts" | "current_until"> &
   { financials: ReportPeriod[] };
 
-export async function getImportAvailability(securityId: string, signal: AbortSignal): Promise<boolean> {
-  const body = record(await requestJson(`${securityPath(securityId)}/company-data`, signal));
-  if (typeof body.import_available !== "boolean") throw unexpected();
-  return body.import_available;
-}
-
 function parseReportReference(value: unknown): ReportImport["report"] {
   const item = record(value);
   if (item.error_count !== null && typeof item.error_count !== "number") throw unexpected();
@@ -1709,8 +1715,9 @@ export type FirstAnalysisStart = { order: FirstAnalysisOrder; peildatum: string 
 
 // De start noemt de peildatum van precies het snapshot dat de server voor de opdracht koos.
 // Met een vertrekpunt herziet dezelfde opdracht de aannames van die analyse, met haar horizon.
-export async function startFirstAnalysis(securityId: string, horizon: Horizon, signal: AbortSignal, vertrekpuntId?: string): Promise<FirstAnalysisStart> {
-  const body = vertrekpuntId ? { horizon, vertrekpunt_id: vertrekpuntId } : { horizon };
+export async function startFirstAnalysis(securityId: string, horizon: Horizon, signal: AbortSignal,
+  source: Pick<components["schemas"]["FirstAnalysisRequest"], "vertrekpunt_id" | "snapshot_id"> = {}): Promise<FirstAnalysisStart> {
+  const body = { horizon, ...source };
   const item = record(await requestJson(firstAnalysisPath(securityId), signal, { method: "POST", body }));
   return { order: parseFirstAnalysisOrder(item), peildatum: nullableText(item.peildatum ?? null) };
 }

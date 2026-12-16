@@ -2009,7 +2009,7 @@ class SelectionInputs:
     ]
 
     def select(self, selection_id: UUID) -> Selection:
-        selection = self._values(selection_id)
+        selection, _ = self._base_selection(selection_id)
         cited = {
             s.document_id
             for v in selection.values
@@ -2063,7 +2063,12 @@ class SelectionInputs:
             )
         )
 
-    def _values(self, selection_id: UUID) -> Selection:
+    def preview(self, selection_id: UUID) -> tuple[Selection, str | None]:
+        """De opgeslagen grondslag met de prijsfactor van P0, zonder dossier en historie."""
+        selection, quarter_source = self._base_selection(selection_id)
+        return with_price_factors(selection), quarter_source
+
+    def _base_selection(self, selection_id: UUID) -> tuple[Selection, str | None]:
         company_id, now, state = self.company_id, self.now, self.basis.state
         snapshot_splits = self.basis.splits
         reference_date, splits = snapshot_splits.reference_date, snapshot_splits.actions
@@ -2154,9 +2159,8 @@ class SelectionInputs:
             state.obligations(self.obligations),
             extra_on_date=extra_on_date,
         )
-        completeness = replace(
-            completeness, latest_quarter=self._latest_quarter(state, quarterly, reference_date)
-        )
+        latest, quarter_source = self._latest_quarter(state, quarterly, reference_date)
+        completeness = replace(completeness, latest_quarter=latest)
         warnings = market_warnings(selected, calculation.currency, reference_date)
         if warnings:
             completeness = replace(
@@ -2214,34 +2218,33 @@ class SelectionInputs:
             model_scope_reason=state.out_of_scope,
         )
 
-        return with_meaning(selection, CONCEPTS, MARKET_KEYS, opening_posts=opening_posts)
+        return with_meaning(
+            selection, CONCEPTS, MARKET_KEYS, opening_posts=opening_posts
+        ), quarter_source
 
     def _latest_quarter(
         self, state: FiscalInputs, quarterly: tuple[SourceValue, ...], reference_date: date
-    ) -> date | None:
+    ) -> tuple[date | None, str | None]:
         # Ook een stroom zonder bruikbare balans bewijst een nieuwer kwartaal.
-        quarters = self._published_quarters(state, reference_date)
-        quarters.update(v.observation.provider_key for v in quarterly)
+        quarters = {
+            o.period_end: o.filename
+            for o in state.manual
+            if o.period_kind == "kwartaal" and o.withdrawn_at is None
+        }
+        quarters.update((v.observation.provider_key, "SEC") for v in quarterly)
         for extract in self._extracts():
             quarters.update(
-                k
+                (k, "EODHD")
+                for k, filed in extract.quarter_filing_dates.items()
+                if filed <= reference_date
+            )
+            quarters.update(
+                (k, "EODHD")
                 for k in extract.quarter_balance_keys
                 if extract.quarter_filing_dates.get(k, k) <= reference_date
             )
-        return max((k for k in quarters if k <= reference_date), default=None)
-
-    def _published_quarters(self, inputs: FiscalInputs, day: date) -> set[date]:
-        """De kwartaaldatums waarvan publicatie uiterlijk op `day` vaststaat: een
-        EODHD-`filing_date` in de levering van de bronwaarden, of een actieve documentwaarde
-        per kwartaal uit het dossier. Alleen lokaal."""
-        found = {
-            o.period_end
-            for o in inputs.manual
-            if o.period_kind == "kwartaal" and o.withdrawn_at is None and o.period_end <= day
-        }
-        for extract in self._extracts():
-            found.update(k for k, filed in extract.quarter_filing_dates.items() if filed <= day)
-        return found
+        latest = max((k for k in quarters if k <= reference_date), default=None)
+        return latest, quarters[latest] if latest else None
 
     def _extracts(self) -> tuple[DeliveryExtract, ...]:
         return (

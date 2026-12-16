@@ -61,3 +61,14 @@ staat in de [README → Huisstijl](../../README.md#huisstijl).
   32 px), een zichtbare focusring en tekstcontrast 4,5:1.
 - **Taakgericht**: een onderdeel dat een volgende stap blokkeert, zegt welke stap en waar die
   begint; een melding noemt de oorzaak, niet alleen het gevolg.
+
+## Inrichten
+
+Zonder snapshot loopt de route in Overzicht van **Onderneming herkennen** via
+**Bedrijfsdata importeren** tot **Eerste analyse opstellen**. De kop noemt het stapnummer en wie
+aan zet is. Stap 2 omvat de marktgegevens en biedt bij een tekort herstel en **Toch verder**.
+Bij ontbrekende waarden staan begrip, periode en een link naar **Documenten**, waar zoeken en
+lezen plaatsvinden. Stap 3 toont de opgeslagen waarden met datum, bron en beperkingen vóór
+de horizon, koopnorm en startknop. Vermeld dat AIMM bij de start verlopen gegevens kan verversen.
+Alleen de startknop maakt achtereenvolgens het snapshot van vandaag en de analyse daarop. Te doen en de
+tabbladtellers laten weg wat Inrichten nog regelt.

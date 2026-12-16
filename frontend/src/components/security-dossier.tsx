@@ -9,7 +9,7 @@ import {
 } from "@/components/dossier-overview";
 import { ACTIVITY_HREF, ActivityCard, ActivityStatus, activityBusy, activityOverview, formatMarketValue, useActivityRead } from "@/components/dossier-activity";
 import { useOverviewInsight } from "@/components/overview-insight";
-import { DossierSetup, setupSteps } from "@/components/dossier-setup";
+import { DossierSetup } from "@/components/dossier-setup";
 import { ReportingIdentity } from "@/components/reporting-identity";
 import { SecurityConfirmation } from "@/components/security-confirmation";
 import { useLock } from "@/components/lock-state";
@@ -85,11 +85,15 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
     const snapshotId = decodeURIComponent(href.split("/")[1] ?? "");
     if (snapshotId) setSnapshotRequest((current) => ({ id: snapshotId, seq: (current?.seq ?? 0) + 1 }));
   };
+  const [setupError, setSetupError] = useState<string | null>(null);
   // Telt geslaagde snapshotopslagen: Analyse leest daarna haar toegelaten snapshots opnieuw.
   const [snapshotRevision, setSnapshotRevision] = useState(0);
   // Een voltooide eerste analyse of verwijdering laat Snapshots en het overzicht herlezen.
   const [analysisRevision, setAnalysisRevision] = useState(0);
-  const analysisChanged = useCallback(() => setAnalysisRevision((value) => value + 1), []);
+  const analysisChanged = useCallback(() => {
+    setSetupError(null);
+    setAnalysisRevision((value) => value + 1);
+  }, []);
   // Een vindplaatslink heeft geen hash: een nieuwe opent Documenten.
   const openKey = open ? `${open.documentId}|${open.position}|${open.snapshotId ?? ""}` : "";
   const [shownOpen, setShownOpen] = useState(openKey);
@@ -107,7 +111,10 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
     setShownPart(active);
     if (shownPart === "gegevens") setIdentityOpen(false);
     if (active === "documenten") setDocumentsVisit((value) => value + 1);
-    if (active === "bevestiging") setConfirmationVisit((value) => value + 1);
+    if (active === "bevestiging" ||
+      (active === "overzicht" && shownPart === "documenten" && latest.status === "ready" && !latest.id)) {
+      setConfirmationVisit((value) => value + 1);
+    }
   }
   // Na een wissel via een link in een onderdeel: focus op dat onderdeel, tabbladrij in beeld.
   const [focus, setFocus] = useState<{ target: Part | "activiteit" } | null>(null);
@@ -233,11 +240,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
   const skipEsef = withoutEsef(security);
   // Bevestiging kan bij het starten van de eerste import nog de vorige identiteit melden.
   const hideMissingEsef = skipEsef || (setupOpen && source(security, "esef") !== null);
-  const steps = setupSteps(security, reports, () => setIdentityOpen(true));
-  const currentStep = steps.findIndex((step) => !step.done);
-  // De uitkomst van identiteit en import blijft bij Inrichten, ook als een stap onvolledig afrondt.
-  const setupParts = setupOpen ? steps.filter((step, index) =>
-    index >= currentStep || step.target === "gegevens" || step.target === "bedrijfsdata").map((step) => step.target) : [];
+  const setupParts: Part[] = setupOpen ? ["gegevens", "bedrijfsdata", "bevestiging", "snapshots", "analyse"] : [];
   const documentFailures = new Set(activity.data?.taken.flatMap((task) => {
     if (task.status !== "mislukt") return [];
     if (task.soort === "Documenten zoeken") return ["documenten|zoekrun"];
@@ -285,14 +288,23 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
     {active !== "overzicht" && <div onClick={(event) => follow(event, true)}>
       <ActivityStatus data={activity.data} company={localCompany} setup={setupOpen} />
     </div>}
-    <DossierTabs ref={tabs} reports={visibleReports} failedParts={failedParts} stalePoint={stalePoint} active={active} onClick={(event) => follow(event, false)} />
+    <DossierTabs ref={tabs} setupParts={setupParts} reports={visibleReports} failedParts={failedParts} stalePoint={stalePoint} active={active} onClick={(event) => follow(event, false)} />
     <div key="parts" className="dossier-parts" onClick={(event) => follow(event, true)}>
-      {part("overzicht", <DossierOverview snapshot={snapshot.state} reports={visibleReports}
+      {part("overzicht", <>
+        {setupError && <p role="alert">Het snapshot is gemaakt. Eerste analyse starten mislukt: {setupError}{" "}
+          <button type="button" onClick={() => setSetupError(null)}>Sluiten</button></p>}
+        <DossierOverview snapshot={snapshot.state} reports={visibleReports}
         setupParts={setupParts} stalePoint={stalePoint} activityFirst={attention} insight={insight}
         activity={<ActivityCard key={`${active}|${activityVisit}`} {...activity} company={localCompany} setup={setupOpen}
           securityId={id} onLocked={lock} requested={hash === ACTIVITY_HREF}
           onImport={(parts) => startImport(parts.map((part) => part === "wisselkoers" ? "markt" : part))} />}
-        setup={<DossierSetup reports={reports} security={security} all={steps} current={currentStep} onLocked={lock}
+        setup={<DossierSetup reports={reports} security={security} onLocked={lock}
+          onSearchInDetails={() => setIdentityOpen(true)}
+          onSnapshot={(error) => {
+            setSetupError(error);
+            setSnapshotRevision((value) => value + 1);
+            setAnalysisRevision((value) => value + 1);
+          }}
           autoStart={setupStart ? () => setSetupStart(false) : null}
           state={state.refreshError ? "failed" : state.reading ? "loading" : "ready"}
           onIdentity={(saved) => {
@@ -300,7 +312,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
             setState({ status: "ready", security: saved });
             if (source(saved, "eodhd") !== null) startImport(IMPORT_PARTS, withoutEsef(saved), true);
           }}
-          onImport={startImport} />} />)}
+          onImport={startImport} />} /></>)}
       {part("documenten", <SecurityDocuments key={`documents-${security.id}-${openKey}`}
         securityId={security.id} open={documentOpen} visit={documentsVisit} activityRevision={documentsActivity} onLocked={lock} onReport={report.documenten} />)}
       {notes}
@@ -313,7 +325,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
         runId={active === "analyse" ? hash.split("/").slice(1).join("/") : ""} active={active === "analyse"}
         snapshotRevision={snapshotRevision} reselection={analysisReselection} onLocked={lock}
         onDeleted={analysisChanged} onFirstCompleted={analysisChanged} onChanged={analysisChanged} />)}
-      {part("bedrijfsdata", <CompanyData key={`data-${security.id}`} security={security} onLocked={lock}
+      {part("bedrijfsdata", <CompanyData setup={setupOpen} key={`data-${security.id}`} security={security} onLocked={lock}
         marketStarted={marketActivity?.gestart}
         rente={rente?.begrip === "risicovrije_rente" ? formatMarketValue(rente) : null}
         onReport={report.bedrijfsdata} onChanged={() => setDataRevision((value) => value + 1)} start={importRequest}

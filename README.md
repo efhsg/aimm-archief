@@ -462,6 +462,21 @@ MIC verplicht. Zonder sleutel (503) of bij een fout of onleesbaar antwoord van d
 leverancier (502) meldt het zoekvak dat. Als Gegevens dicht is, verwijst de melding naar
 **Gegevens zelf invullen**. Reeds ingevulde gegevens blijven staan.
 
+## Inrichten tot de eerste analyse
+
+Zonder snapshot toont **Overzicht** drie stappen. Laat de pagina open tot de import klaar is.
+
+1. **Onderneming herkennen** zoekt de rapportage-identiteit. Kies bij twijfel zelf de onderneming.
+2. **Bedrijfsdata importeren** toont de voortgang tot en met de uitkomst van Marktgegevens.
+   Probeer een mislukt onderdeel opnieuw. Bij een ontbrekende waarde zie je het begrip en de
+   periode. Ga naar **Documenten** om te zoeken en te lezen of kies **Toch verder**.
+3. **Eerste analyse opstellen** toont het laatste kwartaal, de opgeslagen marktwaarden met datum
+   en bron en de beperkingen van het oordeel. Kies de horizon en controleer je koopnorm. De startknop
+   maakt via `POST /api/v1/securities/<id>/snapshots` het snapshot van vandaag en stuurt de
+   ontvangen `snapshot_id` met de horizon naar `POST /api/v1/securities/<id>/eerste-analyse`.
+   Bij de start kan AIMM verlopen gegevens verversen. Het snapshot en de analyse tonen de gebruikte gegevens.
+   Mislukt alleen de tweede aanvraag, start dan vanaf de kaart in Overzicht met het bewaarde snapshot.
+
 ## Rapportage-identiteit op de dossierpagina
 
 Gedeponeerde rapportages worden gevonden via de **rapportagebron**: per regio een adapter
@@ -476,8 +491,7 @@ rapportages, dan legt AIMM de datum vast waarop het aandeel zonder ESEF verderga
 Anders kiest de belegger in de kandidatentabel of gebruikt **Geen van deze: verder zonder
 ESEF** (`POST /api/v1/securities/<id>/reporting-identity/without-esef`). Een bestaande
 identiteit geeft bij beide routes 409. Na het bevestigen of verdergaan zonder ESEF start
-de import. Tijdens de import toont **Activiteit** op het overzicht de voortgang per onderdeel.
-Daar staan ook de laatste taken, eventuele foutredenen en nieuwe gegevens na het laatste snapshot.
+de import. **Inrichten** toont de voortgang per onderdeel. **Activiteit** toont de laatste taken, eventuele foutredenen en nieuwe gegevens na het laatste snapshot.
 Bij een bezoek aan een bestaand dossier opent Inrichten zonder zoekopdracht.
 
 In Gegevens opent **Rapportage-identiteit zoeken** een zoekveld, voorgevuld met de

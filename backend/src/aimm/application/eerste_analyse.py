@@ -85,12 +85,14 @@ def start(
     return start_met_peildatum(open_dossier, effect_id, provider, horizon)[0]
 
 
-def start_met_peildatum(
+def start_met_peildatum(  # noqa: PLR0913 — horizon en beide bronkeuzes blijven expliciet
     open_dossier: OpenDossier,
     effect_id: UUID,
     provider: str,
     horizon: Horizon = 5,
     vertrekpunt_id: UUID | None = None,
+    *,
+    snapshot_id: UUID | None = None,
 ) -> tuple[EersteAnalyseOpdracht, date]:
     """Start de opdracht met haar horizon en geef ook de peildatum van precies het gekozen
     snapshot. Met een `vertrekpunt_id` herziet de opdracht de aannames van die analyse, met
@@ -100,7 +102,11 @@ def start_met_peildatum(
         snapshots = dossier.evidence.snapshots(security.company_id)
         if not snapshots:
             raise ValueError("Maak eerst een snapshot")
-        nieuwste = max(snapshots, key=lambda s: s.recorded_at)
+        if snapshot_id is not None:
+            snapshots = tuple(s for s in snapshots if s.id == snapshot_id)
+            if not snapshots or vertrekpunt_id is not None:
+                raise ValueError("Ongeldig snapshot voor de eerste analyse")
+        gekozen = max(snapshots, key=lambda s: s.recorded_at)
         opslag = dossier.eerste_analyses
         if opslag is None:
             raise ValueError("Opdrachtopslag ontbreekt")
@@ -121,7 +127,7 @@ def start_met_peildatum(
             horizon = h if h in (1, 2, 3, 5) else 5
         opdracht = EersteAnalyseOpdracht(
             effect_id,
-            nieuwste.id,
+            gekozen.id,
             uuid4(),
             datetime.now(UTC),
             "bezig",
@@ -131,7 +137,7 @@ def start_met_peildatum(
             horizon=horizon,
         )
         opslag.start(opdracht)
-        return opdracht, nieuwste.reference_date
+        return opdracht, gekozen.reference_date
 
 
 def _afronden(

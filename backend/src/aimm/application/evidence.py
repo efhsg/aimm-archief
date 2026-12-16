@@ -63,8 +63,10 @@ from aimm.evidence.contracts import (
     InvalidObservationError,
     InvalidSnapshotError,
     ManualObservation,
+    MarketPreview,
     MarketProof,
     MarketSummary,
+    MissingRequirement,
     NormalizedFacts,
     ObservationInput,
     OpenPeriod,
@@ -179,6 +181,7 @@ from aimm.normalization.api import (
     supports_market_number,
     text_run,
 )
+from aimm.snapshot import required_availability
 
 _HTTP_OK = 200
 # De normalisatieversie waaronder een levering haar afleiding (`DeliveryExtract`) draagt.
@@ -824,20 +827,60 @@ class Evidence(StoredEvidence):
         handmatige waarnemingen zelf. Het overzicht toont de vereiste combinaties op de datum
         van `now`.
         """
-        sources, inputs = self._read(company_id, listings, now)
-        state = inputs.state(self._obligations, now)
-        rows = market_rows(
-            self._market_observations(company_id, inputs.calculation.currency),
-            inputs.calculation.currency,
-            now.date(),
+        inputs = self._selection_inputs(company_id, now.date(), now, listings, None)
+        selection, quarter_source = inputs.preview(uuid4())
+        meaning = selection.meaning
+        if meaning is None:
+            raise ValueError("De betekenis van de selectie ontbreekt")
+        fiscal = inputs.basis.state
+        if inputs.basis.splits.actions:
+            # Bevestiging toont de oorspronkelijke bronwaarden zonder splitsingscorrectie.
+            manual = self._fiscal_observations(company_id)
+            fiscal = inputs.fiscal.read(manual, self._report_periods(manual), now.date(), None)
+        state = fiscal.state(self._obligations, now)
+        rows = market_rows(inputs.market, fiscal.calculation.currency, now.date())
+        # Toon de opgeslagen markt tot vandaag. De koersdatum bij de start kan afwijken.
+        market, market_missing = market_values(
+            inputs.market, fiscal.calculation.currency, now.date()
         )
-        fundamentals = sources.fundamentals
+        missing = [
+            MissingRequirement(
+                row.concept,
+                row.period.label if row.period else None,
+                row.on_date,
+            )
+            for row, status in required_availability(selection)
+            if status == "ontbrekend" and row.concept not in MARKET_KEYS
+        ]
+        missing.extend(MissingRequirement(r.concept, None, now.date()) for r in market_missing)
+        currency = selection.currency
+        if currency and currency.pair and currency.factors:
+            close = currency.factors.close
+            if close and close.trade_date and close.factor is None:
+                missing.append(MissingRequirement("wisselkoers", None, close.trade_date))
+        warnings = market_warnings(market, fiscal.calculation.currency, now.date())
+        fundamentals = inputs.fiscal.fundamentals
         primary = (
             fundamentals.provider_code
             if fundamentals is not None and PRIMARY_LISTING_OF in fundamentals.parameters
             else None
         )
-        overview = replace(state.overview, rows=state.overview.rows + rows, primary_listing=primary)
+        overview = replace(
+            state.overview,
+            rows=state.overview.rows + rows,
+            primary_listing=primary,
+            missing_required=tuple(missing),
+            stale=meaning.stale,
+            latest_quarter=selection.completeness.latest_quarter,
+            quarter_source=quarter_source,
+            market=tuple(
+                MarketPreview(
+                    v.concept, v.value, v.on_date, v.sources[0].source_path, warnings.get(v.concept)
+                )
+                for v in market
+                if v.on_date is not None
+            ),
+        )
         return replace(state, overview=overview)
 
     def _read(
@@ -928,6 +971,19 @@ class Evidence(StoredEvidence):
                 raise InvalidSnapshotError(f"EODHD-fundamentals: {renewed.error}")
         if listings.esef is not None:
             self._renormalize_reports(listings.esef, "esef")
+        inputs = self._selection_inputs(company_id, reference_date, now, listings, security_id)
+        selection = inputs.select(uuid4())
+        self.add_selection(selection)
+        return selection
+
+    def _selection_inputs(
+        self,
+        company_id: UUID,
+        reference_date: date,
+        now: datetime,
+        listings: SourceListings,
+        security_id: UUID | None,
+    ) -> SelectionInputs:
         listing = listings.eodhd
         fiscal = self._fiscal_sources(listings, with_values=True)
         manual = self._fiscal_observations(company_id)
@@ -942,7 +998,7 @@ class Evidence(StoredEvidence):
         dates = self._store.document_dates(
             {key for o in (*basis.state.manual, *market) for key in (o.id, o.document_id)}
         )
-        inputs = SelectionInputs(
+        return SelectionInputs(
             company_id=company_id,
             now=now,
             basis=basis,
@@ -964,9 +1020,6 @@ class Evidence(StoredEvidence):
             facts=self._store.facts,
             load_documents=lambda cited, keys: self.selection_documents(security_id, cited, keys),
         )
-        selection = inputs.select(uuid4())
-        self.add_selection(selection)
-        return selection
 
     def selection_documents(
         self,

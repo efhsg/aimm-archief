@@ -1146,6 +1146,9 @@ def test_kwartaalbericht_levert_de_verplichte_aandelenstand_zonder_opening(
     _calendar(runtime, effect)
     now = datetime(2026, 12, 4, tzinfo=UTC)
     begrip = "aandelen_uitstaand"
+    target = (begrip, now.date())
+    before = use_cases.confirmation(runtime.securities, runtime.evidence, effect, now)
+    assert target in {(m.concept, m.on_date) for m in before.overview.missing_required}
     label = "Common shares outstanding (million)"
     kop = "Sep 27, 2026"
     tekst = f"Quarterly report Q3 2026\n\nUS$ million     {kop}\n{label}   104\n"
@@ -1167,6 +1170,8 @@ def test_kwartaalbericht_levert_de_verplichte_aandelenstand_zonder_opening(
     ]
     (stand,) = _automatic(runtime, effect)
     assert stand.value == 104_000_000 and stand.document_id == UUID(response.json()["id"])
+    after = use_cases.confirmation(runtime.securities, runtime.evidence, effect, now)
+    assert target not in {(m.concept, m.on_date) for m in after.overview.missing_required}
     snapshot = use_cases.make_snapshot(
         runtime.securities, runtime.normalization, effect, now.date(), now
     ).snapshot
