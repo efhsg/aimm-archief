@@ -101,3 +101,16 @@ twee verouderde EUR-waarnemingen vóór de reparatie `deels mislukt` op. De proe
 nu één beurt, `geslaagd` en beide meldingen met datum en grens. De USD-proef controleert
 bij een afgewezen citaat één beurt, `actueel`, behoud van de oude rente en vernieuwing bij
 de volgende import. De faalproef controleert na drie beurten ook de reden per ontbrekend begrip.
+
+### R1-F1 — Peildatum van de getoonde rente
+
+Bedrijfsdata beoordeelde de marktwaarden op de leesdatum, terwijl Activiteit de rente op de
+peildatum van de importtaak toonde. Een gedeelde rente van een dag later kon daardoor de
+waarschuwing voor de getoonde rente wegnemen. `stand` gebruikt nu voor dekking en ouderdom
+dezelfde taakpeildatum als Activiteit. Zonder taak blijft de leesdatum gelden.
+
+De uitgebreide proef `test_marktimport_geldt_op_de_laatste_koersdatum` in
+`backend/tests/test_marktgegevens.py` toont bij vier beschikbare begrippen het verschil.
+Met de slotkoers van gisteren blijft de oude rente verouderd, ook als er vandaag een nieuwe
+gedeelde rente is. Zonder slotkoers telt de rente van vandaag. Vóór de wijziging faalde
+het eerste geval. Daarna slaagden beide.

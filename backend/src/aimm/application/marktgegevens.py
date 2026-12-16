@@ -359,8 +359,10 @@ def stand(open_dossier: use_cases.OpenDossier, effect_id: UUID) -> MarktImportSt
             raise ValueError("Importtaakopslag ontbreekt")
         # Een eindstatus wordt pas na alle waarnemingen gecommit. Lees de dekking daarna.
         taak = dossier.marktimports.laatste(effect_id)
+        # Bedrijfsdata toont de rente uit Activiteit op de peildatum van deze taak.
+        peildatum = taak.peildatum if taak else now.date()
         _, missing, warnings = dossier.evidence.market_values(
-            security.company_id, listings, now.date()
+            security.company_id, listings, peildatum
         )
         count = sum(is_market_concept(concept.key) for concept in concepts()) - len(missing)
         verouderd = any(is_market_concept(key) for key in warnings)
