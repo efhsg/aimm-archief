@@ -1849,8 +1849,6 @@ export interface components {
         CompanyDataResponse: {
             /** Datasets */
             datasets: components["schemas"]["DatasetStatus"][];
-            /** Snapshot Refresh */
-            snapshot_refresh: (("eod" | "div" | "splits" | "fundamentals") | "sec")[];
             /** Import Available */
             import_available: boolean;
         };
@@ -1905,10 +1903,8 @@ export interface components {
             quarter_source: string | null;
             /** Market */
             market: components["schemas"]["MarketPreview"][];
-            /** Document Gaps */
-            document_gaps: components["schemas"]["DocumentGapResponse"][];
             /** Missing Required */
-            missing_required: string[];
+            missing_required: components["schemas"]["MissingRequirement"][];
         };
         /**
          * ConfirmationRowResponse
@@ -2106,22 +2102,6 @@ export interface components {
             /** Detail */
             detail: string;
             gevolgen: components["schemas"]["VerwijdergevolgenResponse"] | null;
-        };
-        /** DocumentGapResponse */
-        DocumentGapResponse: {
-            /** Concept */
-            concept: string;
-            /**
-             * Kind
-             * @enum {string}
-             */
-            kind: "boekjaar" | "kwartaal";
-            /** Label */
-            label: string;
-            /** Wait */
-            wait: ("ontbreekt" | "afgewezen" | "lezen" | "geen_waarde" | "niet_gezocht") | null;
-            /** Reason */
-            reason: string | null;
         };
         /**
          * DocumentIngetrokkenResponse
@@ -3102,6 +3082,15 @@ export interface components {
             bron: string;
             /** Peildatum */
             peildatum: string | null;
+        };
+        /** MissingRequirement */
+        MissingRequirement: {
+            /** Concept */
+            concept: string;
+            /** Period Label */
+            period_label: string | null;
+            /** On Date */
+            on_date: string | null;
         };
         /** NewAnalysisRequest */
         NewAnalysisRequest: {
@@ -4197,11 +4186,6 @@ export interface components {
         SnapshotRequest: {
             /** Reference Date */
             reference_date?: string | null;
-            /**
-             * Prepared
-             * @default false
-             */
-            prepared: boolean;
         };
         /**
          * SnapshotResponse

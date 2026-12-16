@@ -6931,27 +6931,6 @@
             "type": "array",
             "title": "Datasets"
           },
-          "snapshot_refresh": {
-            "items": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "enum": [
-                    "eod",
-                    "div",
-                    "splits",
-                    "fundamentals"
-                  ]
-                },
-                {
-                  "type": "string",
-                  "const": "sec"
-                }
-              ]
-            },
-            "type": "array",
-            "title": "Snapshot Refresh"
-          },
           "import_available": {
             "type": "boolean",
             "title": "Import Available"
@@ -6960,7 +6939,6 @@
         "type": "object",
         "required": [
           "datasets",
-          "snapshot_refresh",
           "import_available"
         ],
         "title": "CompanyDataResponse",
@@ -7107,16 +7085,9 @@
             "type": "array",
             "title": "Market"
           },
-          "document_gaps": {
-            "items": {
-              "$ref": "#/components/schemas/DocumentGapResponse"
-            },
-            "type": "array",
-            "title": "Document Gaps"
-          },
           "missing_required": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/MissingRequirement"
             },
             "type": "array",
             "title": "Missing Required"
@@ -7134,7 +7105,6 @@
           "latest_quarter",
           "quarter_source",
           "market",
-          "document_gaps",
           "missing_required"
         ],
         "title": "ConfirmationResponse",
@@ -7718,64 +7688,6 @@
         ],
         "title": "DocumentDeleteConflictResponse",
         "description": "409: gewijzigde gevolgen, of een gebruikte valutabron (`gevolgen` is dan None)."
-      },
-      "DocumentGapResponse": {
-        "properties": {
-          "concept": {
-            "type": "string",
-            "title": "Concept"
-          },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "boekjaar",
-              "kwartaal"
-            ],
-            "title": "Kind"
-          },
-          "label": {
-            "type": "string",
-            "title": "Label"
-          },
-          "wait": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "ontbreekt",
-                  "afgewezen",
-                  "lezen",
-                  "geen_waarde",
-                  "niet_gezocht"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Wait"
-          },
-          "reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reason"
-          }
-        },
-        "type": "object",
-        "required": [
-          "concept",
-          "kind",
-          "label",
-          "wait",
-          "reason"
-        ],
-        "title": "DocumentGapResponse"
       },
       "DocumentIngetrokkenResponse": {
         "properties": {
@@ -10384,6 +10296,44 @@
           "peildatum"
         ],
         "title": "Marktwaarde"
+      },
+      "MissingRequirement": {
+        "properties": {
+          "concept": {
+            "type": "string",
+            "title": "Concept"
+          },
+          "period_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Label"
+          },
+          "on_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "On Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "concept",
+          "period_label",
+          "on_date"
+        ],
+        "title": "MissingRequirement"
       },
       "NewAnalysisRequest": {
         "properties": {
@@ -13264,11 +13214,6 @@
               }
             ],
             "title": "Reference Date"
-          },
-          "prepared": {
-            "type": "boolean",
-            "title": "Prepared",
-            "default": false
           }
         },
         "additionalProperties": false,

@@ -635,8 +635,7 @@ export async function getCompanyData(
 ): Promise<components["schemas"]["CompanyDataResponse"]> {
   const body = record(await requestJson(`${securityPath(securityId)}/company-data`, signal));
   if (typeof body.import_available !== "boolean") throw unexpected();
-  return { datasets: list(body.datasets, parseDatasetStatus), import_available: body.import_available,
-    snapshot_refresh: list(body.snapshot_refresh, (item) => pick(DATASETS, item)) };
+  return { datasets: list(body.datasets, parseDatasetStatus), import_available: body.import_available };
 }
 
 // Koers en dividend van één notering (redesign D); alleen lokale gegevens, zonder leverancier.
@@ -1141,11 +1140,10 @@ export async function getConfirmation(securityId: string, signal: AbortSignal): 
     source_rule: text(body.source_rule), checks: list(body.checks, parseCheck),
     primary_listing: nullableText(body.primary_listing ?? null), model_scope_reason: nullableText(body.model_scope_reason ?? null),
     stale: nullableText(body.stale ?? null), latest_quarter: nullableText(body.latest_quarter ?? null),
-    quarter_source: nullableText(body.quarter_source ?? null), missing_required: list(body.missing_required ?? [], text),
-    document_gaps: list(body.document_gaps ?? [], (entry) => {
+    quarter_source: nullableText(body.quarter_source ?? null),
+    missing_required: list(body.missing_required ?? [], (entry) => {
       const item = record(entry);
-      return { concept: text(item.concept), kind: pick(REPORT_PERIOD_KINDS, item.kind), label: text(item.label),
-        wait: item.wait === null ? null : pick(WAIT_KINDS, item.wait), reason: nullableText(item.reason) };
+      return { concept: text(item.concept), period_label: nullableText(item.period_label), on_date: nullableText(item.on_date) };
     }),
     market: list(body.market ?? [], (entry) => {
       const item = record(entry);
@@ -1249,10 +1247,9 @@ function snapshotsPath(securityId: string): string {
 // bestond (HTTP 200 in plaats van 201); een weigering (422) geeft de melding van de API.
 export async function makeSnapshot(
   securityId: string, referenceDate: string | null, signal: AbortSignal,
-  options?: Pick<components["schemas"]["SnapshotRequest"], "prepared">,
 ): Promise<{ snapshot: SnapshotInfo; created: boolean }> {
   const response = await request(snapshotsPath(securityId), signal,
-    { method: "POST", body: { reference_date: referenceDate, ...options } });
+    { method: "POST", body: { reference_date: referenceDate } });
   let body: unknown;
   try {
     body = await response.json();

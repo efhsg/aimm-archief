@@ -28,7 +28,7 @@ De kop toont rechts "stap {n} van 3 · AIMM is bezig" of "· jij bent aan zet". 
 
 Twee groepen onder elkaar:
 
-- **Waarop de analyse rust**: vier vakken (Laatste cijfers, Rente, Risicopremie, Bèta sector), op telefoon twee
+- **Nu opgeslagen**: vier vakken (Laatste cijfers, Rente, Risicopremie, Bèta sector), op telefoon twee
   per rij. Per vak het label, de waarde in mono en groot, en daaronder datum en bron. Rechts **Bekijken** naar
   Bedrijfsdata. Een marktwaarde ouder dan haar grens krijgt één regel eronder met datum en
   grens. Stap 2 blijft dan `klaar`: de waarde is opgehaald, alleen oud.
@@ -36,7 +36,9 @@ Twee groepen onder elkaar:
   **Wijzigen** en "Bepaalt of het aandeel bij jou past, niet of het duur is." Daaronder de primaire knop
   **Eerste analyse opstellen**.
 
-De koers staat niet in deze stap; de koerskaart toont hem al. Na de start neemt de bestaande voortgang het over.
+Zoeken en lezen gebeuren in Documenten. **Toch verder** opent direct de opgeslagen gegevens.
+De koerskaart toont de koers. Bij de start kan AIMM verlopen gegevens verversen.
+Het snapshot en de analyse tonen de werkelijk gebruikte gegevens. Na de start neemt de bestaande voortgang het over.
 
 ## Toestanden
 
@@ -46,9 +48,7 @@ De koers staat niet in deze stap; de koerskaart toont hem al. Na de start neemt 
 | Register niet bereikbaar | De bestaande melding; de import start na het herkennen | Opnieuw proberen |
 | Geen ESEF-land | Het Europese register geldt hier niet; bron van de jaarcijfers | geen, stap 1 is klaar |
 | Marktgegevens mislukt | De oorzaak en welke waarden ontbreken | Marktgegevens opnieuw proberen |
-| Benodigde waarde ontbreekt | Begrip en boekjaar | Jaarverslag laten zoeken |
-| Zoekrun bezig | Wat AIMM zoekt en sinds wanneer | geen |
-| Zoekrun leverde niets | De agent probeert een onderbouwde aanname; lukt dat niet, dan geen oordeel | Eerste analyse opstellen |
+| Benodigde waarde ontbreekt | Begrip en periode, bij de aandelenstand de peildatum | Naar Documenten of **Toch verder** |
 | Openingscijfers verouderd | Welk kwartaal al bekend is; zonder die cijfers geen oordeel | Bedrijfsdata opnieuw importeren |
 | Buiten de modelvorm | "AIMM kan dit bedrijf niet betrouwbaar waarderen." met de bestaande reden | geen primaire; **Toch opstellen, met deze beperking** |
 

@@ -1789,6 +1789,13 @@ class RowWait:
 
 
 @dataclass(frozen=True, slots=True)
+class MissingRequirement:
+    concept: str
+    period_label: str | None
+    on_date: date | None
+
+
+@dataclass(frozen=True, slots=True)
 class MarketPreview:
     concept: str
     value: Decimal
@@ -1814,7 +1821,7 @@ class ConfirmationOverview:
     latest_quarter: date | None = None
     quarter_source: str | None = None
     market: tuple[MarketPreview, ...] = ()
-    document_gaps: tuple[tuple[str, FinancialPeriodKind, str], ...] = ()
+    missing_required: tuple[MissingRequirement, ...] = ()
 
 
 MarketConversion = Literal[

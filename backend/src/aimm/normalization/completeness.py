@@ -2529,8 +2529,6 @@ def row_waits(
     rows: Iterable[OverviewRow],
     searches: Iterable[ReportSearch],
     documents: Iterable[Document],
-    *,
-    extra: Iterable[tuple[str, str]] = (),
 ) -> dict[tuple[str, str], RowWait]:
     """Per (begrip, `calendar_label`) waarop een regel uit `open_requirements` zonder
     documentwaarde wacht; alleen uitleg, uit opgeslagen zoekruns en documenten. Een regel met
@@ -2551,17 +2549,13 @@ def row_waits(
 
     by_newest = sorted(active, key=newest, reverse=True)
     waits: dict[tuple[str, str], RowWait] = {}
-    targets = [
-        (row.concept, row.calendar_label)
-        for row in open_requirements(rows)
-        if row.calendar_label is not None
-        and not any(v.value.source == "document" for v in row.values)
-    ]
-    targets.extend(extra)
-    for concept, label in targets:
-        wait = _row_wait(concept, label, missing, requested, by_newest, periods)
+    for row in open_requirements(rows):
+        label = row.calendar_label
+        if label is None or any(v.value.source == "document" for v in row.values):
+            continue
+        wait = _row_wait(row.concept, label, missing, requested, by_newest, periods)
         if wait is not None:
-            waits[concept, label] = wait
+            waits[row.concept, label] = wait
     return waits
 
 

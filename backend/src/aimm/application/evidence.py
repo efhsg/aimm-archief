@@ -66,6 +66,7 @@ from aimm.evidence.contracts import (
     MarketPreview,
     MarketProof,
     MarketSummary,
+    MissingRequirement,
     NormalizedFacts,
     ObservationInput,
     OpenPeriod,
@@ -266,7 +267,6 @@ class Evidence(StoredEvidence):
             found.rows,
             self._store.report_searches(security_id),
             self.documents(security_id),
-            extra=((key, label) for key, kind, label in found.document_gaps if kind == "kwartaal"),
         )
 
     def find_document(self, security_id: UUID, sha256: str) -> Document | None:
@@ -838,7 +838,25 @@ class Evidence(StoredEvidence):
             fiscal = inputs.fiscal.read(manual, self._report_periods(manual), now.date(), None)
         state = fiscal.state(self._obligations, now)
         rows = market_rows(inputs.market, fiscal.calculation.currency, now.date())
-        market = [v for v in selection.values if v.concept in MARKET_KEYS]
+        # Toon de opgeslagen markt tot vandaag. De koersdatum bij de start kan afwijken.
+        market, market_missing = market_values(
+            inputs.market, fiscal.calculation.currency, now.date()
+        )
+        usable = {(v.concept, v.period, v.on_date) for v in selection.analysis_values}
+        missing = [
+            MissingRequirement(
+                row.concept,
+                row.period.label if row.period else None,
+                row.on_date,
+            )
+            for row in selection.completeness.combinations
+            if row.obligation == "V"
+            and row.concept not in MARKET_KEYS
+            and (
+                row.status != "beschikbaar" or (row.concept, row.period, row.on_date) not in usable
+            )
+        ]
+        missing.extend(MissingRequirement(r.concept, None, now.date()) for r in market_missing)
         warnings = market_warnings(market, fiscal.calculation.currency, now.date())
         fundamentals = inputs.fiscal.fundamentals
         primary = (
@@ -850,16 +868,10 @@ class Evidence(StoredEvidence):
             state.overview,
             rows=state.overview.rows + rows,
             primary_listing=primary,
-            readiness=dict(meaning.readiness),
+            missing_required=tuple(missing),
             stale=meaning.stale,
             latest_quarter=selection.completeness.latest_quarter,
             quarter_source=quarter_source,
-            document_gaps=tuple(
-                (key, period.kind, period.label)
-                for key, period in self._document_gaps(
-                    inputs.fiscal, fiscal, listings, now, now.date(), state=state
-                )
-            ),
             market=tuple(
                 MarketPreview(
                     v.concept, v.value, v.on_date, v.sources[0].source_path, warnings.get(v.concept)
@@ -1274,19 +1286,17 @@ class Evidence(StoredEvidence):
         """Registreer alleen de status van afgebroken runs, zonder hun waarnemingen te wijzigen."""
         return self._store.fail_abandoned_figure_runs(run_ids, now) if run_ids else 0
 
-    def _document_gaps(  # noqa: PLR0913 — hergebruik de al berekende bevestiging
+    def _document_gaps(
         self,
         sources: FiscalSources,
         inputs: FiscalInputs,
         listings: SourceListings,
         now: datetime,
         day: date,
-        *,
-        state: ConfirmationState | None = None,
     ) -> Iterator[tuple[str, FiscalPeriod | ReportPeriod]]:
         """Dezelfde ontbrekende cijfers voor zoeken en lezen. De peildatumstand van
         aandelen valt buiten het jaaroverzicht en volgt de bronkeuze van het snapshot."""
-        state = state or inputs.state(self._obligations, now)
+        state = inputs.state(self._obligations, now)
         periods = {p.label: p for p in state.calendar}
         for row in open_requirements(state.overview.rows):
             if row.calendar_label is not None:

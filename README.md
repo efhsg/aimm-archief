@@ -468,12 +468,13 @@ Zonder snapshot toont **Overzicht** drie stappen. Laat de pagina open tot de imp
 
 1. **Onderneming herkennen** zoekt de rapportage-identiteit. Kies bij twijfel zelf de onderneming.
 2. **Bedrijfsdata importeren** toont de voortgang tot en met de uitkomst van Marktgegevens.
-   Probeer een mislukt onderdeel opnieuw, laat bij een ontbrekende documentwaarde het jaarverslag
-   zoeken of kies **Toch verder**.
-3. **Eerste analyse opstellen** toont het laatste kwartaal, de marktwaarden met datum en bron
-   en de beperkingen van het oordeel. Kies de horizon en controleer je koopnorm. De startknop
+   Probeer een mislukt onderdeel opnieuw. Bij een ontbrekende waarde zie je het begrip en de
+   periode. Ga naar **Documenten** om te zoeken en te lezen of kies **Toch verder**.
+3. **Eerste analyse opstellen** toont het laatste kwartaal, de opgeslagen marktwaarden met datum
+   en bron en de beperkingen van het oordeel. Kies de horizon en controleer je koopnorm. De startknop
    maakt via `POST /api/v1/securities/<id>/snapshots` het snapshot van vandaag en stuurt de
    ontvangen `snapshot_id` met de horizon naar `POST /api/v1/securities/<id>/eerste-analyse`.
+   Bij de start kan AIMM verlopen gegevens verversen. Het snapshot en de analyse tonen de gebruikte gegevens.
    Mislukt alleen de tweede aanvraag, start dan vanaf de kaart in Overzicht met het bewaarde snapshot.
 
 ## Rapportage-identiteit op de dossierpagina

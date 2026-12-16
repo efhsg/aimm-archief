@@ -9,7 +9,7 @@ import {
   errorMessage,
   getSnapshot,
   isUnauthorized,
-  type SnapshotInfo, type Confirmation, type ReportSearch,
+  type SnapshotInfo, type Confirmation,
 } from "@/lib/api-client";
 
 // De onderdelen van het dossier in de volgorde van de tabbladen; het id is ook de hash.
@@ -51,10 +51,6 @@ export type CoverageFacts = {
 export type PartReport = {
   points: TodoPoint[]; failed?: boolean; loading?: boolean;
   confirmation?: Confirmation;
-  search?: {
-    revision: string; reading: string[]; latest: ReportSearch | null;
-    starting: boolean; failure: string | null; start?: () => void;
-  };
   data?: CompanyFacts; coverage?: CoverageFacts;
   coverageError?: { message: string; onRetry: () => void };
   refreshPoint?: TodoPoint;

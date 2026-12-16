@@ -111,7 +111,10 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
     setShownPart(active);
     if (shownPart === "gegevens") setIdentityOpen(false);
     if (active === "documenten") setDocumentsVisit((value) => value + 1);
-    if (active === "bevestiging") setConfirmationVisit((value) => value + 1);
+    if (active === "bevestiging" ||
+      (active === "overzicht" && shownPart === "documenten" && latest.status === "ready" && !latest.id)) {
+      setConfirmationVisit((value) => value + 1);
+    }
   }
   // Na een wissel via een link in een onderdeel: focus op dat onderdeel, tabbladrij in beeld.
   const [focus, setFocus] = useState<{ target: Part | "activiteit" } | null>(null);
@@ -314,8 +317,7 @@ export function SecurityDossier({ id, open = null, startSetup = false }: {
         securityId={security.id} open={documentOpen} visit={documentsVisit} activityRevision={documentsActivity} onLocked={lock} onReport={report.documenten} />)}
       {notes}
       {part("bevestiging", <SecurityConfirmation key={`confirmation-${security.id}`} security={security}
-        identity={identityOf(security) + dataRevision + (setupOpen ?
-          `|${documentsActivity}|${reports.documenten?.search?.latest?.finished_at ?? ""}|${reports.documenten?.search?.revision ?? ""}` : "")} visit={confirmationVisit} onLocked={lock}
+        identity={identityOf(security) + dataRevision} visit={confirmationVisit} onLocked={lock}
         onReport={report.bevestiging} />)}
       {part("snapshots", <SecuritySnapshots key={`snapshots-${security.id}`} securityId={security.id}
         revision={analysisRevision} open={snapshotRequest} onLocked={lock} onLatest={setLatest} onSaved={() => setSnapshotRevision((value) => value + 1)} />)}

@@ -113,7 +113,6 @@ from aimm.evidence.contracts import (
     CalendarGap,
     CapitalAction,
     CombinationResult,
-    CompanyDataset,
     CompletenessOutcome,
     Dataset,
     DatasetStatus,
@@ -144,6 +143,7 @@ from aimm.evidence.contracts import (
     MarketPreview,
     MarketSummary,
     MissingProviderIdentifierError,
+    MissingRequirement,
     ObservationInput,
     OpenPeriod,
     OverviewRow,
@@ -397,7 +397,6 @@ class CompanyDataResponse(BaseModel):
     """Per notering en dataset de actualiteit en de laatste geslaagde en mislukte import."""
 
     datasets: list[DatasetStatus]
-    snapshot_refresh: list[CompanyDataset]
     import_available: bool
 
 
@@ -910,14 +909,6 @@ class FiscalPeriodResponse(BaseModel):
         )
 
 
-class DocumentGapResponse(BaseModel):
-    concept: str
-    kind: FinancialPeriodKind
-    label: str
-    wait: RowWaitKind | None
-    reason: str | None
-
-
 class ConfirmationResponse(BaseModel):
     """De bevestiging voor het dossier, alleen uit lokale gegevens. `missing_sources` zijn de
     bronnen zonder geldige identifier; `gaps` de vereiste perioden die de kalender mist;
@@ -938,8 +929,7 @@ class ConfirmationResponse(BaseModel):
     latest_quarter: date | None
     quarter_source: str | None
     market: list[MarketPreview]
-    document_gaps: list[DocumentGapResponse]
-    missing_required: list[str]
+    missing_required: list[MissingRequirement]
 
 
 class ObservationRequest(BaseModel):
@@ -976,7 +966,6 @@ class SnapshotRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     reference_date: date | None = None
-    prepared: bool = False
 
 
 class SnapshotSummaryResponse(BaseModel):
@@ -1950,16 +1939,12 @@ def _company_data_router(runtime: Runtime, access: _Access) -> APIRouter:  # noq
     @router.get("/company-data")
     def company_data(security_id: UUID) -> CompanyDataResponse:
         try:
-            statuses, refresh = use_cases.company_data(
+            statuses = use_cases.company_data(
                 runtime.securities, runtime.evidence, security_id, datetime.now(UTC)
             )
         except SecurityNotFoundError:
             raise HTTPException(status_code=404, detail="Effect niet gevonden") from None
-        return CompanyDataResponse(
-            datasets=statuses,
-            snapshot_refresh=refresh,
-            import_available=runtime.importer is not None,
-        )
+        return CompanyDataResponse(datasets=statuses, import_available=runtime.importer is not None)
 
     @router.post("/imports/eodhd/{dataset}")
     def import_eodhd(security_id: UUID, dataset: Dataset) -> DatasetStatus:
@@ -2776,19 +2761,7 @@ def _confirmation_router(runtime: Runtime, access: _Access) -> APIRouter:
             latest_quarter=view.overview.latest_quarter,
             quarter_source=view.overview.quarter_source,
             market=list(view.overview.market),
-            document_gaps=[
-                DocumentGapResponse(
-                    concept=key,
-                    kind=kind,
-                    label=label,
-                    wait=wait.kind if (wait := view.waits.get((key, label))) else None,
-                    reason=wait.reason if wait else None,
-                )
-                for key, kind, label in view.overview.document_gaps
-            ],
-            missing_required=[
-                key for key, status in view.overview.readiness.items() if status == "ontbrekend"
-            ],
+            missing_required=list(view.overview.missing_required),
         )
 
     @router.post("/observations", status_code=201, responses=refused)
@@ -2878,7 +2851,6 @@ def _snapshot_router(runtime: Runtime, access: _Access) -> APIRouter:
                 runtime.importer,
                 runtime.sec_company_facts.fetch,
                 reference_date=body.reference_date,
-                prepared=body.prepared,
                 security_id=security_id,
                 now=datetime.now(UTC),
             )

@@ -67,6 +67,8 @@ staat in de [README → Huisstijl](../../README.md#huisstijl).
 Zonder snapshot loopt de route in Overzicht van **Onderneming herkennen** via
 **Bedrijfsdata importeren** tot **Eerste analyse opstellen**. De kop noemt het stapnummer en wie
 aan zet is. Stap 2 omvat de marktgegevens en biedt bij een tekort herstel en **Toch verder**.
-Stap 3 toont de grondslag en beperkingen vóór de horizon, koopnorm en startknop. Alleen die
-knop maakt achtereenvolgens het snapshot van vandaag en de analyse daarop. Te doen en de
+Bij ontbrekende waarden staan begrip, periode en een link naar **Documenten**, waar zoeken en
+lezen plaatsvinden. Stap 3 toont de opgeslagen waarden met datum, bron en beperkingen vóór
+de horizon, koopnorm en startknop. Vermeld dat AIMM bij de start verlopen gegevens kan verversen.
+Alleen de startknop maakt achtereenvolgens het snapshot van vandaag en de analyse daarop. Te doen en de
 tabbladtellers laten weg wat Inrichten nog regelt.

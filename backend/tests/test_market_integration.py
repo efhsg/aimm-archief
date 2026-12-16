@@ -94,7 +94,6 @@ def security(  # noqa: PLR0913 — notering en rekenvaluta blijven expliciet
     *,
     calculation: str | None = None,
     lei: str | None = None,
-    failed_close: bool = False,
 ) -> UUID:
     """Een dossier met notering in `currency` en rekenvaluta `calculation` (standaard
     `currency`) uit een synthetische ESEF-filing; de LEI volgt zonder opgave uit `code`."""
@@ -119,7 +118,7 @@ def security(  # noqa: PLR0913 — notering en rekenvaluta blijven expliciet
         [{"date": d.isoformat(), "close": "12.34"} for d in sorted({P, NOW.date()})]
     ).encode()
     fake = FakeEodhd()
-    fake.answers["eod"] = (503, b"") if failed_close else (200, payload)
+    fake.answers["eod"] = (200, payload)
     imported = use_cases.import_eodhd(
         runtime.securities,
         runtime.normalization,
@@ -130,8 +129,7 @@ def security(  # noqa: PLR0913 — notering en rekenvaluta blijven expliciet
         force=True,
         now=NOW,
     )
-    assert imported.record is not None
-    assert imported.record.outcome == ("failed" if failed_close else "published")
+    assert imported.record is not None and imported.record.outcome == "published"
     return saved.id
 
 
@@ -415,68 +413,7 @@ def _marktwaarden(runtime: Runtime, effect: UUID, dag: date) -> None:
         assert saved.status_code == 201, saved.text
 
 
-@pytest.mark.parametrize("koers", ["aanwezig", "herstel", "mislukt"])
-def test_bevestiging_gebruikt_de_markt_van_de_handelsdag(runtime: Runtime, koers: str) -> None:
-    effect = security(runtime, AHOLD, "AD", "EUR", failed_close=koers != "aanwezig")
-    _marktwaarden(runtime, effect, date(2026, 1, 19))
-    client = _client(runtime)
-    dag = date(2026, 11, 29)
-    document = _upload(client, effect, b"Nieuwe rente 4 procent.")
-    nieuw = client.post(
-        base(effect) + "/observations",
-        headers=_HEADERS,
-        json={
-            "concept": "risicovrije_rente",
-            "period": str(dag),
-            "value": "0.04",
-            "document_id": document,
-            "position": 1,
-            "reason": "Rente na de slotkoers",
-        },
-    )
-    assert nieuw.status_code == 201, nieuw.text
-    nu = datetime(2026, 11, 29, 12, tzinfo=UTC)
-    if koers != "aanwezig":
-        zonder = use_cases.confirmation(runtime.securities, runtime.evidence, effect, nu).overview
-        assert next(m.on_date for m in zonder.market if m.concept == "risicovrije_rente") == dag
-        fake = FakeEodhd()
-        vrijdag = (200, _levering({"2026-11-27": "12.34"}))
-        fake.answers["eod"] = vrijdag if koers == "herstel" else (503, b"")
-        runtime.importer = EodhdClient("synthetisch", "http://eodhd.test/api", fake)
-        retry = client.post(base(effect) + "/imports/eodhd/eod", headers=_HEADERS)
-        assert retry.status_code == (200 if koers == "herstel" else 503)
-        fake.answers["eod"] = vrijdag
-    overzicht = use_cases.confirmation(runtime.securities, runtime.evidence, effect, nu).overview
-    if koers == "mislukt":
-        response = client.post(
-            base(effect) + "/snapshots",
-            headers=_HEADERS,
-            json={"reference_date": dag.isoformat(), "prepared": True},
-        )
-        assert response.status_code == 201, response.text
-        gemaakt = response.json()
-        assert not any(v["concept"] == "slotkoers" for v in gemaakt["values"])
-        # Buiten Inrichten probeert de snapshotroute de koers nog steeds zelf.
-        alsnog = snapshot(client, effect, dag)
-        assert (
-            next(v["on_date"] for v in alsnog["values"] if v["concept"] == "risicovrije_rente")
-            == "2026-01-19"
-        )
-    else:
-        gemaakt = snapshot(client, effect, dag)
-    markt = {m.concept: (str(m.value), str(m.on_date), m.source) for m in overzicht.market}
-    assert len(markt) == 4
-    assert markt["risicovrije_rente"][1] == (str(dag) if koers == "mislukt" else "2026-01-19")
-    assert markt == {
-        v["concept"]: (v["value"], v["on_date"], v["sources"][0]["source_path"])
-        for v in gemaakt["values"]
-        if v["concept"] in markt
-    }
-    if koers != "mislukt":
-        assert any(m.warning for m in overzicht.market)
-
-
-def test_heropening_verlopen_donderdagkoers_geeft_vrijdagmarkt(runtime: Runtime) -> None:
+def test_opgeslagen_zondagsrente_en_vrijdagrente_na_koersverversing(runtime: Runtime) -> None:
     effect = _security(runtime, AHOLD, ("eodhd", "VRZN.AS"))
     _calendar(runtime, effect)
     client = _client(runtime)
@@ -489,83 +426,51 @@ def test_heropening_verlopen_donderdagkoers_geeft_vrijdagmarkt(runtime: Runtime)
         klok.now.return_value = datetime(2026, 11, 26, 18, tzinfo=UTC)
         assert client.post(url + "/imports/eodhd/eod", headers=_HEADERS).status_code == 200
     _marktwaarden(runtime, effect, nu.date())
-    document = _upload(client, effect, b"Vrijdagrente 4 procent.")
-    nieuw = client.post(
-        url + "/observations",
-        headers=_HEADERS,
-        json={
-            "concept": "risicovrije_rente",
-            "period": "2026-11-27",
-            "value": "0.04",
-            "document_id": document,
-            "position": 1,
-            "reason": "Rente van vrijdag",
-        },
-    )
-    assert nieuw.status_code == 201, nieuw.text
+    for dag, waarde in (("2026-11-27", "0.036"), ("2026-11-29", "0.04")):
+        document = _upload(client, effect, f"Rente {dag} {waarde}".encode())
+        nieuw = client.post(
+            url + "/observations",
+            headers=_HEADERS,
+            json={
+                "concept": "risicovrije_rente",
+                "period": dag,
+                "value": waarde,
+                "document_id": document,
+                "position": 1,
+                "reason": f"Rente van {dag}",
+            },
+        )
+        assert nieuw.status_code == 201, nieuw.text
+    fake.urls.clear()
     with patch("aimm.application.http.datetime", wraps=datetime) as klok:
         klok.now.return_value = nu
         data = client.get(url + "/company-data", headers=_HEADERS).json()
-        assert "eod" in data["snapshot_refresh"]
         koers = next(d for d in data["datasets"] if d["dataset"] == "eod")
         assert koers["freshness"] == "stale" and koers["last_success"] and not koers["last_failure"]
-        oud = client.get(url + "/confirmation", headers=_HEADERS).json()["market"]
-        assert (
-            next(m["on_date"] for m in oud if m["concept"] == "risicovrije_rente") == "2026-11-19"
-        )
-        fake.answers["eod"] = (200, _levering({"2026-11-27": "13.00"}))
-        assert client.post(url + "/imports/eodhd/eod", headers=_HEADERS).status_code == 200
-        bijgewerkt = client.get(url + "/company-data", headers=_HEADERS).json()
-        assert "eod" not in bijgewerkt["snapshot_refresh"]
         markt = client.get(url + "/confirmation", headers=_HEADERS).json()["market"]
-    assert next(m["on_date"] for m in markt if m["concept"] == "risicovrije_rente") == "2026-11-27"
-    fake.urls.clear()
-    gemaakt = client.post(
-        url + "/snapshots",
-        headers=_HEADERS,
-        json={"reference_date": nu.date().isoformat(), "prepared": True},
-    )
-    assert gemaakt.status_code == 201, gemaakt.text
-    assert not fake.urls
-    getoond = {m["concept"]: (m["value"], m["on_date"], m["source"]) for m in markt}
-    assert len(getoond) == 4
-    assert getoond == {
-        v["concept"]: (v["value"], v["on_date"], v["sources"][0]["source_path"])
-        for v in gemaakt.json()["values"]
-        if v["concept"] in getoond
-    }
+        assert not fake.urls
+        getoond = {m["concept"]: (m["value"], m["on_date"], m["source"]) for m in markt}
+        assert len(getoond) == 4
+        waarde, datum, bron = getoond.pop("risicovrije_rente")
+        assert (waarde, datum) == ("0.04", "2026-11-29") and bron
+        fake.answers["eod"] = (200, _levering({"2026-11-27": "13.00"}))
+        gemaakt = snapshot(client, effect, nu.date())
 
-
-def test_herstel_fundamentals_toont_bank_voor_snapshot(runtime: Runtime) -> None:
-    effect = _security(runtime, AHOLD, ("eodhd", "VRZN.AS"))
-    _calendar(runtime, effect)
-    url = base(effect)
-    client = _client(runtime)
-    fake = FakeEodhd()
-    runtime.importer = EodhdClient("synthetisch", "http://eodhd.test/api", fake)
-    fake.answers["fundamentals"] = (503, b"")
-    route = url + "/imports/eodhd/fundamentals"
-    assert client.post(route, headers=_HEADERS).status_code == 503
-    assert client.get(url + "/confirmation", headers=_HEADERS).json()["model_scope_reason"] is None
-    data = client.get(url + "/company-data", headers=_HEADERS).json()
-    assert "fundamentals" in data["snapshot_refresh"]
-    payload = fundamentals_payload(["2025-12-29"], [])
-    payload["General"]["GicGroup"] = "Banks"
-    fake.answers["fundamentals"] = (200, json.dumps(payload).encode())
-    assert client.post(route, headers=_HEADERS).status_code == 200
-    assert (
-        "fundamentals"
-        not in client.get(url + "/company-data", headers=_HEADERS).json()["snapshot_refresh"]
+    assert any("/eod/" in request for request in fake.urls)
+    waarden = {v["concept"]: v for v in gemaakt["values"]}
+    assert waarden["slotkoers"]["sources"][0]["on_date"] == "2026-11-27"
+    for begrip, verwacht in getoond.items():
+        v = waarden[begrip]
+        assert (v["value"], v["on_date"], v["sources"][0]["source_path"]) == verwacht
+    rente = waarden["risicovrije_rente"]
+    assert (rente["value"], rente["on_date"]) == ("0.036", "2026-11-27")
+    vastgelegd = use_cases.snapshot(
+        runtime.securities, runtime.evidence, effect, UUID(gemaakt["id"])
     )
-    reden = client.get(url + "/confirmation", headers=_HEADERS).json()["model_scope_reason"]
-    assert reden and "Bank" in reden
-    fake.urls.clear()
-    gemaakt = client.post(
-        url + "/snapshots", headers=_HEADERS, json={"reference_date": None, "prepared": True}
-    )
-    assert gemaakt.status_code == 201, gemaakt.text
-    assert gemaakt.json()["model_scope_reason"] == reden
-    assert not fake.urls
+    (invoer_rente,) = snapshot_invoer(vastgelegd).zoek("risicovrije_rente")
+    assert (invoer_rente.waarde, invoer_rente.datum) == (Decimal("0.036"), date(2026, 11, 27))
+    bronnen = cast(list[dict[str, Any]], invoer_rente.herkomst["bronnen"])
+    assert bronnen[0]["vindplaats"] == rente["sources"][0]["source_path"]
 
 
 def _levering(rijen: dict[str, str]) -> bytes:
